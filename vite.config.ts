@@ -17,8 +17,9 @@ export default defineConfig(({ command, mode }) => {
       __MYSTERIA_3D_SANDBOX__: JSON.stringify(enable3dSandbox),
     },
     // 3D asset formats are not in Vite's default asset list; this lets code `import url from './x.glb'`
-    // and get a content-hashed URL in the build.
-    assetsInclude: ['**/*.glb', '**/*.gltf', '**/*.hdr', '**/*.exr', '**/*.ktx2'],
+    // and get a content-hashed URL in the build. Only self-contained formats: a `.gltf` would reference
+    // external .bin/texture files that Vite does not follow or emit, so ship models as `.glb`.
+    assetsInclude: ['**/*.glb', '**/*.hdr', '**/*.exr', '**/*.ktx2'],
     server: {
       // The game server's CORS allow-list (mysteria-server CORS_ORIGIN) expects http://localhost:3000,
       // which is the port CRA used. Fail instead of silently moving to another port.
@@ -32,6 +33,9 @@ export default defineConfig(({ command, mode }) => {
     build: {
       // `build/` is the old CRA output (kept untouched); Vercel serves `dist/` (see vercel.json).
       outDir: 'dist',
+      // Minimum browsers, pinned on purpose so a Vite upgrade cannot silently move them (README
+      // "Browser support"). All have WebGL2 and ES2022; Safari 16.4 also covers iOS/iPadOS 16.4+.
+      target: ['chrome111', 'edge111', 'firefox114', 'safari16.4'],
     },
     test: {
       environment: 'jsdom',

@@ -3,7 +3,8 @@
 React 19 + Vite client for Mysteria. The 3D remake (Mysteria 2.0) is built with three.js /
 React Three Fiber; new code is TypeScript (`.ts`/`.tsx`), the original game code stays JS/JSX.
 
-Requires Node 24 (see `engines`). Run `npm install` once.
+Requires Node 24.15 or newer 24.x (`engines`: `^24.15.0`; jsdom, used by the tests, needs 24.15+).
+Run `npm install` once.
 
 ## Scripts
 
@@ -45,9 +46,31 @@ imported from code and get hashed URLs (see `assetsInclude` in `vite.config.ts`)
 Use `getCardArtUrl(card.image)` / `getCardVideoUrl(card.image)` from `src/lib/cardAssets.ts`
 instead of importing files one by one. The lookup is by name and ignores the extension: when
 `earth-golem.webp` and `earth-golem.png` both exist, WebP wins (WebM before MP4 for videos).
+Names and extensions are matched case-insensitively (`Earth-Golem.PNG` is found as `earth-golem`).
 The legacy screens still import the PNGs explicitly, so keep them until those screens are gone.
+
+## Browser support
+
+Minimum browsers (the explicit `build.target` in `vite.config.ts`; all have WebGL2 and ES2022):
+
+| Browser | Minimum version |
+|---|---|
+| Chrome / Edge (desktop and Android) | 111 |
+| Firefox | 114 |
+| Safari (macOS, iOS, iPadOS) | 16.4 |
+
+Older browsers are not supported. Change the list in `vite.config.ts` and here together.
 
 ## Deployment
 
 Vercel (`vercel.json`): `@vercel/static-build` runs `npm run build` and serves `dist/` with an SPA
-fallback to `index.html`.
+fallback to `index.html`. Vercel builds with Node 24 (it uses the major version from `engines.node`).
+
+- **Environment variables** set in the Vercel dashboard must be named `VITE_*` (for example
+  `VITE_SERVER_URL`, `VITE_SUPABASE_URL`); the old `REACT_APP_*` names are no longer read. They are
+  baked in at build time, so a change needs a new deployment. Dashboard values override the committed
+  `.env` / `.env.production`.
+- **Hashed files under `/assets/`** are served with `cache-control: public, max-age=31536000, immutable`.
+  A missing `/assets/...` file returns 404 instead of the SPA's `index.html`, so a stale tab gets a
+  clean failure for an old chunk; the client then reloads once to pick up the new build
+  (`src/lib/preloadRecovery.ts`, Vite's `vite:preloadError` event).

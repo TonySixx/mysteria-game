@@ -1,6 +1,7 @@
 {
-  "short_name": "React App",
-  "name": "Create React App Sample",
+  "short_name": "Mysteria",
+  "name": "Mysteria - Card Game",
+  "description": "Mysteria - a fantasy collectible card game: build a deck, pick a hero and battle other players online.",
   "icons": [
     {
       "src": "favicon.ico",

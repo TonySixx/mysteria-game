@@ -13,13 +13,15 @@
 
 type UrlModules = Record<string, string>;
 
-const imageModules = import.meta.glob<string>('../assets/images/*.{webp,png,jpg,jpeg}', {
+// Globs are case-sensitive, so both spellings of each extension are listed (`.PNG` from some
+// exporters); name and extension are lower-cased when indexing.
+const imageModules = import.meta.glob<string>('../assets/images/*.{webp,png,jpg,jpeg,WEBP,PNG,JPG,JPEG}', {
   eager: true,
   query: '?url',
   import: 'default',
 });
 
-const videoModules = import.meta.glob<string>('../assets/videos/*.{webm,mp4}', {
+const videoModules = import.meta.glob<string>('../assets/videos/*.{webm,mp4,WEBM,MP4}', {
   eager: true,
   query: '?url',
   import: 'default',
@@ -44,14 +46,17 @@ export function toAssetName(key: string): string {
     .toLowerCase();
 }
 
-/** Builds `name -> url` from glob results, choosing the highest-priority extension per name. */
+/**
+ * Builds `name -> url` from glob results, choosing the highest-priority extension per name.
+ * Names and extensions are matched case-insensitively (`Earth-Golem.PNG` is `earth-golem`).
+ */
 export function buildAssetIndex(modules: UrlModules, priority: readonly string[]): Map<string, string> {
   const best = new Map<string, { url: string; rank: number }>();
   for (const [path, url] of Object.entries(modules)) {
     const match = /([^/]+)\.([^./]+)$/.exec(path);
     if (!match) continue;
-    const [, name, ext] = match;
-    const rank = priority.indexOf(ext.toLowerCase());
+    const name = match[1].toLowerCase();
+    const rank = priority.indexOf(match[2].toLowerCase());
     if (rank === -1) continue;
     const current = best.get(name);
     if (!current || rank < current.rank) best.set(name, { url, rank });

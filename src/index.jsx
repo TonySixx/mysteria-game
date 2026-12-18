@@ -3,6 +3,10 @@ import ReactDOM from 'react-dom/client';
 import './index.css';
 import App from './App';
 import { isSandboxRequested } from './three/sandbox/sandboxGate';
+import { installPreloadErrorRecovery } from './lib/preloadRecovery';
+
+// A tab left open across a deploy may request lazy chunks that no longer exist: reload once.
+installPreloadErrorRecovery();
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 

@@ -28,6 +28,28 @@ describe('card asset lookup', () => {
     expect(index.get('earth-golem')).toBe('/a/earth-golem.webp');
     expect(index.get('fireball')).toBe('/a/fireball.png');
     expect(index.has('notes')).toBe(false);
+
+    const reversed = buildAssetIndex(
+      {
+        '../assets/images/earth-golem.webp': '/a/earth-golem.webp',
+        '../assets/images/earth-golem.png': '/a/earth-golem.png',
+      },
+      IMAGE_EXTENSION_PRIORITY,
+    );
+    expect(reversed.get('earth-golem')).toBe('/a/earth-golem.webp');
+  });
+
+  it('matches names and extensions case-insensitively', () => {
+    const index = buildAssetIndex(
+      {
+        '../assets/images/Earth-Golem.PNG': '/a/Earth-Golem.PNG',
+        '../assets/images/earth-golem.WebP': '/a/earth-golem.WebP',
+        '../assets/images/Fireball.JPG': '/a/Fireball.JPG',
+      },
+      IMAGE_EXTENSION_PRIORITY,
+    );
+    expect(index.get('earth-golem')).toBe('/a/earth-golem.WebP');
+    expect(index.get('fireball')).toBe('/a/Fireball.JPG');
   });
 
   it('resolves the real card art and videos', () => {

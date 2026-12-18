@@ -266,6 +266,7 @@ const formatTime = (timestamp) => {
   return `${hours}:${minutes}:${seconds}`;
 };
 
+/* eslint-disable react-hooks/rules-of-hooks -- a memo()-wrapped component; only its `_` name trips the rule */
 const _CombatLog = ({ logEntries, socket, playerUsername, opponentUsername }) => {
   const logRef = useRef(null);
   const chatRef = useRef(null);
@@ -471,5 +472,6 @@ const _CombatLog = ({ logEntries, socket, playerUsername, opponentUsername }) =>
     </DraggableContainer>
   );
 };
+/* eslint-enable react-hooks/rules-of-hooks */
 
 export const CombatLog = memo(_CombatLog);

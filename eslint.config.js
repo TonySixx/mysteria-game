@@ -28,11 +28,6 @@ export default defineConfig([
       'react-hooks/rules-of-hooks': 'error',
     },
   },
-  {
-    // `_CombatLog` is a component wrapped in memo(); its underscore name trips the hooks naming heuristic.
-    files: ['src/components/CombatLog.jsx'],
-    rules: { 'react-hooks/rules-of-hooks': 'off' },
-  },
 
   // New remake code (TS/TSX): strict.
   {
