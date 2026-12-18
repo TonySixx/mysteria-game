@@ -11,7 +11,7 @@ class PingService {
 
     start() {
         // Spustíme ping pouze v produkci
-        if (process.env.NODE_ENV !== 'production') {
+        if (!import.meta.env.PROD) {
             console.log('Ping service disabled in development mode');
             return;
         }

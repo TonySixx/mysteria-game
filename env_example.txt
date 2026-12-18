@@ -1,4 +1,6 @@
-REACT_APP_SERVER_URL=http://localhost:3001
-REACT_APP_SUPABASE_URL=https://xxxxx.supabase.co
-REACT_APP_SUPABASE_ANON_KEY=xxxx
-REACT_APP_PING_INTERVAL_MINUTES=3
+VITE_SERVER_URL=http://localhost:3001
+VITE_API_URL=http://localhost:3001
+VITE_SUPABASE_URL=https://xxxxx.supabase.co
+VITE_SUPABASE_ANON_KEY=xxxx
+VITE_PING_INTERVAL_MINUTES=3
+# VITE_ENABLE_3D_SANDBOX=true   # only to compile the ?sandbox=3d page into a production build

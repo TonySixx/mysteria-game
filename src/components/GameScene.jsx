@@ -863,7 +863,7 @@ function GameScene({ gameState, onPlayCard, onAttack, onEndTurn, onUseHeroAbilit
   // V komponentě GameScene přidáme nové stavy
   const [isDisconnected, setIsDisconnected] = useState(false);
   const [reconnectTimer, setReconnectTimer] = useState(null);
-  const [showTestControls] = useState(process.env.NODE_ENV === 'development');
+  const [showTestControls] = useState(import.meta.env.DEV);
   const [showPlayerBubble, setShowPlayerBubble] = useState(false);
   const [showOpponentBubble, setShowOpponentBubble] = useState(false);
 

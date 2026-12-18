@@ -5,27 +5,14 @@
       "src": "package.json",
       "use": "@vercel/static-build",
       "config": { 
-        "distDir": "build",
-        "buildCommand": "CI=false npm run build"
+        "distDir": "dist",
+        "buildCommand": "npm run build"
       }
     }
   ],
   "routes": [
     {
-      "src": "/static/(.*)",
-      "dest": "/static/$1"
-    },
-    {
-      "src": "/background.png",
-      "dest": "/background.png"
-    },
-    {
-      "src": "/favicon.ico",
-      "dest": "/favicon.ico"
-    },
-    {
-      "src": "/manifest.json",
-      "dest": "/manifest.json"
+      "handle": "filesystem"
     },
     {
       "src": "/(.*)",
@@ -33,7 +20,7 @@
     }
   ],
   "env": {
-    "REACT_APP_SERVER_URL": "https://mysteria-backend.onrender.com",
+    "VITE_SERVER_URL": "https://mysteria-backend.onrender.com",
     "CI": "false"
   }
 }
