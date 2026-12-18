@@ -12,6 +12,10 @@ const Message = styled.p`
     line-height: 1.4;
     color: ${theme.colors.text.light};
 
+    @media (max-height: 520px) {
+        margin-bottom: 4px;
+    }
+
     .sender {
         display: block;
         font-size: 0.85em;

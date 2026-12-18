@@ -329,6 +329,10 @@ const GameOverContent = styled.div`
   align-items: center;
   gap: 20px;
 
+  @media (max-height: 520px) {
+    gap: 8px;
+  }
+
   @keyframes slideIn {
     from {
       transform: translateY(-50px);
@@ -345,6 +349,11 @@ const GameOverTitle = styled.h1`
   font-size: 4em;
   margin-bottom: 20px;
   text-shadow: 0 0 10px #ffd700;
+
+  @media (max-height: 520px) {
+    font-size: 2.4em;
+    margin: 0;
+  }
 `;
 
 const GameOverMessage = styled.h2`
@@ -352,6 +361,11 @@ const GameOverMessage = styled.h2`
   margin-bottom: 30px;
   color: ${props => props.$isWinner ? '#4CAF50' : '#f44336'};
   text-shadow: 0 0 8px ${props => props.$isWinner ? '#4CAF50' : '#f44336'};
+
+  @media (max-height: 520px) {
+    font-size: 1.7em;
+    margin: 0;
+  }
 `;
 
 const PlayAgainButton = styled.button`
@@ -585,6 +599,11 @@ const DefeatDetails = styled.div`
   border-radius: 8px;
   border: 1px solid #ff4444;
   max-width: 400px;
+
+  @media (max-height: 520px) {
+    margin: 0;
+    padding: 8px 15px;
+  }
 
   .defeat-card {
     display: inline-block;
