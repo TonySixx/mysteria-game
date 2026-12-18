@@ -40,6 +40,13 @@ blender -b --factory-startup --python tools/blender/make_sandbox_gem.py -- src/a
 Normal production builds strip the sandbox entirely. `.glb/.gltf/.hdr/.exr/.ktx2` files can be
 imported from code and get hashed URLs (see `assetsInclude` in `vite.config.ts`).
 
+## Card art and videos in new code
+
+Use `getCardArtUrl(card.image)` / `getCardVideoUrl(card.image)` from `src/lib/cardAssets.ts`
+instead of importing files one by one. The lookup is by name and ignores the extension: when
+`earth-golem.webp` and `earth-golem.png` both exist, WebP wins (WebM before MP4 for videos).
+The legacy screens still import the PNGs explicitly, so keep them until those screens are gone.
+
 ## Deployment
 
 Vercel (`vercel.json`): `@vercel/static-build` runs `npm run build` and serves `dist/` with an SPA
