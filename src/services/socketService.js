@@ -303,13 +303,15 @@ class SocketService {
         this.disconnectCallback = callback;
     }
 
-    // Přidáme metodu pro start AI hry
-    startAIGame() {
+    // Spustí hru proti AI; difficulty je easy, medium nebo hard.
+    // onFailure se zavolá, když se hru nepodaří založit.
+    startAIGame(difficulty, onFailure = () => {}) {
         if (!this.socket?.connected) {
             console.error('Socket není připojen');
             if (this.errorCallback) {
                 this.errorCallback('Není připojení k serveru');
             }
+            onFailure();
             return;
         }
 
@@ -318,6 +320,7 @@ class SocketService {
             if (this.errorCallback) {
                 this.errorCallback('Pro hraní se musíte přihlásit');
             }
+            onFailure();
             return;
         }
 
@@ -329,13 +332,18 @@ class SocketService {
             if (this.errorCallback) {
                 this.errorCallback(typeof error === 'string' ? error : error.message || 'Failed to start AI game');
             }
+            onFailure();
         };
 
-        this.socket.once('error', handleAIGameError);
+        const { socket } = this;
+        socket.once('error', handleAIGameError);
+        // Když hra začne, další chyby už se startem nesouvisí
+        socket.once('joinGameResponse', () => socket.off('error', handleAIGameError));
         
         this.socket.emit('startAIGame', {
             userId: this.userId,
-            username: this.userProfile?.username
+            username: this.userProfile?.username,
+            difficulty
         });
     }
 }

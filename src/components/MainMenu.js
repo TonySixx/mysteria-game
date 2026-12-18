@@ -7,6 +7,7 @@ import Leaderboard from './leaderboard/Leaderboard';
 import socketService from '../services/socketService';
 import { theme } from '../styles/theme';
 import OnlinePlayers from './play/OnlinePlayers';
+import AIDifficultyModal from './play/AIDifficultyModal';
 import { DeckList } from './deck/DeckList';
 import { deckService } from '../services/deckService';
 import DeckBuilder from './deck/DeckBuilder';
@@ -573,6 +574,9 @@ const ButtonsContainer = styled.div`
     margin: 30px 0;
 `;
 
+// Jak dlouho čekáme, než server založí hru proti AI
+const AI_START_TIMEOUT = 15000;
+
 const GoldDisplay = styled.div`
     display: flex;
     align-items: center;
@@ -621,7 +625,9 @@ function MainMenu({
     const [contentVisible, setContentVisible] = useState(false);
     const scrollToContent = useScrollToContent();
     const [isFullscreen, setIsFullscreen] = useState(false);
-    const [isPlayingAI, setIsPlayingAI] = useState(false);
+    const [isChoosingAI, setIsChoosingAI] = useState(false);
+    const [startingDifficulty, setStartingDifficulty] = useState(null);
+    const [aiError, setAIError] = useState(null);
     const [playerGold, setPlayerGold] = useState(0);
     const [showPackOpening, setShowPackOpening] = useState(false);
     const [openedCards, setOpenedCards] = useState([]);
@@ -653,7 +659,6 @@ function MainMenu({
             return;
         }
         setIsSearching(true);
-        setIsPlayingAI(false); // Deaktivujeme AI tlačítko
         socketService.joinGame();
     };
 
@@ -828,9 +833,30 @@ function MainMenu({
             setActiveTab('login');
             return;
         }
-        setIsPlayingAI(true);
-        socketService.startAIGame();
+        setAIError(null);
+        setIsChoosingAI(true);
     };
+
+    const handleAIStartFailed = useCallback((message) => {
+        setStartingDifficulty(null);
+        setAIError(message);
+    }, []);
+
+    const handleSelectDifficulty = (difficulty) => {
+        setAIError(null);
+        setStartingDifficulty(difficulty);
+        socketService.startAIGame(difficulty, () => handleAIStartFailed('The game could not be started. Please try again.'));
+    };
+
+    // Když hra začne, menu zmizí a časovač se zruší
+    useEffect(() => {
+        if (!startingDifficulty) return undefined;
+        const timer = setTimeout(
+            () => handleAIStartFailed('The server is not responding. Please try again.'),
+            AI_START_TIMEOUT
+        );
+        return () => clearTimeout(timer);
+    }, [startingDifficulty, handleAIStartFailed]);
 
     // Funkce pro otevření odkazu na Discord komunitu
     const openDiscordCommunity = () => {
@@ -1004,7 +1030,7 @@ function MainMenu({
                                                 <ButtonsContainer>
                                                     <PlayButton 
                                                         onClick={handleStartGame}
-                                                        disabled={!decks.some(deck => deck.is_active) || !isConnected || isPlayingAI}
+                                                        disabled={!decks.some(deck => deck.is_active) || !isConnected}
                                                     >
                                                         {isConnected ? 'Find Game' : 'Connecting to server...'}
                                                         {!isConnected && (
@@ -1015,7 +1041,7 @@ function MainMenu({
                                                     </PlayButton>
                                                     <PlayAIButton
                                                         onClick={handlePlayAI}
-                                                        disabled={!decks.some(deck => deck.is_active) || isSearching}
+                                                        disabled={!decks.some(deck => deck.is_active) || !isConnected || isSearching}
                                                     >
                                                         Play vs AI
                                                     </PlayAIButton>
@@ -1073,7 +1099,16 @@ function MainMenu({
                     )}
                 </div>
             </ContentWrapper>
-            
+
+            {isChoosingAI && (
+                <AIDifficultyModal
+                    startingDifficulty={startingDifficulty}
+                    error={aiError}
+                    onSelect={handleSelectDifficulty}
+                    onClose={() => setIsChoosingAI(false)}
+                />
+            )}
+
             {showPackOpening && (
                 <CardPackOpening
                     cards={openedCards}

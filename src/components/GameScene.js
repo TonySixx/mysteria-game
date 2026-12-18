@@ -3,6 +3,7 @@ import styled, { keyframes, css } from 'styled-components';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import { Notification } from './Notification';
 import { CombatLog } from './CombatLog';
+import GameOverChat from './play/GameOverChat';
 import { theme } from '../styles/theme';
 import socketService from '../services/socketService';
 import { heroAbilities } from './profile/HeroSelector';
@@ -1711,6 +1712,10 @@ function GameScene({ gameState, onPlayCard, onAttack, onEndTurn, onUseHeroAbilit
                 )}
               </DefeatDetails>
             )}
+            <GameOverChat
+              socket={socketService.socket}
+              opponentUsername={gameState.opponent.username}
+            />
             <PlayAgainButton onClick={() => window.location.reload()}>
               Continue
             </PlayAgainButton>

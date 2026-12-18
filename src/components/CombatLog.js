@@ -302,9 +302,9 @@ const _CombatLog = ({ logEntries, socket, playerUsername, opponentUsername }) =>
   useEffect(() => {
     if (!socket) return;
 
-    socket.on('chatMessage', (data) => {
+    const handleChatMessage = (data) => {
       const newMessage = {
-        id: Date.now(),
+        id: Math.random().toString(36).slice(2),
         sender: data.sender,
         message: data.message,
         timestamp: new Date(),
@@ -323,10 +323,12 @@ const _CombatLog = ({ logEntries, socket, playerUsername, opponentUsername }) =>
       } else {
         lastReadChatRef.current = chatMessages.length + 1;
       }
-    });
+    };
+
+    socket.on('chatMessage', handleChatMessage);
 
     return () => {
-      socket.off('chatMessage');
+      socket.off('chatMessage', handleChatMessage);
     };
   }, [socket, playerUsername, activeTab, chatMessages.length, playMessageSound]);
 
