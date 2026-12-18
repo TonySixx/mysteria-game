@@ -1,0 +1,197 @@
+import type { CardFace, HandCard, UnitCard } from '../../domain/cards';
+import { cardRef, heroRef, unitRef, type EntityRef, type HeroRef, type TargetRef, type UnitRef } from '../../domain/entities';
+import { makeEvent, type GameEvent, type GameEventMap, type GameEventType } from '../../domain/events';
+import { applyEvent, unitFromCard } from '../../domain/reducer';
+import { findUnit, type GameSnapshot } from '../../domain/snapshot';
+import type { Rarity, Side } from '../../domain/types';
+
+import type { MatchScript, ScriptBatch } from '../../net/MockGameConnection';
+
+/**
+ * DSL for scripted matches used by the dev playground and tests. A script is an initial
+ * snapshot plus "server pushes" (batches of events). The builder applies every event with the
+ * real reducer, so each batch also carries the authoritative snapshot after it, and helpers like
+ * `damage()` compute resulting health the way the server would report it.
+ */
+export type { MatchScript, ScriptBatch };
+
+let idCounter = 0;
+export function devId(prefix = 'dev'): string {
+  idCounter += 1;
+  return `${prefix}${idCounter.toString(36).padStart(4, '0')}`;
+}
+
+export interface CardOptions {
+  type?: CardFace['type'];
+  rarity?: Rarity | null;
+  cost?: number;
+  effect?: string;
+  attack?: number;
+  health?: number;
+  taunt?: boolean;
+  divineShield?: boolean;
+}
+
+/** A card face with a fresh instance id. `image` is the art key (camelCase card.image). */
+export function devCard(name: string, image: string, opts: CardOptions = {}): CardFace & { instanceId: string } {
+  return {
+    instanceId: devId('c'),
+    name,
+    type: opts.type ?? (opts.attack !== undefined ? 'unit' : 'spell'),
+    rarity: opts.rarity ?? 'common',
+    manaCost: opts.cost ?? 1,
+    effect: opts.effect ?? '',
+    image,
+    ...(opts.attack !== undefined ? { attack: opts.attack, health: opts.health, maxHealth: opts.health } : {}),
+  };
+}
+
+export function devUnit(name: string, image: string, attack: number, health: number, opts: CardOptions = {}): UnitCard & { instanceId: string } {
+  const face = devCard(name, image, { ...opts, type: 'unit', attack, health });
+  return {
+    ...face,
+    attack,
+    health,
+    maxHealth: health,
+    taunt: Boolean(opts.taunt),
+    divineShield: Boolean(opts.divineShield),
+    frozen: false,
+  };
+}
+
+/** Puts units on a board in the initial snapshot. */
+export function withBoard(snapshot: GameSnapshot, side: Side, units: UnitCard[]): GameSnapshot {
+  return {
+    ...snapshot,
+    players: { ...snapshot.players, [side]: { ...snapshot.players[side], board: units.map((u) => unitFromCard(u)) } },
+  };
+}
+
+export class BatchBuilder {
+  readonly events: GameEvent[] = [];
+
+  constructor(
+    private state: GameSnapshot,
+    private nextSeq: () => number,
+  ) {}
+
+  get snapshot(): GameSnapshot {
+    return this.state;
+  }
+
+  push<T extends GameEventType>(type: T, fields: GameEventMap[T]): this {
+    const event = makeEvent(type, this.nextSeq(), fields) as unknown as GameEvent;
+    this.events.push(event);
+    this.state = applyEvent(this.state, event);
+    return this;
+  }
+
+  turn(side: Side, turn: number, mana: number): this {
+    this.push('turnEnded', { side: side === 'self' ? 'opponent' : 'self' });
+    this.push('turnStarted', { side, turn });
+    return this.push('manaChanged', { side, mana, maxMana: mana, delta: mana, pendingOverload: 0, reason: 'turnStart', source: null });
+  }
+
+  draw(side: Side, card: HandCard): this {
+    const p = this.state.players[side];
+    return this.push('cardDrawn', { side, card, handIndex: p.hand.length, deckSize: Math.max(0, p.deckSize - 1), source: null });
+  }
+
+  /** Plays a unit from hand onto the board at `position`. */
+  playUnit(side: Side, unit: UnitCard, position: number): this {
+    const p = this.state.players[side];
+    const handIndex = p.hand.findIndex((c) => c.instanceId === unit.instanceId);
+    this.push('cardPlayed', { side, card: unit, handIndex, cost: unit.manaCost, extraCost: 0 });
+    this.push('manaChanged', { side, mana: p.mana - unit.manaCost, maxMana: p.maxMana, delta: -unit.manaCost, pendingOverload: 0, reason: 'cardPlayed', source: null });
+    return this.push('unitSummoned', { side, unit, position, reason: 'played', source: null });
+  }
+
+  /** Casts a spell from hand; `effects` adds the events the spell causes (source = the card). */
+  castSpell(side: Side, card: CardFace, effects: (b: this, source: EntityRef) => void): this {
+    const p = this.state.players[side];
+    const handIndex = p.hand.findIndex((c) => c.instanceId === card.instanceId);
+    this.push('cardPlayed', { side, card, handIndex, cost: card.manaCost, extraCost: 0 });
+    this.push('manaChanged', { side, mana: p.mana - card.manaCost, maxMana: p.maxMana, delta: -card.manaCost, pendingOverload: 0, reason: 'cardPlayed', source: null });
+    this.push('spellCast', { side, card });
+    effects(this, cardRef(side, card.instanceId ?? 'unknown'));
+    return this.sweepDeaths();
+  }
+
+  /** Damage with resulting health computed from the current state (Divine Shield is NOT applied). */
+  damage(target: UnitRef | HeroRef, amount: number, source: EntityRef | null): this {
+    const current = this.healthOf(target);
+    const health = current - amount;
+    return this.push('damage', { target, amount, health, lethal: health <= 0, source });
+  }
+
+  heal(target: UnitRef | HeroRef, amount: number, source: EntityRef | null): this {
+    const current = this.healthOf(target);
+    return this.push('heal', { target, amount, health: current + amount, source });
+  }
+
+  /** Attack with simultaneous damage; Divine Shield on either side pops instead of taking damage. */
+  attack(attacker: UnitRef, target: TargetRef): this {
+    this.push('attackDeclared', { attacker, target });
+    const a = findUnit(this.state, attacker.id)?.unit;
+    if (!a) return this;
+    const defender = target.kind === 'unit' ? findUnit(this.state, target.id)?.unit : null;
+    const hit = (who: UnitRef | HeroRef, amount: number, from: EntityRef) => {
+      if (amount <= 0) return;
+      const unit = who.kind === 'unit' ? findUnit(this.state, who.id)?.unit : null;
+      if (unit?.divineShield) this.push('divineShieldBroken', { unit: who as UnitRef, source: from });
+      else this.damage(who, amount, from);
+    };
+    hit(target, a.attack, attacker);
+    if (defender) hit(attacker, defender.attack, target);
+    return this.sweepDeaths();
+  }
+
+  /** Announces deaths of every unit at 0 health, like the server's sweep. */
+  sweepDeaths(): this {
+    for (const side of ['self', 'opponent'] as const) {
+      for (const unit of this.state.players[side].board) {
+        if (unit.health <= 0) this.push('unitDied', { unit: unitRef(side, unit.instanceId), card: unit.card, cause: 'damage' });
+      }
+    }
+    return this;
+  }
+
+  private healthOf(target: UnitRef | HeroRef): number {
+    if (target.kind === 'hero') return this.state.players[target.side].hero.health;
+    return findUnit(this.state, target.id)?.unit.health ?? 0;
+  }
+}
+
+export class ScriptBuilder {
+  private readonly initial: GameSnapshot;
+  private seq: number;
+  private state: GameSnapshot;
+  private batches: ScriptBatch[] = [];
+
+  constructor(initial: GameSnapshot) {
+    this.initial = initial;
+    this.state = initial;
+    this.seq = initial.seq;
+  }
+
+  batch(delayMs: number, fill: (b: BatchBuilder) => void): this {
+    const builder = new BatchBuilder(this.state, () => {
+      this.seq += 1;
+      return this.seq;
+    });
+    fill(builder);
+    this.state = builder.snapshot;
+    this.batches.push({ delayMs, events: builder.events, snapshot: this.state });
+    return this;
+  }
+
+  get current(): GameSnapshot {
+    return this.state;
+  }
+
+  build(id: string, title: string, description: string): MatchScript {
+    return { id, title, description, initial: this.initial, batches: this.batches };
+  }
+}
+
+export { heroRef, unitRef };

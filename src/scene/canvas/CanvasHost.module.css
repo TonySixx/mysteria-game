@@ -1,0 +1,16 @@
+.host {
+  position: absolute;
+  inset: 0;
+  background: #120f2e;
+  touch-action: none;
+}
+
+.lost {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #aeb6d6;
+  background: rgb(18 15 46 / 0.85);
+  font: 600 1.1rem system-ui, sans-serif;
+}

@@ -12,6 +12,8 @@ interface ImportMetaEnv {
   readonly VITE_SUPABASE_ANON_KEY: string;
   /** "true" compiles the ?sandbox=3d dev sandbox into a production build (for pipeline checks only). */
   readonly VITE_ENABLE_3D_SANDBOX?: string;
+  /** "v2" boots the 2.0 client by default (launch switch); anything else keeps the legacy app. */
+  readonly VITE_DEFAULT_APP?: string;
 }
 
 interface ImportMeta {

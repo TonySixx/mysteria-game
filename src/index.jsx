@@ -1,9 +1,9 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
-import App from './App';
 import { isSandboxRequested } from './three/sandbox/sandboxGate';
 import { installPreloadErrorRecovery } from './lib/preloadRecovery';
+import { resolveAppVersion } from './app/featureFlag';
 
 // A tab left open across a deploy may request lazy chunks that no longer exist: reload once.
 installPreloadErrorRecovery();
@@ -16,8 +16,14 @@ if (__MYSTERIA_3D_SANDBOX__ && isSandboxRequested(window.location.search)) {
   import('./three/sandbox/SandboxApp').then(({ default: SandboxApp }) => {
     root.render(<SandboxApp />);
   });
+} else if (resolveAppVersion(window.location.search) === 'v2') {
+  // Mysteria 2.0 (?v2=1, sticky; see src/app/featureFlag.ts). Loaded lazily so neither client
+  // ships inside the other's bundle.
+  import('./app/V2Root').then(({ default: V2Root }) => {
+    root.render(<V2Root />);
+  });
 } else {
-  root.render(
-    <App />
-  );
+  import('./App').then(({ default: App }) => {
+    root.render(<App />);
+  });
 }
