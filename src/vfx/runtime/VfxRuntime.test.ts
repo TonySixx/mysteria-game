@@ -2,10 +2,10 @@
 import { DataTexture, Object3D, Vector3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { registerAnchor } from '../../scene/anchors/anchors';
-import { rowScale, rowZ, slotX, unitPosition } from '../../scene/layout/boardLayout';
+import { pieceTilt, rowScale, rowZ, slotX, unitPosition } from '../../scene/layout/boardLayout';
 import { registerEffects } from '../registry';
 import type { EffectDescriptor } from '../types';
-import { AnchorResolver, ENTITY_HIT_HEIGHT } from './core/anchors';
+import { AnchorResolver, ENTITY_HIT_HEIGHT, GROUND_Y } from './core/anchors';
 import { linearColor } from './core/colors';
 import { VfxRuntime, type VfxSettings } from './VfxRuntime';
 import type { VfxTextures } from './textures/vfxTextures';
@@ -252,14 +252,43 @@ describe('VfxRuntime', () => {
     expect(a.active).toBe(false);
     expect(a.ribbon.mesh.visible).toBe(false);
     expect(quads.filter((q) => q.active)).toHaveLength(0);
-    // Random targets are gold; more aims than ribbons replace the oldest.
+    // Newer ribbons draw over older ones where they cross (stable order by spawn).
     offs.push(anchorAt('hero:self', 0, 3.6));
+    runtime.aim({ kind: 'hero', side: 'self' }, { kind: 'hero', side: 'opponent' }, 3, 'chosen');
+    runtime.aim({ kind: 'hero', side: 'opponent' }, { kind: 'hero', side: 'self' }, 3, 'chosen');
+    const live = aims.filter((x) => x.active) as unknown as Array<{ seq: number; ribbon: { mesh: { renderOrder: number } } }>;
+    expect(live).toHaveLength(2);
+    live.sort((p, q) => p.seq - q.seq);
+    expect(live[1].ribbon.mesh.renderOrder).toBeGreaterThan(live[0].ribbon.mesh.renderOrder);
+    runtime.clear();
+    // Random targets are gold; more aims than ribbons replace the oldest.
     for (let i = 0; i < 4; i += 1) runtime.aim({ kind: 'hero', side: 'self' }, { kind: 'hero', side: 'opponent' }, 1, 'random');
     expect(aims.filter((x) => x.active)).toHaveLength(3);
     const gold = linearColor('#FFC93C');
     expect(aims[0].ribbon.u.uColor.value.g).toBeCloseTo(gold.g);
     runtime.clear();
     expect(aims.filter((x) => x.active)).toHaveLength(0);
+    runtime.dispose();
+  });
+
+  it('bursts a dying board token from its tilted pose (pieceTilt), half the tilt on portrait', () => {
+    const runtime = new VfxRuntime(textures, settings, {});
+    offs.push(anchorAt('unit:d', 1, 1.84));
+    const burst = vi.spyOn(runtime.shards, 'burst');
+    const tilt = pieceTilt('token', 'self', 'landscape');
+    runtime.onUnitDie({ kind: 'unit', side: 'self', id: 'd' }, 0.1);
+    for (let i = 0; i < 10; i += 1) runtime.update(0.05);
+    expect(burst).toHaveBeenCalledTimes(1);
+    const [at, , , orientation] = burst.mock.calls[0];
+    expect(at.y).toBeCloseTo(GROUND_Y + tilt.lift);
+    expect(orientation).toBeTruthy();
+    expect(2 * Math.acos(Math.min(1, Math.abs(orientation?.w ?? 1)))).toBeCloseTo(tilt.angle);
+    runtime.setLayoutProfile('portrait');
+    offs.push(anchorAt('unit:e', -1, 1.84));
+    runtime.onUnitDie({ kind: 'unit', side: 'self', id: 'e' }, 0.1);
+    for (let i = 0; i < 10; i += 1) runtime.update(0.05);
+    const portrait = burst.mock.calls[1][3];
+    expect(2 * Math.acos(Math.min(1, Math.abs(portrait?.w ?? 1)))).toBeCloseTo(pieceTilt('token', 'self', 'portrait').angle);
     runtime.dispose();
   });
 
