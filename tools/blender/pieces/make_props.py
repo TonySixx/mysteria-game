@@ -128,7 +128,8 @@ def build_end_turn():
     crystal = L.MeshBuilder("end-turn__crystal")
     L.slot("M_Crystal_Teal", intensity=1.4)
     inner = hex_footprint(W, D, 0.2)
-    L.faceted_gem(crystal, inner, z0=0.09, girdle=0.03, height=0.09, mat="M_Crystal_Teal", table=0.78, star=0.94)
+    # bevelled, clearly faceted face (reference): a broad sloping facet band around a flat table
+    L.faceted_gem(crystal, inner, z0=0.09, girdle=0.025, height=0.12, mat="M_Crystal_Teal", table=0.6, star=0.8)
     studs = L.MeshBuilder("end-turn__studs")
     L.slot("M_Crystal_Green", intensity=1.2)
     outer = hex_footprint(W, D)
