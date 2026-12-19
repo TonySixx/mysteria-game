@@ -27,7 +27,9 @@ describe('result texts', () => {
   });
 
   it('explains every "did not count" reason in words', () => {
-    expect(notCountedText('shortGame')).toMatch(/before turn 4/);
+    expect(notCountedText('leftEarly')).toMatch(/counts as a loss/);
+    expect(notCountedText('leftEarly', true)).not.toMatch(/loss/);
+    expect(notCountedText('opponentLeftEarly')).toMatch(/opponent left before turn 4/);
     expect(notCountedText('sameOpponentCap')).toMatch(/5 times today/);
     expect(notCountedText('aiDailyCap')).toMatch(/20 rewarded wins/);
     expect(notCountedText('somethingNew')).toBe('This game does not count for rewards.');

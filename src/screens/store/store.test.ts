@@ -4,7 +4,7 @@ import { packVariant } from '../packs/packVariant';
 import { oddsPercentages, packContents } from './odds';
 import { buyPacks, purchaseInFlight, resetPurchaseLock } from './purchase';
 
-const pack: CardPack = { id: 1, name: 'Basic Pack', description: 'Contains 3 cards with at least one rare', price: 100, image: 'basic_pack' };
+const pack: CardPack = { id: 1, name: 'Basic Pack', description: 'Contains 3 cards with at least one rare', price: 100, image: 'basic_pack', odds: null, cardCount: 3, guaranteed: null };
 const result = (n: number): PackPurchase => ({ packId: 1, cards: [], goldBalance: 1000 - n * 100, cardBack: null });
 
 describe('pack variant', () => {

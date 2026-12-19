@@ -73,6 +73,23 @@ describe('claimGame', () => {
     await expect(claimGame(null, instant)).resolves.toEqual({ kind: 'none' });
   });
 
+  it('after a reload waits for the socket: the session announces the game once connected', async () => {
+    const s = start();
+    let polls = 0;
+    const attemptReconnect = vi.fn(async () => null);
+    const status$ = { get: () => ({ connection: 'connecting' }), subscribe: () => () => undefined } as unknown as NonNullable<SessionLike['status$']>;
+    const m = mod({ session: { status$, attemptReconnect } });
+    const take = m.takeStartedGame;
+    m.takeStartedGame = () => (++polls === 4 ? s : take());
+    await expect(claimGame(m, { ...instant, rejoinTimeoutMs: 10_000 })).resolves.toEqual({ kind: 'game', start: s, how: 'rejoined' });
+    expect(attemptReconnect).not.toHaveBeenCalled();
+  });
+
+  it('stops waiting when the session is closed', async () => {
+    const status$ = { get: () => ({ connection: 'closed' }), subscribe: () => () => undefined } as unknown as NonNullable<SessionLike['status$']>;
+    await expect(claimGame(mod({ session: { status$ } }), { ...instant, rejoinTimeoutMs: 10_000 })).resolves.toEqual({ kind: 'none' });
+  });
+
   it('gives up on a server that does not answer', async () => {
     const m = mod({ session: { attemptReconnect: () => new Promise(() => undefined) } });
     await expect(claimGame(m, { ...instant, rejoinTimeoutMs: 1 })).resolves.toEqual({ kind: 'none' });
