@@ -34,8 +34,11 @@ describe('feature flag', () => {
     expect(resolveAppVersion('?v2=1', broken, undefined)).toBe('v2');
     expect(resolveAppVersion('', broken, undefined)).toBe('legacy');
   });
-  it('recognises the playground dev tool', () => {
+  it('reads the requested dev tool name', () => {
     expect(requestedDevTool('?v2=1&dev=playground')).toBe('playground');
+    expect(requestedDevTool('?v2=1&dev=models')).toBe('models');
     expect(requestedDevTool('?v2=1')).toBeNull();
+    expect(requestedDevTool('?dev=../etc')).toBeNull();
+    expect(requestedDevTool('?dev=Upper')).toBeNull();
   });
 });
