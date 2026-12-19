@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { diffSnapshots } from '../../domain/compare';
+import { GAME_EVENT_TYPES } from '../../domain/events';
 import type { Cue } from '../../match/cues';
 import { Director, type BeatInfo, type DesyncInfo } from '../../match/director/Director';
 import { DEFAULT_BEAT_RULES } from '../../match/presenters';
@@ -8,11 +9,24 @@ import { SCRIPTS } from './index';
 /** Beat kinds each showcase must produce (proves the intended presenter handled it). */
 const EXPECTED_KINDS: Record<string, string[]> = {
   'basic-combat': ['attack', 'spell', 'heroPower', 'summon.legendary', 'summon.common', 'turnStart', 'trigger'],
+  'showcase-spells': ['spell', 'heroPower', 'attack', 'turnStart'],
+  'showcase-secrets': ['play.secret', 'secret', 'attack.windup', 'summon.rare'],
+  'showcase-control': ['spell', 'turnStart'],
+  'showcase-stress': ['spell', 'attack', 'heroPower'],
+  'end-draw': ['spell', 'gameOver'],
+  'end-fatigue': ['fatigue', 'gameOver'],
 };
 
 describe('dev playground scripts', () => {
   it('are discovered', () => {
     expect(SCRIPTS.length).toBeGreaterThan(0);
+  });
+
+  it('together show every event type (except unknown) and every game-over reason', () => {
+    const types = new Set(SCRIPTS.flatMap((s) => s.batches.flatMap((b) => b.events.map((e) => e.type))));
+    expect(GAME_EVENT_TYPES.filter((t) => t !== 'unknown' && !types.has(t))).toEqual([]);
+    const reasons = new Set(SCRIPTS.flatMap((s) => s.batches.flatMap((b) => b.events.flatMap((e) => (e.type === 'gameOver' ? [e.reason] : [])))));
+    for (const reason of ['heroDefeated', 'surrender', 'disconnect', 'draw'] as const) expect(reasons).toContain(reason);
   });
 
   for (const script of SCRIPTS) {

@@ -2,6 +2,7 @@ import { Emitter, type Unsubscribe } from '../core/emitter';
 import type { CardFace, HandCard, UnitCard } from '../domain/cards';
 import type { EntityRef, HeroRef, TargetRef, UnitRef } from '../domain/entities';
 import type { GameResult } from '../domain/snapshot';
+import type { TargetMode } from '../domain/events';
 import type { EmoteId } from '../domain/intents';
 import type { MatchRewards } from '../net/GameConnection';
 import type { Element, GameOverReason, InstanceId, Keyword, Rarity, Side } from '../domain/types';
@@ -220,11 +221,13 @@ export interface CueMap {
   // ── VFX ────────────────────────────────────────────────────────────────────────────────────
   /**
    * Play a VFX effect (registry id, `src/vfx`). Layers anchored at `target` are instanced per
-   * target at the same times; `allTargets` covers all once. `outcomes` (same order as
-   * `targets` when given) lets an effect vary per target (e.g. Holy Nova: damage on enemies,
-   * heal on friends). The director aligns the effect's `impactAt` with the state commit.
+   * target at the same times; `allTargets` covers all once. `outcomes[i]` is what happens to
+   * `targets[i]` (always the same length; e.g. Holy Nova: damage on enemies, heal on friends).
+   * `targetMode`: how the target was picked — chosen casts read as deliberate, random ones as a
+   * roll (TARGETING-PROPOSAL §6.3); absent for untargeted effects. The director aligns the
+   * effect's `impactAt` with the state commit.
    */
-  'fx.effect': { effectId: EffectId; source: EntityRef | null; targets: EntityRef[]; element?: Element; outcomes?: FxOutcome[] };
+  'fx.effect': { effectId: EffectId; source: EntityRef | null; targets: EntityRef[]; element?: Element; outcomes?: FxOutcome[]; targetMode?: TargetMode };
 
   // ── camera, time, audio ────────────────────────────────────────────────────────────────────
   'camera.shake': { level: 'light' | 'medium' | 'heavy' };
@@ -240,8 +243,8 @@ export interface CueMap {
   // ── social ─────────────────────────────────────────────────────────────────────────────────
   /**
    * A player sent an emote (relayed by the server, outside the event stream; arrives at once,
-   * not paced by beats): speech bubble at the hero + voice line. Muted opponents are filtered
-   * by MatchController before the cue is emitted.
+   * not paced by beats): speech bubble at the hero + voice line. A muted opponent's emotes are
+   * dropped by MatchController (`setOpponentMuted`) before the cue is emitted.
    */
   'emote.show': { side: Side; emote: EmoteId; heroImage: string };
 

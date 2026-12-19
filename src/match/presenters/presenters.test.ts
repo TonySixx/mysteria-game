@@ -411,6 +411,18 @@ describe('presenters: policy and safety', () => {
     expect(names(r)).toContain('game.over');
   });
 
+  it('every fx.effect carries one outcome per target', () => {
+    for (const type of GAME_EVENT_TYPES) {
+      for (const fxCue of cuesOf(play(sample(type)), 'fx.effect')) {
+        expect(fxCue.params.outcomes?.length, `${fxCue.params.effectId} (${type})`).toBe(fxCue.params.targets.length);
+      }
+    }
+    const spell = cuesOf(play(sample('spellCast')), 'fx.effect').find((c) => c.params.targets.some((t) => t.kind === 'unit' && t.id === ogre.instanceId));
+    expect(spell?.params).toMatchObject({ outcomes: ['lethal'], targetMode: 'chosen' });
+    const hit = cuesOf(play(sample('attackDeclared')), 'fx.effect').find((c) => c.params.source?.kind === 'unit');
+    expect(hit?.params.outcomes).toEqual(['lethal', 'damage']);
+  });
+
   it('no cue points at a unit that never existed', () => {
     const known = new Set<string>([knight, golem, imp, ogre, wisp, archon, recruit].map((u) => u.instanceId));
     for (const type of GAME_EVENT_TYPES) {

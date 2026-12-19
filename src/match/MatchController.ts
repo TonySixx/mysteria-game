@@ -79,6 +79,7 @@ export class MatchController {
   private lastFallbackTick: number | null = null;
   private fallbackTimer: ReturnType<typeof setInterval> | null = null;
   private pendingLog: LogEntry[] = [];
+  private opponentMuted = false;
 
   constructor(opts: MatchControllerOptions) {
     this.connection = opts.connection;
@@ -154,6 +155,11 @@ export class MatchController {
       now: this.now(),
     });
     this.apply(result);
+  }
+
+  /** Mute the opponent's emotes (HUD toggle); their emotes stop reaching the store and cues. */
+  setOpponentMuted(muted: boolean): void {
+    this.opponentMuted = muted;
   }
 
   setVisible(visible: boolean): void {
@@ -294,6 +300,7 @@ export class MatchController {
         }));
         break;
       case 'emote': {
+        if (message.side === 'opponent' && this.opponentMuted) break;
         const heroImage = this.director.presented.players[message.side].hero.image;
         this.store.setState({ emote: { side: message.side, emote: message.emote, at: this.now() } });
         this.cues.emit(cue('emote.show', { side: message.side, emote: message.emote, heroImage }), { beatId: 0, rate: 1, reducedMotion: false, catchUp: false });
