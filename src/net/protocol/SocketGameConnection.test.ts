@@ -9,11 +9,11 @@ const CARD = 'card00000001';
 const UNIT = 'unit00000001';
 const started = [wev(1, 'gameStarted', { firstPlayer: 'self' }), wev(2, 'turnStarted', { player: 'self', turnNumber: 1 })];
 
-function setup(opts: { isAIGame?: boolean | null } = {}) {
+function setup(opts: { isAIGame?: boolean | null; echo?: boolean } = {}) {
   const clock = new FakeClock();
   const link = new FakeLink();
   const onGameOver = vi.fn();
-  const conn = new SocketGameConnection({ gameId: 'game-1', isAIGame: opts.isAIGame ?? false, link, timers: clock, onGameOver });
+  const conn = new SocketGameConnection({ gameId: 'game-1', isAIGame: opts.isAIGame ?? false, link, timers: clock, onGameOver, echo: opts.echo });
   const messages: MatchMessage[] = [];
   return { clock, link, conn, messages, onGameOver, listen: () => conn.subscribe((m) => messages.push(m)) };
 }
@@ -115,8 +115,8 @@ describe('SocketGameConnection: stream', () => {
 });
 
 describe('SocketGameConnection: intents', () => {
-  function ready(extra: Record<string, unknown> = {}) {
-    const t = setup();
+  function ready(extra: Record<string, unknown> = {}, echo = false) {
+    const t = setup({ echo });
     t.listen();
     t.conn.receive('gameState', state(2, started, extra));
     t.messages.length = 0;
@@ -217,12 +217,59 @@ describe('SocketGameConnection: intents', () => {
     expect(t.messages.pop()).toMatchObject({ type: 'rejected', intentId: 'c1', code: 'UNKNOWN', reason: 'offline' });
   });
 
-  it('bounces intents in flight when the link drops', () => {
+  it('frees intents in flight when the link drops: their fate is checked, not "not sent" (L2)', () => {
     const t = ready();
     t.conn.send(play('p1'));
     t.conn.setLink('reconnecting');
     expect(types(t.messages)).toEqual(['rejected', 'connection']);
-    expect(t.messages[0]).toMatchObject({ intentId: 'p1', code: 'UNKNOWN', reason: 'offline' });
+    expect(t.messages[0]).toMatchObject({ intentId: 'p1', code: 'UNKNOWN', reason: 'unconfirmed', message: 'Connection lost — checking your last action.' });
+    // Nothing was in flight: sending while away is refused as not sent.
+    t.conn.send(play('p2'));
+    expect(t.messages.at(-1)).toMatchObject({ intentId: 'p2', reason: 'offline' });
+  });
+
+  it('on protocol 2 never answers by order: refusals without our id leave the moves in flight alone (M1)', () => {
+    const t = ready({}, true);
+    t.conn.send({ type: 'endTurn', intentId: 'e1' });
+    t.conn.send({ type: 'emote', intentId: 'm1', emote: 'wow' });
+    const endTurnId = (t.link.last('endTurn') as { requestId: number }).requestId;
+    const emoteId = (t.link.last('emote') as { requestId: number }).requestId;
+    expect([typeof endTurnId, typeof emoteId]).toEqual(['number', 'number']);
+    // The meta guard refuses a chat flood: no reply id, so no move of ours is meant.
+    t.conn.receive('error', { code: 'RATE_LIMITED', message: 'Too many requests' });
+    expect(t.messages).toEqual([expect.objectContaining({ type: 'rejected', reason: 'rateLimited' })]);
+    expect(t.messages[0]).not.toHaveProperty('intentId');
+    // The emote's own refusal names it; an unchanged state with a coded notice names nobody.
+    t.conn.receive('gameState', state(2, [], { replies: [{ requestId: emoteId, ok: false, code: 'RATE_LIMITED', text: 'Too many emotes' }], replyTo: emoteId }));
+    t.conn.receive('gameState', state(2, [], { notification: { id: 7, code: 'NOT_YOUR_TURN', text: 'Not your turn!' } }));
+    expect(t.messages.filter((m) => m.type === 'rejected').map((m) => m.type === 'rejected' && [m.intentId ?? null, m.reason])).toEqual([
+      [null, 'rateLimited'],
+      ['m1', 'rateLimited'],
+      [null, 'notYourTurn'],
+    ]);
+    // The End Turn is still in flight and is accepted by its own reply.
+    t.conn.receive('gameState', state(3, [wev(3, 'turnEnded', { player: 'self' })], { replies: [{ requestId: endTurnId, ok: true }], replyTo: endTurnId }));
+    expect(t.messages.at(-1)).toMatchObject({ type: 'batch', accepted: ['e1'] });
+    expect(t.clock.pending).toBe(0);
+  });
+
+  it('releases the timers of moves in flight on close', () => {
+    const t = ready({}, true);
+    t.conn.send(play('p1'));
+    t.conn.send({ type: 'endTurn', intentId: 'e1' });
+    expect(t.clock.pending).toBe(2);
+    t.conn.close();
+    expect(t.clock.pending).toBe(0);
+  });
+
+  it('says the game ended while away when the server has no game to return to (M3)', () => {
+    const t = ready();
+    t.conn.setLink('reconnecting');
+    t.conn.setLink('reconnectFailed');
+    expect(t.messages.slice(-2)).toEqual([
+      { type: 'notice', message: 'The game ended while you were away.' },
+      { type: 'connection', status: 'reconnectFailed' },
+    ]);
   });
 
   it('does not take a resync answer for a refusal', () => {
