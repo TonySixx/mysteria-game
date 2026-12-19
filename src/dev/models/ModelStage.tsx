@@ -6,13 +6,8 @@ import { getCardArtUrlOrPlaceholder } from '../../lib/cardAssets';
 import { getCardArtFocus } from '../../lib/cardArtFocus';
 import { useModelGltf } from '../../scene/assets/useModel';
 import { createToonMaterial } from '../../scene/materials/toon';
-import { glbMeta, inspectModel, OUTLINE_SUFFIX, resolveRarity, type ModelInfo, type ViewName, type ViewerOptions } from './inspect';
+import { glbMeta, inspectModel, OUTLINE_SUFFIX, resolveRarity, SAMPLE_ART_KEY, type ModelInfo, type ViewName, type ViewerOptions } from './inspect';
 import { applyToggles, disposePrepared, prepareModel } from './prepare';
-
-/** Card art shown on `M_Art` faces (any real card works; this one is centred and colourful). */
-const SAMPLE_ART_KEY = 'fireElemental';
-const SAMPLE_ART = getCardArtUrlOrPlaceholder(SAMPLE_ART_KEY, 1024);
-const SAMPLE_FOCUS = getCardArtFocus(SAMPLE_ART_KEY);
 
 const VIEW_ANGLES: Record<ViewName, { azimuth: number; elevation: number }> = {
   orbit: { azimuth: 32, elevation: 24 },
@@ -86,7 +81,9 @@ export interface ModelStageProps {
 /** Renders one registered model with viewer materials, match lights, board disc and anchors. */
 export function ModelStage({ id, options, onInfo }: ModelStageProps) {
   const gltf = useModelGltf(id);
-  const art = useTexture(SAMPLE_ART, markSrgb);
+  const artKey = options.art ?? SAMPLE_ART_KEY;
+  const art = useTexture(getCardArtUrlOrPlaceholder(artKey, 1024), markSrgb);
+  const artFocus = useMemo(() => getCardArtFocus(artKey), [artKey]);
   const rarity = resolveRarity(options.rarity, id, glbMeta(gltf.scene).asset);
   const side = options.side;
   const prepared = useMemo(
@@ -98,9 +95,9 @@ export function ModelStage({ id, options, onInfo }: ModelStageProps) {
         rarity,
         side,
         artShape: glbMeta(gltf.scene).category === 'card' ? 'roundRect' : 'circle',
-        artFocus: SAMPLE_FOCUS,
+        artFocus,
       }),
-    [gltf.scene, options.mode, art, rarity, side],
+    [gltf.scene, options.mode, art, rarity, side, artFocus],
   );
   useEffect(() => () => disposePrepared(prepared), [prepared]);
   const info = useMemo(() => inspectModel(prepared), [prepared]);

@@ -3,23 +3,49 @@
  * stage lights and camera, for review against `remake-design/references/C/*.png` with
  * `npm run shot`.
  *
- *   &view=scene     battlefield test scene (default)
+ *   &view=game      the real piece GLBs (tokens, heroes, hero powers) in the reference layout (default)
+ *   &view=scene     battlefield stand-in built from primitives
  *   &view=gallery   every material slot on a primitive, outlines on
  *   &tier=low|medium|high   force a quality tier
+ *   &loseContext=1  lose the WebGL context after 2 s and restore it 1 s later (once): the
+ *                   "Restoring graphics…" overlay must clear and the scene come back
  */
+import { useThree } from '@react-three/fiber';
 import { useEffect, useState } from 'react';
+import { log } from '../../core/log';
 import { useQuality } from '../../quality/qualityStore';
 import { TIER_SETTINGS, type QualityTier } from '../../quality/tiers';
 import { CameraRig } from '../../scene/camera/CameraRig';
 import { CanvasHost } from '../../scene/canvas/CanvasHost';
 import { COLORS } from '../../ui/tokens';
-import { BattlefieldTest, MaterialGallery } from './LabScenes';
+import { BattlefieldTest, GameModels, MaterialGallery } from './LabScenes';
 
-type View = 'scene' | 'gallery';
+let contextProbed = false;
+
+/** `&loseContext=1`: one simulated GPU reset through WEBGL_lose_context. */
+function ContextLossProbe() {
+  const gl = useThree((s) => s.gl);
+  useEffect(() => {
+    if (contextProbed) return;
+    contextProbed = true;
+    const ext = gl.getContext().getExtension('WEBGL_lose_context');
+    if (!ext) return;
+    const lose = window.setTimeout(() => {
+      log.warn('render-lab', 'simulating context loss');
+      ext.loseContext();
+      window.setTimeout(() => ext.restoreContext(), 1000);
+    }, 2000);
+    return () => window.clearTimeout(lose);
+  }, [gl]);
+  return null;
+}
+
+type View = 'game' | 'scene' | 'gallery';
+const VIEWS: readonly View[] = ['game', 'scene', 'gallery'];
 
 export default function RenderLab() {
   const params = new URLSearchParams(window.location.search);
-  const [view, setView] = useState<View>(params.get('view') === 'gallery' ? 'gallery' : 'scene');
+  const [view, setView] = useState<View>(VIEWS.find((v) => v === params.get('view')) ?? 'game');
   const forced = params.get('tier');
   const tier = useQuality((s) => s.tier);
 
@@ -32,7 +58,8 @@ export default function RenderLab() {
       <CanvasHost>
         <color attach="background" args={[COLORS.voidIndigo]} />
         <CameraRig />
-        {view === 'gallery' ? <MaterialGallery /> : <BattlefieldTest />}
+        {params.get('loseContext') === '1' && <ContextLossProbe />}
+        {view === 'gallery' ? <MaterialGallery /> : view === 'scene' ? <BattlefieldTest /> : <GameModels />}
       </CanvasHost>
       <div
         style={{
@@ -45,7 +72,7 @@ export default function RenderLab() {
           color: '#F3F0FF',
         }}
       >
-        {(['scene', 'gallery'] as const).map((v) => (
+        {VIEWS.map((v) => (
           <button
             key={v}
             type="button"

@@ -372,7 +372,7 @@ function licenceSource(manifest) {
 
 function put(path, bytes) {
   const rel = relative(ROOT, path).replaceAll('\\', '/');
-  const same = existsSync(path) && hash(readFileSync(path)) === hash(bytes);
+  const same = existsSync(path) && hash(normalise(path, readFileSync(path))) === hash(normalise(path, bytes));
   if (same) {
     unchanged.push(rel);
     return;
@@ -394,6 +394,15 @@ function remove(path) {
   }
   rmSync(path);
   written.push(`${rel} (removed)`);
+}
+
+/**
+ * Text output compares without line endings: a checkout with core.autocrlf writes CRLF, which
+ * is the same content. Audio files compare byte for byte.
+ */
+function normalise(path, bytes) {
+  if (!/\.(ts|md)$/.test(path)) return bytes;
+  return Buffer.from(bytes.toString('utf8').replace(/\r\n/g, '\n'), 'utf8');
 }
 
 function hash(bytes) {
