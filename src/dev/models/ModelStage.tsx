@@ -1,15 +1,18 @@
 import { Html, OrbitControls, useTexture } from '@react-three/drei';
-import { useFrame, useThree, type RootState } from '@react-three/fiber';
+import { useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type ComponentRef } from 'react';
 import { Box3, MathUtils, SRGBColorSpace, Sphere, Vector3, type Object3D, type PerspectiveCamera, type Texture } from 'three';
-import { getCardArtUrl } from '../../lib/cardAssets';
-import { useModel } from '../../scene/assets/useModel';
+import { getCardArtUrlOrPlaceholder } from '../../lib/cardAssets';
+import { getCardArtFocus } from '../../lib/cardArtFocus';
+import { useModelGltf } from '../../scene/assets/useModel';
 import { createToonMaterial } from '../../scene/materials/toon';
-import { inspectModel, OUTLINE_SUFFIX, type ModelInfo, type ViewName, type ViewerOptions } from './inspect';
-import { applyToggles, disposePrepared, outlineResolution, prepareModel } from './prepare';
+import { glbMeta, inspectModel, OUTLINE_SUFFIX, resolveRarity, type ModelInfo, type ViewName, type ViewerOptions } from './inspect';
+import { applyToggles, disposePrepared, prepareModel } from './prepare';
 
 /** Card art shown on `M_Art` faces (any real card works; this one is centred and colourful). */
-const SAMPLE_ART = getCardArtUrl('fireElemental') ?? getCardArtUrl('earthGolem') ?? '';
+const SAMPLE_ART_KEY = 'fireElemental';
+const SAMPLE_ART = getCardArtUrlOrPlaceholder(SAMPLE_ART_KEY, 1024);
+const SAMPLE_FOCUS = getCardArtFocus(SAMPLE_ART_KEY);
 
 const VIEW_ANGLES: Record<ViewName, { azimuth: number; elevation: number }> = {
   orbit: { azimuth: 32, elevation: 24 },
@@ -20,10 +23,6 @@ const VIEW_ANGLES: Record<ViewName, { azimuth: number; elevation: number }> = {
 
 function markSrgb(texture: Texture | Texture[]): void {
   for (const t of Array.isArray(texture) ? texture : [texture]) t.colorSpace = SRGBColorSpace;
-}
-
-function trackResolution(state: RootState): void {
-  outlineResolution.value.set(state.size.width * state.viewport.dpr, state.size.height * state.viewport.dpr);
 }
 
 /** Match lighting (ARCHITECTURE §6.7): warm key, teal/magenta rims, violet/slate fill. */
@@ -38,11 +37,12 @@ function MatchLights() {
   );
 }
 
-function BoardDisc({ radius }: { radius: number }) {
+/** Board-stone disc under the model; lowered to the model's base for centre-pivot models (cards). */
+function BoardDisc({ radius, y }: { radius: number; y: number }) {
   const material = useMemo(() => createToonMaterial({ color: '#B9BFD3', rim: null }), []);
   useEffect(() => () => material.dispose(), [material]);
   return (
-    <mesh rotation-x={-Math.PI / 2} position-y={-0.002} material={material}>
+    <mesh rotation-x={-Math.PI / 2} position-y={y - 0.002} material={material}>
       <circleGeometry args={[radius, 96]} />
     </mesh>
   );
@@ -85,9 +85,23 @@ export interface ModelStageProps {
 
 /** Renders one registered model with viewer materials, match lights, board disc and anchors. */
 export function ModelStage({ id, options, onInfo }: ModelStageProps) {
-  const gltf = useModel(id);
+  const gltf = useModelGltf(id);
   const art = useTexture(SAMPLE_ART, markSrgb);
-  const prepared = useMemo(() => prepareModel(gltf.scene, { mode: options.mode, art, outlineWidthPx: 2 }), [gltf.scene, options.mode, art]);
+  const rarity = resolveRarity(options.rarity, id, glbMeta(gltf.scene).asset);
+  const side = options.side;
+  const prepared = useMemo(
+    () =>
+      prepareModel(gltf.scene, {
+        mode: options.mode,
+        art,
+        outlineWidthPx: 2,
+        rarity,
+        side,
+        artShape: glbMeta(gltf.scene).category === 'card' ? 'roundRect' : 'circle',
+        artFocus: SAMPLE_FOCUS,
+      }),
+    [gltf.scene, options.mode, art, rarity, side],
+  );
   useEffect(() => () => disposePrepared(prepared), [prepared]);
   const info = useMemo(() => inspectModel(prepared), [prepared]);
   useEffect(() => onInfo(info), [info, onInfo]);
@@ -111,8 +125,6 @@ export function ModelStage({ id, options, onInfo }: ModelStageProps) {
   const getState = useThree((s) => s.get);
   const size = useThree((s) => s.size);
   const controls = useRef<ComponentRef<typeof OrbitControls>>(null);
-
-  useFrame(trackResolution);
 
   useEffect(() => {
     const camera = getState().camera as PerspectiveCamera;
@@ -142,7 +154,7 @@ export function ModelStage({ id, options, onInfo }: ModelStageProps) {
     <>
       <color attach="background" args={['#120F2E']} />
       <MatchLights />
-      <BoardDisc radius={Math.max(2.4, bounds.radius * 2.2)} />
+      <BoardDisc radius={Math.max(2.4, bounds.radius * 2.2)} y={Math.min(0, info.minY)} />
       <primitive object={prepared} />
       {options.anchors && <AnchorMarkers info={info} size={Math.max(0.02, bounds.radius * 0.035)} />}
       <OrbitControls ref={controls} makeDefault enableDamping autoRotate={options.spin} autoRotateSpeed={1.2} />

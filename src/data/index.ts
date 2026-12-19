@@ -44,7 +44,12 @@ export function getSessionStore(): SessionStore {
   return sessionStore;
 }
 
-/** Call when a match ended: gold, rank, stats, challenge progress, history and card backs changed. */
+/**
+ * Call when a match ended: gold, rank, stats, challenge progress, history and card backs may have
+ * changed. It takes no match summary on purpose — whether the game counted (short game, daily caps)
+ * or was recorded late (`delayed`) only changes what the server returns, so a plain re-read is right
+ * in every case.
+ */
 export function refreshAfterMatch(): void {
   resourceCache().invalidate(AFTER_MATCH_TAGS);
 }
