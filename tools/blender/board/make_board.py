@@ -1,6 +1,6 @@
 """Builds the Arcane Sanctum battlefield (WP-ASSET-BATTLEFIELD) from scratch, deterministically:
 board.glb / board-lod1.glb (the play floor and its ley seam) and board-ruins.glb /
-board-ruins-lod1.glb (rim, ruins, crystal spires). Two assets because each asset may use one
+board-ruins-lod1.glb (island edge, ruins, crystal spires). Two assets because each asset may use one
 material per slot and both the floor and the ruins are painted `M_Unlit` surfaces.
 
     npm run assets:build -- board [--only make_board]
@@ -15,10 +15,13 @@ rendered at runtime by WP-BOARD.
 
 Parts (game coordinates, ARCHITECTURE.md §6.1; layout in board_layout.py):
 - `board__floor`   flat floor with the painted flagstone texture (paint_floor.py), `M_Unlit`.
-- `board-ruins__rim` rim blocks, back wall and terrace, crystal plinths, ruined arches and
-                   pillars, rubble, the rocky underside and the platform body. Painted light is
-                   baked by Cycles into one atlas (`M_Unlit`); gold bands use `M_Gold`.
-- `board-ruins__spires` the two big teal crystal spires and their small crystals (`M_Crystal_Teal`).
+- `board-ruins__rim` the floating-island edge (low border slabs, blocky cliff steps, hanging
+                   underside, broken-off corner slabs), the crystal base blocks, the ruined arches
+                   and pillars and the platform body. Painted light is baked by Cycles into
+                   COLOR_0 (per corner, no atlas); `M_Unlit` multiplies it with a tiling rock
+                   detail texture (box UVs). Gold bands use `M_Gold`.
+- `board-ruins__spires` the two slender teal crystal spires and their small crystals (`M_Crystal_Teal`).
+- `board-ruins__glow` teal light pools on the stone round the spires (`M_Glow`, radial falloff).
 - `board__leySelf` / `board__leyOpponent` the ley seam halves and their side cracks (UV0.u = 0
                    at the outer end, flowing toward the centre; side cracks flow away from it).
 - `board__leyGlow` soft additive halo strips along the seam (`M_Glow`; the texture's left
@@ -47,7 +50,7 @@ from mathutils import Vector  # noqa: E402
 
 import board_geo as G  # noqa: E402
 import board_layout as L  # noqa: E402
-from _lib import Asset, begin, colors, lod, materials, mesh  # noqa: E402
+from _lib import Asset, begin, colors, lod, materials, mesh, uv  # noqa: E402
 from paint_floor import paint_floor  # noqa: E402
 from paint_lib import blur, from_blender_pixels, resize_bilinear, to_blender_pixels  # noqa: E402
 
@@ -61,7 +64,6 @@ def extra_args(p):
     p.add_argument("--preview", default=None, help="also render a preview PNG from the game camera")
     p.add_argument("--no-export", action="store_true")
     p.add_argument("--floor-size", type=int, default=2048)
-    p.add_argument("--atlas-size", type=int, default=2048)
     p.add_argument("--dump", default=None, help="write the floor/atlas PNGs to this folder for review")
 
 
@@ -194,7 +196,9 @@ def mix(nodes, links, blend, fac, a, b):
 
 
 def bake_stone_material():
-    """Procedural painterly stone for the Cycles bake (albedo; light comes from the scene)."""
+    """Painterly stone for the Cycles vertex-colour bake (albedo; light comes from the scene).
+    Only low-frequency detail: the per-vertex bake cannot hold cracks, the tiling detail texture
+    of M_Unlit brings them at runtime."""
     mat = node_material("BAKE_Stone")
     nt = mat.node_tree
     nodes, links = nt.nodes, nt.links
@@ -206,62 +210,44 @@ def bake_stone_material():
     attr_k.attribute_name = "kind"
     ramp = nodes.new("ShaderNodeValToRGB")
     els = ramp.color_ramp.elements
-    els[0].color = (*hexc("#3F45A6"), 1)
-    els[1].color = (*hexc("#5550AE"), 1)
+    els[0].color = (*hexc("#565E82"), 1)  # cool grey-blue slate (reference), tile-to-tile variation
+    els[1].color = (*hexc("#6C7292"), 1)
     e = els.new(0.5)
-    e.color = (*hexc("#4850AC"), 1)
+    e.color = (*hexc("#606A8C"), 1)
     links.new(attr_t.outputs["Fac"], ramp.inputs["Fac"])
-    base = mix(nodes, links, "MIX", attr_k.outputs["Fac"], ramp.outputs["Color"], hexc("#463E82"))
-    # deeper stone sinks into violet shade toward the void (reads as depth below the rim)
+    base = mix(nodes, links, "MIX", attr_k.outputs["Fac"], ramp.outputs["Color"], hexc("#4C4A78"))  # rock: deeper violet
+    # deeper stone sinks into violet shade toward the void (the dark underside of the island)
     pos = nodes.new("ShaderNodeNewGeometry")
     sep = nodes.new("ShaderNodeSeparateXYZ")
     links.new(pos.outputs["Position"], sep.inputs["Vector"])
     depth = nodes.new("ShaderNodeMapRange")
-    depth.inputs["From Min"].default_value = -2.0
-    depth.inputs["From Max"].default_value = 0.1
-    depth.inputs["To Min"].default_value = 0.38
+    depth.inputs["From Min"].default_value = -2.6
+    depth.inputs["From Max"].default_value = 0.05
+    depth.inputs["To Min"].default_value = 0.28
     depth.inputs["To Max"].default_value = 1.0
     links.new(sep.outputs["Z"], depth.inputs["Value"])
-    comb0 = nodes.new("ShaderNodeCombineColor")
-    for i in range(3):
-        links.new(depth.outputs["Result"], comb0.inputs[i])
-    base = mix(nodes, links, "MULTIPLY", 1.0, base, comb0.outputs["Color"])
+    shade = mix(nodes, links, "MIX", depth.outputs["Result"], hexc("#2A2350"), base)
     noise = nodes.new("ShaderNodeTexNoise")
-    noise.inputs["Scale"].default_value = 2.4
-    noise.inputs["Detail"].default_value = 4.0
-    noise.inputs["Roughness"].default_value = 0.55
+    noise.inputs["Scale"].default_value = 1.3
+    noise.inputs["Detail"].default_value = 2.0
     mott = nodes.new("ShaderNodeMapRange")
-    mott.inputs["To Min"].default_value = 0.78
-    mott.inputs["To Max"].default_value = 1.18
+    mott.inputs["To Min"].default_value = 0.84
+    mott.inputs["To Max"].default_value = 1.12
     links.new(noise.outputs["Fac"], mott.inputs["Value"])
     comb = nodes.new("ShaderNodeCombineColor")
     for i in range(3):
         links.new(mott.outputs["Result"], comb.inputs[i])
-    mottled = mix(nodes, links, "MULTIPLY", 1.0, base, comb.outputs["Color"])
-    # worn, lighter convex edges (pointiness)
+    mottled = mix(nodes, links, "MULTIPLY", 1.0, shade, comb.outputs["Color"])
+    # warm, sand-coloured wear on convex edges (reference)
     geo = nodes.new("ShaderNodeNewGeometry")
     edge = nodes.new("ShaderNodeMapRange")
-    edge.inputs["From Min"].default_value = 0.53
-    edge.inputs["From Max"].default_value = 0.62
+    edge.inputs["From Min"].default_value = 0.52
+    edge.inputs["From Max"].default_value = 0.6
     edge.inputs["To Min"].default_value = 0.0
-    edge.inputs["To Max"].default_value = 0.24
+    edge.inputs["To Max"].default_value = 0.42
     links.new(geo.outputs["Pointiness"], edge.inputs["Value"])
-    worn = mix(nodes, links, "SCREEN", edge.outputs["Result"], mottled, hexc("#D8DCF4"))
-    # thin cracks
-    vor = nodes.new("ShaderNodeTexVoronoi")
-    vor.feature = "DISTANCE_TO_EDGE"
-    vor.inputs["Scale"].default_value = 1.4
-    crack = nodes.new("ShaderNodeMapRange")
-    crack.inputs["From Min"].default_value = 0.0
-    crack.inputs["From Max"].default_value = 0.022
-    crack.inputs["To Min"].default_value = 0.45
-    crack.inputs["To Max"].default_value = 1.0
-    links.new(vor.outputs["Distance"], crack.inputs["Value"])
-    comb2 = nodes.new("ShaderNodeCombineColor")
-    for i in range(3):
-        links.new(crack.outputs["Result"], comb2.inputs[i])
-    cracked = mix(nodes, links, "MULTIPLY", 0.7, worn, comb2.outputs["Color"])
-    links.new(cracked, bsdf.inputs["Base Color"])
+    worn = mix(nodes, links, "MIX", edge.outputs["Result"], mottled, hexc("#C9B48E"))
+    links.new(worn, bsdf.inputs["Base Color"])
     return mat
 
 
@@ -282,7 +268,7 @@ def setup_bake_lights():
         world.use_nodes = True
     bg = next(n for n in world.node_tree.nodes if n.type == "BACKGROUND")
     bg.inputs["Color"].default_value = (*hexc("#3A2E7A"), 1)
-    bg.inputs["Strength"].default_value = 0.25
+    bg.inputs["Strength"].default_value = 0.32
 
     def add_light(name, kind, energy, color, loc_game, target_game=(0, 0, 0), size=None, angle=None):
         ld = bpy.data.lights.new(name, kind)
@@ -299,11 +285,11 @@ def setup_bake_lights():
         ob.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
         return ob
 
-    # key: soft warm light from above, a little from behind and the left (tops lit, fronts in half shade)
-    add_light("Key", "SUN", 4.0, hexc("#F6F0FF"), (-4.0, 20.0, -7.0), angle=math.radians(14))
+    # key: soft light from the upper front-left (reference: lit tops and pillar fronts, shaded right sides)
+    add_light("Key", "SUN", 3.3, hexc("#F6F0FF"), (-7.0, 16.0, 7.0), angle=math.radians(14))
     # teal fill from the player's side and magenta rim from the opponent's side (style bible §1.3)
-    add_light("FillTeal", "AREA", 450.0, hexc("#5FD8E8"), (0.0, 7.0, 18.0), size=14.0)
-    add_light("RimMagenta", "AREA", 420.0, hexc("#E06CD8"), (0.0, 9.0, -18.0), size=14.0)
+    add_light("FillTeal", "AREA", 150.0, hexc("#5FD8E8"), (0.0, 7.0, 18.0), size=14.0)
+    add_light("RimMagenta", "AREA", 180.0, hexc("#E06CD8"), (0.0, 9.0, -18.0), size=14.0)
 
 
 def cycles_setup(samples, gpu):
@@ -404,97 +390,84 @@ def build_body():
     return bm
 
 
-def build_rim(rng: random.Random):
-    """Rim blocks around the floor outline, the raised back wall, the front courses, terrace."""
+def build_island_edge(rng: random.Random):
+    """Floating-island edge (reference): a low border band of irregular flat slabs around the
+    floor, blocky cliff faces stepping down and in under it, and broken pieces at the corners.
+    Everything stays low so the nebula shows all round and the hand reads over the front edge."""
     dst = bmesh.new()
     poly = L.floor_outline()
-    spires = [(s[0], s[1]) for s in L.CRYSTAL_SPIRES]
-    for (px, pz), (nx, nz), (tx, tz), seglen in G.outward_samples(poly, 1.35):
-        if any(math.hypot(px - sx, pz - sz) < 1.2 for sx, sz in spires):
-            continue
-        back = pz < L.FLOOR_BACK + 0.4
-        front = pz > L.FLOOR_FRONT - 0.4
-        r = rng.random()
-        if r < 0.04:
-            continue  # a missing block
-        length = seglen * rng.uniform(0.9, 1.02)
-        depth = rng.uniform(0.85, 1.2)
-        if back:
-            top = rng.uniform(0.32, 0.66)
-        elif front:
-            top = rng.uniform(0.03, 0.12)
-        else:
-            top = rng.uniform(0.08, 0.3)
-        corner = front and abs(px) > 3.6
-        bottom = -0.75 if corner else -1.4 if front else -0.95
-        fallen = r > 0.93
-        if fallen:
-            top -= 0.25
-        height = top - bottom
-        cx = px + nx * (depth / 2 - 0.14)
-        cz = pz + nz * (depth / 2 - 0.14)
-        yaw = -math.atan2(tz, tx) + rng.uniform(-0.06, 0.06)
-        lean = rng.uniform(-0.04, 0.04) + (0.16 if fallen else 0.0)
-        bm = G.chunky_block(rng, (length, height, depth), bevel=0.045, segments=1, chips=rng.randint(0, 2))
-        m = G.game_matrix((cx, bottom + height / 2, cz), (0.0, yaw, 0.0)) @ G.game_matrix((0, 0, 0), (lean, 0.0, 0.0))
-        piece(dst, bm, m, rng.random())
-        if front and abs(px) < 3.2 and rng.random() < 0.85:
-            l2 = seglen * rng.uniform(0.7, 1.1)
-            h2 = rng.uniform(0.7, 1.0)
-            d2 = rng.uniform(0.7, 1.0)
-            ox = px + nx * (depth * 0.55 + d2 / 2 - 0.3) + tx * rng.uniform(-0.3, 0.3)
-            oz = pz + nz * (depth * 0.55 + d2 / 2 - 0.3) + tz * rng.uniform(-0.3, 0.3)
-            bm = G.chunky_block(rng, (l2, h2, d2), bevel=0.08, segments=2, chips=1)
-            m = G.game_matrix((ox, -1.25 - h2 / 2 + rng.uniform(-0.15, 0.1), oz), (rng.uniform(-0.06, 0.06), yaw + rng.uniform(-0.1, 0.1), 0.0))
-            piece(dst, bm, m, rng.random())
-    # back terrace behind the wall (the ruins stand on it)
-    x = L.FLOOR_LEFT + 1.4
-    while x < L.FLOOR_RIGHT - 0.6:
-        w = rng.uniform(1.2, 1.9)
-        zc = L.FLOOR_BACK - rng.uniform(1.55, 1.8)
-        depth = rng.uniform(1.6, 2.2)
-        top = rng.uniform(0.18, 0.32)
-        if rng.random() > 0.08:
-            bm = G.chunky_block(rng, (w * 0.97, top + 0.9, depth), bevel=0.08, segments=2, chips=rng.randint(0, 2))
-            m = G.game_matrix((x + w / 2, top - (top + 0.9) / 2, zc), (0.0, rng.uniform(-0.05, 0.05), 0.0))
-            piece(dst, bm, m, rng.random())
-        x += w
+    for (px, pz), (nx, nz), (tx, tz), seglen in G.outward_samples(poly, 1.05):
+        yaw = -math.atan2(tz, tx) + rng.uniform(-0.05, 0.05)
+        front = pz > L.FLOOR_FRONT - 0.5
+        if rng.random() < 0.1:
+            continue  # a slab broken out of the band
+        # border slabs: tops just above the floor, irregular widths and lengths, sometimes split in
+        # two, jagged outer edge (chips, yaw jitter); the front band is narrower, lower and darker
+        width = rng.uniform(0.45, 0.6) if front else rng.uniform(0.6, 1.1)
+        top = rng.uniform(-0.01, 0.03) if front else rng.uniform(0.0, 0.08)
+        thick = rng.uniform(0.3, 0.45)
+        parts = 2 if rng.random() < 0.35 else 1
+        for k in range(parts):
+            length = seglen / parts * rng.uniform(0.8, 1.05)
+            along = (k - (parts - 1) / 2) * seglen / parts + rng.uniform(-0.06, 0.06)
+            w = width * rng.uniform(0.8, 1.15)
+            slab = G.chunky_block(rng, (length, thick, w), bevel=0.03, segments=1, chips=rng.randint(1, 3))
+            cx = px + tx * along + nx * (w / 2 - 0.1)
+            cz = pz + tz * along + nz * (w / 2 - 0.1)
+            tilt = rng.uniform(-0.05, 0.05)
+            tint = rng.uniform(0.0, 0.45) if front else rng.random()
+            piece(dst, slab, G.game_matrix((cx, top - thick / 2, cz), (0.0, yaw + rng.uniform(-0.1, 0.1), 0.0)) @ G.game_matrix((0, 0, 0), (tilt, 0.0, tilt)), tint, kind=0.6 if front else 0.0)
+        # cliff block under the slab, its face a little in front of or behind the slab edge
+        h = rng.uniform(0.75, 1.3)
+        d = rng.uniform(0.45, 0.85)
+        off = width - 0.12 - d / 2 + rng.uniform(-0.2, 0.12)
+        block = G.chunky_block(rng, (length * rng.uniform(0.75, 1.02), h, d), bevel=0.05, segments=1, chips=rng.randint(1, 3))
+        y = top - thick - h / 2 + rng.uniform(0.02, 0.12)
+        piece(dst, block, G.game_matrix((px + nx * off, y, pz + nz * off), (0.0, yaw + rng.uniform(-0.08, 0.08), 0.0)), rng.random(), kind=0.5)
+        # a lower step further in (the island narrows toward the void)
+        if rng.random() < 0.7:
+            h2 = rng.uniform(0.6, 1.1)
+            d2 = rng.uniform(0.5, 0.8)
+            off2 = off - rng.uniform(0.25, 0.5)
+            block = G.chunky_block(rng, (length * rng.uniform(0.6, 0.95), h2, d2), bevel=0.05, segments=1, chips=2)
+            y2 = y - h / 2 - h2 / 2 + rng.uniform(0.0, 0.15)
+            piece(dst, block, G.game_matrix((px + nx * off2, y2, pz + nz * off2), (rng.uniform(-0.06, 0.06), yaw + rng.uniform(-0.12, 0.12), 0.0)), rng.random(), kind=0.8)
     return dst
 
 
-PLINTH_TOP = 0.5
-
-
-def build_plinth(dst, rng, x, z):
-    """Low octagonal crystal plinth with gold bands and a crown of broken stones; its top sits at
-    PLINTH_TOP so the whole crystal stays in view at the top of the 16:9 frame (reference)."""
-    for (r, y0, h, rot) in ((0.82, -1.2, 1.45, 0.0), (0.7, 0.25, PLINTH_TOP - 0.25, 0.2)):
-        bm = G.prism(8, r, h, top_radius=r * 0.97, y0=y0, rot=rot)
-        bmesh.ops.bevel(bm, geom=list(bm.edges), offset=0.04, segments=1, affect="EDGES", clamp_overlap=True)
-        piece(dst, bm, G.game_matrix((x, 0.0, z)), rng.random())
-    piece(dst, G.prism(8, 0.84, 0.08, y0=0.1, rot=0.0), G.game_matrix((x, 0.0, z)), 0.5, mat_index=GOLD)
-    piece(dst, G.prism(8, 0.72, 0.05, y0=PLINTH_TOP - 0.06, rot=0.2), G.game_matrix((x, 0.0, z)), 0.5, mat_index=GOLD)
-    for k in range(6):
-        a = k * 2 * math.pi / 6 + rng.uniform(-0.2, 0.2)
-        h = rng.uniform(0.22, 0.45)
-        bm = G.chunky_block(rng, (rng.uniform(0.3, 0.42), h, rng.uniform(0.24, 0.34)), bevel=0.04, segments=1, chips=1)
-        m = G.game_matrix((x + math.cos(a) * 0.56, PLINTH_TOP + h / 2 - 0.06, z + math.sin(a) * 0.56), (0.0, -a, 0.0)) @ G.game_matrix(
-            (0, 0, 0), (0.0, 0.0, rng.uniform(0.05, 0.25))
+def build_crystal_base(dst, rng, x, z):
+    """Rough squarish stone block with a gold band and broken stones round the crystal foot
+    (reference), its top at CRYSTAL_BASE_TOP."""
+    top = L.CRYSTAL_BASE_TOP
+    yaw = rng.uniform(-0.3, 0.3) + math.pi / 4
+    h = top + 0.9
+    block = G.chunky_block(rng, (1.05, h, 0.95), bevel=0.05, segments=1, chips=3)
+    piece(dst, block, G.game_matrix((x, top - h / 2, z), (0.0, yaw, 0.0)), 0.1, kind=0.45)
+    band = G.chunky_block(rng, (1.09, 0.06, 0.99), bevel=0.01, segments=1, chips=0)
+    piece(dst, band, G.game_matrix((x, top - 0.12, z), (0.0, yaw, 0.0)), 0.5, mat_index=GOLD)
+    for k in range(5):
+        a = yaw + k * 2 * math.pi / 5 + rng.uniform(-0.25, 0.25)
+        hh = rng.uniform(0.18, 0.38)
+        stone = G.chunky_block(rng, (rng.uniform(0.22, 0.34), hh, rng.uniform(0.18, 0.28)), bevel=0.03, segments=1, chips=1)
+        m = G.game_matrix((x + math.cos(a) * 0.36, top + hh / 2 - 0.05, z + math.sin(a) * 0.36), (0.0, -a, 0.0)) @ G.game_matrix(
+            (0, 0, 0), (0.0, 0.0, rng.uniform(0.05, 0.3))
         )
-        piece(dst, bm, m, rng.random())
+        piece(dst, stone, m, rng.random())
 
 
 def build_spire_crystals(rng, x, z, height, lean_x, lean_z, yaw):
+    """One tall slender spire with a few small crystals at its foot (reference)."""
     out = bmesh.new()
+    top = L.CRYSTAL_BASE_TOP
     main = G.crystal(rng, height, 0.34, sides=6)
-    G.transform_bm(main, G.game_matrix((x, PLINTH_TOP - 0.05, z), (-lean_z, yaw, lean_x)))
+    G.transform_bm(main, G.game_matrix((x, top - 0.08, z), (-lean_z, yaw, lean_x)))
     G.merge_into(out, main)
-    for k in range(4):
-        a = yaw + k * 2 * math.pi / 4 + rng.uniform(-0.4, 0.4)
-        h = rng.uniform(0.7, 1.5) * (1.25 if k == 0 else 1.0)
-        c = G.crystal(rng, h, rng.uniform(0.15, 0.24), sides=5)
-        tilt = rng.uniform(0.35, 0.6)
-        G.transform_bm(c, G.game_matrix((x + math.cos(a) * 0.36, PLINTH_TOP - 0.04, z + math.sin(a) * 0.36), (math.sin(a) * tilt, rng.uniform(0, 6), -math.cos(a) * tilt)))
+    for k in range(3):
+        a = yaw + k * 2 * math.pi / 3 + rng.uniform(-0.5, 0.5)
+        h = rng.uniform(0.45, 0.85) * (1.3 if k == 0 else 1.0)
+        c = G.crystal(rng, h, rng.uniform(0.09, 0.14), sides=5)
+        tilt = rng.uniform(0.3, 0.55)
+        G.transform_bm(c, G.game_matrix((x + math.cos(a) * 0.2, top - 0.05, z + math.sin(a) * 0.2), (math.sin(a) * tilt, rng.uniform(0, 6), -math.cos(a) * tilt)))
         G.merge_into(out, c)
     return out
 
@@ -527,13 +500,23 @@ def build_column(dst, rng, x, z, height, broken, base_y=0.0, capital=True):
 
 
 def build_arch(dst, rng, x, z, width, height, yaw, broken_side):
+    """Ruined archway: built at the proportions of a 2.4-wide arch, then scaled to `width`."""
+    k = width / 2.4
+    unit = bmesh.new()
+    _build_arch_unit(unit, rng, 0.0, 0.0, 2.4, height / k, yaw, broken_side)
+    bmesh.ops.scale(unit, vec=Vector((k, k, k)), verts=unit.verts)
+    bmesh.ops.translate(unit, vec=Vector(L.to_blender(x, 0.02, z)), verts=unit.verts)
+    G.merge_into(dst, unit)
+
+
+def _build_arch_unit(dst, rng, x, z, width, height, yaw, broken_side):
     half = width / 2
     pillar_h = height - half * 0.85
     tops = []
     for side in (-1, 1):
         px = x + math.cos(yaw) * side * half
         pz = z - math.sin(yaw) * side * half
-        tops.append(build_column(dst, rng, px, pz, pillar_h, broken=False, base_y=0.25))
+        tops.append(build_column(dst, rng, px, pz, pillar_h, broken=False, base_y=0.0))
     spring = min(tops)
     n = 9
     r_in = half - 0.08
@@ -576,28 +559,27 @@ def build_underside(dst, rng):
 
 
 def build_rubble(dst, rng):
-    """Broken chunks on the rim and terrace, big detached slabs at the front corners."""
+    """Broken chunks lying on the border band, and slabs breaking off the front corners."""
     samples = G.outward_samples(L.floor_outline(), 0.9)
-    for _ in range(18):
+    for _ in range(14):
         (px, pz), (nx, nz), _t, _l = samples[rng.randrange(len(samples))]
-        if any(math.hypot(px - s[0], pz - s[1]) < 1.6 for s in L.CRYSTAL_SPIRES) or pz > L.FLOOR_FRONT - 0.6:
+        if any(math.hypot(px - s[0], pz - s[1]) < 1.4 for s in L.CRYSTAL_SPIRES) or pz > L.FLOOR_FRONT - 0.6:
             continue
-        s = rng.uniform(0.16, 0.36)
-        bm = G.chunky_block(rng, (s * rng.uniform(1, 1.8), s, s * rng.uniform(0.8, 1.4)), bevel=0.04, segments=1, chips=2)
-        off = rng.uniform(0.25, 0.9)
-        y = 0.4 if pz < L.FLOOR_BACK + 0.4 else 0.22
-        m = G.game_matrix((px + nx * off, y + s / 2, pz + nz * off), (rng.uniform(-0.4, 0.4), rng.uniform(0, 6), rng.uniform(-0.4, 0.4)))
+        sz = rng.uniform(0.12, 0.26)
+        bm = G.chunky_block(rng, (sz * rng.uniform(1, 1.8), sz, sz * rng.uniform(0.8, 1.4)), bevel=0.03, segments=1, chips=2)
+        off = rng.uniform(0.2, 0.55)
+        m = G.game_matrix((px + nx * off, 0.05 + sz / 2, pz + nz * off), (rng.uniform(-0.4, 0.4), rng.uniform(0, 6), rng.uniform(-0.4, 0.4)))
         piece(dst, bm, m, rng.random())
     for sx in (-1, 1):
         for k in range(2):
-            w = rng.uniform(0.8, 1.2)
-            h = rng.uniform(0.6, 0.9)
-            d = rng.uniform(0.6, 0.9)
-            bm = G.chunky_block(rng, (w, h, d), bevel=0.06, segments=1, chips=2)
-            cx = sx * (abs(L.FLOOR_LEFT if sx < 0 else L.FLOOR_RIGHT) + 0.9 + k * 0.8 + rng.uniform(-0.2, 0.2))
-            cz = L.FLOOR_FRONT - 2.0 + k * 1.1
-            m = G.game_matrix((cx, -1.3 - k * 0.9, cz), (rng.uniform(-0.25, 0.25), rng.uniform(-0.5, 0.5), sx * rng.uniform(0.1, 0.35)))
-            piece(dst, bm, m, rng.random())
+            w = rng.uniform(0.7, 1.1)
+            h = rng.uniform(0.35, 0.55)
+            d = rng.uniform(0.55, 0.8)
+            bm = G.chunky_block(rng, (w, h, d), bevel=0.04, segments=1, chips=2)
+            cx = sx * (abs(L.FLOOR_LEFT if sx < 0 else L.FLOOR_RIGHT) + 0.55 + k * 0.7)
+            cz = L.FLOOR_FRONT - 1.9 + k * 0.9
+            m = G.game_matrix((cx, -0.45 - k * 0.6, cz), (rng.uniform(-0.3, 0.3), rng.uniform(-0.5, 0.5), sx * rng.uniform(0.15, 0.4)))
+            piece(dst, bm, m, rng.random(), kind=0.4)
 
 
 def ribbon(points, half_width, side, lift):
@@ -686,58 +668,73 @@ def cull_hidden_faces(bm, max_down=-0.66):
     bmesh.ops.delete(bm, geom=dead, context="FACES")
 
 
-def paint_cliffs(obj):
-    """COLOR_0 of the rock under the platform: lit crowns, deep violet toward the void."""
-    colors.paint(obj, lambda co, n, p: _cliff_color(co.z, n.z))
-
-
-def _cliff_color(z, nz):
-    t = max(0.0, min(1.0, (z + 3.2) / 3.0))
-    k = 0.35 + 0.55 * t + 0.25 * max(0.0, nz)
-    return (min(1.0, k * 0.95), min(1.0, k * 0.92), min(1.0, k * 1.05), 1.0)
-
-
 # --------------------------------------------------------------------------------------------
 # bake
 # --------------------------------------------------------------------------------------------
 
 
-def bake_atlas(obj, size):
-    """Smart-UV the rim mesh into one atlas and bake diffuse (colour × direct+indirect light)."""
+DETAIL_MEAN = 0.86  # mean of the rock detail tile: COLOR_0 is divided by it so detail × light keeps the baked value
+
+
+def bake_vertex_light(obj, gold_index):
+    """Cycles DIFFUSE bake (colour × direct + indirect light) into the object's COLOR_0, per
+    corner, then a gentle shoulder. Gold faces keep only the light (M_Gold brings its colour)."""
+    colors.layer(obj)
     bpy.context.view_layer.objects.active = obj
     for o in bpy.context.view_layer.objects:
         o.select_set(o == obj)
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.003, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
-    bpy.ops.uv.pack_islands(margin=0.002, rotate=True)
-    bpy.ops.object.mode_set(mode="OBJECT")
-    img = bpy.data.images.new("BAKE_rim", size, size, alpha=False, float_buffer=True)
-    added = []
-    for mat in obj.data.materials:
-        if any(m is mat for m, _ in added):
-            continue
-        node = mat.node_tree.nodes.new("ShaderNodeTexImage")
-        node.image = img
-        mat.node_tree.nodes.active = node
-        added.append((mat, node))
     t = time.time()
     with bpy.context.temp_override(active_object=obj, selected_objects=[obj], selected_editable_objects=[obj]):
-        bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT", "COLOR"}, margin=6, use_clear=True, target="IMAGE_TEXTURES")
-    print(f"atlas bake {size}px: {time.time() - t:.1f}s")
-    for mat, node in added:
-        mat.node_tree.nodes.remove(node)
-    lin = from_blender_pixels(np.array(img.pixels[:], np.float32), size, size)[..., :3]
-    bpy.data.images.remove(img)
-    return lin
+        bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT", "COLOR"}, target="VERTEX_COLORS", use_clear=True)
+    print(f"vertex bake: {len(obj.data.loops)} corners in {time.time() - t:.1f}s")
+    attr = obj.data.color_attributes[colors.COLOR0]
+    n = len(attr.data)
+    c = np.empty(n * 4, np.float32)
+    attr.data.foreach_get("color", c)
+    c = c.reshape(n, 4)
+    rgb = c[:, :3] * 1.05
+    rgb = rgb / (1.0 + rgb * 0.55)
+    loop_mat = np.empty(len(obj.data.loops), np.int32)
+    poly_mat = np.empty(len(obj.data.polygons), np.int32)
+    obj.data.polygons.foreach_get("material_index", poly_mat)
+    for p in obj.data.polygons:
+        loop_mat[p.loop_start : p.loop_start + p.loop_total] = poly_mat[p.index]
+    lum = rgb @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    gold = loop_mat == gold_index
+    rgb[gold] = np.clip(lum[gold] * 2.4, 0.45, 1.0)[:, None]
+    rgb[~gold] = rgb[~gold] / DETAIL_MEAN
+    c[:, :3] = np.clip(rgb, 0.0, 1.0)
+    c[:, 3] = 1.0
+    attr.data.foreach_set("color", c.ravel())
 
 
-def grade_rim(lin):
-    """Linear bake → painted sRGB: light denoise, gentle shoulder (lit tops stay below bloom)."""
-    lin = blur(lin, 0.45)
-    x = lin * 1.05
-    x = x / (1.0 + x * 0.55)
-    return np.clip(linear_to_srgb(x), 0, 1)
+def rock_detail_image(detail, size=512):
+    """Tiling grey detail for the rim (cracks and grain of the painted stone), mean DETAIL_MEAN."""
+    lum = detail @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    lum = resize_bilinear(lum[..., None].repeat(3, 2), size, size)[..., 0]
+    lo, hi = np.percentile(lum, 2), np.percentile(lum, 98)
+    t = np.clip((lum - lo) / max(1e-4, hi - lo), 0, 1)
+    v = 0.6 + 0.4 * t
+    v = v * (DETAIL_MEAN / float(v.mean()))
+    rgb = np.clip(np.stack([v * 0.99, v * 1.0, v * 1.02], -1), 0, 1)
+    return image_from_array("T_board_rock_detail", linear_to_srgb(rgb))
+
+
+def build_glow_pools(coll):
+    """Soft teal light pools on the stone around each spire (M_Glow quads, radial falloff)."""
+    bm = bmesh.new()
+    uv = bm.loops.layers.uv.new("UVMap")
+    for (x, z, *_r) in L.CRYSTAL_SPIRES:
+        r = 1.6
+        vs = [bm.verts.new(L.to_blender(x + dx * r, 0.06, z + dz * r)) for dx, dz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        f = bm.faces.new(vs)
+        for loop, (u, v) in zip(f.loops, ((0, 0), (1, 0), (1, 1), (0, 1))):
+            loop[uv].uv = (u, v)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    for f in bm.faces:
+        if f.normal.z < 0:
+            f.normal_flip()
+    return G.obj_from_bm("ruins_glow", bm, coll)
 
 
 def glow_strip_image():
@@ -882,33 +879,37 @@ def main():
     coll = collection("build")
     rng = random.Random(20261219)
 
-    detail_path = os.path.join(TEX_DIR, "stone_detail.png")
-    detail = load_rgb(detail_path)
+    detail = load_rgb(os.path.join(TEX_DIR, "stone_detail.png"))
     painted = paint_floor(args.floor_size, detail)
     floor_img = image_from_array("T_board_floor", painted["albedo"])
     print(f"floor painted {painted['width']}x{painted['height']} ({time.time() - t0:.1f}s)")
 
     floor = build_floor(coll)
-    rim_bm = build_rim(rng)
-    cliff_bm = bmesh.new()  # rock under/around the platform: vertex-coloured M_Rock, not baked
+    rim_bm = build_island_edge(rng)
     for (x, z, *_r) in L.CRYSTAL_SPIRES:
-        build_plinth(rim_bm, rng, x, z)
+        build_crystal_base(rim_bm, rng, x, z)
     for (x, z, w, h, yaw, broken) in L.ARCHES:
         build_arch(rim_bm, rng, x, z, w, h, yaw, broken)
     for (x, z, h, broken) in L.PILLARS:
-        base = G.rock(rng, 1.0, squash=(1.2, 1.1, 1.0), detail=1)
-        piece(cliff_bm, base, G.game_matrix((x, -0.7, z), (0.0, rng.uniform(0, 6), 0.0)), 0.3, kind=1.0, mat_index=0)
-        build_column(rim_bm, rng, x, z, h, broken=broken, base_y=0.05, capital=not broken)
+        base = G.rock(rng, 0.95, squash=(1.2, 1.0, 1.0), detail=1)
+        piece(rim_bm, base, G.game_matrix((x, -0.85, z), (0.0, rng.uniform(0, 6), 0.0)), 0.3, kind=1.0)
+        col = bmesh.new()
+        build_column(col, rng, 0.0, 0.0, h / 1.25, broken=broken, base_y=0.0, capital=not broken)
+        bmesh.ops.scale(col, vec=Vector((1.25, 1.25, 1.25)), verts=col.verts)
+        bmesh.ops.translate(col, vec=Vector(L.to_blender(x, -0.05, z)), verts=col.verts)
+        G.merge_into(rim_bm, col)
     build_rubble(rim_bm, rng)
-    build_underside(cliff_bm, rng)
+    build_underside(rim_bm, rng)
     body = build_body()
     G.set_attr(body, "tint", 0.2)
-    G.set_attr(body, "kind", 0.7)
-    G.merge_into(cliff_bm, body)
-    G.set_material_index(cliff_bm, 0)
+    G.set_attr(body, "kind", 0.9)
+    G.set_material_index(body, STONE)
+    G.merge_into(rim_bm, body)
+    for f in rim_bm.faces:  # one painted stone surface; ROCK only differs through `kind`
+        if f.material_index == ROCK:
+            f.material_index = STONE
     cull_hidden_faces(rim_bm)
     rim = G.obj_from_bm("ruins_rim", rim_bm, coll)
-    cliffs = G.obj_from_bm("ruins_cliffs", cliff_bm, coll)
 
     spires_bm = bmesh.new()
     crng = random.Random(77)
@@ -917,45 +918,44 @@ def main():
     spires = G.obj_from_bm("ruins_spires", spires_bm, coll)
     for f in spires.data.polygons:
         f.use_smooth = False
+    pools = build_glow_pools(coll)
     ley = build_ley(coll)
     print(f"geometry built ({time.time() - t0:.1f}s)")
 
-    # ---- bake painted light into the rim atlas ----
+    # ---- bake painted light into the rim's vertex colours (no atlas texture) ----
     stone_bake = bake_stone_material()
     gold_bake = new_material("BAKE_Gold", color=hexc("#E8B54A"))
-    for m in (stone_bake, gold_bake, stone_bake):
+    for m in (stone_bake, gold_bake):
         rim.data.materials.append(m)
-    floor.data.materials.append(new_material("BAKE_Floor", image=floor_img))
-    spires.data.materials.append(emissive_material("BAKE_Crystal", hexc("#2EE6D6"), 3.0))
-    cliffs.data.materials.append(new_material("BAKE_Cliff", color=hexc("#3A3468")))
+    # flat floor colour for the bounce light: the rim bake does not depend on the floor painting
+    floor.data.materials.append(new_material("BAKE_Floor", color=hexc("#6A7090")))
+    spires.data.materials.append(emissive_material("BAKE_Crystal", hexc("#2EE6D6"), 4.0))  # teal spill on the stone
     seam_bake = emissive_material("BAKE_Seam", hexc("#C070E0"), 10.0)
     for name in ("leyOpponent", "leySelf"):
         ley[name].data.materials.append(seam_bake)
     ley["leyGlow"].hide_render = True
+    pools.hide_render = True
     setup_bake_lights()
     cycles_setup(args.samples, args.gpu)
-    lin = bake_atlas(rim, args.atlas_size)
-    atlas = grade_rim(lin)
-    atlas_img = image_from_array("T_board_ruins", atlas)
+    bake_vertex_light(rim, GOLD)
     ley["leyGlow"].hide_render = False
-    if args.dump:
-        os.makedirs(args.dump, exist_ok=True)
-        save_png(os.path.join(args.dump, "board_floor.png"), painted["albedo"])
-        save_png(os.path.join(args.dump, "board_ruins_atlas.png"), atlas)
-    # rock faces share the stone atlas: one primitive for the painted surface
-    for p in rim.data.polygons:
-        if p.material_index == ROCK:
-            p.material_index = STONE
+    pools.hide_render = False
     for a in ("tint", "kind"):
         if a in rim.data.attributes:
             rim.data.attributes.remove(rim.data.attributes[a])
+    uv.box(rim, scale=0.45)  # tiling rock detail
+    if args.dump:
+        os.makedirs(args.dump, exist_ok=True)
+        save_png(os.path.join(args.dump, "board_floor.png"), painted["albedo"])
 
     # ---- export materials (slots from src/scene/materials/slots.ts) ----
     glow_img = glow_strip_image()
+    detail_img = rock_detail_image(detail)
     m_floor = slot_material("M_Unlit.floor", image=floor_img)
-    m_ruins = slot_material("M_Unlit.ruins", image=atlas_img)
+    m_ruins = slot_material("M_Unlit.ruins", image=detail_img)
     m_gold = slot_material("M_Gold", "#F2C14E", extras={"shine": 0.6})
-    m_crystal = slot_material("M_Crystal_Teal", "#2EE6D6", extras={"intensity": 1.4, "pulse": 0.25})
+    m_crystal = slot_material("M_Crystal_Teal", "#2EE6D6", extras={"intensity": 2.0, "pulse": 0.25})
+    m_pool = slot_material("M_Glow.pool", "#2EE6D6", extras={"intensity": 0.55})
     m_ley_o = slot_material("M_Ley_Opponent", "#E83FCB", extras={"intensity": 0.8, "speed": 0.6})
     m_ley_s = slot_material("M_Ley_Self", "#2EE6D6", extras={"intensity": 0.8, "speed": 0.6})
     m_glow = slot_material("M_Glow", "#FFFFFF", image=glow_img, alpha_image=True, extras={"intensity": 0.4, "pulse": 0.3})
@@ -968,17 +968,15 @@ def main():
     set_mats(floor, [m_floor])
     set_mats(rim, [m_ruins, m_gold])
     set_mats(spires, [m_crystal])
-    m_rock = slot_material("M_Rock", "#4C4684")
-    set_mats(cliffs, [m_rock])
-    paint_cliffs(cliffs)
+    set_mats(pools, [m_pool])
     set_mats(ley["leyOpponent"], [m_ley_o])
     set_mats(ley["leySelf"], [m_ley_s])
     set_mats(ley["leyGlow"], [m_glow])
-    spire_tips = [gpos(s[0], PLINTH_TOP + s[2] * 0.55, s[1]) for s in L.CRYSTAL_SPIRES]
+    spire_tips = [gpos(s[0], L.CRYSTAL_BASE_TOP + s[2] * 0.6, s[1]) for s in L.CRYSTAL_SPIRES]
 
     if args.preview:
         pv = {}
-        objs = [floor, rim, spires, cliffs, *ley.values()]
+        objs = [floor, rim, spires, *ley.values()]
         saved = {o.name: list(o.data.materials) for o in objs}
         for o in objs:
             for i, m in enumerate(o.data.materials):
@@ -993,16 +991,14 @@ def main():
         print(f"done (no export) in {time.time() - t0:.1f}s")
         return
 
-    # ---- lod1 copies: same node names, half-size textures, decimated ruins ----
+    # ---- lod1 copies: same node names, half-size floor texture, decimated rim ----
     floor1_img = image_from_array("T_board_floor_lod1", resize_bilinear(painted["albedo"], painted["height"] // 2, painted["width"] // 2))
-    atlas1_img = image_from_array("T_board_ruins_lod1", resize_bilinear(atlas, args.atlas_size // 2, args.atlas_size // 2))
     floor1 = duplicate(floor, "floor.lod1")
     set_mats(floor1, [slot_material("M_Unlit.floorLod1", image=floor1_img)])
     ley1 = {k: duplicate(o, f"{k}.lod1") for k, o in ley.items()}
-    rim1 = lod.decimate(duplicate(rim, "rim.lod1"), 0.3)
-    set_mats(rim1, [slot_material("M_Unlit.ruinsLod1", image=atlas1_img), m_gold])
+    rim1 = lod.decimate(duplicate(rim, "rim.lod1"), 0.4)
     spires1 = duplicate(spires, "spires.lod1")
-    cliffs1 = lod.decimate(duplicate(cliffs, "cliffs.lod1"), 0.5)
+    pools1 = duplicate(pools, "glow.lod1")
 
     board = Asset("board", category="board")
     board.add("floor", floor)
@@ -1018,21 +1014,13 @@ def main():
     board1.anchor("seamCentre", gpos(0.0, 0.0, 0.0))
     board1.export(args, image_format="WEBP")
 
-    ruins = Asset("board-ruins", category="env-piece")
-    ruins.add("rim", rim)
-    ruins.add("spires", spires)
-    ruins.add("cliffs", cliffs)
-    ruins.anchor("spireLeft", spire_tips[0])
-    ruins.anchor("spireRight", spire_tips[1])
-    ruins.export(args, image_format="WEBP")
-
-    ruins1 = Asset("board-ruins-lod1", category="env-piece")
-    ruins1.add("rim", rim1)
-    ruins1.add("spires", spires1)
-    ruins1.add("cliffs", cliffs1)
-    ruins1.anchor("spireLeft", spire_tips[0])
-    ruins1.anchor("spireRight", spire_tips[1])
-    ruins1.export(args, image_format="WEBP")
+    for name, parts in (("board-ruins", (rim, spires, pools)), ("board-ruins-lod1", (rim1, spires1, pools1))):
+        ruins = Asset(name, category="env-piece", node_prefix="board-ruins")
+        for part, obj in zip(("rim", "spires", "glow"), parts):
+            ruins.add(part, obj)
+        ruins.anchor("spireLeft", spire_tips[0])
+        ruins.anchor("spireRight", spire_tips[1])
+        ruins.export(args, image_format="WEBP")
     print(f"done in {time.time() - t0:.1f}s")
 
 
