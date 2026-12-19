@@ -6,6 +6,7 @@ import { applyEvent } from '../../domain/reducer';
 import type { GameSnapshot } from '../../domain/snapshot';
 import type { InstanceId } from '../../domain/types';
 import type { EffectTiming } from '../../vfx/types';
+import { effectLookup, type EffectLookup } from './effectLookup';
 import { cue, type Cue, type CueMeta, type CueName, type FinalBlow } from '../cues';
 import { planNextBeat, type BeatRule, type CauseInfo, type OwnActionHint, type PlanContextBase, type PlannedBeat } from './planner';
 import { DEFAULT_POLICY, playbackRate, type PlaybackPolicy } from './policy';
@@ -61,9 +62,11 @@ export interface DirectorOptions {
   /** The own action the director was told to expect has been shown (or dropped). */
   onExpectationMet?: (hint: OwnActionHint) => void;
   /**
-   * Timing of a VFX effect by id. Injected (MatchController passes the VFX registry) so the
-   * director runs in plain Node; defaults to a fixed timing.
+   * Effect timings and per-card effect ids from the VFX layer. Injected (`match/react` builds it
+   * from the VFX registry) so the director runs in plain Node; missing parts use fixed defaults.
    */
+  effects?: Partial<EffectLookup>;
+  /** Shorthand for `effects.timing` (kept for existing callers). */
   effectTiming?: (id: string) => EffectTiming;
   policy?: Partial<PlaybackPolicy>;
   /** Wall clock in ms (visibility handling, gap timeout); injectable for tests. */
@@ -81,8 +84,7 @@ interface ActiveBeat {
 
 const EPSILON = 1e-6;
 const MAX_LOOP = 10_000;
-/** Fixed timing for effects when no registry is injected. */
-export const DEFAULT_EFFECT_TIMING: EffectTiming = { impactAt: 0.35, duration: 0.8, hold: 0.6 };
+export { DEFAULT_EFFECT_TIMING } from './effectLookup';
 /** Cues reduced motion drops (they move the camera or bend time). */
 const MOTION_CUES: ReadonlySet<CueName> = new Set<CueName>(['camera.shake', 'camera.focus', 'time.hitStop', 'time.slowMotion']);
 /** Seconds of 1× time for the rate to follow a backlog change (smooth speed-up / slow-down). */
@@ -109,7 +111,7 @@ export class Director {
   private readonly policy: PlaybackPolicy;
   private readonly opts: DirectorOptions;
   private readonly now: () => number;
-  private readonly timing: (id: string) => EffectTiming;
+  private readonly effects: EffectLookup;
 
   private presentedState: GameSnapshot;
   private authoritativeState: GameSnapshot;
@@ -139,7 +141,7 @@ export class Director {
     this.rules = opts.rules;
     this.policy = { ...DEFAULT_POLICY, ...opts.policy };
     this.now = opts.now ?? (() => performance.now());
-    this.timing = opts.effectTiming ?? (() => DEFAULT_EFFECT_TIMING);
+    this.effects = effectLookup({ ...opts.effects, ...(opts.effectTiming ? { timing: opts.effectTiming } : {}) });
     this.presentedState = opts.initial;
     this.authoritativeState = opts.initial;
     this.lastIngestedSeq = opts.initial.seq;
@@ -312,9 +314,12 @@ export class Director {
 
   // ---------------------------------------------------------------------------
 
-  /** Events waiting for a beat (a long beat already playing does not speed itself up). */
+  /** Actions waiting for their beats (see `PlaybackPolicy.backlog`); the beat playing is not counted. */
   private backlog(): number {
-    return this.queue.length;
+    if (this.queue.length === 0) return 0;
+    let roots = isRootEvent(this.queue[0]) ? 0 : 1;
+    for (const e of this.queue) if (isRootEvent(e)) roots += 1;
+    return Math.max(roots, Math.floor(this.queue.length / 6));
   }
 
   private targetRate(): number {
@@ -332,7 +337,7 @@ export class Director {
   private planContext(): PlanContextBase {
     return {
       presented: this.presentedState,
-      effectTiming: this.timing,
+      effects: this.effects,
       cause: (entity) => {
         if (entity === null) return undefined;
         return this.causes.get(typeof entity === 'string' ? entity : entityKey(entity));
@@ -474,8 +479,8 @@ export class Director {
       this.presentedChanged = true;
     }
     this.authoritativeDirty = false;
-    // The action is over: nothing can continue an old cause.
-    if (this.queue.length === 0) this.causes.clear();
+    // Causes stay open until the next root event: an attack wound up in one push resumes when its
+    // hits arrive in the next.
   }
 
   private clearExpectation(): void {

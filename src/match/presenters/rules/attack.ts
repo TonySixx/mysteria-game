@@ -1,6 +1,5 @@
 import { entityKey, sameEntity, type EntityRef, type TargetRef, type UnitRef } from '../../../domain/entities';
 import { primaryTarget, type GameEvent, type GameEventOf } from '../../../domain/events';
-import { cardEffects } from '../../../vfx/catalog/cardEffects';
 import { cue } from '../../cues';
 import type { BeatRule, BeatSpec, CauseInfo, PlanContext, TimedCue } from '../../director/planner';
 import { at, chainLength, composeChain, fx, lethalAccent } from '../compose';
@@ -75,7 +74,7 @@ function strikeBeat(attacker: UnitRef, target: TargetRef, chain: readonly GameEv
   const contact = firstFight >= 0 ? segment.commitAt[firstFight] : impactAt;
 
   const attackerFace = ctx.card(attacker.id);
-  const impactId = (attackerFace && cardEffects(attackerFace.name)?.attackImpact) ?? (heavy ? 'impact.heavy' : 'impact.melee');
+  const impactId = (attackerFace && ctx.effects.card(attackerFace.name)?.attackImpact) ?? (heavy ? 'impact.heavy' : 'impact.melee');
   const cues: TimedCue[] = [
     at(0, cue('unit.attack', { attacker, target, windup, impactAt: contact, duration: contact + TIMINGS.attack.recover, heavy, lethal, resume })),
     ...segment.cues,

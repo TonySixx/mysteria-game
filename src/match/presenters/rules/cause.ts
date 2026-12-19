@@ -1,7 +1,6 @@
 import { cardRef, entityKey, heroRef, sameEntity, type EntityRef, type TargetRef } from '../../../domain/entities';
 import { causeEntity, type GameEvent, type GameEventOf, type TargetMode } from '../../../domain/events';
 import type { Element, Side } from '../../../domain/types';
-import { cardEffects, castEffectFor, heroPowerEffects } from '../../../vfx/catalog/cardEffects';
 import type { EffectId } from '../../../vfx/types';
 import { cue } from '../../cues';
 import type { BeatRule, BeatSpec, CauseInfo, PlanContext, TimedCue } from '../../director/planner';
@@ -41,15 +40,15 @@ function lookOf(e: CauseEvent, ctx: PlanContext): CauseLook {
       return {
         kind: 'spell',
         name: e.card.name,
-        element: elementOfCard(e.card.name),
+        element: elementOfCard(ctx.effects, e.card.name),
         caster: e.card.instanceId !== null ? cardRef(e.side, e.card.instanceId) : heroRef(e.side),
-        castId: cardEffects(e.card.name)?.cast ?? null,
+        castId: ctx.effects.card(e.card.name)?.cast ?? null,
         side: e.side,
         target: e.target ?? null,
         targetMode: e.targetMode ?? null,
       };
     case 'heroAbilityUsed': {
-      const fxs = heroPowerEffects(e.heroId);
+      const fxs = ctx.effects.heroPower(e.heroId);
       return {
         kind: 'heroPower',
         name: e.abilityName ?? ctx.presented.players[e.side].hero.ability.name,
@@ -65,9 +64,9 @@ function lookOf(e: CauseEvent, ctx: PlanContext): CauseLook {
       return {
         kind: 'secret',
         name: e.secret.name,
-        element: elementOfCard(e.secret.name),
+        element: elementOfCard(ctx.effects, e.secret.name),
         caster: heroRef(e.side),
-        castId: cardEffects(e.secret.name)?.cast ?? null,
+        castId: ctx.effects.card(e.secret.name)?.cast ?? null,
         side: e.side,
         target: null,
         targetMode: null,
@@ -77,9 +76,9 @@ function lookOf(e: CauseEvent, ctx: PlanContext): CauseLook {
       return {
         kind: 'trigger',
         name: e.name,
-        element: e.trigger === 'curse' ? 'shadow' : elementOfCard(face?.name ?? e.name),
+        element: e.trigger === 'curse' ? 'shadow' : elementOfCard(ctx.effects, face?.name ?? e.name),
         caster: e.source,
-        castId: (face && cardEffects(face.name)?.cast) ?? null,
+        castId: (face && ctx.effects.card(face.name)?.cast) ?? null,
         side: e.source.side,
         target: e.target ?? null,
         targetMode: e.targetMode ?? null,
@@ -161,8 +160,8 @@ export const causeRule: BeatRule = {
     let start = castAt;
 
     if (aimed.length > 0 && boardEffects.some((e) => aimed.some((t) => entityKey(t) === entityKeyOfTarget(e)))) {
-      effectId = look.castId ?? (head.type === 'triggered' ? `projectile.${look.element}` : castEffectFor(look.name, look.element));
-      const timing = ctx.effectTiming(effectId);
+      effectId = look.castId ?? `projectile.${look.element}`;
+      const timing = ctx.effects.timing(effectId);
       if (sequential) {
         // The same target is hit again (Magic Arrows…): one projectile per hit, one after another.
         perHit = { effectId, lead: timing.impactAt, source: look.caster };

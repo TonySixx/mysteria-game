@@ -2,7 +2,6 @@ import { isHiddenCard, type HandCard } from '../../../domain/cards';
 import { cardRef, heroRef, unitRef } from '../../../domain/entities';
 import type { GameEventOf } from '../../../domain/events';
 import type { Rarity } from '../../../domain/types';
-import { cardEffects } from '../../../vfx/catalog/cardEffects';
 import type { EffectId } from '../../../vfx/types';
 import { cue, type SummonTier } from '../../cues';
 import type { BeatRule, BeatSpec, PlanContext, TimedCue } from '../../director/planner';
@@ -73,7 +72,7 @@ export const playCardRule: BeatRule = {
     const own = played.side === 'self';
     const face = isHiddenCard(played.card) ? null : played.card;
     const legendary = face?.rarity === 'legendary';
-    const element = elementOfCard(face?.name ?? null);
+    const element = elementOfCard(ctx.effects, face?.name ?? null);
 
     let revealFor: number;
     if (pending) revealFor = 0;
@@ -155,7 +154,7 @@ export const playCardRule: BeatRule = {
             at(landAt + slamAt, cue('rune.ignite', { unit, tier })),
             at(landAt + slamAt, cue('camera.shake', { level: tier === 'legendary' ? 'medium' : 'light' })),
           );
-          const special = cardEffects(e.unit.name)?.summon;
+          const special = ctx.effects.card(e.unit.name)?.summon;
           if (special) cues.push(fx(landAt, special, null, [unit], element));
           if (tier === 'legendary') {
             const legend = TIMINGS.summon.legendary;

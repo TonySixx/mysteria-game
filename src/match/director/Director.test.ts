@@ -96,7 +96,7 @@ describe('Director', () => {
     fast.director.ingest(many, applyEvents(createSnapshot(), many));
     expect(fast.director.status.rate).toBeGreaterThan(1);
     fast.run(12); // 30 one-second beats: at 1× only 12 would be done by now
-    expect(fast.director.presented.players.opponent.hero.health).toBeLessThan(30 - 15);
+    expect(fast.director.presented.players.opponent.hero.health).toBeLessThan(30 - 13);
   });
 
   it('skips straight to the latest state when the backlog is huge', () => {

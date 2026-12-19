@@ -6,7 +6,7 @@ import { validateIntent } from '../domain/rules/targets';
 import type { GameSnapshot } from '../domain/snapshot';
 import { createSnapshot } from '../domain/snapshot';
 import type { GameConnection, MatchMessage } from '../net/GameConnection';
-import type { EffectTiming } from '../vfx/types';
+import type { EffectLookup } from './director/effectLookup';
 import { CueBus, cue, type Cue, type CueMeta } from './cues';
 import { Director, type DirectorOptions } from './director/Director';
 import type { BeatRule, OwnActionHint } from './director/planner';
@@ -23,10 +23,10 @@ export interface MatchControllerOptions {
   rules?: readonly BeatRule[];
   policy?: Partial<PlaybackPolicy>;
   /**
-   * VFX effect timings (`effectTiming` from `src/vfx/registry`). Injected so the match layer runs
-   * in plain Node; `createMatchController` (src/match/react) passes the registry.
+   * Effect timings and per-card effect ids from the VFX layer. Injected so the match layer runs
+   * in plain Node; `createMatchController` (src/match/react) builds them from the VFX registry.
    */
-  effectTiming?: (id: string) => EffectTiming;
+  effects?: Partial<EffectLookup>;
   now?: () => number;
   /**
    * Run a ~30 Hz fallback ticker whenever nobody calls `tick` (no canvas / WebGL lost, review B6).
@@ -89,7 +89,7 @@ export class MatchController {
       initial,
       policy: opts.policy,
       now: this.now,
-      effectTiming: opts.effectTiming,
+      effects: opts.effects,
       onPresented: (presented) => this.store.setState({ presented }),
       onAuthoritative: (authoritative) => this.store?.setState({ authoritative }),
       onStatus: (status) => this.store?.setState({ status }),

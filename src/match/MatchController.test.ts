@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import type { Unsubscribe } from '../core/emitter';
+import { heroRef } from '../domain/entities';
+import type { Intent } from '../domain/intents';
+import { makeEvent } from '../domain/events';
+import { applyEvents, unitFromCard } from '../domain/reducer';
+import { createPlayer, createSnapshot, type GameSnapshot } from '../domain/snapshot';
+import { devCard, devUnit } from '../dev/scripts/scriptBuilder';
+import type { GameConnection, MatchMessage } from '../net/GameConnection';
 import { MockGameConnection } from '../net/MockGameConnection';
+import { PENDING_TIMEOUT_MS } from './interaction/machine';
+import { selectHighlights, selectPlayableCardIds, selectReadyAttackers } from './selectors';
 import { SCRIPTS } from '../dev/scripts';
 import { MatchController } from './MatchController';
 
@@ -63,5 +73,138 @@ describe('MatchController', () => {
     expect(state.interaction.mode).toBe('idle');
     expect(state.feedback?.kind).toBe('bounce');
     expect(state.notices.at(-1)?.text).toBe('Not your turn!');
+  });
+});
+
+/** A connection the test drives by hand. */
+class TestConnection implements GameConnection {
+  readonly sent: Intent[] = [];
+  readonly resyncs: number[] = [];
+  private listeners = new Set<(m: MatchMessage) => void>();
+  subscribe(listener: (m: MatchMessage) => void): Unsubscribe {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+  send(intent: Intent): void {
+    this.sent.push(intent);
+  }
+  requestResync(lastSeq: number): void {
+    this.resyncs.push(lastSeq);
+  }
+  close(): void {
+    this.listeners.clear();
+  }
+  emit(m: MatchMessage): void {
+    for (const l of [...this.listeners]) l(m);
+  }
+}
+
+const recruit = devCard('Recruit', 'recruit', { cost: 2, attack: 2, health: 2 });
+const knight = devUnit('Knight', 'knight', 3, 3);
+
+function board(): GameSnapshot {
+  return createSnapshot({
+    gameId: 'ctrl',
+    activeSide: 'self',
+    players: {
+      self: createPlayer('self', { mana: 5, maxMana: 5, hand: [recruit], board: [unitFromCard(knight)] }),
+      opponent: createPlayer('opponent', {}),
+    },
+  });
+}
+
+function setup() {
+  let now = 0;
+  const connection = new TestConnection();
+  const controller = new MatchController({ connection, now: () => now, fallbackTicker: false });
+  connection.emit({ type: 'snapshot', snapshot: board(), reason: 'join' });
+  const advance = (ms: number) => {
+    for (let t = 0; t < ms; t += 1000 / 60) {
+      now += 1000 / 60;
+      controller.tick(1 / 60);
+    }
+  };
+  return { connection, controller, advance, setNow: (ms: number) => (now = ms), get now() { return now; } };
+}
+
+describe('MatchController: input against the authoritative state', () => {
+  it('glows and validates from the authoritative snapshot while the board still animates', () => {
+    const { connection, controller } = setup();
+    // The opponent's turn ends and ours starts with a summon still animating: the presented board
+    // lags, the authoritative one already allows our moves.
+    const events = [makeEvent('turnEnded', 1, { side: 'self' }), makeEvent('turnStarted', 2, { side: 'opponent', turn: 2 })];
+    const s = controller.store.getState();
+    const after = applyEvents(s.authoritative, events);
+    connection.emit({ type: 'batch', events, snapshot: after });
+    const state = controller.store.getState();
+    expect(state.presented.activeSide).toBe('self');
+    expect(state.authoritative.activeSide).toBe('opponent');
+    expect(selectPlayableCardIds(state)).toEqual([]);
+    expect(selectReadyAttackers(state)).toEqual([]);
+  });
+
+  it('selectHighlights follows the interaction and the authoritative board', () => {
+    const { controller } = setup();
+    controller.input({ type: 'pressUnit', id: knight.instanceId, side: 'self' });
+    const h = selectHighlights(controller.store.getState());
+    expect(h.valid).toEqual([heroRef('opponent')]);
+    expect(selectHighlights(controller.store.getState())).toBe(h);
+  });
+
+  it('a pending intent bounces when the server never answers', () => {
+    const { connection, controller, advance } = setup();
+    controller.input({ type: 'endTurn' });
+    expect(connection.sent).toHaveLength(1);
+    advance(PENDING_TIMEOUT_MS + 200);
+    const state = controller.store.getState();
+    expect(state.interaction.mode).toBe('idle');
+    expect(state.feedback).toMatchObject({ kind: 'bounce', code: 'TIMEOUT' });
+  });
+
+  it('an action completed during an animation is queued, then sent when the lock lifts', () => {
+    const { connection, controller, advance } = setup();
+    const events = [makeEvent('damage', 1, { target: heroRef('opponent'), amount: 2, health: 28, lethal: false, source: null })];
+    connection.emit({ type: 'batch', events, snapshot: applyEvents(controller.store.getState().authoritative, events) });
+    expect(controller.store.getState().status.inputLocked).toBe(true);
+    controller.input({ type: 'pressHandCard', cardId: recruit.instanceId });
+    controller.input({ type: 'release', overBoard: true, slot: 1, over: null, dragged: true });
+    expect(connection.sent).toHaveLength(0);
+    expect(controller.store.getState().interaction).toMatchObject({ mode: 'pending', queued: true });
+    advance(3000);
+    expect(connection.sent.map((i) => i.type)).toEqual(['playCard']);
+    expect(controller.store.getState().interaction).toMatchObject({ mode: 'pending', queued: false });
+  });
+
+  it('a rejection with a code bounces with that code', () => {
+    const { connection, controller } = setup();
+    controller.input({ type: 'endTurn' });
+    const intentId = connection.sent[0].intentId;
+    connection.emit({ type: 'rejected', message: 'Not your turn', intentId, code: 'NOT_YOUR_TURN' } as MatchMessage);
+    expect(controller.store.getState().feedback).toMatchObject({ kind: 'bounce', code: 'NOT_YOUR_TURN', intent: 'endTurn' });
+  });
+
+  it('a seq gap asks the connection for the missing events', () => {
+    const { connection, controller } = setup();
+    const events = [makeEvent('damage', 3, { target: heroRef('opponent'), amount: 2, health: 28, lethal: false, source: null })];
+    connection.emit({ type: 'batch', events, snapshot: { ...applyEvents(controller.store.getState().authoritative, events), seq: 3 } });
+    expect(connection.resyncs).toEqual([0]);
+    expect(controller.store.getState().status.waitingForEvents).toBe(true);
+  });
+
+  it('emotes and rewards become cues and store state', () => {
+    const { connection, controller } = setup();
+    const seen: string[] = [];
+    controller.cues.onAny((name) => seen.push(name));
+    connection.emit({ type: 'emote', side: 'opponent', emote: 'greetings' } as MatchMessage);
+    expect(controller.store.getState().emote).toMatchObject({ side: 'opponent' });
+    expect(seen).toContain('emote.show');
+  });
+
+  it('hurry and inspect go to the director and the store', () => {
+    const { controller } = setup();
+    controller.input({ type: 'inspect', target: { kind: 'hand', id: recruit.instanceId } });
+    expect(controller.store.getState().inspect).toEqual({ kind: 'hand', id: recruit.instanceId });
+    controller.input({ type: 'hurry', on: true });
+    expect(controller.director.status.rate).toBeGreaterThanOrEqual(1);
   });
 });

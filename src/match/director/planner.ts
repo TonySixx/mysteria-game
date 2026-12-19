@@ -3,7 +3,8 @@ import type { EntityRef, TargetRef } from '../../domain/entities';
 import type { GameEvent } from '../../domain/events';
 import type { GameSnapshot } from '../../domain/snapshot';
 import type { Element, InstanceId } from '../../domain/types';
-import type { EffectId, EffectTiming } from '../../vfx/types';
+import type { EffectId } from '../../vfx/types';
+import type { EffectLookup } from './effectLookup';
 import type { Cue, FinalBlow } from '../cues';
 
 /** A cue scheduled inside a beat, `at` seconds after the beat starts (1× speed). */
@@ -43,8 +44,8 @@ export type OwnActionHint =
 export interface PlanContext {
   /** Board as currently presented (before the events of the beat being planned). */
   presented: GameSnapshot;
-  /** Timing of a VFX effect by id (from the VFX registry; pure data). */
-  effectTiming(id: string): EffectTiming;
+  /** Effect timings and per-card effect ids (injected from the VFX layer, ARCHITECTURE §2.1 rule 3). */
+  effects: EffectLookup;
   /**
    * Causes opened by earlier beats of the current action, by entity (spell card, secret, hero,
    * unit ability) or by raw key (`attack:<attackerId>` for an attack whose strike is pending).

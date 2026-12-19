@@ -1,9 +1,9 @@
 import { entityKey, heroRef, sameEntity, unitRef, type EntityRef } from '../../domain/entities';
 import { eventSource, primaryTarget, type GameEvent, type GameEventOf } from '../../domain/events';
 import type { Element, Keyword, Side } from '../../domain/types';
-import { cardEffects, heroPowerEffects } from '../../vfx/catalog/cardEffects';
 import type { EffectId } from '../../vfx/types';
 import { cue, type Cue, type FxOutcome, type SoundId } from '../cues';
+import type { EffectLookup } from '../director/effectLookup';
 import type { PlanContext, TimedCue } from '../director/planner';
 import { BIG_AOE_DAMAGE, BIG_AOE_TARGETS, HEAVY_HIT, TIMINGS } from './timings';
 
@@ -36,17 +36,17 @@ export function fx(time: number, effectId: EffectId, source: EntityRef | null, t
   );
 }
 
-/** Element of a card by name (VFX catalog), else `fallback`. */
-export function elementOfCard(name: string | null | undefined, fallback: Element = 'arcane'): Element {
-  return (name ? cardEffects(name)?.element : undefined) ?? fallback;
+/** Element of a card by name (injected VFX catalog), else `fallback`. */
+export function elementOfCard(effects: EffectLookup, name: string | null | undefined, fallback: Element = 'arcane'): Element {
+  return (name ? effects.card(name)?.element : undefined) ?? fallback;
 }
 
 /** Element of whatever an entity is: a unit's/card's card, a hero's power. */
-export function elementOfEntity(ref: EntityRef | null, ctx: Pick<PlanContext, 'card' | 'presented'>): Element | null {
+export function elementOfEntity(ref: EntityRef | null, ctx: Pick<PlanContext, 'card' | 'presented' | 'effects'>): Element | null {
   if (!ref) return null;
-  if (ref.kind === 'hero') return heroPowerEffects(ctx.presented.players[ref.side].hero.heroId).element;
+  if (ref.kind === 'hero') return ctx.effects.heroPower(ctx.presented.players[ref.side].hero.heroId).element;
   const face = ctx.card(ref.id);
-  return face ? elementOfCard(face.name) : null;
+  return face ? elementOfCard(ctx.effects, face.name) : null;
 }
 
 const EFFECT_TYPES: ReadonlySet<GameEvent['type']> = new Set<GameEvent['type']>([
@@ -298,7 +298,7 @@ export interface Segment {
   reactions: number;
 }
 
-export type SegmentContext = Pick<PlanContext, 'card' | 'presented' | 'effectTiming'>;
+export type SegmentContext = Pick<PlanContext, 'card' | 'presented' | 'effects'>;
 
 const KEYWORD_EFFECTS: Record<Keyword, { gained: EffectId; lost: EffectId }> = {
   frozen: { gained: 'keyword.freeze', lost: 'keyword.thaw' },
@@ -341,7 +341,7 @@ export function composeChain(events: readonly GameEvent[], opts: ChainOptions, c
   };
   const after = (gap: number) => (lastCommit === null ? (opts.origin ?? opts.start) : lastCommit + gap);
   /** Effects that build up before their impact start early (never before the previous commit). */
-  const early = (id: EffectId, time: number) => Math.max(lastCommit ?? 0, time - ctx.effectTiming(id).impactAt);
+  const early = (id: EffectId, time: number) => Math.max(lastCommit ?? 0, time - ctx.effects.timing(id).impactAt);
 
   for (const e of events) {
     let time: number;
@@ -353,8 +353,8 @@ export function composeChain(events: readonly GameEvent[], opts: ChainOptions, c
     if (e.type === 'triggered') {
       time = after(TIMINGS.trigger.nestedGap);
       const face = ctx.card(e.source.id);
-      const el: Element = e.trigger === 'curse' ? 'shadow' : elementOfCard(face?.name ?? e.name);
-      const castId = (face && cardEffects(face.name)?.cast) ?? `projectile.${el}`;
+      const el: Element = e.trigger === 'curse' ? 'shadow' : elementOfCard(ctx.effects, face?.name ?? e.name);
+      const castId = (face && ctx.effects.card(face.name)?.cast) ?? `projectile.${el}`;
       reactions.set(entityKey(e.source), { source: e.source, element: el, castId, at: time });
       reactionCount += 1;
       interrupted = true;
@@ -377,7 +377,7 @@ export function composeChain(events: readonly GameEvent[], opts: ChainOptions, c
       element = reaction.element;
       const target = isBoardEffect(e) ? primaryTarget(e) : null;
       if (target && !sameEntity(target, reaction.source)) {
-        const lead = ctx.effectTiming(reaction.castId).impactAt;
+        const lead = ctx.effects.timing(reaction.castId).impactAt;
         time = Math.max(after(c.nested), reaction.at + Math.max(TIMINGS.trigger.zapMin, lead));
         impactFx = { id: reaction.castId, source: reaction.source, lead };
       } else {
@@ -487,7 +487,7 @@ export function eventCues(
   element: Element | null,
   covered: ReadonlySet<string>,
   ctx: SegmentContext,
-  early: (id: EffectId, time: number) => number = (id, t) => Math.max(0, t - ctx.effectTiming(id).impactAt),
+  early: (id: EffectId, time: number) => number = (id, t) => Math.max(0, t - ctx.effects.timing(id).impactAt),
 ): EventLook {
   const cues: TimedCue[] = [];
   let commit = time;
@@ -691,10 +691,10 @@ export function eventCues(
       break;
     case 'unitDied': {
       const d = TIMINGS.death;
-      const custom = cardEffects(e.card.name)?.death;
+      const custom = ctx.effects.card(e.card.name)?.death;
       cues.push(
         at(time, cue('unit.die', { unit: e.unit, card: e.card, cause: e.cause, crackFor: d.crack, reflowAfter: d.reflow })),
-        fx(time, custom ?? 'unit.death', null, [e.unit], elementOfCard(e.card.name, 'arcane')),
+        fx(time, custom ?? 'unit.death', null, [e.unit], elementOfCard(ctx.effects, e.card.name, 'arcane')),
         at(time + d.crack, cue('rune.collapse', { unit: e.unit, reason: 'death' })),
       );
       tail = time + d.tail;
