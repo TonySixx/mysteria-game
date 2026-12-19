@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
-import type { Group } from 'three';
+import { Mesh, Vector3, type Group, type Object3D } from 'three';
 import { GameText } from '../../text/GameText';
 import { gemGeometry } from './geometry';
 import { gemMaterial, type GemKind } from './materials';
@@ -35,13 +35,19 @@ export interface StatGemProps {
   renderOrder?: number;
   /** Pop when the value changes (stats tick, damage). */
   animate?: boolean;
+  /**
+   * Draw the gem itself (procedural pieces). Off when the gem belongs to a model: then only the
+   * number is drawn, standing on `position` (the model's gem anchor), and `gemNode` pops with it.
+   */
+  gem?: boolean;
+  gemNode?: Object3D | null;
 }
 
 /**
  * Faceted stat gem with its SDF number floating just above the table (style bible §1.2).
  * Changes of `value` pop the gem (overshoot) so buffs, damage and heals read at a glance.
  */
-export function StatGem({ kind, value, tone = 'normal', radius, position = [0, 0, 0], facing = 'up', renderOrder, animate = true }: StatGemProps) {
+export function StatGem({ kind, value, tone = 'normal', radius, position = [0, 0, 0], facing = 'up', renderOrder, animate = true, gem = true, gemNode = null }: StatGemProps) {
   const shape = SHAPES[kind];
   const height = radius * 0.55;
   const geometry = gemGeometry(shape.sides, radius, height, shape.angle);
@@ -62,6 +68,7 @@ export function StatGem({ kind, value, tone = 'normal', radius, position = [0, 0
     if (!g) return;
     const s = stepSpring(pop.current, 1, 14, Math.min(dt, 0.1));
     g.scale.setScalar(s);
+    if (gemNode) popAround(gemNode, s);
   });
 
   const rotation: [number, number, number] = facing === 'up' ? [0, 0, 0] : [Math.PI / 2, 0, 0];
@@ -70,9 +77,9 @@ export function StatGem({ kind, value, tone = 'normal', radius, position = [0, 0
   return (
     <group position={position} rotation={rotation}>
       <group ref={group}>
-        <mesh geometry={geometry} material={material} renderOrder={renderOrder} />
+        {gem && <mesh geometry={geometry} material={material} renderOrder={renderOrder} />}
         <GameText
-          position={[0, height + 0.012, 0]}
+          position={[0, gem ? height + 0.012 : 0.012, 0]}
           rotation={[-Math.PI / 2, 0, 0]}
           fontSize={fontSize}
           color={TONE_COLORS[tone]}
@@ -84,4 +91,19 @@ export function StatGem({ kind, value, tone = 'normal', radius, position = [0, 0
       </group>
     </group>
   );
+}
+
+/** Scales a model's gem node about the gem's centre (the node's origin is the model's). */
+function popAround(node: Object3D, scale: number): void {
+  let centre = node.userData.popCentre as Vector3 | undefined;
+  if (!centre) {
+    centre = new Vector3();
+    if (node instanceof Mesh) {
+      if (!node.geometry.boundingBox) node.geometry.computeBoundingBox();
+      node.geometry.boundingBox?.getCenter(centre);
+    }
+    node.userData.popCentre = centre;
+  }
+  node.scale.setScalar(scale);
+  node.position.copy(centre).multiplyScalar(1 - scale);
 }

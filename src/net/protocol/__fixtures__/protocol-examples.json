@@ -1,0 +1,744 @@
+{
+ "source": "mysteria-server docs/PROTOCOL.md section 8 examples (commit b2c036a)",
+ "events": [
+  {
+   "seq": 1,
+   "type": "gameStarted",
+   "firstPlayer": "self"
+  },
+  {
+   "seq": 2,
+   "type": "turnStarted",
+   "player": "opponent",
+   "turnNumber": 2
+  },
+  {
+   "seq": 311,
+   "type": "gameOver",
+   "winner": "opponent",
+   "reason": "surrender",
+   "surrenderedBy": "self"
+  },
+  {
+   "seq": 10,
+   "type": "manaChanged",
+   "player": "opponent",
+   "mana": 2,
+   "maxMana": 1,
+   "delta": 1,
+   "overloaded": 0,
+   "reason": "effect",
+   "source": {
+    "kind": "card",
+    "instanceId": "Eu_ORgtuRPBC",
+    "owner": "opponent"
+   }
+  },
+  {
+   "seq": 180,
+   "type": "overloadScheduled",
+   "player": "opponent",
+   "amount": 2,
+   "total": 2,
+   "source": {
+    "kind": "unit",
+    "instanceId": "lEIcEyAnSYoV",
+    "owner": "opponent"
+   }
+  },
+  {
+   "seq": 63,
+   "type": "bonusManaScheduled",
+   "player": "self",
+   "amount": 1,
+   "total": 1,
+   "source": {
+    "kind": "unit",
+    "instanceId": "_8BNT5vH6luR",
+    "owner": "opponent"
+   }
+  },
+  {
+   "seq": 19,
+   "type": "cardDrawn",
+   "player": "self",
+   "card": {
+    "instanceId": "Z1WGno-6M5nT",
+    "name": "Mystic Reversal",
+    "type": "spell",
+    "manaCost": 3,
+    "effect": "Swap the attack and health of all friendly minions",
+    "image": "mysticReversal",
+    "rarity": "uncommon"
+   },
+   "handIndex": 4,
+   "deckSize": 25,
+   "source": {
+    "kind": "card",
+    "instanceId": "9LPSDBc9R8do",
+    "owner": "self"
+   }
+  },
+  {
+   "seq": 12,
+   "type": "cardDrawn",
+   "player": "opponent",
+   "card": {
+    "instanceId": "gZA3P5fr2kGb",
+    "hidden": true
+   },
+   "handIndex": 4,
+   "deckSize": 25,
+   "source": {
+    "kind": "hero",
+    "owner": "opponent"
+   }
+  },
+  {
+   "seq": 61,
+   "type": "cardBurned",
+   "player": "opponent",
+   "card": {
+    "instanceId": "qztnnE4Z34TB",
+    "hidden": true
+   },
+   "deckSize": 18,
+   "source": {
+    "kind": "card",
+    "instanceId": "GAEyRO39QsTd",
+    "owner": "opponent"
+   }
+  },
+  {
+   "seq": 290,
+   "type": "fatigue",
+   "player": "self",
+   "amount": 2
+  },
+  {
+   "seq": 74,
+   "type": "cardAddedToHand",
+   "player": "self",
+   "card": {
+    "instanceId": "wylIMeEnCgFb",
+    "name": "Mind Control",
+    "type": "spell",
+    "manaCost": 6,
+    "effect": "Take control of a random enemy minion",
+    "image": "mindControl",
+    "rarity": "epic"
+   },
+   "handIndex": 6,
+   "reason": "copied",
+   "source": {
+    "kind": "unit",
+    "instanceId": "8zZxJkOYk8j8",
+    "owner": "self"
+   }
+  },
+  {
+   "seq": 72,
+   "type": "cardDiscarded",
+   "player": "self",
+   "card": {
+    "instanceId": "gmsWPajEk0bO",
+    "name": "Earth Golem",
+    "type": "unit",
+    "manaCost": 5,
+    "effect": "Taunt",
+    "image": "earthGolem",
+    "rarity": "uncommon",
+    "attack": 4,
+    "health": 8,
+    "maxHealth": 8,
+    "hasTaunt": true,
+    "hasDivineShield": false,
+    "frozen": false,
+    "isCursed": false,
+    "isBlind": false
+   },
+   "source": {
+    "kind": "unit",
+    "instanceId": "iXk9KOcLjnqj",
+    "owner": "self"
+   }
+  },
+  {
+   "seq": 18,
+   "type": "cardRemovedFromHand",
+   "player": "self",
+   "card": {
+    "instanceId": "9LPSDBc9R8do",
+    "name": "Fate Token",
+    "type": "spell",
+    "manaCost": 99,
+    "effect": "Unplayable. At the start of your next turn, draw a random card from your deck.",
+    "image": "fateToken",
+    "rarity": "legendary"
+   },
+   "reason": "expired"
+  },
+  {
+   "seq": 5,
+   "type": "cardTransformed",
+   "player": "self",
+   "from": {
+    "instanceId": "cQ7cnJHQHR55",
+    "name": "Hand of Fate",
+    "type": "spell",
+    "manaCost": 0,
+    "effect": "Redraw hand when played, otherwise becomes Fate Token.",
+    "image": "handOfFate",
+    "rarity": "legendary"
+   },
+   "to": {
+    "instanceId": "9LPSDBc9R8do",
+    "name": "Fate Token",
+    "type": "spell",
+    "manaCost": 99,
+    "effect": "Unplayable. At the start of your next turn, draw a random card from your deck.",
+    "image": "fateToken",
+    "rarity": "legendary"
+   },
+   "handIndex": 3
+  },
+  {
+   "seq": 203,
+   "type": "cardStolen",
+   "from": "opponent",
+   "to": "self",
+   "card": {
+    "instanceId": "mFuhrH9zmYiw",
+    "name": "Vigilant Guard",
+    "type": "unit",
+    "manaCost": 3,
+    "effect": "Taunt. Draw a card when played",
+    "image": "vigilantGuard",
+    "rarity": "uncommon",
+    "attack": 2,
+    "health": 4,
+    "maxHealth": 4,
+    "hasTaunt": true,
+    "hasDivineShield": false,
+    "frozen": false,
+    "isCursed": false,
+    "isBlind": false
+   },
+   "handIndex": 3,
+   "burned": false,
+   "source": {
+    "kind": "card",
+    "instanceId": "ppIs5zyp8tfa",
+    "owner": "self"
+   }
+  },
+  {
+   "seq": 129,
+   "type": "cardsShuffledIntoDeck",
+   "player": "self",
+   "cards": [
+    {
+     "instanceId": "A6htdDnBFULp",
+     "name": "Echo Warrior",
+     "type": "unit",
+     "manaCost": 5,
+     "effect": "When played, shuffle a copy of this card into your deck",
+     "image": "echoWarrior",
+     "rarity": "epic",
+     "attack": 4,
+     "health": 4,
+     "maxHealth": 4,
+     "hasTaunt": false,
+     "hasDivineShield": false,
+     "frozen": false,
+     "isCursed": false,
+     "isBlind": false
+    }
+   ],
+   "deckSize": 22,
+   "source": {
+    "kind": "unit",
+    "instanceId": "5MCcKq7MjeZ6",
+    "owner": "self"
+   }
+  },
+  {
+   "seq": 7,
+   "type": "handRedrawn",
+   "player": "opponent",
+   "returned": [
+    {
+     "instanceId": "Jy-9SdEMtvW0",
+     "hidden": true
+    },
+    {
+     "instanceId": "Dn85j2VgH4x0",
+     "hidden": true
+    }
+   ],
+   "kept": [
+    "Eu_ORgtuRPBC"
+   ],
+   "drawn": [
+    {
+     "instanceId": "Y8lYKSgdZS4F",
+     "hidden": true
+    },
+    {
+     "instanceId": "uKrmZnwY3Mrl",
+     "hidden": true
+    }
+   ],
+   "deckSize": 26
+  },
+  {
+   "seq": 31,
+   "type": "cardPlayed",
+   "player": "self",
+   "card": {
+    "instanceId": "GYKvney3Thto",
+    "name": "Arcane Explosion",
+    "type": "spell",
+    "manaCost": 2,
+    "effect": "Deal 1 damage to all enemy minions",
+    "image": "arcaneExplosion",
+    "rarity": "common"
+   },
+   "handIndex": 5,
+   "cost": 2
+  },
+  {
+   "seq": 206,
+   "type": "cardPlayed",
+   "player": "opponent",
+   "card": {
+    "instanceId": "jOCSia2E8yTo",
+    "hidden": true,
+    "type": "secret"
+   },
+   "handIndex": 2,
+   "cost": 2
+  },
+  {
+   "seq": 43,
+   "type": "unitSummoned",
+   "player": "opponent",
+   "unit": {
+    "instanceId": "s2C2EudYDwi-",
+    "name": "Death Prophet",
+    "type": "unit",
+    "manaCost": 1,
+    "effect": "When this minion dies, draw a card",
+    "image": "deathProphet",
+    "rarity": "common",
+    "attack": 2,
+    "health": 1,
+    "maxHealth": 1,
+    "hasTaunt": false,
+    "hasDivineShield": false,
+    "frozen": false,
+    "isCursed": false,
+    "isBlind": false
+   },
+   "position": 0,
+   "reason": "played",
+   "source": null
+  },
+  {
+   "seq": 120,
+   "type": "unitSummoned",
+   "player": "self",
+   "unit": {
+    "instanceId": "P09ofre-xhnr",
+    "name": "Mirror Image",
+    "type": "unit",
+    "manaCost": 0,
+    "effect": "Taunt",
+    "image": "mirrorImage",
+    "rarity": "common",
+    "attack": 0,
+    "health": 2,
+    "maxHealth": 2,
+    "hasTaunt": true,
+    "hasDivineShield": false,
+    "frozen": false,
+    "isCursed": false,
+    "isBlind": false
+   },
+   "position": 1,
+   "reason": "summoned",
+   "source": {
+    "kind": "card",
+    "instanceId": "2SASgB23OtSH",
+    "owner": "self"
+   }
+  },
+  {
+   "seq": 130,
+   "type": "spellCast",
+   "player": "opponent",
+   "card": {
+    "instanceId": "ueeK4zCLDJ2q",
+    "name": "Fireball",
+    "type": "spell",
+    "manaCost": 4,
+    "effect": "Deal 6 damage to enemy hero",
+    "image": "fireball",
+    "rarity": "uncommon"
+   },
+   "targets": [
+    {
+     "kind": "hero",
+     "owner": "self"
+    }
+   ]
+  },
+  {
+   "seq": 215,
+   "type": "spellCountered",
+   "player": "opponent",
+   "card": {
+    "kind": "card",
+    "instanceId": "UybMlDGOWFW_",
+    "owner": "opponent"
+   },
+   "source": {
+    "kind": "card",
+    "instanceId": "nvrOY9-yO8I_",
+    "owner": "self"
+   }
+  },
+  {
+   "seq": 208,
+   "type": "secretSet",
+   "player": "opponent",
+   "secret": {
+    "instanceId": "jOCSia2E8yTo",
+    "hidden": true,
+    "type": "secret"
+   }
+  },
+  {
+   "seq": 68,
+   "type": "secretTriggered",
+   "player": "self",
+   "secret": {
+    "instanceId": "PTCLD6Nwl0uJ",
+    "name": "Explosive Trap",
+    "type": "secret",
+    "manaCost": 2,
+    "effect": "Secret: When an enemy minion attacks your hero, deal 2 damage to all enemy characters.",
+    "image": "explosiveTrap",
+    "rarity": "rare"
+   },
+   "trigger": "heroAttacked",
+   "triggeredBy": {
+    "kind": "unit",
+    "instanceId": "spobTF4b0cve",
+    "owner": "opponent"
+   },
+   "targets": [
+    {
+     "kind": "hero",
+     "owner": "opponent"
+    },
+    {
+     "kind": "unit",
+     "instanceId": "_yEtSB6sLmjh",
+     "owner": "opponent"
+    },
+    {
+     "kind": "unit",
+     "instanceId": "spobTF4b0cve",
+     "owner": "opponent"
+    }
+   ]
+  },
+  {
+   "seq": 86,
+   "type": "heroAbilityUsed",
+   "player": "self",
+   "heroId": 2,
+   "abilityName": "Lesser Heal",
+   "cost": 2,
+   "targets": [
+    {
+     "kind": "hero",
+     "owner": "self"
+    }
+   ]
+  },
+  {
+   "seq": 147,
+   "type": "triggered",
+   "source": {
+    "kind": "unit",
+    "instanceId": "zxFWADdOFZ6C",
+    "owner": "self"
+   },
+   "name": "Healing Sentinel",
+   "trigger": "onPlay",
+   "targets": [
+    {
+     "kind": "hero",
+     "owner": "self"
+    }
+   ]
+  },
+  {
+   "seq": 44,
+   "type": "attackDeclared",
+   "attacker": {
+    "kind": "unit",
+    "instanceId": "s2C2EudYDwi-",
+    "owner": "opponent"
+   },
+   "target": {
+    "kind": "hero",
+    "owner": "self"
+   }
+  },
+  {
+   "seq": 118,
+   "type": "attackMissed",
+   "attacker": {
+    "kind": "unit",
+    "instanceId": "ztup0mVhKbWg",
+    "owner": "opponent"
+   },
+   "target": {
+    "kind": "unit",
+    "instanceId": "9sDPIztblmdD",
+    "owner": "self"
+   },
+   "counterAttack": true,
+   "reason": "blind"
+  },
+  {
+   "seq": 193,
+   "type": "attackCancelled",
+   "attacker": {
+    "kind": "unit",
+    "instanceId": "3dvwvt4H0vB7",
+    "owner": "self"
+   },
+   "reason": "attackerDied"
+  },
+  {
+   "seq": 45,
+   "type": "damage",
+   "target": {
+    "kind": "hero",
+    "owner": "self"
+   },
+   "amount": 2,
+   "health": 28,
+   "lethal": false,
+   "source": {
+    "kind": "unit",
+    "instanceId": "s2C2EudYDwi-",
+    "owner": "opponent"
+   }
+  },
+  {
+   "seq": 87,
+   "type": "heal",
+   "target": {
+    "kind": "hero",
+    "owner": "self"
+   },
+   "amount": 2,
+   "health": 28,
+   "source": {
+    "kind": "hero",
+    "owner": "self"
+   }
+  },
+  {
+   "seq": 84,
+   "type": "heroHealthSwapped",
+   "heroes": [
+    {
+     "hero": {
+      "kind": "hero",
+      "owner": "self"
+     },
+     "health": 25,
+     "previousHealth": 27
+    },
+    {
+     "hero": {
+      "kind": "hero",
+      "owner": "opponent"
+     },
+     "health": 27,
+     "previousHealth": 25
+    }
+   ],
+   "source": {
+    "kind": "card",
+    "instanceId": "TdP93iJO_UJa",
+    "owner": "self"
+   }
+  },
+  {
+   "seq": 177,
+   "type": "statsChanged",
+   "unit": {
+    "kind": "unit",
+    "instanceId": "hs5wOAr4LfhB",
+    "owner": "opponent"
+   },
+   "attack": 5,
+   "health": 5,
+   "maxHealth": 5,
+   "attackDelta": 1,
+   "healthDelta": 0,
+   "reason": "buff",
+   "source": {
+    "kind": "unit",
+    "instanceId": "hs5wOAr4LfhB",
+    "owner": "opponent"
+   }
+  },
+  {
+   "seq": 218,
+   "type": "keywordGained",
+   "unit": {
+    "kind": "unit",
+    "instanceId": "i0pVQVR2g7Wt",
+    "owner": "opponent"
+   },
+   "keyword": "taunt",
+   "source": {
+    "kind": "hero",
+    "owner": "opponent"
+   }
+  },
+  {
+   "seq": 75,
+   "type": "divineShieldBroken",
+   "unit": {
+    "kind": "unit",
+    "instanceId": "iXk9KOcLjnqj",
+    "owner": "self"
+   },
+   "source": {
+    "kind": "unit",
+    "instanceId": "s2C2EudYDwi-",
+    "owner": "opponent"
+   }
+  },
+  {
+   "seq": 76,
+   "type": "unitDied",
+   "unit": {
+    "kind": "unit",
+    "instanceId": "s2C2EudYDwi-",
+    "owner": "opponent"
+   },
+   "card": {
+    "instanceId": "s2C2EudYDwi-",
+    "name": "Death Prophet",
+    "type": "unit",
+    "manaCost": 1,
+    "effect": "When this minion dies, draw a card",
+    "image": "deathProphet",
+    "rarity": "common",
+    "attack": 2,
+    "health": -1,
+    "maxHealth": 1,
+    "hasTaunt": false,
+    "hasDivineShield": false,
+    "frozen": false,
+    "isCursed": false,
+    "isBlind": false
+   },
+   "cause": "damage"
+  },
+  {
+   "seq": 102,
+   "type": "controlChanged",
+   "unit": {
+    "kind": "unit",
+    "instanceId": "zib849TEPxVZ",
+    "owner": "opponent"
+   },
+   "from": "self",
+   "to": "opponent",
+   "position": 0,
+   "temporary": true,
+   "reason": "phantomMirage",
+   "source": {
+    "kind": "card",
+    "instanceId": "VD6ydp9Kmh1j",
+    "owner": "opponent"
+   }
+  },
+  {
+   "seq": 235,
+   "type": "unitTransformed",
+   "unit": {
+    "kind": "unit",
+    "instanceId": "OeOdIMmpJ9bL",
+    "owner": "self"
+   },
+   "into": {
+    "instanceId": "EupddnjhWs4b",
+    "name": "Duck",
+    "type": "unit",
+    "manaCost": 1,
+    "effect": "Quack! I used to be something more majestic...",
+    "image": "duck",
+    "rarity": "common",
+    "attack": 1,
+    "health": 1,
+    "maxHealth": 1,
+    "hasTaunt": false,
+    "hasDivineShield": false,
+    "frozen": false,
+    "isCursed": false,
+    "isBlind": false
+   },
+   "position": 0,
+   "source": {
+    "kind": "card",
+    "instanceId": "gsOmA0jfhBTF",
+    "owner": "self"
+   }
+  },
+  {
+   "seq": 125,
+   "type": "unitReturnedToHand",
+   "unit": {
+    "kind": "unit",
+    "instanceId": "EjpJmiV_AYGZ",
+    "owner": "opponent"
+   },
+   "player": "opponent",
+   "card": {
+    "instanceId": "EjpJmiV_AYGZ",
+    "name": "Spirit Healer",
+    "type": "unit",
+    "manaCost": 5,
+    "effect": "When you cast a spell, restore 2 health to your hero",
+    "image": "spiritHealer",
+    "rarity": "rare",
+    "attack": 4,
+    "health": 1,
+    "maxHealth": 4,
+    "hasTaunt": false,
+    "hasDivineShield": false,
+    "frozen": false,
+    "isCursed": false,
+    "isBlind": false
+   },
+   "handIndex": 5,
+   "source": {
+    "kind": "card",
+    "instanceId": "m5-FIRUl0R2b",
+    "owner": "self"
+   }
+  }
+ ]
+}
