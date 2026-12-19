@@ -6,19 +6,19 @@ import type { UnitState } from '../../../domain/snapshot';
 import type { Side } from '../../../domain/types';
 import { useMatch } from '../../../match/react/matchContext';
 import { anchorPosition, useAnchor } from '../../anchors/anchors';
+import { pieceTilt } from '../../layout/boardLayout';
 import { TOKEN } from '../../layout/dimensions';
-import { useCardArt } from '../../textures/useCardArt';
+import type { ArtMaterial } from '../../materials/artMaterial';
 import { TargetRing, type TargetMark } from '../aim/TargetRing';
-import { useBoardUi, useProxies } from '../hooks';
+import { useBoardUi, useLayoutProfile, useProxies } from '../hooks';
 import { useProxyRef } from '../input/proxies';
-import { tintArt, useArtMaterial } from '../shared/art';
+import { tintArt } from '../shared/art';
 import { TokenSeal } from '../pieces/TokenSeal';
 import { flatQuadGeometry } from '../shared/geometry';
 import { ringGlowMaterial, shadowMaterial, sideColor } from '../shared/materials';
 import { clamp01, damp, easeInOutCubic, easeOutBack, spring, stepSpring, stepSpring3 } from '../shared/springs';
 import { createRuneRingMaterial } from './runeRingMaterial';
 import { DivineShield, FrostShell } from './TokenOverlays';
-import { RING_FORWARD, TOKEN_FORWARD, TOKEN_LIFT, TOKEN_TILT } from './tokenPose';
 
 const R = TOKEN.diameter / 2;
 const proxyGeometry = new CylinderGeometry(R * 1.05, R * 1.05, 0.7, 16);
@@ -70,10 +70,10 @@ export const Token = memo(function Token({ unit, side, x, z, mark, dimmed, canAt
   const shadowMat = useMemo(() => shadowMaterial().clone(), []);
   const anchorRef = useAnchor(`unit:${id}`);
   const proxyRef = useProxyRef(registry, { kind: 'unit', side, id });
-  const art = useCardArt(unit.card.image, 512);
-  const artMaterial = useArtMaterial(art, '#2A1F5C');
+  const artRef = useRef<ArtMaterial | null>(null);
+  const { angle: tiltAngle, lift: tiltLift } = pieceTilt('token', side, useLayoutProfile());
   const ring = useMemo(() => createRuneRingMaterial(sideColor(side, colorBlind), (id.charCodeAt(0) % 17) / 17), [side, colorBlind, id]);
-  const props = useRef({ x, z, dimmed, canAttack, selected, hovered, mark });
+  const props = useRef({ x, z, dimmed, canAttack, selected, hovered, mark, tiltAngle, tiltLift });
   const [shieldHitAt, setShieldHitAt] = useState(0);
 
   const anim = useRef({
@@ -96,11 +96,11 @@ export const Token = memo(function Token({ unit, side, x, z, mark, dimmed, canAt
     dim: 0,
     time: 0,
   });
-  const tmp = useMemo(() => ({ v: new Vector3(), dir: new Vector3(), q: new Quaternion(), tilt: new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), TOKEN_TILT), axis: new Vector3(), color: new Color() }), []);
+  const tmp = useMemo(() => ({ v: new Vector3(), dir: new Vector3(), q: new Quaternion(), tilt: new Quaternion(), xAxis: new Vector3(1, 0, 0), axis: new Vector3(), color: new Color() }), []);
 
   useEffect(() => {
-    props.current = { x, z, dimmed, canAttack, selected, hovered, mark };
-  }, [x, z, dimmed, canAttack, selected, hovered, mark]);
+    props.current = { x, z, dimmed, canAttack, selected, hovered, mark, tiltAngle, tiltLift };
+  }, [x, z, dimmed, canAttack, selected, hovered, mark, tiltAngle, tiltLift]);
 
   // Entering with a summon cue: slam down from above (style bible §1.6 summon).
   useEffect(() => {
@@ -260,8 +260,9 @@ export const Token = memo(function Token({ unit, side, x, z, mark, dimmed, canAt
       off.y += 0.08 * k;
     }
     b.position.copy(off);
-    b.position.y += TOKEN_LIFT;
-    b.position.z += TOKEN_FORWARD;
+    // Tilt toward the camera about the seal's base centre (WP-RENDER measurement, pieceTilt).
+    b.position.y += p.tiltLift;
+    tmp.tilt.setFromAxisAngle(tmp.xAxis, p.tiltAngle);
 
     // Lean toward the movement (attack) on top of the camera tilt.
     if (leanAxisFrom && Math.abs(lean) > 1e-4) {
@@ -274,7 +275,7 @@ export const Token = memo(function Token({ unit, side, x, z, mark, dimmed, canAt
 
     // Ground pieces follow the body over the board.
     if (shadow.current) {
-      shadow.current.position.set(off.x, 0.012, off.z + TOKEN_FORWARD);
+      shadow.current.position.set(off.x, 0.012, off.z);
       const h = Math.max(0, off.y);
       shadow.current.scale.setScalar(1 + h * 0.45);
       // Blob shadow (review R3): spreads and fades as the piece lifts — the depth cue while dragging/attacking.
@@ -289,6 +290,7 @@ export const Token = memo(function Token({ unit, side, x, z, mark, dimmed, canAt
     // Art tint: damage/heal flash, death glow, dim when not a valid target.
     a.flash = Math.max(0, a.flash - real * 3.2);
     a.dim = damp(a.dim, p.dimmed ? 1 : 0, 10, real);
+    const artMaterial = artRef.current;
     if (a.dying >= 0) tintArt(artMaterial, DEATH, clamp01(a.dying / 0.3) * 0.8, 0.3);
     else if (a.flash > 0.01) tintArt(artMaterial, a.flashColor, a.flash * 0.65, a.dim * 0.5);
     else tintArt(artMaterial, DIM, a.dim * 0.55, a.dim * 0.6);
@@ -306,17 +308,15 @@ export const Token = memo(function Token({ unit, side, x, z, mark, dimmed, canAt
   const owner = sideColor(side, colorBlind);
   return (
     <group ref={slot} position={[x, 0, z]}>
-      <mesh geometry={flatQuadGeometry(TOKEN.ringDiameter)} material={ring} position={[0, 0.014, RING_FORWARD]} renderOrder={20} />
-      <mesh ref={halo} geometry={flatQuadGeometry(TOKEN.ringDiameter * 1.25)} material={ringGlowMaterial(owner, 0.9)} position={[0, 0.02, RING_FORWARD]} renderOrder={22} visible={false} />
+      <mesh geometry={flatQuadGeometry(TOKEN.ringDiameter)} material={ring} position-y={0.014} renderOrder={20} />
+      <mesh ref={halo} geometry={flatQuadGeometry(TOKEN.ringDiameter * 1.25)} material={ringGlowMaterial(owner, 0.9)} position-y={0.02} renderOrder={22} visible={false} />
       <mesh ref={shadow} geometry={flatQuadGeometry(R * 2.5)} material={shadowMat} position-y={0.012} renderOrder={19} />
-      <group position-z={RING_FORWARD}>
-        <TargetRing mark={mark} friendly={side === 'self'} radius={R * 1.45} />
-      </group>
-      <mesh ref={proxyRef} geometry={proxyGeometry} position-z={TOKEN_FORWARD} visible={false} />
+      <TargetRing mark={mark} friendly={side === 'self'} radius={R * 1.45} />
+      <mesh ref={proxyRef} geometry={proxyGeometry} visible={false} />
       <group ref={body}>
         <group ref={anchorRef}>
           <Suspense fallback={null}>
-            <TokenSeal unit={unit} side={side} colorBlind={colorBlind} art={artMaterial} attackTone={atkTone} healthTone={hpTone} />
+            <TokenSeal unit={unit} side={side} artRef={artRef} attackTone={atkTone} healthTone={hpTone} />
           </Suspense>
           <FrostShell on={unit.frozen} />
           <DivineShield on={unit.divineShield} hitAt={shieldHitAt} />

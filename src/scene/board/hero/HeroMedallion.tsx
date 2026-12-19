@@ -6,25 +6,20 @@ import type { HeroState } from '../../../domain/snapshot';
 import type { Side } from '../../../domain/types';
 import { useMatch } from '../../../match/react/matchContext';
 import { anchorPosition, useAnchor } from '../../anchors/anchors';
-import { heroPosition } from '../../layout/boardLayout';
+import { heroPosition, pieceTilt } from '../../layout/boardLayout';
 import { HERO } from '../../layout/dimensions';
-import { useCardArt } from '../../textures/useCardArt';
+import type { ArtMaterial } from '../../materials/artMaterial';
 import { TargetRing, type TargetMark } from '../aim/TargetRing';
-import { tintArt, useArtMaterial } from '../shared/art';
-import { useProxies } from '../hooks';
+import { tintArt } from '../shared/art';
+import { useLayoutProfile, useProxies } from '../hooks';
 import { useProxyRef } from '../input/proxies';
 import { HeroMedallionModel } from '../pieces/HeroPieces';
 import { flatQuadGeometry } from '../shared/geometry';
-import { heroPortraitKey } from '../shared/heroArt';
 import { glowMaterial, shadowMaterial, sideColor } from '../shared/materials';
 import { damp, spring, stepSpring } from '../shared/springs';
 import { createRuneRingMaterial } from '../tokens/runeRingMaterial';
-import { PIECE_TILT } from '../tokens/tokenPose';
 
 const R = HERO.diameter / 2;
-/** Medallions share the token tilt (tokens/tokenPose.ts). */
-export const HERO_TILT = PIECE_TILT;
-const TILT_LIFT = R * Math.sin(HERO_TILT) + 0.01;
 
 const proxyGeometry = new CylinderGeometry(R * 1.02, R * 1.02, 0.9, 20);
 proxyGeometry.translate(0, 0.35, 0);
@@ -52,16 +47,16 @@ export const HeroMedallion = memo(function HeroMedallion({ side, hero, mark, dim
   const anchorRef = useAnchor(`hero:${side}`);
   const proxyRef = useProxyRef(registry, { kind: 'hero', side });
   const body = useRef<Group>(null);
-  const art = useCardArt(heroPortraitKey(hero.image), 512);
-  const artMaterial = useArtMaterial(art, '#2A1F5C');
+  const artRef = useRef<ArtMaterial | null>(null);
+  const { angle: tiltAngle, lift: tiltLift } = pieceTilt('hero', side, useLayoutProfile());
   const ring = useMemo(() => createRuneRingMaterial(sideColor(side, colorBlind), side === 'self' ? 0.21 : 0.67), [side, colorBlind]);
-  const props = useRef({ dimmed, hovered, mark });
+  const props = useRef({ dimmed, hovered, mark, tiltAngle, tiltLift });
   const anim = useRef({ flash: 0, flashColor: HIT, shake: 0, knock: spring(0), knockDir: new Vector3(), recoilAt: -1, time: 0, dim: 0, lift: spring(0) });
-  const tmp = useMemo(() => ({ q: new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), HERO_TILT), color: new Color(), v: new Vector3() }), []);
+  const tmp = useMemo(() => ({ q: new Quaternion(), xAxis: new Vector3(1, 0, 0), color: new Color(), v: new Vector3() }), []);
 
   useEffect(() => {
-    props.current = { dimmed, hovered, mark };
-  }, [dimmed, hovered, mark]);
+    props.current = { dimmed, hovered, mark, tiltAngle, tiltLift };
+  }, [dimmed, hovered, mark, tiltAngle, tiltLift]);
   useEffect(() => () => ring.dispose(), [ring]);
 
   useEffect(() => {
@@ -113,12 +108,13 @@ export const HeroMedallion = memo(function HeroMedallion({ side, hero, mark, dim
       off.x += Math.sin(state.clock.elapsedTime * 62) * 0.07 * a.shake;
     }
     b.position.copy(off);
-    b.position.y += TILT_LIFT;
-    b.quaternion.copy(tmp.q);
+    // Tilt toward the camera about the medallion's base centre (pieceTilt: 6° mine, 26° theirs).
+    b.position.y += p.tiltLift;
+    b.quaternion.copy(tmp.q.setFromAxisAngle(tmp.xAxis, p.tiltAngle));
     a.flash = Math.max(0, a.flash - real * 2.6);
     a.dim = damp(a.dim, p.dimmed ? 1 : 0, 10, real);
-    if (a.flash > 0.01) tintArt(artMaterial, a.flashColor, a.flash * 0.6, a.dim * 0.5);
-    else tintArt(artMaterial, DIM, a.dim * 0.5, a.dim * 0.6);
+    if (a.flash > 0.01) tintArt(artRef.current, a.flashColor, a.flash * 0.6, a.dim * 0.5);
+    else tintArt(artRef.current, DIM, a.dim * 0.5, a.dim * 0.6);
     ring.uniforms.uTime.value = state.clock.elapsedTime;
     ring.uniforms.uIntensity.value = damp(ring.uniforms.uIntensity.value, p.dimmed ? 0.35 : 1.15, 8, real);
   });
@@ -135,7 +131,7 @@ export const HeroMedallion = memo(function HeroMedallion({ side, hero, mark, dim
       <group ref={body}>
         <group ref={anchorRef}>
           <Suspense fallback={null}>
-            <HeroMedallionModel side={side} hero={hero} colorBlind={colorBlind} art={artMaterial} />
+            <HeroMedallionModel side={side} hero={hero} artRef={artRef} />
           </Suspense>
         </group>
       </group>

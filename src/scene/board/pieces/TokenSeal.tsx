@@ -1,62 +1,60 @@
 import { useFrame } from '@react-three/fiber';
-import { useEffect, useRef } from 'react';
-import type { Group, Material } from 'three';
+import { useEffect, useRef, type RefObject } from 'react';
+import type { Group } from 'three';
 import type { UnitState } from '../../../domain/snapshot';
 import type { Side } from '../../../domain/types';
+import { useModel } from '../../assets/useModel';
+import type { ArtMaterial } from '../../materials/artMaterial';
+import { useCardArt } from '../../textures/useCardArt';
 import { StatGem, type StatTone } from '../shared/StatGem';
 import { spring, stepSpring } from '../shared/springs';
-import { usePiece } from './usePiece';
+import { artOf, useModelArt } from './modelArt';
 
 /** Number size on the model's stat gems (girdle radius the text is sized from). */
 const GEM_TEXT_RADIUS = 0.185;
 
+type Vec3 = [number, number, number];
+const at = (o: { position: { x: number; y: number; z: number } } | undefined, fallback: Vec3): Vec3 => (o ? [o.position.x, o.position.y, o.position.z] : fallback);
+
 export interface TokenSealProps {
   unit: UnitState;
   side: Side;
-  colorBlind: boolean;
-  art: Material;
+  /** Receives the seal's art material (flash / desaturate from the token's animation). */
+  artRef: RefObject<ArtMaterial | null>;
   attackTone: StatTone;
   healthTone: StatTone;
 }
 
 /**
- * The unit seal model (`pieces.token.<rarity>`, WP-ASSET-PIECES) with the unit's art, its
- * attack/health numbers standing on the model's gem anchors, and the taunt shield add-on under
- * it. Lies flat in its own space; the token tilts and moves it. Suspends while the GLB loads.
+ * The unit seal model (`pieces.token.<rarity>`, WP-ASSET-PIECES, prepared by WP-RENDER's
+ * `useModel`) with the unit's art, its attack/health numbers standing on the model's gem
+ * anchors, and the taunt shield add-on under it. Lies flat in its own space; the token tilts
+ * and moves it. Suspends while the GLB loads.
  */
-export function TokenSeal({ unit, side, colorBlind, art, attackTone, healthTone }: TokenSealProps) {
+export function TokenSeal({ unit, side, artRef, attackTone, healthTone }: TokenSealProps) {
   const rarity = unit.card.rarity ?? 'common';
-  const piece = usePiece(`pieces.token.${rarity}`, { side, colorBlind, rarity, art });
-  const { attackGem, healthGem } = piece.anchors;
+  const model = useModel(`pieces.token.${rarity}`, { side, rarity, artShape: 'circle' });
+  const texture = useCardArt(unit.card.image, 512);
+  useModelArt(model, texture);
+  useEffect(() => {
+    artRef.current = artOf(model);
+    return () => {
+      artRef.current = null;
+    };
+  }, [model, artRef]);
   return (
     <>
-      <primitive object={piece.root} />
-      <StatGem
-        kind="attack"
-        value={unit.attack}
-        tone={attackTone}
-        radius={GEM_TEXT_RADIUS}
-        gem={false}
-        gemNode={piece.nodes.token__gemAttack}
-        position={attackGem ? [attackGem.position.x, attackGem.position.y, attackGem.position.z] : [-0.47, 0.29, 0.52]}
-      />
-      <StatGem
-        kind="health"
-        value={unit.health}
-        tone={healthTone}
-        radius={GEM_TEXT_RADIUS}
-        gem={false}
-        gemNode={piece.nodes.token__gemHealth}
-        position={healthGem ? [healthGem.position.x, healthGem.position.y, healthGem.position.z] : [0.47, 0.29, 0.52]}
-      />
-      <TauntShield on={unit.taunt} side={side} colorBlind={colorBlind} />
+      <primitive object={model.scene} />
+      <StatGem kind="attack" value={unit.attack} tone={attackTone} radius={GEM_TEXT_RADIUS} gem={false} gemNode={model.nodes.token__gemAttack} position={at(model.anchors.attackGem, [-0.47, 0.29, 0.52])} />
+      <StatGem kind="health" value={unit.health} tone={healthTone} radius={GEM_TEXT_RADIUS} gem={false} gemNode={model.nodes.token__gemHealth} position={at(model.anchors.healthGem, [0.47, 0.29, 0.52])} />
+      <TauntShield on={unit.taunt} side={side} />
     </>
   );
 }
 
 /** `pieces.token.taunt`: the heavy shield frame under a Taunt unit; rises in, sinks away. */
-function TauntShield({ on, side, colorBlind }: { on: boolean; side: Side; colorBlind: boolean }) {
-  const piece = usePiece('pieces.token.taunt', { side, colorBlind });
+function TauntShield({ on, side }: { on: boolean; side: Side }) {
+  const model = useModel('pieces.token.taunt', { side });
   const group = useRef<Group>(null);
   const amount = useRef(spring(on ? 1 : 0));
   const onRef = useRef(on);
@@ -73,7 +71,7 @@ function TauntShield({ on, side, colorBlind }: { on: boolean; side: Side; colorB
   });
   return (
     <group ref={group} visible={on}>
-      <primitive object={piece.root} />
+      <primitive object={model.scene} />
     </group>
   );
 }

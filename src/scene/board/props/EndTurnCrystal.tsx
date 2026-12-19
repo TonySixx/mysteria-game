@@ -25,11 +25,8 @@ const plinthGeometry = new BoxGeometry(1.2, 0.18, 0.5);
 const proxyGeometry = new BoxGeometry(RADIUS * 2.1, RADIUS * 2 * SQUASH * 1.1, 0.6);
 /** Faces the camera (upright crystal leaning back with the view). */
 const FACE_TILT = -0.78;
-/**
- * The crystal stands up toward the camera, so its face centre is drawn lower and nearer than
- * the footprint centre to land where the reference badge sits on screen.
- */
-const FACE_OFFSET: [number, number, number] = [-0.25, RADIUS * SQUASH * 0.72, 0.3];
+/** The standing crystal's face centre: over the footprint (PROPS.endTurnX/Z solved against the reference). */
+const FACE_OFFSET: [number, number, number] = [0, RADIUS * SQUASH * 0.72, 0];
 
 const TEAL = new Color('#2EE6D6');
 const TEAL_CORE = new Color('#0E8C99');

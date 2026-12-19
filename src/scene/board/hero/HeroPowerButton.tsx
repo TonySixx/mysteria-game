@@ -5,18 +5,16 @@ import type { HeroState } from '../../../domain/snapshot';
 import type { Side } from '../../../domain/types';
 import { useMatch } from '../../../match/react/matchContext';
 import { useAnchor } from '../../anchors/anchors';
-import { heroPowerPosition } from '../../layout/boardLayout';
+import { heroPowerPosition, pieceTilt } from '../../layout/boardLayout';
 import { HERO } from '../../layout/dimensions';
-import { useProxies } from '../hooks';
+import { useLayoutProfile, useProxies } from '../hooks';
 import { useProxyRef } from '../input/proxies';
 import { HeroPowerModel } from '../pieces/HeroPieces';
 import { flatQuadGeometry } from '../shared/geometry';
 import { glowMaterial, shadowMaterial, sideColor } from '../shared/materials';
 import { damp, spring, stepSpring } from '../shared/springs';
-import { HERO_TILT } from './HeroMedallion';
 
 const R = HERO.powerDiameter / 2;
-const TILT_LIFT = R * Math.sin(HERO_TILT) + 0.01;
 const proxyGeometry = new CylinderGeometry(R * 1.1, R * 1.1, 0.7, 16);
 proxyGeometry.translate(0, 0.3, 0);
 const FLIP_AXIS = new Vector3(0, 0, 1);
@@ -45,13 +43,15 @@ export const HeroPowerButton = memo(function HeroPowerButton({ side, hero, usabl
   const body = useRef<Group>(null);
   const glow = useRef<Group>(null);
   const used = hero.ability.usedThisTurn;
-  const props = useRef({ usable, active, hovered, used });
+  // The button leans with its hero medallion (same tilt), sized to its own radius.
+  const { angle: tiltAngle } = pieceTilt('hero', side, useLayoutProfile());
+  const props = useRef({ usable, active, hovered, used, tiltAngle });
   const anim = useRef({ press: spring(0), flip: spring(used ? 1 : 0), flash: 0, lift: spring(0), shine: 0 });
-  const tmp = useMemo(() => ({ q: new Quaternion(), tilt: new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), HERO_TILT), flip: new Quaternion() }), []);
+  const tmp = useMemo(() => ({ q: new Quaternion(), tilt: new Quaternion(), xAxis: new Vector3(1, 0, 0), flip: new Quaternion() }), []);
 
   useEffect(() => {
-    props.current = { usable, active, hovered, used };
-  }, [usable, active, hovered, used]);
+    props.current = { usable, active, hovered, used, tiltAngle };
+  }, [usable, active, hovered, used, tiltAngle]);
 
   useEffect(
     () =>
@@ -71,11 +71,11 @@ export const HeroPowerButton = memo(function HeroPowerButton({ side, hero, usabl
     const p = props.current;
     const press = stepSpring(a.press, 0, 16, real);
     const lift = stepSpring(a.lift, p.active ? 0.3 : p.hovered && p.usable ? 0.14 : 0, 14, real);
-    b.position.y = TILT_LIFT + lift + press * 0.1;
+    b.position.y = R * Math.sin(p.tiltAngle) + lift + press * 0.1;
     // Used this turn: the medallion turns face-down like a spent token (classic card-game read).
     const flip = stepSpring(a.flip, p.used ? 1 : 0, 9, real);
     tmp.flip.setFromAxisAngle(FLIP_AXIS, flip * Math.PI);
-    b.quaternion.copy(tmp.tilt).multiply(tmp.flip);
+    b.quaternion.copy(tmp.tilt.setFromAxisAngle(tmp.xAxis, p.tiltAngle)).multiply(tmp.flip);
     b.scale.setScalar(1 + press * 0.06);
     a.flash = Math.max(0, a.flash - real * 2.5);
     a.shine = damp(a.shine, p.usable || p.active ? 1 : 0, 6, real);
@@ -97,7 +97,7 @@ export const HeroPowerButton = memo(function HeroPowerButton({ side, hero, usabl
       <group ref={body}>
         <group ref={anchorRef}>
           <Suspense fallback={null}>
-            <HeroPowerModel side={side} cost={hero.ability.cost} live={usable || active} colorBlind={colorBlind} />
+            <HeroPowerModel side={side} cost={hero.ability.cost} live={usable || active} />
           </Suspense>
         </group>
       </group>

@@ -1,15 +1,17 @@
 import { useFrame } from '@react-three/fiber';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import type { Material, Mesh } from 'three';
 import type { HeroState } from '../../../domain/snapshot';
 import type { Side } from '../../../domain/types';
-import { createToonMaterial } from '../../materials/toon';
-import { crystalMaterial } from '../shared/materials';
+import { useModel } from '../../assets/useModel';
+import type { ArtMaterial } from '../../materials/artMaterial';
+import { materialForSlot } from '../../materials/slotMaterials';
+import { useCardArt } from '../../textures/useCardArt';
+import { heroPortraitKey } from '../shared/heroArt';
 import { StatGem } from '../shared/StatGem';
-import { usePiece } from './usePiece';
+import { artOf, useModelArt } from './modelArt';
 
 type Vec3 = [number, number, number];
-
 const at = (o: { position: { x: number; y: number; z: number } } | undefined, fallback: Vec3): Vec3 => (o ? [o.position.x, o.position.y, o.position.z] : fallback);
 
 /**
@@ -17,31 +19,32 @@ const at = (o: { position: { x: number; y: number; z: number } } | undefined, fa
  * window and the health number on the ruby gem. Lies flat in its own space; HeroMedallion tilts
  * and moves it. Suspends while the GLB loads.
  */
-export function HeroMedallionModel({ side, hero, colorBlind, art }: { side: Side; hero: HeroState; colorBlind: boolean; art: Material }) {
-  const piece = usePiece('pieces.hero', { side, colorBlind, art, outline: 0.04 });
+export function HeroMedallionModel({ side, hero, artRef }: { side: Side; hero: HeroState; artRef: RefObject<ArtMaterial | null> }) {
+  const model = useModel('pieces.hero', { side, artShape: 'circle' });
+  const texture = useCardArt(heroPortraitKey(hero.image), 512);
+  useModelArt(model, texture);
+  useEffect(() => {
+    artRef.current = artOf(model);
+    return () => {
+      artRef.current = null;
+    };
+  }, [model, artRef]);
   return (
     <>
-      <primitive object={piece.root} />
-      <StatGem kind="health" value={hero.health} radius={0.3} gem={false} gemNode={piece.nodes.hero__gemHealth} position={at(piece.anchors.healthGem, [0, 0.42, 0.8])} />
+      <primitive object={model.scene} />
+      <StatGem kind="health" value={hero.health} radius={0.3} gem={false} gemNode={model.nodes.hero__gemHealth} position={at(model.anchors.healthGem, [0, 0.42, 0.8])} />
     </>
   );
 }
 
-const SPENT = '#4B4766';
-
-/** The well glows in the crystal's colour (reference: amber behind mine, violet behind theirs). */
-const WELLS = {
-  self: { M_Enamel: createToonMaterial({ color: '#6B2E0C', emissive: '#C2561A', emissiveIntensity: 0.55, rim: '#FFB35A', rimStrength: 0.5 }) },
-  opponent: { M_Enamel: createToonMaterial({ color: '#3A1670', emissive: '#7B3BD6', emissiveIntensity: 0.55, rim: '#C99BFF', rimStrength: 0.5 }) },
-} as const;
-
 /**
  * Hero power button model (`pieces.heroPower.self|opponent`): gold bezel, enamel well and the
- * side's crystal (amber mine, violet theirs, as in the reference). The crystal dulls when the
- * power cannot be used; the mana cost stands on the model's cost anchor.
+ * side's crystal (amber mine, violet theirs, as in the reference). The crystal goes dull when
+ * the power cannot be used (a different shared slot material, never a mutated one); the mana
+ * cost stands on the model's cost anchor.
  */
-export function HeroPowerModel({ side, cost, live, colorBlind }: { side: Side; cost: number; live: boolean; colorBlind: boolean }) {
-  const piece = usePiece(`pieces.heroPower.${side}`, { side, colorBlind, overrides: WELLS[side] });
+export function HeroPowerModel({ side, cost, live }: { side: Side; cost: number; live: boolean }) {
+  const model = useModel(`pieces.heroPower.${side}`, { side });
   const crystal = useRef<Mesh | null>(null);
   const lit = useRef<Material | null>(null);
   const liveRef = useRef(live);
@@ -49,20 +52,21 @@ export function HeroPowerModel({ side, cost, live, colorBlind }: { side: Side; c
     liveRef.current = live;
   }, [live]);
   useEffect(() => {
-    const node = piece.nodes['hero-power__crystal'] ?? null;
-    crystal.current = node;
-    lit.current = node ? (node.material as Material) : null;
-  }, [piece]);
+    const node = model.nodes['hero-power__crystal'];
+    const mesh = node && (node as Mesh).isMesh ? (node as Mesh) : null;
+    crystal.current = mesh;
+    lit.current = mesh ? (mesh.material as Material) : null;
+  }, [model]);
   useFrame(() => {
-    const node = crystal.current;
-    if (!node || !lit.current) return;
-    const want = liveRef.current ? lit.current : crystalMaterial(SPENT, 0.15);
-    if (node.material !== want) node.material = want;
+    const mesh = crystal.current;
+    if (!mesh || !lit.current) return;
+    const want = liveRef.current ? lit.current : materialForSlot('M_Rock');
+    if (mesh.material !== want) mesh.material = want;
   });
   return (
     <>
-      <primitive object={piece.root} />
-      <StatGem kind="mana" value={cost} radius={0.15} position={at(piece.anchors.cost, [-0.27, 0.18, -0.27])} />
+      <primitive object={model.scene} />
+      <StatGem kind="mana" value={cost} radius={0.15} position={at(model.anchors.cost, [-0.27, 0.18, -0.27])} />
     </>
   );
 }

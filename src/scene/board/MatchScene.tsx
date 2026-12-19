@@ -67,7 +67,6 @@ function MatchSceneContent({ reducedMotion }: { reducedMotion: boolean }) {
     <>
       <FrameDriver onFrame={onFrame} driven={driven} />
       <CameraRig cues={controller.cues} reducedMotion={reducedMotion} />
-      <MatchLights />
       <Suspense fallback={<PlaceholderTable />}>
         <Environment />
       </Suspense>
@@ -77,18 +76,6 @@ function MatchSceneContent({ reducedMotion }: { reducedMotion: boolean }) {
       <DeathGhosts />
       <FloatingNumbers />
       <VfxLayer reducedMotion={reducedMotion} colorBlind={colorBlind} />
-    </>
-  );
-}
-
-/** ARCHITECTURE §6.7: warm key from the upper front, teal rim from the player, magenta rim from the opponent, violet fill. */
-export function MatchLights() {
-  return (
-    <>
-      <hemisphereLight args={['#B9B2E8', '#3A3366', 0.9]} />
-      <directionalLight position={[3, 14, 9]} intensity={2.2} color="#FFE7B8" />
-      <directionalLight position={[0, 4, 14]} intensity={0.8} color="#2EE6D6" />
-      <directionalLight position={[0, 4, -14]} intensity={0.8} color="#E83FCB" />
     </>
   );
 }
