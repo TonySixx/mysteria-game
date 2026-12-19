@@ -41,15 +41,19 @@ const cases = [
   ['src/match/x.ts', "import { toDomain } from '../net/protocol/toDomain';\nexport const b = toDomain;", [LAYERS]],
   ['src/match/x.ts', "export * from '../net/protocol/wire';", [LAYERS]],
   ['src/match/x.ts', "import { VfxLayer } from '../vfx/runtime/VfxLayer';\nexport const b = VfxLayer;", [LAYERS]],
-  ['src/match/x.ts', "import { castEffectFor } from '../vfx/catalog/cardEffects';\nimport type { EffectTiming } from '../vfx/types';\nimport type { GameConnection } from '../net/GameConnection';\nexport const b: [unknown, EffectTiming | null, GameConnection | null] = [castEffectFor, null, null];", []],
+  ['src/match/x.ts', "import type { EffectTiming } from '../vfx/types';\nimport type { GameConnection } from '../net/GameConnection';\nexport const b: [EffectTiming | null, GameConnection | null] = [null, null];", []],
+  ['src/match/x.ts', "import { EFFECT_IDS } from '../vfx/types';\nexport const b = EFFECT_IDS;", [LAYERS]],
+  ['src/match/x.ts', "import { castEffectFor } from '../vfx/catalog/cardEffects';\nexport const b = castEffectFor;", [LAYERS]],
   ['src/match/x.ts', "import { effectTiming } from '../vfx/registry';\nexport const b = effectTiming;", [LAYERS]],
+  ['src/match/react/x.ts', "import { effectTiming } from '../../vfx/registry';\nexport const b = effectTiming;", []],
   ['src/match/react/x.ts', "import { createContext } from 'react';\nimport type { MatchController } from '../MatchController';\nexport const b = createContext<MatchController | null>(null);", []],
   // vfx data vs runtime
   ['src/vfx/x.ts', "import type { Element } from '../domain/types';\nexport type B = Element;", []],
   ['src/vfx/x.ts', "import type { EntityRef } from '../domain/entities';\nexport type B = EntityRef;", [LAYERS]],
   ['src/vfx/x.ts', "import { VfxLayer } from './runtime/VfxLayer';\nexport const b = VfxLayer;", [LAYERS]],
   ['src/vfx/runtime/x.ts', "import { Director } from '../../match/director/Director';\nexport const b = Director;", [LAYERS]],
-  ['src/vfx/runtime/x.ts', "import { useMatch } from '../../match/react/matchContext';\nexport const b = useMatch;", [LAYERS]],
+  ['src/vfx/runtime/x.ts', "import { useMatch } from '../../match/react/matchContext';\nimport { BOARD } from '../../scene/layout/dimensions';\nexport const b = [useMatch, BOARD];", []],
+  ['src/vfx/runtime/x.ts', "import { cue } from '../../match/cues';\nexport const b = cue;", [LAYERS]],
   ['src/vfx/runtime/x.ts', "import type { CueMeta } from '../../match/cues';\nimport { Group } from 'three';\nexport const b: CueMeta | Group | null = null;", []],
   // scene
   ['src/scene/x.ts', "import { tokens } from '../ui/tokens';\nexport const b = tokens;", []],
@@ -61,6 +65,12 @@ const cases = [
   ['src/hud/x.ts', "import { Vector3 } from 'three';\nexport const b = new Vector3();", [LAYERS]],
   ['src/hud/x.ts', "import type { Vector3 } from 'three';\nexport type B = Vector3;", []],
   ['src/hud/x.ts', "import { getServices } from '../data';\nexport const b = getServices;", [LAYERS]],
+  ['src/hud/x.ts', "import { audio } from '../audio';\nexport const b = audio;", [LAYERS]],
+  ['src/hud/x.ts', "import { playUiSound } from '../ui/sound';\nexport const b = playUiSound;", []],
+  // net/session: AuthService interface only (rule 2)
+  ['src/net/session/x.ts', "import type { AuthService } from '../../data/services';\nimport type { Session } from '../../data/types';\nexport type B = [AuthService, Session];", []],
+  ['src/net/session/x.ts', "import { getServices } from '../../data';\nexport const b = getServices;", [LAYERS]],
+  ['src/net/protocol/x.ts', "import type { AuthService } from '../../data/services';\nexport type B = AuthService;", [LAYERS]],
   // screens: 3D only lazily, never the wire format, Supabase or dev tools
   ['src/screens/menu/x.tsx', "import { Backdrop } from '../../scene/backdrops/Backdrop';\nexport const b = Backdrop;", [LAYERS]],
   ['src/screens/menu/x.tsx', "import { lazy } from 'react';\nexport const B = lazy(() => import('../../scene/backdrops/Backdrop'));", []],
@@ -76,8 +86,8 @@ const cases = [
   ['src/data/x.ts', "import { createClient } from '@supabase/supabase-js';\nexport const b = createClient;", [LAYERS]],
   ['src/data/x.ts', "import { useState } from 'react';\nexport const b = useState;", [LAYERS]],
   ['src/data/react/x.ts', "import { useState } from 'react';\nexport const b = useState;", []],
-  // quality and settings: core only, no cycle
-  ['src/quality/x.ts', "import { useSettings } from '../settings/settingsStore';\nexport const b = useSettings;", [LAYERS]],
+  // settings: core only; quality: core and settings (no cycle)
+  ['src/quality/x.ts', "import { useSettings } from '../settings/settingsStore';\nexport const b = useSettings;", []],
   ['src/settings/x.ts', "import type { QualityTier } from '../quality/tiers';\nexport type B = QualityTier;", [LAYERS]],
   // audio: settings, core, howler; React only in audio/react.ts and audio/dev/
   ['src/audio/x.ts', "import { Howl } from 'howler';\nimport { log } from '../core/log';\nexport const b = [Howl, log];", []],
@@ -86,17 +96,20 @@ const cases = [
   ['src/audio/x.ts', "import { cue } from '../match/cues';\nexport const b = cue;", [LAYERS]],
   ['src/audio/react.ts', "import { useEffect } from 'react';\nexport const b = useEffect;", []],
   ['src/audio/dev/SoundBoard.tsx', "import { useState } from 'react';\nexport function SoundBoard() {\n  const [s] = useState(0);\n  return <div>{s}</div>;\n}", []],
-  ['src/audio/match/x.ts', "import { cue } from '../../match/cues';\nimport type { MatchState } from '../../match/store/matchStore';\nimport { getEffect } from '../../vfx/registry';\nimport { castEffectFor } from '../../vfx/catalog/cardEffects';\nimport { BOARD } from '../../scene/layout/dimensions';\nimport type { Side } from '../../domain/types';\nimport { audio } from '../index';\nexport const b: [unknown, MatchState | null, Side | null] = [[cue, getEffect, castEffectFor, BOARD, audio], null, null];", []],
+  ['src/audio/match/x.ts', "import { cue } from '../../match/cues';\nexport const b = cue;", [LAYERS]],
+  ['src/audio/match/x.ts', "import type { Cue } from '../../match/cues';\nimport type { MatchState } from '../../match/store/matchStore';\nimport { getEffect } from '../../vfx/registry';\nimport { castEffectFor } from '../../vfx/catalog/cardEffects';\nimport { BOARD } from '../../scene/layout/dimensions';\nimport type { Side } from '../../domain/types';\nimport { audio } from '../index';\nexport const b: [unknown, Cue | null, MatchState | null, Side | null] = [[getEffect, castEffectFor, BOARD, audio], null, null, null];", []],
   ['src/audio/match/x.ts', "import { Director } from '../../match/director/Director';\nexport const b = Director;", [LAYERS]],
   ['src/audio/match/x.ts', "import { slotPosition } from '../../scene/layout/boardLayout';\nexport const b = slotPosition;", [LAYERS]],
   ['src/audio/match/x.ts', "import { useEffect } from 'react';\nexport const b = useEffect;", [LAYERS]],
   // known violations on remake-2.0 are warnings under their own rule id
-  ['src/quality/qualityStore.ts', "import { useSettings } from '../settings/settingsStore';\nexport const b = useSettings;", [`${LAYERS}-baseline`]],
+  ['src/settings/settingsStore.ts', "import type { QualityTier } from '../quality/tiers';\nexport type B = QualityTier;", [`${LAYERS}-baseline`]],
   ['src/match/director/Director.ts', "import { effectTiming } from '../../vfx/registry';\nexport const b = effectTiming;", [`${LAYERS}-baseline`]],
   ['src/match/director/Director.ts', "import { Group } from 'three';\nexport const b = Group;", [LAYERS]],
   // ui, legal, lib
   ['src/ui/x.tsx', "import { getServices } from '../data';\nexport const b = getServices;", [LAYERS]],
-  ['src/legal/x.tsx', "import { getServices } from '../data';\nexport const b = getServices;", [LAYERS]],
+  ['src/legal/x.ts', "import { getServices } from '../data';\nimport { useSession } from '../data/react/hooks';\nimport { Button } from '../ui/components/Button';\nexport const b = [getServices, useSession, Button];", []],
+  ['src/legal/x.ts', "import { supabaseServices } from '../data/supabase/services';\nexport const b = supabaseServices;", [LAYERS]],
+  ['src/legal/x.ts', "import { createGameSession } from '../net/session/createGameSession';\nexport const b = createGameSession;", [LAYERS]],
   ['src/lib/x.ts', "import { log } from '../core/log';\nexport const b = log;", [LAYERS]],
   // app may import everything 2.0 (incl. dev), never legacy
   ['src/app/x.tsx', "import P from '../dev/playground/PlaygroundScreen';\nexport const b = P;", []],

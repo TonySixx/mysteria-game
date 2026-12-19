@@ -1,21 +1,50 @@
+/**
+ * The data layer's public surface (ARCHITECTURE §12). Screens call `getServices()` and read
+ * through the hooks in `src/data/react`; nothing outside `src/data/supabase/` touches Supabase.
+ */
+import { resourceCache } from './cache';
 import type { Services } from './services';
+import { SessionStore } from './session';
 import { createSupabaseServices } from './supabase/services';
+import { AFTER_MATCH_TAGS, withCache } from './withCache';
 
 export type * from './services';
 export type * from './types';
+export { DataError, isDataError, userMessage, DATA_ERROR_MESSAGES, type DataErrorCode } from './errors';
+export * from './rules';
+export { legalGateInfo, type LegalGateInfo, type SessionState } from './session';
+export { RESOURCE_KEYS, resources, type Resources } from './resources';
+export type { ResourceSnapshot, ResourceDescriptor, ResourceTag } from './cache';
 
 let services: Services | null = null;
+let sessionStore: SessionStore | null = null;
 
 /**
- * The app's data services. One switch point: replace a single service here (e.g. `store` by a
- * server-endpoint implementation) without touching screens.
+ * The app's data services (Supabase, cached). One switch point: replace a single service here
+ * (e.g. `store` by a server-endpoint implementation) without touching screens.
  */
 export function getServices(): Services {
-  services ??= createSupabaseServices();
+  services ??= withCache(createSupabaseServices(), resourceCache());
   return services;
 }
 
-/** Tests and the dev playground inject fakes. */
-export function setServices(next: Services | null): void {
-  services = next;
+/**
+ * Tests, the dev gallery and Storybook-like tools inject fakes. Pass `{ cached: true }` to get
+ * the same cache behaviour as the app. `null` restores the default.
+ */
+export function setServices(next: Services | null, options: { cached?: boolean } = {}): void {
+  resourceCache().clear();
+  sessionStore = null;
+  services = next && options.cached ? withCache(next, resourceCache()) : next;
+}
+
+/** The session store behind `useSession`. */
+export function getSessionStore(): SessionStore {
+  sessionStore ??= new SessionStore(getServices().auth);
+  return sessionStore;
+}
+
+/** Call when a match ended: gold, rank, stats, challenge progress, history and card backs changed. */
+export function refreshAfterMatch(): void {
+  resourceCache().invalidate(AFTER_MATCH_TAGS);
 }
