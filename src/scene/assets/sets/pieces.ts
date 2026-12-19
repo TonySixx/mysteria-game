@@ -7,7 +7,8 @@
  * Node names are shared across variants (prefix `token` / `card`): token__frame, token__art,
  * token__gemAttack, token__gemHealth, token__gemRarity; card__body (slab, hull), card__trim
  * (painted face: the UI kit's CardTile frame as M_Unlit texture, front-only, no hull), card__back
- * (M_CardBack), card__art, card__gemMana/Attack/Health/Rarity (+ card__gemSecret). Cards follow
+ * (M_CardBack), card__art, card__settings (M_Gold settings round the stat gems),
+ * card__gemMana/Attack/Health/Rarity (+ card__gemSecret). Cards follow
  * the CardTile frame art. Default faces (pieces.card.<rarity>.<type>, pieces.card.hand.<type> = plain
  * gold hand frame) are the SHOWCASE layout: no rules plate, no `text` anchor; pieces.card.inspect.*
  * is the CardTile layout with the plate and the `text` anchor. Anchors:
@@ -81,12 +82,12 @@ export const models: ModelDef[] = [
   /** Heavy shield frame placed under a token that has taunt. */
   { id: 'pieces.token.taunt', url: tokenTaunt, triangles: 900, preload: true },
   /** Pre-fractured seal for the death shatter (WP-VFX-CORE): 17 chunks, art UVs as on the token. */
-  { id: 'pieces.token.shatter', url: tokenShatter, triangles: 2800, preload: true },
+  { id: 'pieces.token.shatter', url: tokenShatter, triangles: 3000, preload: true },
 
   // Hero medallion (both sides; owner rim at runtime) and hero power buttons.
   { id: 'pieces.hero', url: hero, triangles: 3000, preload: true },
-  { id: 'pieces.heroPower.self', url: heroPowerSelf, triangles: 1000, preload: true },
-  { id: 'pieces.heroPower.opponent', url: heroPowerOpponent, triangles: 1000, preload: true },
+  { id: 'pieces.heroPower.self', url: heroPowerSelf, triangles: 1300, preload: true },
+  { id: 'pieces.heroPower.opponent', url: heroPowerOpponent, triangles: 1300, preload: true },
 
   // Physical cards per rarity × type; `pieces.card` is the common unit (backs, draws, opponent hand).
   { id: 'pieces.card', url: cardCommonUnit, triangles: 1100, preload: true },
@@ -106,23 +107,23 @@ export const models: ModelDef[] = [
   { id: 'pieces.card.legendary.spell', url: cardLegendarySpell, triangles: 1300, preload: true },
   { id: 'pieces.card.legendary.secret', url: cardLegendarySecret, triangles: 1400, preload: true },
   // the hand (battlefield.png): plain gold frame for every rarity, rarity on the gems
-  { id: 'pieces.card.hand.unit', url: cardHandUnit, triangles: 700, preload: true },
+  { id: 'pieces.card.hand.unit', url: cardHandUnit, triangles: 800, preload: true },
   { id: 'pieces.card.hand.spell', url: cardHandSpell, triangles: 600, preload: true },
   { id: 'pieces.card.hand.secret', url: cardHandSecret, triangles: 600, preload: true },
   // inspect face (CardTile layout with the rules plate and the `text` anchor): collection, deck builder, zoom
-  { id: 'pieces.card.inspect.common.unit', url: cardInspectCommonUnit, triangles: 700, preload: false },
+  { id: 'pieces.card.inspect.common.unit', url: cardInspectCommonUnit, triangles: 800, preload: false },
   { id: 'pieces.card.inspect.common.spell', url: cardInspectCommonSpell, triangles: 600, preload: false },
   { id: 'pieces.card.inspect.common.secret', url: cardInspectCommonSecret, triangles: 600, preload: false },
-  { id: 'pieces.card.inspect.uncommon.unit', url: cardInspectCommonUnit, triangles: 700, preload: false },
+  { id: 'pieces.card.inspect.uncommon.unit', url: cardInspectCommonUnit, triangles: 800, preload: false },
   { id: 'pieces.card.inspect.uncommon.spell', url: cardInspectCommonSpell, triangles: 600, preload: false },
   { id: 'pieces.card.inspect.uncommon.secret', url: cardInspectCommonSecret, triangles: 600, preload: false },
-  { id: 'pieces.card.inspect.rare.unit', url: cardInspectRareUnit, triangles: 700, preload: false },
+  { id: 'pieces.card.inspect.rare.unit', url: cardInspectRareUnit, triangles: 800, preload: false },
   { id: 'pieces.card.inspect.rare.spell', url: cardInspectRareSpell, triangles: 600, preload: false },
   { id: 'pieces.card.inspect.rare.secret', url: cardInspectRareSecret, triangles: 600, preload: false },
-  { id: 'pieces.card.inspect.epic.unit', url: cardInspectEpicUnit, triangles: 700, preload: false },
+  { id: 'pieces.card.inspect.epic.unit', url: cardInspectEpicUnit, triangles: 800, preload: false },
   { id: 'pieces.card.inspect.epic.spell', url: cardInspectEpicSpell, triangles: 600, preload: false },
   { id: 'pieces.card.inspect.epic.secret', url: cardInspectEpicSecret, triangles: 600, preload: false },
-  { id: 'pieces.card.inspect.legendary.unit', url: cardInspectLegendaryUnit, triangles: 700, preload: false },
+  { id: 'pieces.card.inspect.legendary.unit', url: cardInspectLegendaryUnit, triangles: 800, preload: false },
   { id: 'pieces.card.inspect.legendary.spell', url: cardInspectLegendarySpell, triangles: 600, preload: false },
   { id: 'pieces.card.inspect.legendary.secret', url: cardInspectLegendarySecret, triangles: 600, preload: false },
 

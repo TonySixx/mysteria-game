@@ -9,6 +9,9 @@ arcaneWorld = instanceMatrix * arcaneWorld;
 arcaneWorld = modelMatrix * arcaneWorld;
 vArcaneWorldPos = arcaneWorld.xyz;
 vArcaneUv = uv;
+#ifdef ARCANE_CRYSTAL_CUT
+vArcaneObj = transformed;
+#endif
 #ifdef ARCANE_EMISSIVE_MASK
 vArcaneMask = max( color_1.r, max( color_1.g, color_1.b ) );
 #endif
