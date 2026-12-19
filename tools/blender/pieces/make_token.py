@@ -38,7 +38,7 @@ ART_Z = 0.17
 GEM_RADIUS = 0.69  # distance of the gem centres from the token centre
 GEM_ANGLE = math.radians(44)  # from straight down (towards the player)
 GEM_SIZE = 0.155  # stat gems ≈ 23 % of the seal diameter with the bezel (battlefield.png)
-GEM_TOP = 0.272
+GEM_TOP = 0.29
 
 RARITIES = ["common", "uncommon", "rare", "epic", "legendary"]
 
@@ -123,8 +123,8 @@ def build_art(name="token__art", radius=ART_R, z=ART_Z, n=64):
 def gem_with_bezel(mb_gem, mb_frame, outline, center, gem_slot, *, z_gem=0.17, top=GEM_TOP, bezel_w=0.02, bezel_top=0.212):
     L.slot(gem_slot)
     # girdle ends level with the bezel crest so the whole faceted crown shows (jewel setting)
-    # large flat table: the stat number sits on it
-    L.faceted_gem(mb_gem, outline, z0=z_gem, girdle=bezel_top - z_gem + 0.004, height=top - z_gem, mat=gem_slot, center=center, table=0.56, star=0.9)
+    # cut stone: a flat table for the number, a steep crown with two facet rings (split normals)
+    L.faceted_gem(mb_gem, outline, z0=z_gem, girdle=bezel_top - z_gem + 0.004, height=top - z_gem, mat=gem_slot, center=center, table=0.48, star=0.78)
     L.bezel(mb_frame, outline, width=bezel_w, z0=0.03, z1=bezel_top, mat=GOLD, center=center, lip=0.25, foot=1.3)
 
 
@@ -200,45 +200,50 @@ def fit_token(objs):
     return L.fit(objs, (t["diameter"] / (2 * R), t["diameter"] / (2 * R), t["height"] / H))
 
 
-# Taunt: heavy heater shield under the seal; its top corners, flanks and point show around it.
-def shield_outline():
-    right = [
-        (0.0, 1.0),
-        (0.30, 0.94),
-        (0.62, 1.0),
-        (0.86, 1.04),
-        (0.88, 0.80),
-        (0.86, 0.30),
-        (0.80, -0.20),
-        (0.62, -0.62),
-        (0.34, -0.92),
-        (0.0, -1.10),
-    ]
-    left = [(-x, y) for x, y in reversed(right[1:-1])]
-    return right + left
+# Taunt: a heavy rampart of grey stone blocks around the seal, gilded inner trim. Blocks are
+# irregular in length, height and reach (a wall, not a cog), with four tall buttresses with gold
+# caps at the diagonals; everything stays below the stat gems so the numbers remain readable.
+TAUNT_STONE = "#8A8C9E"
+
+
+def stone_sector(a0, a1, r0, r1, n=3):
+    outer = [(math.sin(a0 + (a1 - a0) * k / n) * r1, math.cos(a0 + (a1 - a0) * k / n) * r1) for k in range(n + 1)]
+    inner = [(math.sin(a1 - (a1 - a0) * k / n) * r0, math.cos(a1 - (a1 - a0) * k / n) * r0) for k in range(n + 1)]
+    return L.ensure_cw(outer + inner)
 
 
 def build_taunt():
+    import random
+
+    rng = random.Random(311)
     mb = L.MeshBuilder("token__taunt")
-    L.slot("M_Stone")
+    L.slot("M_Stone", color=TAUNT_STONE)
     L.slot(GOLD)
-    L.slot("M_Metal")
-    outline = shield_outline()
-    L.extrude_outline(mb, outline, z0=0.0, z1=0.1, mat_top="M_Stone", mat_side="M_Metal", bevel=0.02, top_col=(0.9, 0.9, 0.95), side_col=(0.5, 0.5, 0.6))
-    o0 = L.polygon_offset(outline, -0.004)
-    o1 = L.polygon_offset(outline, -0.02)
-    i1 = L.polygon_offset(outline, -0.06)
-    inner = L.polygon_offset(outline, -0.075)
-    loops = [
-        [(x, y, 0.1) for x, y in o0],
-        [(x, y, 0.15) for x, y in o1],
-        [(x, y, 0.15) for x, y in i1],
-        [(x, y, 0.1) for x, y in inner],
-    ]
-    L.loft(mb, loops, [GOLD] * 3, cols=[(0.55, 0.45, 0.35), (1, 1, 1), (0.9, 0.85, 0.75), (0.45, 0.38, 0.3)])
-    for (x, y) in [(0.74, 0.93), (-0.74, 0.93), (0.0, -0.96), (0.8, 0.1), (-0.8, 0.1)]:
-        L.faceted_gem(mb, L.polygon_regular(6, 0.045), z0=0.12, girdle=0.01, height=0.06, mat=GOLD, center=(x, y), table=0.3, star=0.8, base_col=(0.7, 0.62, 0.5))
-    return fit_token([mb.to_object()])
+    gap = math.radians(3.0)
+    # wall blocks between the buttresses (diagonals at 45°, 135°, 225°, 315°)
+    for q in range(4):
+        b0 = math.radians(45 + 90 * q) + math.radians(9)
+        b1 = math.radians(135 + 90 * q) - math.radians(9)
+        cuts = [b0]
+        while cuts[-1] < b1 - math.radians(20):
+            cuts.append(cuts[-1] + math.radians(rng.uniform(20, 30)))
+        cuts[-1] = b1
+        for a0, a1 in zip(cuts, cuts[1:]):
+            r1 = rng.uniform(1.0, 1.06)
+            z1 = rng.uniform(0.14, 0.19)
+            shade = rng.uniform(0.78, 0.95)
+            L.extrude_outline(mb, stone_sector(a0 + gap / 2, a1 - gap / 2, 0.79, r1), z0=0.0, z1=z1, mat_top="M_Stone", mat_side="M_Stone", bevel=0.022, top_col=(shade, shade, shade * 1.03), side_col=(shade * 0.5, shade * 0.5, shade * 0.56))
+    # buttresses: taller, wider stones with a gold cap
+    for q in range(4):
+        c = math.radians(45 + 90 * q)
+        w = math.radians(8.5)
+        L.extrude_outline(mb, stone_sector(c - w, c + w, 0.79, 1.13, n=2), z0=0.0, z1=0.23, mat_top="M_Stone", mat_side="M_Stone", bevel=0.026, top_col=(0.98, 0.98, 1.0), side_col=(0.48, 0.48, 0.54))
+        cap = stone_sector(c - w * 0.7, c + w * 0.7, 0.86, 1.07, n=2)
+        L.relief(mb, cap, z0=0.21, z1=0.255, ridge=0.0, inset=0.0, mat=GOLD, bevel=0.01, top_col=(1.0, 0.96, 0.86))
+    # gilded inner trim where the wall meets the seal
+    trim_shade = ((0.5, 0.46, 0.4), (0.95, 0.9, 0.8), (1.0, 0.97, 0.9), (0.6, 0.52, 0.42))
+    L.lathe(mb, [(0.79, 0.12), (0.79, 0.17), (0.82, 0.185), (0.85, 0.165)], [GOLD] * 3, 48, color_fn=lambda i, k, x, y, z: trim_shade[i])
+    return fit_token([mb.to_object(sharp_angle=math.radians(40))])
 
 
 def main():
@@ -254,7 +259,7 @@ def main():
         L.reset_scene()
         objs = build_taunt()
         L.triangulate_all(objs)
-        L.export_asset(args, "token-taunt", "overlay", objs, node_prefix="token", outline=("taunt",), triangles=1000)
+        L.export_asset(args, "token-taunt", "overlay", objs, node_prefix="token", outline=("taunt",), triangles=1500)
 
 
 if __name__ == "__main__":
