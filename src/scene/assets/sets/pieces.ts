@@ -5,11 +5,13 @@
  * Built by `npm run assets:build -- pieces` from tools/blender/pieces/make_*.py.
  *
  * Node names are shared across variants (prefix `token` / `card`): token__frame, token__art,
- * token__gemAttack, token__gemHealth, token__gemRarity; card__body, card__panel, card__back
- * (M_CardBack), card__art, card__banner, card__gemMana/Attack/Health/Rarity. Anchors:
+ * token__gemAttack, token__gemHealth, token__gemRarity; card__body (slab, hull), card__trim
+ * (painted face: the UI kit's CardTile frame as M_Unlit texture, front-only, no hull), card__back
+ * (M_CardBack), card__art, card__gemMana/Attack/Health/Rarity (+ card__gemSecret). Cards follow
+ * the CardTile layout; pieces.card.hand.<type> is the plain gold hand frame. Anchors:
  * token attackGem, healthGem, art, fx, rarity; card manaGem, attackGem + healthGem (units),
- * rarityGem, name, art, text, fx. Hero (prefix `hero`): hero__frame, hero__wings, hero__art,
- * hero__gemHealth; anchors healthGem, art, fx, armor, power. Hero power (prefix `hero-power`):
+ * rarityGem, name, art, text, fx. Hero (prefix `hero`): hero__frame, hero__wings, hero__wingRidges,
+ * hero__art, hero__gemHealth; anchors healthGem, art, fx, armor, power, powerOpponent. Hero power (prefix `hero-power`):
  * bezel, well, crystal; anchors fx, cost. Shatter: token-shatter__chunk00…14, __gemAttack,
  * __gemHealth (node origin = chunk centre), anchor fx. Deck: deck__stack, deck__back (M_CardBack,
  * top card, back up, card top away from the player); anchors top, count, fx. End Turn: frame,
@@ -50,6 +52,9 @@ import cardEpicSecret from '../../../assets/models/pieces/card-epic-secret.glb';
 import cardLegendaryUnit from '../../../assets/models/pieces/card-legendary-unit.glb';
 import cardLegendarySpell from '../../../assets/models/pieces/card-legendary-spell.glb';
 import cardLegendarySecret from '../../../assets/models/pieces/card-legendary-secret.glb';
+import cardHandUnit from '../../../assets/models/pieces/card-hand-unit.glb';
+import cardHandSpell from '../../../assets/models/pieces/card-hand-spell.glb';
+import cardHandSecret from '../../../assets/models/pieces/card-hand-secret.glb';
 
 export const models: ModelDef[] = [
   // Unit tokens: one seal per rarity; `pieces.token` is the common seal.
@@ -86,6 +91,10 @@ export const models: ModelDef[] = [
   { id: 'pieces.card.legendary.unit', url: cardLegendaryUnit, triangles: 1500, preload: true },
   { id: 'pieces.card.legendary.spell', url: cardLegendarySpell, triangles: 1300, preload: true },
   { id: 'pieces.card.legendary.secret', url: cardLegendarySecret, triangles: 1400, preload: true },
+  // the hand (battlefield.png): plain gold frame for every rarity, rarity on the gems
+  { id: 'pieces.card.hand.unit', url: cardHandUnit, triangles: 700, preload: true },
+  { id: 'pieces.card.hand.spell', url: cardHandSpell, triangles: 600, preload: true },
+  { id: 'pieces.card.hand.secret', url: cardHandSecret, triangles: 600, preload: true },
 
   // Table props and token overlays.
   { id: 'pieces.deck', url: deck, triangles: 1200, preload: true },

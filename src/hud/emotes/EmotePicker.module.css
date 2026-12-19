@@ -1,0 +1,93 @@
+/* Emote button between the own plate and the own hero; the six emotes open above it. */
+.anchor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  will-change: transform;
+}
+
+.root {
+  position: absolute;
+  left: 0;
+  top: 0;
+  translate: -50% -50%;
+}
+
+.button {
+  --s: max(44px, calc(60 * var(--u)));
+  pointer-events: auto;
+}
+
+.menu {
+  position: absolute;
+  bottom: calc(100% + max(8px, calc(12 * var(--u))));
+  left: 50%;
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  gap: max(6px, calc(10 * var(--u)));
+  padding: max(8px, calc(12 * var(--u)));
+  border: 2px solid color-mix(in srgb, var(--color-gilded-gold) 60%, transparent);
+  border-radius: max(12px, calc(20 * var(--u)));
+  background: color-mix(in srgb, var(--color-void-indigo) 92%, transparent);
+  box-shadow: 0 max(6px, calc(12 * var(--u))) max(16px, calc(32 * var(--u))) color-mix(in srgb, var(--color-void-indigo) 70%, transparent);
+  translate: -50% 0;
+  pointer-events: auto;
+  animation: pop calc(var(--motion-base) * var(--motion-scale)) var(--motion-spring);
+}
+
+.emote {
+  min-width: max(110px, calc(170 * var(--u)));
+  min-height: 44px;
+  padding: 0 max(12px, calc(18 * var(--u)));
+  border: 2px solid color-mix(in srgb, var(--color-gilded-gold) 45%, transparent);
+  border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, var(--color-astral-violet), var(--color-deep-violet));
+  font: 800 max(13px, calc(19 * var(--u))) / 1 var(--font-body);
+  color: var(--color-white);
+  cursor: pointer;
+  transition: transform calc(var(--motion-fast) * var(--motion-scale)) var(--motion-out);
+}
+
+.emote:hover {
+  transform: scale(1.04);
+  border-color: var(--color-gilded-gold);
+}
+
+.emote:focus-visible {
+  outline: 2px solid var(--color-arcane-teal);
+  outline-offset: 2px;
+}
+
+.note {
+  position: absolute;
+  bottom: calc(100% + max(8px, calc(12 * var(--u))));
+  left: 50%;
+  margin: 0;
+  width: max-content;
+  max-width: max(200px, calc(320 * var(--u)));
+  padding: max(6px, calc(8 * var(--u))) max(10px, calc(16 * var(--u)));
+  border: 2px solid color-mix(in srgb, var(--color-heart-ruby) 80%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-void-indigo) 92%, transparent);
+  font: 700 max(12px, calc(17 * var(--u))) / 1.2 var(--font-body);
+  color: var(--color-white);
+  translate: -50% 0;
+}
+
+.menu ~ .note {
+  bottom: auto;
+  top: calc(100% + max(6px, calc(8 * var(--u))));
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.92);
+  }
+}
+
+html[data-motion='reduce'] .menu {
+  animation: none;
+}

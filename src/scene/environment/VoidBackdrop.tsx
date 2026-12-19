@@ -2,7 +2,7 @@ import { useTexture } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import { AdditiveBlending, ShaderMaterial, SpriteMaterial, SRGBColorSpace, type Mesh, type Sprite, type Texture } from 'three';
-import { NEBULA_WISPS_URL, VOID_PLATE_ASPECT, VOID_PLATE_URL } from './environmentTextures';
+import { NEBULA_WISPS_URL, VOID_PLATE_ASPECT, VOID_PLATE_HI_URL, VOID_PLATE_URL, withoutMipmaps } from './environmentTextures';
 import { wispPlacements, type WispPlacement } from './environmentLayout';
 
 const PLATE_VERTEX = /* glsl */ `
@@ -12,14 +12,31 @@ void main() {
   gl_Position = vec4(position.xy, 1.0, 1.0); // screen-filling, at the far plane
 }`;
 
-// "Cover" fit of the painted plate (no stretching on any aspect), with a very slow drift.
+// "Cover" fit of the painted plate (no stretching on any aspect), with a very slow drift, a
+// sparse field of twinkling stars over it (resolution independent, so a small plate stays crisp
+// where it matters) and a vignette toward the corners.
 const PLATE_FRAGMENT = /* glsl */ `
 uniform sampler2D map;
 uniform float viewAspect;
 uniform float imageAspect;
 uniform float time;
 uniform float brightness;
+uniform float vignette;
 varying vec2 vUv;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// One star in a few percent of the grid cells; radius in cell units (~1.2-1.6 px at 1080p).
+vec3 stars(vec2 p, float cells, float density, float radius) {
+  vec2 g = p * cells;
+  vec2 cell = floor(g);
+  float h = hash(cell);
+  if (h < 1.0 - density) return vec3(0.0);
+  float k = (h - (1.0 - density)) / density; // 0..1: brightness rank within the visible stars
+  vec2 d = fract(g) - (vec2(hash(cell + 7.13), hash(cell + 3.71)) * 0.6 + 0.2);
+  float core = exp(-dot(d, d) / (radius * radius));
+  float twinkle = 0.65 + 0.35 * sin(time * (0.6 + 2.2 * hash(cell + 1.7)) + h * 61.0);
+  vec3 tint = mix(vec3(0.72, 0.86, 1.0), vec3(1.0, 0.78, 1.0), hash(cell + 9.2));
+  return tint * core * (0.25 + 0.95 * k * k) * twinkle;
+}
 void main() {
   vec2 uv = vUv - 0.5;
   float s = viewAspect / imageAspect;
@@ -27,21 +44,31 @@ void main() {
   uv *= 0.955;
   uv += vec2(sin(time * 0.021), cos(time * 0.017)) * 0.012;
   vec3 c = texture2D(map, uv + 0.5).rgb * brightness;
+  vec2 sp = (uv + 0.5) * vec2(imageAspect, 1.0);
+  c += stars(sp, 90.0, 0.035, 0.1) + stars(sp + 0.37, 46.0, 0.018, 0.065) * 1.4;
+  vec2 q = (vUv - 0.5) * 2.0;
+  float r = length(q * vec2(1.0, 0.9));
+  c *= 1.0 - vignette * smoothstep(0.75, 1.45, r);
   gl_FragColor = vec4(c, 1.0);
   #include <colorspace_fragment>
 }`;
 
+/** Painted colour, magnified only: sRGB, no mipmaps (see withoutMipmaps). */
 const srgb = (t: Texture | Texture[]) => {
-  for (const tex of Array.isArray(t) ? t : [t]) tex.colorSpace = SRGBColorSpace;
+  for (const tex of Array.isArray(t) ? t : [t]) {
+    tex.colorSpace = SRGBColorSpace;
+    withoutMipmaps(tex);
+  }
 };
 
 /**
  * The void behind the platform: a painted nebula plate drawn first behind everything (render
- * band −100, never depth-tested), filling the view at any aspect, plus mid-depth nebula wisps
- * in world space (parallax against the plate when the camera moves).
+ * band −100, never depth-tested), filling the view at any aspect, with procedural stars and a
+ * corner vignette, plus mid-depth nebula wisps in world space (parallax against the plate when
+ * the camera moves). `hi` picks the 2048 px plate (high tier).
  */
-export function VoidBackdrop({ animate, wisps }: { animate: boolean; wisps: number }) {
-  const plate = useTexture(VOID_PLATE_URL, srgb);
+export function VoidBackdrop({ animate, wisps, hi = false }: { animate: boolean; wisps: number; hi?: boolean }) {
+  const plate = useTexture(hi ? VOID_PLATE_HI_URL : VOID_PLATE_URL, srgb);
   const material = useMemo(
     () =>
       new ShaderMaterial({
@@ -51,6 +78,7 @@ export function VoidBackdrop({ animate, wisps }: { animate: boolean; wisps: numb
           imageAspect: { value: VOID_PLATE_ASPECT },
           time: { value: 0 },
           brightness: { value: 1 },
+          vignette: { value: 0.55 },
         },
         vertexShader: PLATE_VERTEX,
         fragmentShader: PLATE_FRAGMENT,

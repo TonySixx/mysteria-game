@@ -1,0 +1,89 @@
+/* Hero speech: a parchment-light bubble with a tail toward the hero. */
+.layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.anchor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  will-change: transform;
+}
+
+.bubble {
+  position: absolute;
+  top: 0;
+  margin: 0;
+  width: max-content;
+  max-width: min(42vw, max(200px, calc(400 * var(--u))));
+  padding: max(8px, calc(14 * var(--u))) max(12px, calc(22 * var(--u)));
+  border: 2px solid var(--color-gilded-gold);
+  border-radius: max(12px, calc(22 * var(--u)));
+  background: linear-gradient(180deg, var(--color-white), var(--color-halo-gold));
+  box-shadow: 0 max(4px, calc(8 * var(--u))) max(12px, calc(26 * var(--u))) color-mix(in srgb, var(--color-void-indigo) 65%, transparent);
+  font: 800 max(13px, calc(22 * var(--u))) / 1.25 var(--font-body);
+  color: var(--color-void-indigo);
+  translate: 0 -50%;
+  animation:
+    say-in calc(var(--motion-base) * var(--motion-scale)) var(--motion-spring) both,
+    say-out calc(var(--motion-base) * var(--motion-scale)) var(--motion-in-out) forwards;
+  animation-delay: 0ms, calc(var(--say-ms) - var(--motion-base) * var(--motion-scale));
+}
+
+/* The tail: a rotated square on the side facing the hero. */
+.bubble::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: max(10px, calc(18 * var(--u)));
+  height: max(10px, calc(18 * var(--u)));
+  background: color-mix(in srgb, var(--color-white) 50%, var(--color-halo-gold));
+  border: 2px solid var(--color-gilded-gold);
+  translate: 0 -50%;
+  rotate: 45deg;
+}
+
+/* Own hero is to the left of the bubble; the opponent's to the right. */
+.bubble[data-side='self'] {
+  left: 0;
+  transform-origin: left center;
+}
+
+.bubble[data-side='self']::after {
+  left: calc(max(10px, calc(18 * var(--u))) / -2 - 1px);
+  border-top: none;
+  border-right: none;
+}
+
+.bubble[data-side='opponent'] {
+  right: 0;
+  transform-origin: right center;
+}
+
+.bubble[data-side='opponent']::after {
+  right: calc(max(10px, calc(18 * var(--u))) / -2 - 1px);
+  border-bottom: none;
+  border-left: none;
+}
+
+@keyframes say-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@keyframes say-out {
+  to {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
+html[data-motion='reduce'] .bubble {
+  animation: none;
+}
