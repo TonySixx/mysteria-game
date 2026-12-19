@@ -24,4 +24,6 @@ void main() {
   col *= mix(mix(0.6, 1.12, smoothstep(0.55, 0.6, tex.b)), 1.0, additive);
   // Glowing sprites still cover a little so they stay saturated on the pale stone.
   gl_FragColor = vec4(col * a, a * (1.0 - additive * 0.62));
+  // Linear → output space (sRGB on screen, linear into the HalfFloat composer).
+  #include <colorspace_fragment>
 }

@@ -67,7 +67,6 @@ export function shaderSetup(def: CardBackDef, mode: CardBackMode): { defines: Re
   if (look.field) {
     defines.FIELD = '';
     if (look.field.mode === 'flame') defines.FIELD_FLAME = '';
-    if (look.field.mode === 'frost') defines.FIELD_FROST = '';
   }
   if (look.motes) defines.MOTES = '';
   if (look.foil) defines.FOIL = '';
@@ -84,6 +83,7 @@ function build(def: CardBackDef, size: CardBackTextureSize, mode: CardBackMode):
     uTime: mode === 'full' ? sharedTime : { value: STILL_TIME },
     uGlow: { value: v3(look.glow) },
     uGlowLevel: { value: look.glowLevel },
+    uCap: { value: look.cap ?? 4 },
     uCenter: { value: new Vector2(look.center[0], look.center[1]) },
   };
 
