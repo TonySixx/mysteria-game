@@ -39,6 +39,11 @@ export const QUAD_MODE = {
 
 export type QuadMode = keyof typeof QUAD_MODE;
 
+/** `uFloorY` value that turns the floor clamp off (ground decals). */
+const NO_FLOOR = -100;
+/** Floor plane for standing cards: just above the table surface (GROUND_Y 0.025). */
+const CARD_FLOOR_Y = 0.08;
+
 export const QUAD_ORIENT = { ground: 0, billboard: 1, aligned: 2, upright: 3 } as const;
 
 export interface QuadUniforms {
@@ -47,7 +52,10 @@ export interface QuadUniforms {
   uRot: { value: number };
   uOrient: { value: number };
   uDir: { value: Vector3 };
+  /** Depth-test bias toward the camera along the view ray (world units; < 0 = behind). Footprint unchanged. */
   uCameraBias: { value: number };
+  /** Standing cards never test depth below this height (no clipping into the table); < −50 = off. */
+  uFloorY: { value: number };
   uMode: { value: number };
   uP: { value: number };
   uAge: { value: number };
@@ -105,7 +113,7 @@ export class QuadPool {
       blendDst: OneMinusSrcAlphaFactor,
       blendSrcAlpha: OneFactor,
       blendDstAlpha: OneMinusSrcAlphaFactor,
-      toneMapped: false,
+      toneMapped: true,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -4,
@@ -119,6 +127,7 @@ export class QuadPool {
         uOrient: { value: 0 },
         uDir: { value: new Vector3(1, 0, 0) },
         uCameraBias: { value: 0 },
+        uFloorY: { value: NO_FLOOR },
         uMode: { value: 0 },
         uP: { value: 0 },
         uAge: { value: 0 },
@@ -200,7 +209,10 @@ export class QuadPool {
       u.uAge.value = 0;
       u.uOpacity.value = 1;
       u.uParams.value.set(0, 0, 0, 1);
-      u.uCameraBias.value = orient === 'ground' ? 0 : orient === 'upright' ? 0.3 : 0.7;
+      // Standing cards: tested ~a token radius nearer (they draw over the token they belong to,
+      // not into it) and never below the table (review M2). Ground decals test plain depth.
+      u.uCameraBias.value = orient === 'ground' ? 0 : orient === 'upright' ? 0.9 : orient === 'aligned' ? 0.7 : 1.0;
+      u.uFloorY.value = orient === 'ground' ? NO_FLOOR : CARD_FLOOR_Y;
       u.uSeed.value = 0;
       u.uCell.value = 0;
       u.uDir.value.set(1, 0, 0);
