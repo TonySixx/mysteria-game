@@ -1,0 +1,51 @@
+.hex {
+  --w: max(112px, calc(258 * var(--u)));
+  --dur: calc(200ms * var(--motion-scale));
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--w);
+  aspect-ratio: 520 / 409;
+  padding: 0 calc(var(--w) * 0.14);
+  border: 0;
+  background: url('../art/crystal-hex-teal.webp') center / contain no-repeat;
+  color: #fff;
+  text-align: center;
+  cursor: pointer;
+  filter: drop-shadow(0 calc(5 * var(--u)) calc(7 * var(--u)) rgb(5 3 20 / 0.6));
+  transition: transform var(--dur) var(--motion-spring), filter var(--dur) ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+.violet { background-image: url('../art/crystal-hex-violet.webp'); }
+.label {
+  position: relative;
+  z-index: 1;
+  /* on the label: the global button reset sets font: inherit on <button> */
+  font: 900 calc(var(--w) * 0.118) / 1.02 var(--font-title);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #14213f;
+  text-shadow: 0 1px 0 rgb(255 255 255 / 0.55), 0 0 0.3em rgb(220 255 252 / 0.6);
+}
+.violet .label { color: #fff; text-shadow: 0 1px 0 rgb(20 8 50 / 0.95), 0 0 6px rgb(20 8 50 / 0.7); }
+.glow {
+  position: absolute;
+  inset: 18% 16%;
+  border-radius: 40%;
+  background: radial-gradient(closest-side, rgb(190 255 250 / 0.65), transparent);
+  opacity: 0;
+  transition: opacity var(--dur) ease-out;
+  mix-blend-mode: screen;
+}
+@media (hover: hover) {
+  .hex:not(:disabled):hover { transform: scale(1.04); filter: drop-shadow(0 0 calc(14 * var(--u)) rgb(46 230 214 / 0.55)) drop-shadow(0 calc(5 * var(--u)) calc(7 * var(--u)) rgb(5 3 20 / 0.6)); }
+  .hex:not(:disabled):hover .glow { opacity: 1; }
+}
+.force-hover { transform: scale(1.04); filter: drop-shadow(0 0 calc(14 * var(--u)) rgb(46 230 214 / 0.55)); }
+.force-hover .glow { opacity: 1; }
+.hex:active:not(:disabled), .force-active { transform: translateY(2px) scale(0.98); }
+.hex:focus-visible, .force-focus { outline: none; box-shadow: none; filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 2px #fff) drop-shadow(0 0 10px rgb(255 233 168 / 0.95)); }
+.hex:disabled { cursor: default; filter: grayscale(0.55) brightness(0.8) drop-shadow(0 calc(5 * var(--u)) calc(7 * var(--u)) rgb(5 3 20 / 0.6)); }
+.pulse:not(:disabled) .glow { animation: pulse 1400ms ease-in-out infinite; }
+:global(html[data-motion='reduce']) .pulse .glow { animation: none; opacity: 0.8; }
+@keyframes pulse { 50% { opacity: 1; } 0%, 100% { opacity: 0.25; } }

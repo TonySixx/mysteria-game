@@ -1,24 +1,19 @@
 /**
- * Toon look (style bible §1.4): 3-band ramp, owner-coloured fresnel rim, coloured inverted-hull
- * outlines on tokens/cards/heroes only. All 3D packages build materials through these
- * factories (or `materialForSlot` for GLB material slots) so the look stays consistent and
- * quality tiers can switch features centrally.
+ * Toon look for code-made meshes (style bible §1.4). Thin wrappers over the Arcane material
+ * (arcaneMaterial.ts) and the clip-space outline (outline.ts), kept for the 3D packages that
+ * build materials in code. GLB models get their look from material slots instead
+ * (`materialForSlot`, `applySlotMaterials`, `useModel`).
+ *
+ * Lighting comes from the shared stage uniforms (`<StageLights>`), NOT from three.js lights:
+ * adding lights to a scene changes nothing for these materials.
  */
-import {
-  BackSide,
-  Color,
-  DataTexture,
-  MeshToonMaterial,
-  NearestFilter,
-  RedFormat,
-  ShaderMaterial,
-  type ColorRepresentation,
-  type Texture,
-} from 'three';
+import { DataTexture, NearestFilter, RedFormat, type ColorRepresentation, type MeshToonMaterial, type ShaderMaterial, type Texture } from 'three';
+import { createArcaneMaterial } from './arcaneMaterial';
+import { createOutlineMaterial as createClipOutline, OUTLINE_THICKNESS } from './outline';
 
 let gradient: DataTexture | null = null;
 
-/** Shared 3-band ramp (shadow / mid / lit). */
+/** Shared 3-band ramp texture (legacy; the Arcane material computes its bands in the shader). */
 export function toonGradient(): DataTexture {
   if (gradient) return gradient;
   const data = new Uint8Array([70, 160, 255]);
@@ -40,48 +35,32 @@ export interface ToonOptions {
   rimStrength?: number;
 }
 
-/** MeshToonMaterial + fresnel rim injected into the fragment shader. */
+/**
+ * Stylised toon material: 3-band palette ramp, emissive, optional rim. `userData.rimColor`
+ * (`{ value: Color }`) can be changed live.
+ */
 export function createToonMaterial(opts: ToonOptions = {}): MeshToonMaterial {
-  const material = new MeshToonMaterial({
-    color: opts.color ?? 0xffffff,
+  const hasRim = opts.rim !== null && opts.rim !== undefined;
+  const material = createArcaneMaterial({
+    name: 'toon',
+    family: 'surface',
+    albedo: opts.color ?? '#FFFFFF',
     map: opts.map ?? null,
-    gradientMap: toonGradient(),
-    emissive: opts.emissive ?? 0x000000,
-    emissiveIntensity: opts.emissiveIntensity ?? 1,
+    emissive: opts.emissive ?? '#000000',
+    glow: opts.emissiveIntensity ?? 1,
+    ownerRim: hasRim ? (opts.rimStrength ?? 0.6) : 0,
+    rimColor: hasRim ? (opts.rim ?? undefined) : undefined,
+    stageRim: 0.6,
   });
-  if (opts.rim !== null && opts.rim !== undefined) {
-    const rimColor = { value: new Color(opts.rim) };
-    const rimStrength = { value: opts.rimStrength ?? 0.6 };
-    material.userData.rimColor = rimColor;
-    material.onBeforeCompile = (shader) => {
-      shader.uniforms.uRimColor = rimColor;
-      shader.uniforms.uRimStrength = rimStrength;
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform vec3 uRimColor;\nuniform float uRimStrength;')
-        .replace(
-          '#include <opaque_fragment>',
-          'float rimF = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 3.0);\n' +
-            'outgoingLight += uRimColor * rimF * uRimStrength;\n#include <opaque_fragment>',
-        );
-    };
-    material.customProgramCacheKey = () => 'toon-rim';
-  }
+  material.userData.rimColor = material.userData.arcane.uRimColor;
   return material;
 }
 
-/** Inverted-hull outline: render the mesh again, back faces only, pushed out along normals. */
-export function createOutlineMaterial(color: ColorRepresentation = '#1A1240', thickness = 0.035): ShaderMaterial {
-  return new ShaderMaterial({
-    side: BackSide,
-    uniforms: { uColor: { value: new Color(color) }, uThickness: { value: thickness } },
-    vertexShader: /* glsl */ `
-      uniform float uThickness;
-      void main() {
-        vec3 p = position + normal * uThickness;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform vec3 uColor;
-      void main() { gl_FragColor = vec4(uColor, 1.0); }`,
-  });
+/**
+ * Inverted-hull outline: back faces pushed along the normals by a near-constant 1.5–2.5 px
+ * (clip space). Shared per (colour, thickness): do not mutate. The hull geometry needs one
+ * normal per position (`smoothNormalsGeometry`) or it opens at hard edges.
+ */
+export function createOutlineMaterial(color: ColorRepresentation = '#1A1240', thickness = OUTLINE_THICKNESS): ShaderMaterial {
+  return createClipOutline(color, thickness);
 }
