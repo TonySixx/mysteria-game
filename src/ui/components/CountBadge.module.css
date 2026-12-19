@@ -1,0 +1,21 @@
+.badge {
+  --s: max(24px, calc(38 * var(--u)));
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: var(--s);
+  height: var(--s);
+  padding: 0 calc(var(--s) * 0.22);
+  border-radius: var(--s);
+  font: 400 calc(var(--s) * 0.56) / 1 var(--font-numbers);
+  color: #fff;
+  text-shadow: 0 1px 0 rgb(12 8 34 / 0.95), 0 0 2px rgb(12 8 34 / 0.9);
+  background: radial-gradient(circle at 40% 30%, #3a2a7a, #1a1240 70%);
+  box-shadow:
+    inset 0 0 0 2px #f2c14e,
+    inset 0 0 0 3px #9c6a24,
+    inset 0 2px 4px rgb(255 233 168 / 0.25),
+    0 2px 4px rgb(0 0 0 / 0.55);
+}
+.teal { background: radial-gradient(circle at 40% 30%, #2ee6d6, #0e8c99 55%, #0b4f5a); }
+.ruby { background: radial-gradient(circle at 40% 30%, #ff7f96, #e2324e 55%, #7a0f22); }

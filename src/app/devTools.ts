@@ -11,7 +11,8 @@ import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
  * into sandbox-enabled builds (`__MYSTERIA_3D_SANDBOX__`: the dev server and
  * VITE_ENABLE_3D_SANDBOX=true builds); production bundles contain no dev tool.
  * Built-in fallbacks (used until the owning folder ships its own `index.tsx`):
- * `playground` → `src/dev/playground/PlaygroundScreen.tsx`.
+ * `playground` → `src/dev/playground/PlaygroundScreen.tsx`; `ui` → the WP-UI component gallery
+ * (`src/ui/gallery/`).
  */
 export type DevToolModule = { default: ComponentType };
 export type DevToolLoader = () => Promise<DevToolModule>;
@@ -31,6 +32,7 @@ export function collectDevTools(globbed: Record<string, DevToolLoader>, builtIns
 const registry: Map<string, DevToolLoader> = __MYSTERIA_3D_SANDBOX__
   ? collectDevTools(import.meta.glob<DevToolModule>('../dev/*/index.tsx'), {
       playground: () => import('../dev/playground/PlaygroundScreen'),
+      ui: () => import('../ui/gallery/UiGallery'),
     })
   : new Map();
 

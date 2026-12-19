@@ -1,0 +1,12 @@
+.sk {
+  display: block;
+  background: linear-gradient(100deg, rgb(74 47 143 / 0.35) 30%, rgb(174 182 214 / 0.22) 50%, rgb(74 47 143 / 0.35) 70%) 0 0 / 300% 100%;
+  animation: shimmer 1500ms linear infinite;
+  border-radius: 8px;
+}
+:global(html[data-motion='reduce']) .sk { animation: none; }
+.rect { width: 100%; height: 64px; }
+.round { width: 56px; height: 56px; border-radius: 50%; }
+.text { width: 100%; height: 0.9em; border-radius: 0.45em; }
+.lines { display: flex; flex-direction: column; gap: 0.55em; width: 100%; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
