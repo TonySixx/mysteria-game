@@ -1,6 +1,6 @@
 import type { Element } from '../../../domain/types';
 import { ELEMENT_THEMES } from '../../themes';
-import type { Anchor, EffectDescriptor, EffectLayer, ParticlePreset, ThemeColor, VfxOutcome, VfxTargetMode } from '../../types';
+import type { Anchor, EffectDescriptor, EffectLayer, ParticlePreset, RampRef, ThemeColor, VfxOutcome, VfxTargetMode } from '../../types';
 
 /**
  * WP-VFX-CONTENT authoring kit: the shared building blocks every effect file composes from.
@@ -210,7 +210,7 @@ export function hit(el: Element, o: HitOpts): Layers {
 function killingBlow(c: HitCtx): Layers {
   const s = c.s;
   return [
-    { kind: 'flash', ...base(c, 0.03), style: 'ring', size: Math.min(1.2, 1.0 * s), duration: 0.16, color: INK.white },
+    { kind: 'flash', ...base(c, 0.03), style: 'ring', size: Math.min(1.2, 1.0 * s), duration: 0.16, color: INK.white, minTier: 'medium' },
     // Full weight: the biggest inked shapes the readability rules allow, for one beat.
     { kind: 'flash', ...base(c, 0.02), style: 'rays', rays: 18, size: 1.76, duration: 0.24, color: INK.goldPale },
     { kind: 'flash', ...base(c, 0.05), style: 'starburst', size: Math.min(1.45, 1.2 * s), duration: 0.18, color: INK.goldPale, minTier: 'medium' },
@@ -236,116 +236,174 @@ function fizzle(c: HitCtx): Layers {
 }
 
 /** Ray-fan / debris / aftermath palette per element (literal colours: hits may play without an element). */
-const AFTER: Record<Element, { fan: ThemeColor; ray: ThemeColor; rayEnd: ThemeColor; debris: ParticlePreset; debrisColor?: ThemeColor; linger: ParticlePreset; lingerColor: ThemeColor }> = {
-  fire: { fan: '#FFC24A', ray: '#FFF4C2', rayEnd: '#FF7A2E', debris: 'embers', linger: 'embers', lingerColor: '#FFB347' },
-  frost: { fan: '#A8ECFF', ray: '#FFFFFF', rayEnd: '#8FE3FF', debris: 'iceShards', debrisColor: '#CFF6FF', linger: 'snow', lingerColor: '#E6F7FF' },
-  lightning: { fan: '#8FF3FF', ray: '#FFFFFF', rayEnd: '#5FE8FF', debris: 'lightningSparks', debrisColor: '#BFF8FF', linger: 'glowMotes', lingerColor: '#8FF3FF' },
-  arcane: { fan: '#D9A6FF', ray: '#FFE9FF', rayEnd: '#B678FF', debris: 'starMotes', debrisColor: '#E7C8FF', linger: 'runes', lingerColor: '#D9B3FF' },
-  holy: { fan: '#FFE58A', ray: '#FFFFFF', rayEnd: '#FFC93C', debris: 'starMotes', debrisColor: '#FFE9A8', linger: 'feathers', lingerColor: '#FFF4D0' },
-  shadow: { fan: '#C08AFF', ray: '#F0D2FF', rayEnd: '#7A2FB8', debris: 'glowMotes', debrisColor: '#B678FF', linger: 'smoke', lingerColor: '#6B4F9E' },
-  nature: { fan: '#A6F7A8', ray: '#F2FFD9', rayEnd: '#6CF79A', debris: 'leaves', linger: 'glowMotes', lingerColor: '#9BFFB8' },
-  physical: { fan: '#FFF1C9', ray: '#FFFFFF', rayEnd: '#F2C14E', debris: 'rocks', debrisColor: '#8A8FB0', linger: 'dust', lingerColor: '#D9D2C0' },
+const AFTER: Record<Element, { fan: ThemeColor; ray: ThemeColor; rayEnd: ThemeColor; debris: ParticlePreset; debrisColor?: ThemeColor; linger: ParticlePreset; lingerColor: ThemeColor; lingerEnd: ThemeColor }> = {
+  fire: { fan: '#FFC24A', ray: '#FFF4C2', rayEnd: '#FF7A2E', debris: 'embers', linger: 'embers', lingerColor: '#FF9A3C', lingerEnd: '#B8321C' },
+  frost: { fan: '#8FE3FF', ray: '#FFFFFF', rayEnd: '#5FC8FF', debris: 'iceShards', debrisColor: '#BFF3FF', linger: 'snow', lingerColor: '#8FC8F0', lingerEnd: '#4F86C0' },
+  lightning: { fan: '#7FF0FF', ray: '#FFFFFF', rayEnd: '#2FB8FF', debris: 'lightningSparks', debrisColor: '#9FF6FF', linger: 'glowMotes', lingerColor: '#4FD8FF', lingerEnd: '#1F6FB0' },
+  arcane: { fan: '#C98AFF', ray: '#FFE9FF', rayEnd: '#9A4CFF', debris: 'starMotes', debrisColor: '#D9A6FF', linger: 'runes', lingerColor: '#B678FF', lingerEnd: '#5A2A9E' },
+  holy: { fan: '#FFD95A', ray: '#FFFFFF', rayEnd: '#FFB020', debris: 'starMotes', debrisColor: '#FFD66B', linger: 'feathers', lingerColor: '#FFD66B', lingerEnd: '#C98A1E' },
+  shadow: { fan: '#B678FF', ray: '#F0D2FF', rayEnd: '#6A1FA8', debris: 'glowMotes', debrisColor: '#9A4CFF', linger: 'smoke', lingerColor: '#4B2F7E', lingerEnd: '#1E0F33' },
+  nature: { fan: '#8CF06E', ray: '#F2FFD9', rayEnd: '#2FB85A', debris: 'leaves', linger: 'glowMotes', lingerColor: '#5FD87A', lingerEnd: '#1F6B34' },
+  physical: { fan: '#FFE08A', ray: '#FFFFFF', rayEnd: '#F2A23C', debris: 'rocks', debrisColor: '#5A5470', linger: 'dust', lingerColor: '#7A705E', lingerEnd: '#4A4438' },
 };
 
 /**
- * Shared per-hit anatomy on top of each element's own silhouette (orchestrator D2 direction):
- * a 1–2 frame near-white core, a ray fan of velocity-stretched sparks reaching ~1.5 token widths,
- * debris thrown 1–2 token widths, and an aftermath that lingers (curling motes / smoke). Scales
- * with the hit (ordinary 1, signature spells up to ~1.35).
+ * Shared per-hit anatomy on top of each element's own silhouette (D3: an explosion, not a sticker):
+ * a 1–2 frame white core, 10 thick inked ray spikes at the full inked size for ≤ 0.25 s
+ * (medium+; on low the element's own burst is the largest shape), velocity-stretched sparks,
+ * inked debris thrown 1.5–2 token widths with gravity, and a dark, coloured aftermath that rolls
+ * up for ~0.8 s (never paler than the floor).
  */
 function anatomy(el: Element, c: HitCtx): Layers {
   const s = c.s;
   const a = AFTER[el];
+  const heavy = el === 'physical' || el === 'frost' || el === 'fire';
   return [
-    { kind: 'flash', ...base(c), style: 'glow', size: 0.42 * s, duration: 0.06, color: INK.white, minTier: 'medium' },
-    // Inked ray fan reaching ~1.6 token radii (single target; a multi-target play draws it at 1.2).
-    // Medium+: on low the pool's 64 quads go to the element burst (and the killing blow keeps its fan).
-    { kind: 'flash', ...base(c), style: 'rays', rays: 16, size: 1.3 * s, duration: 0.22, color: a.fan, minTier: 'medium' },
-    { kind: 'burst', ...base(c), particles: 'sparks', count: n(22, s), shape: 'sphere', radius: 0.2, direction: 'radial', speed: 13, drag: 3, life: 0.32, size: 0.24 * s, color: a.ray, colorEnd: a.rayEnd },
-    { kind: 'burst', ...base(c, 0.01), particles: a.debris, count: n(8, s), direction: 'radial', speed: 5.5, gravity: el === 'physical' || el === 'frost' ? 9 : 2, life: 0.65, size: (el === 'physical' ? 0.2 : 0.24) * s, ...(a.debrisColor ? { color: a.debrisColor } : {}) },
-    { kind: 'burst', ...base(c, 0.14), particles: a.linger, count: n(6, s), shape: 'token', direction: 'up', speed: 0.7, life: 0.8, size: (a.linger === 'smoke' || a.linger === 'dust' ? 0.34 : 0.2) * s, color: a.lingerColor, minTier: 'medium' },
+    { kind: 'flash', ...base(c), style: 'glow', size: 0.5 * s, duration: 0.05, color: INK.white, minTier: 'medium' },
+    { kind: 'flash', ...base(c), style: 'rays', rays: 10, size: Math.min(FLASH_INKED_MAX, 1.6 * s), duration: 0.22, color: a.fan, minTier: 'medium' },
+    { kind: 'burst', ...base(c), particles: 'sparks', count: n(18, s), shape: 'sphere', radius: 0.2, direction: 'radial', speed: 13, drag: 3, life: 0.3, size: 0.24 * s, color: a.ray, colorEnd: a.rayEnd },
+    { kind: 'burst', ...base(c, 0.01), particles: a.debris, count: n(12, s), direction: 'radial', speed: 6.5, gravity: heavy ? 9 : 3, life: 0.75, size: (el === 'physical' ? 0.22 : 0.26) * s, ...(a.debrisColor ? { color: a.debrisColor } : {}) },
+    { kind: 'burst', ...base(c, 0.12), particles: a.linger, count: n(7, s), shape: 'token', direction: 'up', speed: 0.8, life: 0.85, size: (a.linger === 'smoke' || a.linger === 'dust' ? 0.4 : 0.22) * s, color: a.lingerColor, colorEnd: a.lingerEnd, minTier: 'medium' },
   ];
+}
+
+/**
+ * An element's own lingering aftermath (0.3–0.5 s after a slam): its linger particles curling up
+ * in saturated → dark element colours, plus a low ring of element smoke. Used by the legendary
+ * signatures so the card's colour, not the shared gold, is the last thing seen.
+ */
+export function aftermath(el: Element, on: Anchor, at: number): Layers {
+  const a = AFTER[el];
+  return [
+    { kind: 'burst', at, on, particles: a.linger, count: 12, shape: 'ring', radius: 0.7, direction: 'up', orbit: 2.5, speed: 0.9, life: 0.7, size: a.linger === 'smoke' || a.linger === 'dust' ? 0.42 : 0.26, color: a.lingerColor, colorEnd: a.lingerEnd },
+    { kind: 'burst', at: at + 0.04, on, particles: 'smoke', count: 5, shape: 'ring', radius: 0.6, direction: 'radial', speed: 0.8, life: 0.6, size: 0.42, color: a.lingerEnd, colorEnd: '#1A1424', minTier: 'medium' },
+  ];
+}
+
+/** Dark coloured smoke rolling up off the token after a hit (inked, never a pale wash). */
+function darkSmoke(c: HitCtx, color: ThemeColor, end: ThemeColor, count = 5, dt = 0.1): EffectLayer {
+  return { kind: 'burst', ...base(c, dt), particles: 'smoke', count: n(count, c.s), shape: 'token', direction: 'up', speed: 0.9, life: 0.9, size: 0.44 * c.s, color, colorEnd: end, minTier: c.extra };
+}
+
+/** A token-radius ground shock ring on the stone. */
+function groundRing(c: HitCtx, color: ThemeColor, radius = 1.3): EffectLayer {
+  return { kind: 'shockwave', ...base(c), radius: radius * c.s, duration: 0.3, thickness: 0.13, color, minTier: c.ground };
+}
+
+/** Short lightning forks / shadow tendrils lashing back onto the struck token. */
+function lashes(c: HitCtx, style: 'lightning' | 'shadow', color: ThemeColor): Layers {
+  const at = (dt: number) => base(c, dt);
+  return [
+    { kind: 'beam', ...withFrom(at(0.04)), offset: [0.95, 0.55, 0.35], to: c.on, duration: 0.16, style, width: 0.16, branches: 2, color, minTier: c.extra },
+    { kind: 'beam', ...withFrom(at(0.1)), offset: [-0.85, 0.5, -0.3], to: c.on, duration: 0.14, style, width: 0.13, branches: 2, color, minTier: c.extra },
+  ];
+}
+
+/** `base()` for a layer that starts `from` the hit anchor. */
+function withFrom(b: { at: number; on: Anchor; stagger?: number }): { at: number; from: Anchor; stagger?: number } {
+  return b.stagger === undefined ? { at: b.at, from: b.on } : { at: b.at, from: b.on, stagger: b.stagger };
 }
 
 function elementHit(el: Element, c: HitCtx): Layers {
   const s = c.s;
+  // The element's own inked explosion: an outer saturated body up to the full inked size for one
+  // beat (largest shape on every tier), a brighter inner body, a near-white core.
+  const body = (outer: ThemeColor, inner: ThemeColor, style: 'starburst' | 'cross' = 'starburst', size = 1.4, dur = 0.2): Layers => [
+    { kind: 'flash', ...base(c), style, size: Math.min(FLASH_INKED_MAX, size * s), duration: dur, color: outer },
+    { kind: 'flash', ...base(c), style: 'starburst', size: 0.9 * s, duration: 0.15, color: inner, ...(c.extra === 'high' ? { minTier: 'medium' as const } : {}) },
+    { kind: 'flash', ...base(c), style: 'starburst', size: 0.5 * s, duration: 0.07, color: '#FFFBEA', minTier: 'medium' },
+  ];
   switch (el) {
     case 'fire':
       return [
-        { kind: 'flash', ...base(c), style: 'starburst', size: 1.05 * s, duration: 0.2, color: tone('fire', 'accent') },
-        // Thin radiating rays (velocity-stretched sparks) like the reference hit.
-        { kind: 'burst', ...base(c), particles: 'sparks', count: n(18, s), direction: 'radial', speed: 11, life: 0.28, drag: 3.5, size: 0.16 * s, color: '#FFF4C2', colorEnd: 'accent' },
-        { kind: 'burst', ...base(c), particles: 'embers', count: n(22, s), direction: 'radial', speed: 4.6, life: 0.55 },
-        { kind: 'burst', ...base(c), particles: 'flames', count: n(6, s), direction: 'up', size: 0.36 * s, life: 0.4, spread: 50, speed: 1.6 },
-        { kind: 'burst', ...base(c, 0.1), particles: 'smoke', count: n(3, s), direction: 'up', color: '#C99AB4', colorEnd: '#7A5674', size: 0.32 * s, life: 0.6, speed: 1.0, minTier: c.extra },
-        { kind: 'shockwave', ...base(c), radius: 1.05 * s, duration: 0.3, color: 'core', thickness: 0.18, minTier: c.ground },
-        { kind: 'decal', ...base(c), decal: 'scorch', size: 0.75 * s, fadeAfter: 0.7, minTier: c.ground },
+        // Yellow-white core → gold → orange body; the ink rim gives the deep edge.
+        ...body('#FF5A1C', '#FFC24A', 'starburst', 1.45),
+        { kind: 'burst', ...base(c), particles: 'embers', count: n(18, s), direction: 'radial', speed: 5.6, gravity: 4, life: 0.6 },
+        { kind: 'burst', ...base(c), particles: 'rocks', count: n(6, s), direction: 'radial', speed: 6, gravity: 9, life: 0.7, size: 0.2 * s, color: '#4A2A2A' },
+        // Flame tongues lick the token for ~0.5 s, then dark smoke rolls up.
+        { kind: 'burst', ...base(c, 0.04), particles: 'flames', count: n(10, s), shape: 'token', direction: 'up', size: 0.42 * s, life: 0.35, spread: 40, speed: 1.4, emitFor: 0.45 },
+        darkSmoke(c, '#6A2A30', '#2A1420'),
+        groundRing(c, '#FF7A2E'),
+        { kind: 'decal', ...base(c), decal: 'scorch', size: 0.95 * s, fadeAfter: 0.55, minTier: c.ground },
         { kind: 'light', ...base(c), radius: 1.0 * s, duration: 0.35, intensity: 0.55, minTier: 'high' },
       ];
     case 'frost':
       return [
-        { kind: 'flash', ...base(c), style: 'cross', size: 1.0 * s, duration: 0.18, color: 'highlight' },
-        { kind: 'burst', ...base(c), particles: 'iceShards', count: n(12, s), direction: 'radial', speed: 5, life: 0.6, size: 0.3 * s },
-        { kind: 'burst', ...base(c), particles: 'snow', count: n(14, s), direction: 'radial', speed: 2.2, life: 0.9 },
-        { kind: 'shockwave', ...base(c), radius: 0.85 * s, duration: 0.28, color: 'core', style: 'upright', thickness: 0.14, minTier: c.extra },
-        { kind: 'decal', ...base(c), decal: 'frost', size: 0.85 * s, fadeAfter: 0.9, minTier: c.ground },
+        ...body('#2F9BE8', '#BFF3FF', 'starburst', 1.35),
+        { kind: 'flash', ...base(c), style: 'cross', size: Math.min(FLASH_INKED_MAX, 1.5 * s), duration: 0.16, color: INK.white, minTier: 'medium' },
+        { kind: 'burst', ...base(c), particles: 'iceShards', count: n(14, s), direction: 'radial', speed: 6.5, gravity: 9, life: 0.7, size: 0.32 * s },
+        { kind: 'burst', ...base(c), particles: 'snow', count: n(10, s), direction: 'radial', speed: 2.4, life: 0.9 },
+        // Frost fog rolls off along the stone.
+        { kind: 'burst', ...base(c, 0.1), particles: 'smoke', count: n(5, s), shape: 'ring', radius: 0.5, direction: 'radial', speed: 0.8, life: 1.0, size: 0.5 * s, color: '#5E8FC0', colorEnd: '#2F4A6E', minTier: c.extra },
+        groundRing(c, '#8FE3FF'),
+        { kind: 'decal', ...base(c), decal: 'frost', size: 0.95 * s, fadeAfter: 0.55, minTier: c.ground },
         { kind: 'light', ...base(c), radius: 0.95 * s, duration: 0.35, intensity: 0.5, minTier: 'high' },
       ];
     case 'lightning':
       return [
-        { kind: 'flash', ...base(c), style: 'cross', size: 1.15 * s, duration: 0.14, color: 'core' },
-        { kind: 'flash', ...base(c), style: 'starburst', size: 0.8 * s, duration: 0.12, color: '#E8FDFF' },
-        { kind: 'burst', ...base(c), particles: 'lightningSparks', count: n(10, s), direction: 'random', radius: 0.45 * s, shape: 'sphere', life: 0.28 },
-        { kind: 'burst', ...base(c), particles: 'sparks', count: n(14, s), direction: 'radial', speed: 8, life: 0.35 },
-        { kind: 'decal', ...base(c), decal: 'crack', size: 0.8 * s, fadeAfter: 0.5, color: 'core', minTier: c.ground },
-        { kind: 'shockwave', ...base(c), radius: 0.9 * s, duration: 0.2, color: 'core', thickness: 0.12, minTier: c.extra },
+        ...body('#1F8FE0', '#BFF8FF', 'starburst', 1.3, 0.16),
+        { kind: 'flash', ...base(c), style: 'cross', size: Math.min(FLASH_INKED_MAX, 1.6 * s), duration: 0.14, color: 'core', minTier: 'medium' },
+        { kind: 'burst', ...base(c), particles: 'lightningSparks', count: n(12, s), direction: 'random', radius: 0.5 * s, shape: 'sphere', life: 0.3 },
+        // Branching afterglow: forks keep lashing the token after the strike.
+        ...lashes(c, 'lightning', '#9FF6FF'),
+        darkSmoke(c, '#2E3A5A', '#141C30', 3, 0.12),
+        groundRing(c, '#4FD8FF'),
+        { kind: 'decal', ...base(c), decal: 'crack', size: 0.85 * s, fadeAfter: 0.5, color: 'core', minTier: c.ground },
         { kind: 'light', ...base(c), radius: 1.0 * s, duration: 0.22, intensity: 0.6, minTier: 'high' },
       ];
     case 'arcane':
       return [
-        { kind: 'flash', ...base(c), style: 'starburst', size: 0.95 * s, duration: 0.2, color: 'highlight' },
-        { kind: 'burst', ...base(c), particles: 'starMotes', count: n(14, s), direction: 'radial', speed: 3.2, life: 0.7 },
-        { kind: 'burst', ...base(c, 0.04), particles: 'runes', count: n(4, s), direction: 'up', speed: 1.4, life: 0.8, size: 0.24 * s },
-        { kind: 'shockwave', ...base(c), radius: 0.8 * s, duration: 0.3, color: 'accent', style: 'upright', thickness: 0.12, minTier: c.extra },
-        { kind: 'decal', ...base(c), decal: 'rune', size: 0.8 * s, fadeAfter: 0.6, minTier: c.ground },
+        ...body('#7A2FE0', '#E7C8FF', 'starburst', 1.4),
+        { kind: 'burst', ...base(c), particles: 'starMotes', count: n(14, s), direction: 'radial', speed: 3.6, life: 0.7 },
+        { kind: 'burst', ...base(c, 0.04), particles: 'runes', count: n(4, s), direction: 'up', speed: 1.4, life: 0.8, size: 0.26 * s },
+        darkSmoke(c, '#4A2A7A', '#1E0F33', 4),
+        { kind: 'shockwave', ...base(c), radius: 0.9 * s, duration: 0.3, color: 'accent', style: 'upright', thickness: 0.12, minTier: c.extra },
+        groundRing(c, '#B678FF'),
+        { kind: 'decal', ...base(c), decal: 'rune', size: 0.85 * s, fadeAfter: 0.55, minTier: c.ground },
         { kind: 'light', ...base(c), radius: 0.95 * s, duration: 0.35, intensity: 0.5, minTier: 'high' },
       ];
     case 'holy':
       return [
-        { kind: 'flash', ...base(c), style: 'cross', size: 1.05 * s, duration: 0.2, color: 'core' },
-        { kind: 'burst', ...base(c), particles: 'starMotes', count: n(12, s), direction: 'radial', speed: 3, life: 0.7, color: 'highlight', colorEnd: 'core' },
-        { kind: 'burst', ...base(c, 0.03), particles: 'feathers', count: n(4, s), direction: 'up', speed: 1.4, life: 1.0, size: 0.22 * s },
-        { kind: 'decal', ...base(c), decal: 'holyGlyph', size: 0.8 * s, fadeAfter: 0.6, minTier: c.ground },
-        { kind: 'shockwave', ...base(c), radius: 0.95 * s, duration: 0.3, color: 'core', thickness: 0.14, minTier: c.extra },
+        ...body('#F2A21C', '#FFE58A', 'starburst', 1.3),
+        { kind: 'flash', ...base(c), style: 'cross', size: Math.min(FLASH_INKED_MAX, 1.5 * s), duration: 0.18, color: 'core', minTier: 'medium' },
+        // Gold ray bloom behind the hit.
+        { kind: 'godRays', ...base(c, 0.02), duration: 0.4, size: 1.6 * s, rays: 12, color: '#FFD95A', minTier: c.extra },
+        { kind: 'burst', ...base(c), particles: 'starMotes', count: n(12, s), direction: 'radial', speed: 3.4, life: 0.7, color: 'highlight', colorEnd: 'core' },
+        { kind: 'burst', ...base(c, 0.03), particles: 'feathers', count: n(4, s), direction: 'up', speed: 1.4, life: 1.0, size: 0.22 * s, color: '#FFD66B' },
+        groundRing(c, '#FFC93C'),
+        { kind: 'decal', ...base(c), decal: 'holyGlyph', size: 0.85 * s, fadeAfter: 0.55, minTier: c.ground },
         { kind: 'light', ...base(c), radius: 1.0 * s, duration: 0.4, intensity: 0.55, minTier: 'high' },
       ];
     case 'shadow':
       return [
-        { kind: 'flash', ...base(c), style: 'ring', size: 0.85 * s, duration: 0.26, color: 'highlight' },
+        // An inked black-violet blast with a violet heart, tendrils lashing back onto the token.
+        ...body('#3B1747', '#B678FF', 'starburst', 1.4),
+        { kind: 'flash', ...base(c), style: 'ring', size: 0.95 * s, duration: 0.22, color: 'highlight', minTier: 'medium' },
         { kind: 'burst', ...base(c), particles: 'smoke', count: n(6, s), shape: 'sphere', radius: 0.8 * s, direction: 'inward', attract: 0.8, color: '#3B1747', colorEnd: '#1A0F2E', size: 0.45 * s, life: 0.6, speed: 1.6 },
         { kind: 'burst', ...base(c), particles: 'glowMotes', count: n(12, s), shape: 'sphere', radius: 0.9 * s, direction: 'inward', attract: 0.9, color: 'highlight', life: 0.5, speed: 2 },
+        ...lashes(c, 'shadow', '#9A4CFF'),
         { kind: 'burst', ...base(c, 0.08), particles: 'skulls', count: 1, direction: 'up', speed: 1.2, life: 0.8, size: 0.32 * s, minTier: c.extra },
-        { kind: 'decal', ...base(c), decal: 'rune', size: 0.8 * s, fadeAfter: 0.6, color: 'core', minTier: c.ground },
+        { kind: 'decal', ...base(c), decal: 'rune', size: 0.85 * s, fadeAfter: 0.55, color: 'core', minTier: c.ground },
         { kind: 'light', ...base(c), radius: 0.95 * s, duration: 0.4, intensity: 0.5, color: 'accent', minTier: 'high' },
       ];
     case 'nature':
       return [
-        { kind: 'flash', ...base(c), style: 'starburst', size: 0.9 * s, duration: 0.2, color: 'core' },
-        { kind: 'burst', ...base(c), particles: 'leaves', count: n(14, s), direction: 'radial', speed: 3.6, life: 0.9, orbit: 3 },
+        ...body('#1F9E4A', '#B8FF8C', 'starburst', 1.35),
+        { kind: 'burst', ...base(c), particles: 'leaves', count: n(16, s), direction: 'radial', speed: 4, life: 0.9, orbit: 3 },
         { kind: 'burst', ...base(c), particles: 'glowMotes', count: n(8, s), direction: 'up', speed: 1.6, life: 0.7, color: 'core' },
-        { kind: 'shockwave', ...base(c), radius: 0.95 * s, duration: 0.32, color: 'core', thickness: 0.16, minTier: c.extra },
-        { kind: 'decal', ...base(c), decal: 'crack', size: 0.75 * s, fadeAfter: 0.6, color: 'trail', minTier: c.ground },
+        darkSmoke(c, '#2E5A34', '#14301C', 4),
+        groundRing(c, '#6CF79A'),
+        { kind: 'decal', ...base(c), decal: 'crack', size: 0.8 * s, fadeAfter: 0.55, color: 'trail', minTier: c.ground },
         { kind: 'light', ...base(c), radius: 0.95 * s, duration: 0.35, intensity: 0.5, minTier: 'high' },
       ];
     case 'physical':
     default:
       return [
-        { kind: 'flash', ...base(c), style: 'starburst', size: 1.0 * s, duration: 0.18, color: 'white' },
-        { kind: 'burst', ...base(c), particles: 'sparks', count: n(14, s), direction: 'radial', speed: 7, life: 0.32 },
-        { kind: 'burst', ...base(c), particles: 'rocks', count: n(5, s), direction: 'up', speed: 3.4, size: 0.16 * s },
-        { kind: 'burst', ...base(c, 0.02), particles: 'dust', count: n(6, s), shape: 'ring', radius: 0.55 * s, direction: 'radial', speed: 1.8, life: 0.6 },
-        { kind: 'shockwave', ...base(c), radius: 1.0 * s, duration: 0.28, color: 'highlight', thickness: 0.16, minTier: c.extra },
-        { kind: 'decal', ...base(c), decal: 'crack', size: 0.7 * s, fadeAfter: 0.5, color: '#E8E2D0', minTier: c.ground },
+        ...body('#E8A52C', '#FFF1C9', 'starburst', 1.3, 0.18),
+        { kind: 'burst', ...base(c), particles: 'sparks', count: n(14, s), direction: 'radial', speed: 8, life: 0.32 },
+        { kind: 'burst', ...base(c, 0.02), particles: 'dust', count: n(6, s), shape: 'ring', radius: 0.55 * s, direction: 'radial', speed: 1.8, life: 0.6, color: '#8A7F6E', colorEnd: '#5A5244' },
+        groundRing(c, '#F2C14E', 1.2),
+        { kind: 'decal', ...base(c), decal: 'crack', size: 0.75 * s, fadeAfter: 0.5, color: '#8A7F6E', minTier: c.ground },
       ];
   }
 }
@@ -403,17 +461,19 @@ interface BoltSpec {
   ease: 'linear' | 'accelerate' | 'decelerate';
   scale: number;
   travel: number;
+  /** The projectile's own trail colour (the element, not the fire theme's magenta rune ribbon). */
+  trailRamp?: RampRef;
 }
 
 /** Flight look per element: distinct silhouettes in the air. */
 export const BOLTS: Readonly<Record<Element, BoltSpec>> = {
-  fire: { model: 'orb', trail: 'ribbon', arc: 1.5, curve: 0.75, ease: 'accelerate', scale: 1.0, travel: 0.42 },
-  frost: { model: 'shard', trail: 'ribbon', arc: 0.45, curve: 0.2, ease: 'linear', scale: 1.15, travel: 0.3 },
+  fire: { model: 'orb', trail: 'ribbon', arc: 1.5, curve: 0.75, ease: 'accelerate', scale: 1.5, travel: 0.42, trailRamp: 'fire' },
+  frost: { model: 'shard', trail: 'ribbon', arc: 0.45, curve: 0.2, ease: 'linear', scale: 1.5, travel: 0.3, trailRamp: 'ice' },
   lightning: { model: 'bolt', trail: 'sparks', arc: 0.2, curve: 0, ease: 'linear', scale: 0.85, travel: 0.12 },
-  arcane: { model: 'orb', trail: 'runes', arc: 0.9, curve: 0.45, spiral: { radius: 0.2, turns: 1.5 }, ease: 'accelerate', scale: 0.8, travel: 0.4 },
-  holy: { model: 'bolt', trail: 'ribbon', arc: 1.6, curve: 0, ease: 'accelerate', scale: 0.95, travel: 0.34 },
-  shadow: { model: 'skull', trail: 'smoke', arc: 0.85, curve: -0.9, ease: 'accelerate', scale: 1.0, travel: 0.46 },
-  nature: { model: 'leaf', trail: 'ribbon', arc: 0.9, curve: 0.3, spiral: { radius: 0.32, turns: 2 }, ease: 'linear', scale: 1.15, travel: 0.42 },
+  arcane: { model: 'orb', trail: 'runes', arc: 0.9, curve: 0.45, spiral: { radius: 0.2, turns: 1.5 }, ease: 'accelerate', scale: 1.15, travel: 0.4, trailRamp: 'arcane' },
+  holy: { model: 'bolt', trail: 'ribbon', arc: 1.6, curve: 0, ease: 'accelerate', scale: 1.25, travel: 0.34, trailRamp: 'holy' },
+  shadow: { model: 'skull', trail: 'smoke', arc: 0.85, curve: -0.9, ease: 'accelerate', scale: 1.35, travel: 0.46 },
+  nature: { model: 'leaf', trail: 'ribbon', arc: 0.9, curve: 0.3, spiral: { radius: 0.32, turns: 2 }, ease: 'linear', scale: 1.45, travel: 0.42, trailRamp: 'nature' },
   physical: { model: 'arrow', trail: 'sparks', arc: 0.7, curve: 0, ease: 'linear', scale: 1.0, travel: 0.3 },
 };
 
@@ -453,10 +513,33 @@ export function bolt(el: Element, o: BoltOpts): EffectLayer {
     scale: s,
     ...(o.random ? { spiral: { radius: 0.38, turns: 2.5 } } : b.spiral ? { spiral: b.spiral } : {}),
     ...(o.color ? { color: o.color } : {}),
+    ...(b.trailRamp ? { trailRamp: b.trailRamp, trailWidth: 0.62 * s } : {}),
     ...(o.offset ? { offset: o.offset } : {}),
     ...(to === 'allTargets' ? { stagger: o.stagger ?? AREA_STAGGER } : {}),
     ...(o.minTier ? { minTier: o.minTier } : {}),
   };
+}
+
+/**
+ * A bolt with presence: the element body plus a white-hot core riding the same path (same
+ * arc / bend / ease / timing) that sheds the element's sparks (embers for fire) — the body's
+ * thick element trail dominates, the core reads as the hot heart. Single-target flights.
+ */
+export function boltWithCore(el: Element, o: BoltOpts): Layers {
+  const main = bolt(el, o);
+  // A corkscrew path is seeded per flight: a core could drift off it, so spiralling bolts fly alone.
+  if (main.kind !== 'projectile' || main.spiral) return [main];
+  const scale = main.scale ?? 1;
+  return [main, { ...main, model: 'orb', trail: 'sparks', scale: scale * 0.42, color: '#FFFBEA', trailRamp: BOLTS[el].trailRamp ?? 'element', trailWidth: 0.16 * scale }];
+}
+
+/** Release at the caster: light gathered in the hand snaps out as a small inked ray fan. */
+export function launchFan(el: Element, at: number, on: Anchor = 'source'): Layers {
+  const a = AFTER[el];
+  return [
+    { kind: 'flash', at, on, offset: [0, 0.6, 0], style: 'rays', rays: 10, size: 0.85, duration: 0.14, color: a.fan },
+    { kind: 'flash', at, on, offset: [0, 0.6, 0], style: 'starburst', size: 0.5, duration: 0.08, color: '#FFFBEA', minTier: 'medium' },
+  ];
 }
 
 /**
@@ -545,16 +628,23 @@ export function gift(el: Element, o: { at: number; travel?: number; from?: Ancho
 export function deathCore(): Layers {
   const st = { stagger: 0.06 };
   return [
-    { kind: 'decal', at: 0, on: 'allTargets', decal: 'crack', size: 1.0, fadeAfter: 0.9, color: INK.violet, ...st },
-    { kind: 'light', at: 0, on: 'allTargets', duration: 0.75, radius: 1.25, intensity: 0.6, color: '#9A5BFF', ...st, minTier: 'medium' },
-    { kind: 'burst', at: 0, on: 'allTargets', particles: 'glowMotes', count: 12, shape: 'ring', radius: 1.0, direction: 'inward', attract: 0.9, speed: 1.6, life: 0.3, color: INK.violet, emitFor: 0.12, ...st },
-    { kind: 'burst', at: 0.08, on: 'allTargets', particles: 'lightningSparks', count: 4, shape: 'token', direction: 'random', life: 0.2, color: '#D9B3FF', ...st, minTier: 'medium' },
-    { kind: 'flash', at: 0.3, on: 'allTargets', style: 'starburst', size: 0.85, duration: 0.16, color: '#D9B3FF', ...st },
-    // Reference shatter: big dark stone slabs of the token fly out, wrapped in violet arcs.
-    { kind: 'burst', at: 0.3, on: 'allTargets', particles: 'rocks', count: 6, shape: 'token', direction: 'radial', speed: 3.2, gravity: 7, size: 0.38, color: '#6A6F96', ...st },
-    { kind: 'burst', at: 0.3, on: 'allTargets', particles: 'rocks', count: 8, shape: 'token', direction: 'radial', speed: 4.6, size: 0.17, ...st },
-    { kind: 'burst', at: 0.3, on: 'allTargets', particles: 'lightningSparks', count: 6, shape: 'token', radius: 0.9, direction: 'random', life: 0.26, color: INK.magenta, ...st },
-    { kind: 'burst', at: 0.3, on: 'allTargets', particles: 'embers', count: 10, shape: 'token', direction: 'radial', speed: 3.2, life: 0.5, color: 'core', ...st, minTier: 'medium' },
+    // Cracks in the unit's element colour race across the art (the board's ghost token keeps its
+    // art while it cracks for `crackFor` 0.3 s), energy is sucked in...
+    { kind: 'decal', at: 0, on: 'allTargets', decal: 'crack', size: 1.0, fadeAfter: 0.8, color: 'core', ...st },
+    { kind: 'burst', at: 0.02, on: 'allTargets', particles: 'lightningSparks', count: 9, shape: 'token', radius: 0.55, direction: 'random', speed: 0.6, life: 0.16, color: 'highlight', emitFor: 0.22, ...st },
+    { kind: 'burst', at: 0, on: 'allTargets', particles: 'glowMotes', count: 12, shape: 'ring', radius: 1.0, direction: 'inward', attract: 0.9, speed: 1.6, life: 0.3, color: 'core', emitFor: 0.12, ...st },
+    { kind: 'light', at: 0, on: 'allTargets', duration: 0.5, radius: 1.0, intensity: 0.45, color: 'core', ...st, minTier: 'medium' },
+    // ...one white frame, then the token bursts (the runtime's art shatter on `unit.die`)...
+    { kind: 'flash', at: 0.27, on: 'allTargets', style: 'starburst', size: 0.95, duration: 0.06, color: '#FFFBEA', ...st },
+    { kind: 'flash', at: 0.3, on: 'allTargets', style: 'starburst', size: 1.25, duration: 0.16, color: 'accent', ...st },
+    // Reference shatter: big dark stone slabs and a few gold rim fragments tumble out and settle.
+    { kind: 'burst', at: 0.3, on: 'allTargets', particles: 'rocks', count: 6, shape: 'token', direction: 'radial', speed: 3.2, gravity: 7, size: 0.38, color: '#4E5278', ...st },
+    { kind: 'burst', at: 0.3, on: 'allTargets', particles: 'rocks', count: 3, shape: 'token', direction: 'radial', speed: 2.6, gravity: 9, drag: 1.5, life: 1.1, size: 0.3, color: '#C9A24A', ...st },
+    { kind: 'burst', at: 0.3, on: 'allTargets', particles: 'lightningSparks', count: 6, shape: 'token', radius: 0.9, direction: 'random', life: 0.26, color: 'highlight', ...st },
+    { kind: 'shockwave', at: 0.3, on: 'allTargets', radius: 1.4, duration: 0.35, thickness: 0.12, color: '#8A7F9E', ...st, minTier: 'medium' },
+    { kind: 'burst', at: 0.32, on: 'allTargets', particles: 'dust', count: 8, shape: 'ring', radius: 0.6, direction: 'radial', speed: 2.2, life: 0.7, color: '#6E6680', colorEnd: '#3E3A4E', ...st, minTier: 'medium' },
+    // ...and the soul wisp rises, curls once and fades.
+    { kind: 'ribbon', at: 0.34, on: 'allTargets', duration: 0.6, turns: 1.2, height: 2.4, radius: 0.22, width: 0.12, ramp: 'arcane', runes: false, ...st, minTier: 'medium' },
     { kind: 'burst', at: 0.36, on: 'allTargets', particles: 'glowMotes', count: 7, shape: 'token', direction: 'up', speed: 1.4, gravity: -1.6, life: 0.9, color: INK.violet, ...st },
   ];
 }

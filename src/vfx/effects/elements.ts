@@ -1,6 +1,6 @@
 import { ELEMENTS, type Element } from '../../domain/types';
 import type { EffectDescriptor, EffectLayer } from '../types';
-import { aimSignature, BOLTS, bless, bolt, charge, fx, gift, hit, INK, n, spellSound, type Layers } from './kit';
+import { aimSignature, BOLTS, bless, boltWithCore, charge, fx, gift, hit, INK, launchFan, n, spellSound, type Layers } from './kit';
 
 /**
  * Generic per-element effects the director asks for by id (`DIRECTOR_EFFECTS`), plus the
@@ -58,7 +58,8 @@ function projectile(el: Element): EffectDescriptor {
   const layers: Layers = [
     ...charge(el, { duration: impactAt + 0.1 }),
     ...aimSignature({ impactAt }),
-    bolt(el, { at: launch }),
+    ...launchFan(el, launch - 0.01),
+    ...boltWithCore(el, { at: launch }),
     ...(el === 'holy' ? holyLance(impactAt) : []),
     ...hit(el, { at: impactAt }),
   ];
