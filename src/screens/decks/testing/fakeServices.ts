@@ -27,6 +27,8 @@ export interface FakeBackendOptions {
   refuseSave?: DeckIssue[] | null;
   /** Writes fail with this error code (e.g. 'network'). */
   failWrites?: DataErrorCode | null;
+  /** Writes wait for this promise before they run: a test holds a save open without timing. */
+  holdWrites?: Promise<unknown> | null;
 }
 
 const delay = (ms: number) => (ms > 0 ? new Promise<void>((r) => setTimeout(r, ms)) : Promise.resolve());
@@ -76,6 +78,7 @@ export class FakeBackend {
   private async write<T>(name: string, action: () => T): Promise<T> {
     this.calls.push(name);
     await delay(this.options.latency ?? 0);
+    if (this.options.holdWrites) await this.options.holdWrites;
     if (this.options.failWrites) throw new DataError(this.options.failWrites);
     return action();
   }
