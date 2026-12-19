@@ -192,15 +192,19 @@ describe('refusals for lack of mana', () => {
       { kind: 'invalidTarget' },
       { kind: 'queued', intent: 'playCard' },
       { kind: 'cancelled' },
+      // In flight when the link dropped: not a refusal.
+      { kind: 'unconfirmed', intent: 'playCard', cardId: 'dragon' },
     ];
     for (const f of others) expect(refusal(f)).toBeNull();
     expect(refusal(null)).toBeNull();
   });
 
   it('recognises the server notice that says not enough mana', () => {
-    const notice = (code?: string): Notice => ({ id: 1, kind: 'rejected', text: 'Not enough mana', code: code as Notice['code'], at: 0 });
+    const notice = (code?: string, reason?: string): Notice => ({ id: 1, kind: 'rejected', text: 'Not enough mana', code: code as Notice['code'], reason: reason as Notice['reason'], at: 0 });
     expect(isManaNotice(notice('NOT_ENOUGH_MANA'))).toBe(true);
+    expect(isManaNotice(notice('UNKNOWN', 'notEnoughMana'))).toBe(true);
     expect(isManaNotice(notice('BOARD_FULL'))).toBe(false);
+    expect(isManaNotice(notice(undefined, 'unconfirmed'))).toBe(false);
     expect(isManaNotice(notice())).toBe(false);
   });
 });

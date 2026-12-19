@@ -197,7 +197,10 @@ export function manaRefusalOf(feedback: Feedback | null | undefined, snapshot: G
   return null;
 }
 
-/** A server notice that says "not enough mana" (no intent attached: cost unknown). */
+/**
+ * A server notice that says "not enough mana" (no intent attached: cost unknown), by its code or
+ * the connection's reason.
+ */
 export function isManaNotice(notice: Notice): boolean {
-  return notice.code !== undefined && MANA_CODES.has(notice.code);
+  return (notice.code !== undefined && MANA_CODES.has(notice.code)) || notice.reason === 'notEnoughMana';
 }
