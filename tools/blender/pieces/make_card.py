@@ -19,7 +19,8 @@ thinner (card_faces.HAND_RAIL). Inspect cards keep the full CARD rectangle.
 
 One card in 2D and 3D: the front is PAINTED with the UI kit's gilded card frame (the art of the 2D
 CardTile, `card_faces.py` → tex/card-face-<metal>.webp: silver common/uncommon, sapphire rare,
-amethyst epic, gold + dragon crest legendary; the name ribbon is gold on every rarity) over the
+amethyst epic, gold + dragon crest legendary; the name ribbon is gold on every rarity; spells and
+secrets use the `-spell` faces, whose bottom corners are plain frame instead of stat sockets) over the
 navy card body (and, on inspect, the rules plate). Real geometry only where it counts: the slab (thickness, bevelled
 dark rim, clean silhouette from behind), the art window (M_Art under the painted frame, so the
 bars and the ribbon overlap the art as in the reference) and faceted gems seated in the painted
@@ -81,8 +82,13 @@ def outline_card(hgt, inset=0.0, seg=3):
     return L.rounded_rect(W - 2 * inset, hgt - 2 * inset, max(0.004, CR - inset), seg)
 
 
-def face_data(metal: str, layout: str) -> dict:
-    return json.loads((TEX / (f"card-face-{metal}" + ("-inspect" if layout == "inspect" else "") + ".json")).read_text())
+def face_stem(metal: str, layout: str, ctype: str) -> str:
+    """Spells and secrets use the `-spell` face: no attack / health sockets (card_faces.no_stat_sockets)."""
+    return f"card-face-{metal}" + ("" if ctype == "unit" else "-spell") + ("-inspect" if layout == "inspect" else "")
+
+
+def face_data(metal: str, layout: str, ctype: str = "unit") -> dict:
+    return json.loads((TEX / (face_stem(metal, layout, ctype) + ".json")).read_text())
 
 
 def centroid(pts):
@@ -137,9 +143,9 @@ def build_back(hgt):
 # --------------------------------------------------------------------------------------------
 
 
-def build_face(data: dict, metal: str):
+def build_face(data: dict, metal: str, ctype: str = "unit"):
     """Flat plate = painted frame silhouette minus the art window, textured with the frame."""
-    img = lib_materials.load_image(TEX / data["texture"], name=f"card-face-{metal}")
+    img = lib_materials.load_image(TEX / data["texture"], name=f"card-face-{metal}" + ("" if ctype == "unit" else "-spell"))
     lib_materials.slot("M_Unlit", "#FFFFFF", texture=img)
     mb = L.MeshBuilder("card__trim", colors=False)
     mb.mat_index("M_Unlit")
@@ -217,11 +223,11 @@ def setting(mb, socket, w=0.032):
 
 def build_card(rarity: str, ctype: str, layout: str = "showcase"):
     metal = METAL[rarity]
-    data = face_data(metal, layout)
+    data = face_data(metal, layout, ctype)
     s = data["sockets"]
     art_obj, art_c = build_art(data)
     hgt = data["cardHeight"]  # showcase: shorter than CARD (w/h 0.76 like the reference), inspect: CARD
-    objs = [build_body(hgt), build_face(data, metal), art_obj, build_back(hgt)]
+    objs = [build_body(hgt), build_face(data, metal, ctype), art_obj, build_back(hgt)]
     anchors = {}
     gems = {k: L.MeshBuilder(f"card__gem{k}") for k in ("Mana", "Attack", "Health", "Rarity", "Secret")}
     settings = L.MeshBuilder("card__settings")
