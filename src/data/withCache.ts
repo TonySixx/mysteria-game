@@ -89,7 +89,7 @@ export function withCache(base: Services, cache: ResourceCache): CachedServices 
             const result = await base.auth.acceptLegal(consent);
             // 2.0: apply the server's record at once (review I5); 1.x: re-read the account.
             const account = cache.read<Account>(RESOURCE_KEYS.account).data;
-            const applied = result.legal !== null && account !== undefined && cache.set<Account>(RESOURCE_KEYS.account, { ...account, legal: result.legal }, token);
+            const applied = result?.legal != null && account !== undefined && cache.set<Account>(RESOURCE_KEYS.account, { ...account, legal: result.legal }, token);
             if (!applied) cache.invalidate(['profile']);
             return result;
           } catch (error) {

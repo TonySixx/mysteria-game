@@ -189,6 +189,11 @@ export interface ChallengeBoard {
   active: PlayerChallenge[];
   /** Not accepted yet, same order. */
   available: Challenge[];
+  /**
+   * Claiming rewards works. Always `true`: the 1.x payout runs until the release lock-down and
+   * `claim_challenge` from then on (the switch is automatic). Optional only for hand-made fakes.
+   */
+  canClaim?: boolean;
 }
 
 export interface ChallengeClaim {
@@ -216,10 +221,10 @@ export interface LeaderboardEntry {
   totalGames: number;
   /** Wins per game, 0–1 (4 decimals); `null` below `minGamesForWinRate` games. */
   winRate: number | null;
-  /** The player's hero (portrait). */
-  heroId: number | null;
-  /** The player's equipped card back; `null` before migration a30. */
-  cardBackId: number | null;
+  /** The player's hero (portrait). Always set by the data layer; optional for hand-made fakes. */
+  heroId?: number | null;
+  /** The player's equipped card back; `null` before migration a30. Optional like `heroId`. */
+  cardBackId?: number | null;
   /** The signed-in player. */
   isMe: boolean;
 }
@@ -229,9 +234,9 @@ export interface LeaderboardPage {
   /**
    * The signed-in player's own row with the server's position for this sort (also when not in
    * the top 100). `null` when signed out, not listed (win rate below the minimum games), or
-   * before the 2.0 leaderboard view.
+   * before the 2.0 leaderboard view. Always set by the data layer; optional for hand-made fakes.
    */
-  me: LeaderboardEntry | null;
+  me?: LeaderboardEntry | null;
   /** "Total Players: N". */
   totalPlayers: number;
   /** Win-rate sorting lists only players with at least this many games. */
@@ -253,15 +258,27 @@ export interface MatchRecord {
   /** `null` for 1.x records. */
   endReason: MatchEndReason | null;
   turns: number | null;
-  // 2.0 extras (`get_my_match_history`, shape pending in BACKEND-DESIGN §7); absent on 1.x records.
+  // 2.0 extras from `get_my_match_history` (BACKEND-DESIGN §7.2); absent on 1.x records.
+  // `id` = gameId, `createdAt` = playedAt, `opponentName` = opponentUsername.
   mode?: 'pvp' | 'ai';
+  /** AI games only. */
+  aiDifficulty?: 'easy' | 'medium' | 'hard' | null;
+  /** `null` in AI games. */
+  opponentId?: string | null;
   opponentHeroId?: number | null;
+  /** The player's own hero in that game. */
+  heroId?: number | null;
+  rankBefore?: number | null;
+  rankAfter?: number | null;
   rankDelta?: number | null;
   gold?: number | null;
-  /** Whether the game counted for rewards and stats. */
+  countsForStats?: boolean;
   countsForRewards?: boolean;
-  /** The server's reason code when it did not count (`short_game`, `same_opponent_cap`, …), passed through. */
+  /** This player: `left_early` | `opponent_left_early` | `same_opponent_cap` | `ai_daily_cap` (unknown codes passed through). */
   rewardBlockedReason?: string | null;
+  /** The game: `short_game` | `same_opponent_cap` | `ai_daily_cap` (unknown codes passed through). */
+  excludedReason?: string | null;
+  unlockedCardBacks?: CardBackRef[];
 }
 
 export interface Page<T> {
@@ -291,12 +308,15 @@ export interface CardBackCollection {
   equippedId: number;
   /** All active backs in catalogue order, owned or not. */
   backs: CardBack[];
-  /** The card-back catalogue exists (migration a30); `false` = only the default back is shown. */
-  available: boolean;
+  /**
+   * The card-back catalogue exists (migration a30); `false` = only the default back is shown.
+   * The three flags are always set by the data layer; optional only so hand-made fakes compile.
+   */
+  available?: boolean;
   /** Buying is open (`buy_card_back` callable — from the lock-down on). */
-  canBuy: boolean;
+  canBuy?: boolean;
   /** Equipping is open (`equip_card_back` callable — from the lock-down on). */
-  canEquip: boolean;
+  canEquip?: boolean;
 }
 
 export interface CardBackPurchase {
@@ -357,12 +377,12 @@ export interface Session {
 export type SessionEvent = 'initial' | 'signedIn' | 'signedOut' | 'tokenRefreshed' | 'userUpdated' | 'passwordRecovery';
 
 /** Result of `acceptLegal`. */
-export interface LegalAcceptResult {
-  /** The server's record after the acceptance (2.0); `null` before the 2.0 backend. */
-  legal: LegalAcceptanceStatus | null;
-  /** The refreshed session (`null` if the refresh failed; the old token stays valid). */
-  session: Session | null;
-}
+/**
+ * The refreshed session (carrying the new `acceptedTermsVersion`; `null` if neither a refresh nor
+ * the stored session is available) plus, with the 2.0 backend, the server's record after the
+ * acceptance (review I5). `legal` is absent or `null` before 2.0.
+ */
+export type LegalAcceptResult = (Session & { legal?: LegalAcceptanceStatus | null }) | null;
 
 /**
  * What the backend offers right now (capability checks), so screens can disable a button up

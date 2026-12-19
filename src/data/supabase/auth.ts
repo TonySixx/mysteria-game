@@ -64,7 +64,7 @@ const USERNAME_PROBLEMS: readonly UsernameProblem[] = ['required', 'too_short', 
 /** `%`, `_` and `\` are wildcards / escape in LIKE; usernames may contain `_`. */
 export const likeLiteral = (text: string): string => text.replace(/[\\%_]/g, (c) => `\\${c}`);
 
-export function createAuthService(ctx: DataContext): AuthService {
+export function createAuthService(ctx: DataContext): Required<AuthService> {
   const { db } = ctx;
 
   async function checkUsername(username: string): Promise<UsernameCheck> {
@@ -167,10 +167,12 @@ export function createAuthService(ctx: DataContext): AuthService {
       }
       try {
         const data = await run<{ session: SupabaseSession | null }>(db.auth.refreshSession());
-        return { legal, session: sessionFromSupabase(data.session) };
+        const session = sessionFromSupabase(data.session);
+        return session && { ...session, legal };
       } catch (error) {
         log.warn('data', 'token refresh after acceptance failed', error);
-        return { legal, session: await currentSession().catch(() => null) };
+        const session = await currentSession();
+        return session && { ...session, legal };
       }
     },
 

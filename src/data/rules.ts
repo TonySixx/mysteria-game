@@ -167,6 +167,7 @@ export function challengeBoard(all: readonly Challenge[], mine: readonly PlayerC
   return {
     active: [...mine].sort((a, b) => byOrder(a.challenge, b.challenge)),
     available: all.filter((c) => !accepted.has(c.id)).sort(byOrder),
+    canClaim: true,
   };
 }
 
