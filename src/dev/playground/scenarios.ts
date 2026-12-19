@@ -62,7 +62,7 @@ function referenceBoard(): MatchScript {
   const dragon = unitRef('self', self[0].instanceId);
   const golem = unitRef('opponent', opponent[1].instanceId);
   return new ScriptBuilder(initial)
-    .batch(4000, (b) => b.damage(golem, 0, dragon))
+    .batch(4000, (b) => b.damage(golem, 1, dragon))
     .build('board-reference', 'Board: reference composition', 'Static board like references/C/battlefield.png (4 v 5, 3 enemy secrets, 4 cards, 7/10 mana).');
 }
 
