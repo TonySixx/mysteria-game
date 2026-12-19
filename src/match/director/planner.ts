@@ -1,3 +1,4 @@
+import { log } from '../../core/log';
 import type { CardFace } from '../../domain/cards';
 import type { EntityRef, TargetRef } from '../../domain/entities';
 import type { GameEvent } from '../../domain/events';
@@ -149,9 +150,14 @@ export function normaliseSpec(spec: BeatSpec, eventCount: number): PlannedBeat['
     commitAt.push(last);
   }
   const lastCommit = commitAt.length > 0 ? commitAt[commitAt.length - 1] : 0;
-  const duration = Math.max(spec.duration, lastCommit);
-  const hold = Math.min(Math.max(spec.hold ?? duration, lastCommit), duration);
-  const cues = [...(spec.cues ?? [])].map((c) => ({ at: Math.max(0, c.at), cue: c.cue })).sort((a, b) => a.at - b.at);
+  // Non-finite numbers (a malformed effect timing) fall back instead of stalling the timeline (L2).
+  const finite = (x: number | undefined, fallback: number) => (x !== undefined && Number.isFinite(x) ? x : fallback);
+  if (!Number.isFinite(spec.duration) || (spec.hold !== undefined && !Number.isFinite(spec.hold)) || (spec.cues ?? []).some((c) => !Number.isFinite(c.at))) {
+    log.warnOnce('match', `spec:${spec.kind}`, `beat "${spec.kind}" has non-finite timings; clamped`);
+  }
+  const duration = Math.max(finite(spec.duration, lastCommit), lastCommit);
+  const hold = Math.min(Math.max(finite(spec.hold, duration), lastCommit), duration);
+  const cues = [...(spec.cues ?? [])].map((c) => ({ at: Math.max(0, finite(c.at, duration)), cue: c.cue })).sort((a, b) => a.at - b.at);
   return {
     kind: spec.kind,
     duration,

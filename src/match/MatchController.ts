@@ -1,8 +1,9 @@
 import { GameClock } from '../core/clock';
 import type { Unsubscribe } from '../core/emitter';
 import { log } from '../core/log';
+import type { GameEvent } from '../domain/events';
 import { nextIntentId, toRejectionCode, type EmoteId, type Intent, type RejectionCode } from '../domain/intents';
-import { validateIntent } from '../domain/rules/targets';
+import { isMyTurn, validateIntent } from '../domain/rules/targets';
 import type { GameSnapshot } from '../domain/snapshot';
 import { createSnapshot } from '../domain/snapshot';
 import type { GameConnection, MatchMessage } from '../net/GameConnection';
@@ -11,8 +12,8 @@ import { CueBus, cue, type Cue, type CueMeta } from './cues';
 import { Director, type DirectorOptions } from './director/Director';
 import type { BeatRule, OwnActionHint } from './director/planner';
 import type { PlaybackPolicy } from './director/policy';
-import { interact, PENDING_TIMEOUT_MS, QUEUED_TIMEOUT_MS, type InspectTarget, type InteractionInput, type InteractionResult } from './interaction/machine';
-import { describeEvent, MAX_LOG, type LogEntry } from './log/combatLog';
+import { bounceOf, interact, PENDING_TIMEOUT_MS, QUEUED_TIMEOUT_MS, revalidate, type InspectTarget, type InteractionInput, type InteractionResult } from './interaction/machine';
+import { describeEvent, entryOf, MAX_LOG, serverLogLines, type LogEntry, type LogSegment } from './log/combatLog';
 import { DEFAULT_BEAT_RULES } from './presenters';
 import { createMatchStore, MAX_CHAT, MAX_NOTICES, type MatchStore, type Notice } from './store/matchStore';
 
@@ -35,6 +36,56 @@ export interface MatchControllerOptions {
   fallbackTicker?: boolean;
   /** Extra director hooks (dev overlay, tests). */
   onBeatStart?: DirectorOptions['onBeatStart'];
+  /**
+   * Page visibility (hidden tab → catch up by skipping when it comes back, review L7).
+   * `createMatchController` passes the document's; subscribed once the match runs.
+   */
+  visibility?: VisibilitySource;
+}
+
+/** Tells whether the page is visible now and whenever that changes. */
+export interface VisibilitySource {
+  subscribe(listener: (visible: boolean) => void): Unsubscribe;
+}
+
+/** Shown when a sent action got no answer in time (M5); a resync is asked for once. */
+export const NO_RESPONSE_NOTICE = 'No response from the server — resyncing';
+
+/** The push shows that our intent was carried out (legacy servers without `accepted`, M6). */
+function answers(e: GameEvent, intent: Intent): boolean {
+  if (e.type === 'gameOver') return true;
+  switch (intent.type) {
+    case 'playCard':
+      return e.type === 'cardPlayed' && e.side === 'self' && (e.card.instanceId === intent.cardId || e.card.instanceId === null);
+    case 'attack':
+      return e.type === 'attackDeclared' && e.attacker.side === 'self' && e.attacker.id === intent.attackerId;
+    case 'heroPower':
+      return e.type === 'heroAbilityUsed' && e.side === 'self';
+    case 'endTurn':
+      return e.type === 'turnEnded' && e.side === 'self';
+    default:
+      return false;
+  }
+}
+
+/** The snapshot shows the intent already happened (a reset while it was pending, L1). */
+function appliedIn(s: GameSnapshot, intent: Intent): boolean {
+  switch (intent.type) {
+    case 'playCard':
+      return !s.players.self.hand.some((c) => c.instanceId === intent.cardId);
+    case 'attack': {
+      const unit = s.players.self.board.find((u) => u.instanceId === intent.attackerId);
+      return !unit || unit.attacksMade > 0;
+    }
+    case 'heroPower':
+      return s.players.self.hero.ability.usedThisTurn;
+    case 'endTurn':
+      return !isMyTurn(s);
+    case 'surrender':
+      return s.result !== null;
+    default:
+      return true;
+  }
 }
 
 /** No outside `tick` for this long → the fallback ticker drives the match. */
@@ -73,7 +124,16 @@ export class MatchController {
   readonly director: Director;
   private readonly connection: GameConnection;
   private readonly now: () => number;
+  private readonly opts: MatchControllerOptions;
   private unsubscribe: Unsubscribe | null;
+  private running = false;
+  private disposed = false;
+  private releaseTimer: ReturnType<typeof setTimeout> | null = null;
+  private visibilityOff: Unsubscribe | null = null;
+  /** The server sends its own combat log (protocol v2): event-built lines are not used. */
+  private serverLog = false;
+  /** Server log lines waiting for the board to present their push (`untilSeq`). */
+  private serverLines: Array<{ untilSeq: number; lines: Array<{ text: string; segments?: LogSegment[] }> }> = [];
   private noticeId = 0;
   private chatId = 0;
   private logId = 0;
@@ -87,6 +147,7 @@ export class MatchController {
   private socialPending = new Map<string, 'chat' | 'emote'>();
 
   constructor(opts: MatchControllerOptions) {
+    this.opts = opts;
     this.connection = opts.connection;
     this.now = opts.now ?? (() => performance.now());
     const initial = opts.initial ?? createSnapshot({ gameId: 'pending' });
@@ -96,8 +157,15 @@ export class MatchController {
       policy: opts.policy,
       now: this.now,
       effects: opts.effects,
-      onPresented: (presented) => this.store.setState({ presented }),
-      onAuthoritative: (authoritative) => this.store?.setState({ authoritative }),
+      onPresented: (presented) => {
+        this.store.setState({ presented });
+        this.releaseServerLog(presented.seq);
+      },
+      onAuthoritative: (authoritative) => {
+        if (!this.store) return;
+        this.store.setState({ authoritative });
+        this.revalidateHeld();
+      },
       onStatus: (status) => this.store?.setState({ status }),
       onCue: (c, meta) => this.onCue(c, meta),
       onDesync: (info) => {
@@ -105,10 +173,10 @@ export class MatchController {
         this.store.setState((s) => ({ desyncs: s.desyncs + 1 }));
       },
       onCommit: (event, presented) => {
-        const line = describeEvent(event, { presented, card: (id) => this.director.cardFace(id) });
+        const line = this.serverLog ? null : describeEvent(event, { presented, card: (id) => this.director.cardFace(id) });
         if (line) {
           this.logId += 1;
-          this.pendingLog.push({ id: this.logId, ...line });
+          this.pendingLog.push(entryOf(this.logId, line));
         }
         if (event.type === 'damage' && event.lethal && event.target.kind === 'hero') this.store.setState({ finalBlow: this.director.finalBlow });
       },
@@ -116,10 +184,32 @@ export class MatchController {
       onBeatStart: opts.onBeatStart,
     });
     this.store = createMatchStore(initial, this.director.status);
+    // Listening has no side effect beyond this object; timers and page listeners start only once
+    // the match runs (first message or `retain`), so a controller React creates and throws away
+    // (StrictMode's double initialiser) leaks nothing.
     this.unsubscribe = this.connection.subscribe((message) => this.onMessage(message));
-    if (opts.fallbackTicker !== false && typeof setInterval === 'function') {
-      this.fallbackTimer = setInterval(() => this.fallbackTick(), FALLBACK_INTERVAL_MS);
-    }
+  }
+
+  /**
+   * A React host holds the match (StrictMode-safe pair with `release`; see `useMatchController`).
+   * Cancels a pending release, starts the fallback ticker and the visibility listener.
+   */
+  retain(): void {
+    if (this.releaseTimer !== null) clearTimeout(this.releaseTimer);
+    this.releaseTimer = null;
+    this.ensureRunning();
+  }
+
+  /**
+   * The host let go. Disposes on the next task unless `retain` comes first — StrictMode's
+   * unmount/remount of effects keeps the match; a real unmount ends it.
+   */
+  release(): void {
+    if (this.disposed || this.releaseTimer !== null) return;
+    this.releaseTimer = setTimeout(() => {
+      this.releaseTimer = null;
+      this.dispose();
+    }, 0);
   }
 
   /** Called once per rendered frame with real seconds (the canvas FrameDriver). */
@@ -208,14 +298,47 @@ export class MatchController {
   }
 
   dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
     if (this.fallbackTimer !== null) clearInterval(this.fallbackTimer);
     this.fallbackTimer = null;
+    if (this.releaseTimer !== null) clearTimeout(this.releaseTimer);
+    this.releaseTimer = null;
+    this.visibilityOff?.();
+    this.visibilityOff = null;
     this.unsubscribe?.();
     this.unsubscribe = null;
     this.connection.close();
   }
 
   // ---------------------------------------------------------------------------
+
+  private ensureRunning(): void {
+    if (this.running || this.disposed) return;
+    this.running = true;
+    if (this.opts.fallbackTicker !== false && typeof setInterval === 'function') {
+      this.fallbackTimer = setInterval(() => this.fallbackTick(), FALLBACK_INTERVAL_MS);
+    }
+    this.visibilityOff = this.opts.visibility?.subscribe((visible) => this.setVisible(visible)) ?? null;
+  }
+
+  /** A held gesture is re-checked whenever the server state changes (M4). */
+  private revalidateHeld(): void {
+    const { interaction, status } = this.store.getState();
+    if (interaction.mode !== 'card' && interaction.mode !== 'attack' && interaction.mode !== 'heroPower') return;
+    const result = revalidate(interaction, { snapshot: this.director.authoritative, locked: status.inputLocked, now: this.now() });
+    if (result.state !== interaction) this.apply(result);
+  }
+
+  /** Server log lines whose push the board now shows. */
+  private releaseServerLog(presentedSeq: number): void {
+    while (this.serverLines.length > 0 && this.serverLines[0].untilSeq <= presentedSeq) {
+      for (const line of (this.serverLines.shift() as (typeof this.serverLines)[number]).lines) {
+        this.logId += 1;
+        this.pendingLog.push({ id: this.logId, ...line });
+      }
+    }
+  }
 
   private advance(realDt: number): void {
     this.director.tick(this.clock.advance(realDt));
@@ -273,7 +396,12 @@ export class MatchController {
       }
       return;
     }
-    if (now - interaction.since > PENDING_TIMEOUT_MS) this.input({ type: 'timeout', intentId: interaction.intent.intentId });
+    if (now - interaction.since > PENDING_TIMEOUT_MS) {
+      // No answer: bounce, tell the player, and ask for the state once (M5).
+      this.input({ type: 'timeout', intentId: interaction.intent.intentId });
+      this.notice('info', NO_RESPONSE_NOTICE, 'TIMEOUT');
+      this.connection.requestResync(this.director.authoritative.seq);
+    }
   }
 
   private onCue(c: Cue, meta: CueMeta): void {
@@ -305,19 +433,49 @@ export class MatchController {
   }
 
   private onMessage(message: MatchMessage): void {
+    if (this.disposed) return;
+    this.ensureRunning();
+    this.handle(message);
+    this.flushLog();
+  }
+
+  private handle(message: MatchMessage): void {
     switch (message.type) {
       case 'snapshot': {
-        // Start over. A pending action is moot: the snapshot already shows whether it happened.
-        this.store.setState({ interaction: { mode: 'idle' }, inspect: null, ...(message.reason === 'join' ? { log: [], finalBlow: null, rewards: null } : {}) });
+        // Start over. A pending action that the snapshot does not show as done flies back (L1).
+        const was = this.store.getState().interaction;
+        const bounce = was.mode === 'pending' && !appliedIn(message.snapshot, was.intent) ? bounceOf(was.intent, 'UNKNOWN', null) : null;
+        if (was.mode === 'pending') this.director.expectOwnAction(null);
+        // Log lines of pushes the board never showed are kept (in order) rather than lost.
+        this.releaseServerLog(Number.POSITIVE_INFINITY);
+        this.store.setState({
+          interaction: { mode: 'idle' },
+          inspect: null,
+          ...(bounce ? { feedback: { ...bounce, at: this.now() } } : {}),
+          ...(message.reason === 'join' ? { log: [], finalBlow: null, rewards: null } : {}),
+        });
+        if (message.reason === 'join') this.pendingLog = [];
         this.director.reset(message.snapshot, message.reason, message.reason === 'join' ? (message.intro ?? []) : []);
         this.store.setState({ authoritative: this.director.authoritative, finalBlow: this.director.finalBlow });
         break;
       }
       case 'batch': {
         const pending = this.store.getState().interaction;
+        const lines = serverLogLines((message as { combatLog?: unknown }).combatLog);
+        if (lines) {
+          this.serverLog = true;
+          const untilSeq = message.events.length > 0 ? message.events[message.events.length - 1].seq : message.snapshot.seq;
+          if (lines.length > 0) this.serverLines.push({ untilSeq, lines });
+        }
         this.director.ingest(message.events, message.snapshot);
-        // Our move came back as events (the server pushes once per action): leave the optimistic pose.
-        if (pending.mode === 'pending' && !pending.queued && message.events.length > 0) this.input({ type: 'resolved', intentId: pending.intent.intentId });
+        this.releaseServerLog(this.director.presented.seq);
+        // Leave the optimistic pose when this push answers our intent: by id when the server
+        // echoes (`accepted`, protocol v2), else when it shows the intent's own event (M6).
+        if (pending.mode === 'pending' && !pending.queued) {
+          const accepted = (message as { accepted?: unknown }).accepted;
+          const done = Array.isArray(accepted) ? accepted.includes(pending.intent.intentId) || message.events.some((e) => e.type === 'gameOver') : message.events.some((e) => answers(e, pending.intent));
+          if (done) this.input({ type: 'resolved', intentId: pending.intent.intentId });
+        }
         break;
       }
       case 'rejected': {
@@ -326,9 +484,11 @@ export class MatchController {
         if (social && message.intentId) {
           this.socialPending.delete(message.intentId);
           this.store.setState({ socialFeedback: { intent: social, intentId: message.intentId, code, message: message.message || null, at: this.now() } });
-        } else {
+        } else if (message.intentId) {
           this.input({ type: 'rejected', intentId: message.intentId, code, message: message.message });
         }
+        // Without an id the refusal answers no move in flight (the connection correlates them):
+        // only the notice below, never a bounce of whatever is pending now (M6).
         if (message.message) this.notice('rejected', message.message, code);
         break;
       }
@@ -355,8 +515,9 @@ export class MatchController {
         this.store.setState({ opponentConnection: { status: message.status, secondsLeft: message.secondsLeft, at: this.now() } });
         break;
       case 'connection':
+        // Reconnect and its resync belong to the session (WP-NET); the controller asks only on its
+        // own detected gap or timeout.
         this.store.setState({ connection: message.status });
-        if (message.status === 'connected') this.connection.requestResync(this.director.authoritative.seq);
         break;
       case 'rewards':
         this.store.setState({ rewards: message.rewards });

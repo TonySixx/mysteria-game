@@ -92,11 +92,16 @@ export interface GameResult {
   surrenderedBy?: Side | null;
 }
 
+/** Who a chosen target may be (PROTOCOL.md §9 `targetClass`): colours the aim (enemy vs friendly). */
+export type TargetClass = 'enemyMinion' | 'enemyCharacter' | 'friendlyMinion' | 'friendlyCharacter';
+
 /** Server targeting hint (PROTOCOL.md §9: `player.hand[i].targeting`, `player.hero.abilityTargeting`). */
 export interface Targeting {
   mode: 'none' | 'random' | 'chosen';
   required: boolean;
   validTargets: TargetRef[];
+  /** Null / absent unless `mode` is 'chosen' (or on servers before protocol v2). */
+  targetClass?: TargetClass | null;
 }
 
 /**
