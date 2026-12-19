@@ -52,16 +52,20 @@ export const n = (count: number, scale = 1): number => Math.max(1, Math.round(co
  */
 export function fx(d: EffectDescriptor): EffectDescriptor {
   const layers: Layers = d.layers.map(budgeted);
-  if (!d.sound) return { ...d, layers };
-  const { start, impact } = d.sound;
+  // A flying projectile hums while in flight (`sound.travel`: one loop per projectile, runtime).
+  const flies = layers.some((l) => l.kind === 'projectile');
+  const travel = d.sound?.travel ?? (flies && d.element !== 'physical' ? `spell.${d.element}.travel` : undefined);
+  if (!d.sound && !travel) return { ...d, layers };
+  const start = d.sound?.start;
+  const impact = d.sound?.impact;
   let late = impact;
   if (impact === 'spell.shadow.impact') {
     layers.push({ kind: 'sound', at: Math.max(0, Math.round((d.impactAt - SHADOW_BUILDUP) * 1000) / 1000), id: impact });
     late = undefined;
   }
-  const sound = { ...(start ? { start } : {}), ...(late ? { impact: late } : {}) };
+  const sound = { ...(start ? { start } : {}), ...(late ? { impact: late } : {}), ...(travel ? { travel } : {}) };
   const out: EffectDescriptor = { ...d, layers };
-  if (sound.start || sound.impact) out.sound = sound;
+  if (sound.start || sound.impact || sound.travel) out.sound = sound;
   else delete out.sound;
   return out;
 }
@@ -89,6 +93,8 @@ const SHADOW_BUILDUP = 0.32;
 
 /** Ids a descriptor may name (audio README); everything else has a semantic cue owned by audio. */
 export const DESCRIPTOR_SOUND = /^(spell\.(fire|frost|lightning|arcane|holy|shadow|nature)\.(cast|impact|aoe)|spell\.physical\.cast|unit\.silence|unit\.copy)$/;
+/** Travel loops (`sound.travel` only). */
+export const TRAVEL_SOUND = /^spell\.(fire|frost|lightning|arcane|holy|shadow|nature)\.travel$/;
 
 /** Offsets `at` of every layer (for re-timing a block of layers). */
 export function shift(layers: readonly EffectLayer[], dt: number): Layers {
@@ -540,7 +546,6 @@ export function deathCore(): Layers {
 export function spellSound(el: Element, kind: 'cast' | 'impact' | 'aoe' | 'travel'): string {
   // Physical has only a cast sound; its hits are the semantic impact sounds (audio owns them).
   if (el === 'physical') return kind === 'cast' ? 'spell.physical.cast' : '';
-  if (kind === 'travel') return '';
   return `spell.${el}.${kind}`;
 }
 
