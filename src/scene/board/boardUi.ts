@@ -24,7 +24,7 @@ export type InspectTarget =
 export interface BoardUiState {
   /** Hand card under the (mouse) pointer, or the card held by a touch. */
   hoveredHand: InstanceId | null;
-  /** Board entity under the pointer (hover glow). Key = inspectKey(). */
+  /** Board entity under the pointer (hover glow). Key = proxyKey() of its collider. */
   hoveredKey: string | null;
   inspect: { target: InspectTarget; pinned: boolean; at: number } | null;
   /** The held card/unit/power has moved beyond the drag threshold. */
@@ -119,7 +119,7 @@ export function inspectKey(t: InspectTarget): string {
   }
 }
 
-/** The match store's inspect target (the HUD draws the large card); a hero power shows its hero. */
+/** The match store's inspect target (the HUD draws the large card). */
 export function toMatchInspect(t: InspectTarget): MatchInspectTarget {
   switch (t.kind) {
     case 'hand':
@@ -127,8 +127,9 @@ export function toMatchInspect(t: InspectTarget): MatchInspectTarget {
     case 'unit':
       return { kind: 'unit', id: t.id };
     case 'hero':
-    case 'heroPower':
       return { kind: 'hero', side: t.side };
+    case 'heroPower':
+      return { kind: 'heroPower', side: t.side };
     case 'secret':
       return { kind: 'secret', side: t.side, index: t.index };
   }

@@ -1,0 +1,76 @@
+/* Rank emblem: crest + gilded disc + tier crystal. Box is 1 : 1.12 (crest overhangs the disc). */
+.emblem {
+  --tier: var(--color-moonstone);
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: var(--size);
+  aspect-ratio: 1 / 1.12;
+  isolation: isolate;
+}
+.emblem[data-tier='adept'] { --tier: var(--color-arcane-teal); }
+.emblem[data-tier='arcanist'] { --tier: var(--rarity-rare); }
+.emblem[data-tier='magister'] { --tier: var(--rarity-epic); }
+.emblem[data-tier='archmage'] { --tier: var(--color-gilded-gold); }
+
+.rays {
+  position: absolute;
+  left: -6%;
+  right: -6%;
+  top: 12%;
+  aspect-ratio: 1;
+  z-index: -1;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, color-mix(in srgb, var(--tier) 45%, transparent) 0 30%, transparent 66%),
+    repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--tier) 30%, transparent) 0 4deg, transparent 4deg 18deg);
+  mask-image: radial-gradient(circle, black 30%, transparent 70%);
+  animation: spin 60s linear infinite;
+}
+:global(html[data-motion='reduce']) .rays { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  :global(html[data-motion='system']) .rays { animation: none; }
+}
+
+.disc {
+  position: absolute;
+  left: 9%;
+  top: 19%;
+  width: 82%;
+  height: auto;
+  filter: drop-shadow(0 calc(var(--size) * 0.03) calc(var(--size) * 0.05) color-mix(in srgb, var(--color-void-indigo) 80%, transparent));
+}
+
+.glow {
+  position: absolute;
+  left: 26%;
+  top: 36%;
+  width: 48%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--tier) 75%, transparent), transparent 70%);
+  mix-blend-mode: screen;
+}
+
+.gem {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  height: 54%;
+  width: auto;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 0 calc(var(--size) * 0.04) color-mix(in srgb, var(--tier) 70%, transparent));
+}
+
+.crest {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 calc(var(--size) * 0.015) calc(var(--size) * 0.02) color-mix(in srgb, var(--color-void-indigo) 70%, transparent));
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}

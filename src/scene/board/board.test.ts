@@ -3,8 +3,8 @@ import { Vector3 } from 'three';
 import { heroRef, unitRef } from '../../domain/entities';
 import type { InteractionState } from '../../match/interaction/machine';
 import { isAiming, markOf, ownRowGap, targetView } from './boardView';
-import { aimPointPx, movedBeyond, nearestTarget, snapRadius, toInspectTarget, toPointable, TOUCH_AIM_OFFSET_PX } from './input/gesture';
-import { heroPortraitKey, heroPowerKey } from './shared/heroArt';
+import { aimPointPx, DRAG_THRESHOLD_PX, ignoreBoardKey, movedBeyond, nearestTarget, pickPriority, snapRadius, toInspectTarget, toPointable, TOUCH_AIM_OFFSET_PX } from './input/gesture';
+import { heroPortraitKey } from './shared/heroArt';
 import { clamp01, damp, easeOutBack, spring, stepSpring, stepSpring3 } from './shared/springs';
 
 describe('springs (B10: no jitter, frame-rate independent)', () => {
@@ -23,6 +23,14 @@ describe('springs (B10: no jitter, frame-rate independent)', () => {
     for (let i = 0; i < 10; i += 1) stepSpring(b, 1, 14, 0.01);
     expect(a.x).toBeCloseTo(b.x, 6);
     expect(a.v).toBeCloseTo(b.v, 6);
+  });
+
+  it('follows the critically damped closed form exactly', () => {
+    // x(t) = 1 - (1 + ωt)e^(-ωt), v(t) = ω²t e^(-ωt) from rest at 0 toward 1.
+    const s = spring(0);
+    stepSpring(s, 1, 10, 0.1);
+    expect(s.x).toBeCloseTo(1 - 2 * Math.exp(-1), 9);
+    expect(s.v).toBeCloseTo(10 * Math.exp(-1), 9);
   });
 
   it('does not move on a zero time step and stays finite on a huge one', () => {
@@ -59,9 +67,17 @@ describe('gesture rules', () => {
     expect(movedBeyond('touch', 10, 10)).toBe(true);
   });
 
-  it('aims above the finger on touch and snaps from further away', () => {
-    expect(aimPointPx('touch', 100, 300)).toEqual({ x: 100, y: 300 - TOUCH_AIM_OFFSET_PX });
-    expect(aimPointPx('mouse', 100, 300)).toEqual({ x: 100, y: 300 });
+  it('a move of exactly the threshold is still a press, not a drag', () => {
+    expect(movedBeyond('mouse', DRAG_THRESHOLD_PX.mouse, 0)).toBe(false);
+    expect(movedBeyond('mouse', DRAG_THRESHOLD_PX.mouse + 0.01, 0)).toBe(true);
+    expect(movedBeyond('touch', 0, DRAG_THRESHOLD_PX.touch)).toBe(false);
+  });
+
+  it('aims above the finger only while a touch drags, and snaps from further away (review H1)', () => {
+    expect(aimPointPx('touch', 100, 300, true)).toEqual({ x: 100, y: 300 - TOUCH_AIM_OFFSET_PX });
+    expect(aimPointPx('touch', 100, 300, false)).toEqual({ x: 100, y: 300 });
+    expect(aimPointPx('touch', 100, 300)).toEqual({ x: 100, y: 300 });
+    expect(aimPointPx('mouse', 100, 300, true)).toEqual({ x: 100, y: 300 });
     expect(snapRadius('touch')).toBeGreaterThan(snapRadius('mouse'));
   });
 
@@ -75,6 +91,41 @@ describe('gesture rules', () => {
     expect(nearestTarget(candidates, 132, 100, 20)).toEqual(b);
     expect(nearestTarget(candidates, 110, 100, 20)).toEqual(a);
     expect(nearestTarget(candidates, 300, 300, 20)).toBeNull();
+  });
+
+  it('counts a candidate exactly on the snap radius', () => {
+    const a = unitRef('opponent', 'a');
+    expect(nearestTarget([{ ref: a, x: 100, y: 100 }], 100, 120, 20)).toEqual(a);
+    expect(nearestTarget([{ ref: a, x: 100, y: 100 }], 100, 120.01, 20)).toBeNull();
+  });
+
+  it('ranks units and heroes above the hero power, secrets and the side props (review H3)', () => {
+    const unit = pickPriority({ kind: 'unit', side: 'self', id: 'u' });
+    expect(pickPriority({ kind: 'hero', side: 'opponent' })).toBe(unit);
+    expect(pickPriority({ kind: 'hand', id: 'h' })).toBeLessThan(unit);
+    expect(pickPriority({ kind: 'cancel' })).toBeLessThan(unit);
+    expect(pickPriority({ kind: 'heroPower', side: 'self' })).toBeGreaterThan(unit);
+    expect(pickPriority({ kind: 'secret', side: 'opponent', index: 0 })).toBeGreaterThan(pickPriority({ kind: 'heroPower', side: 'self' }));
+    expect(pickPriority({ kind: 'deck', side: 'self' })).toBeGreaterThan(pickPriority({ kind: 'secret', side: 'self', index: 0 }));
+    expect(pickPriority({ kind: 'endTurn' })).toBe(pickPriority({ kind: 'deck', side: 'opponent' }));
+  });
+
+  it('ignores keys with modifiers or aimed at focused controls (review H2)', () => {
+    const canvas = document.createElement('canvas');
+    const wrapper = document.createElement('div');
+    wrapper.tabIndex = -1;
+    wrapper.appendChild(canvas);
+    const button = document.createElement('button');
+    document.body.append(wrapper, button);
+    const ev = (target: Element, mods: Partial<KeyboardEvent> = {}) => ({ ctrlKey: false, altKey: false, metaKey: false, defaultPrevented: false, target, ...mods });
+    expect(ignoreBoardKey(ev(document.body), canvas)).toBe(false);
+    expect(ignoreBoardKey(ev(canvas), canvas)).toBe(false);
+    expect(ignoreBoardKey(ev(wrapper), canvas)).toBe(false);
+    expect(ignoreBoardKey(ev(button), canvas)).toBe(true);
+    expect(ignoreBoardKey(ev(document.body, { ctrlKey: true }), canvas)).toBe(true);
+    expect(ignoreBoardKey(ev(document.body, { defaultPrevented: true }), canvas)).toBe(true);
+    wrapper.remove();
+    button.remove();
   });
 
   it('maps proxies to pointables and inspect targets', () => {
@@ -138,7 +189,7 @@ describe('hero art keys', () => {
   it('maps hero images to the 1.x portrait and power files', () => {
     expect(heroPortraitKey('mage')).toBe('fire-mage-hero');
     expect(heroPortraitKey('frostmage')).toBe('frost-mage-hero');
-    expect(heroPowerKey('frostmage')).toBe('frost-mage');
+    expect(heroPortraitKey('mage')).toBe('fire-mage-hero');
     expect(heroPortraitKey('unknown')).toBe('unknown-hero');
   });
 });

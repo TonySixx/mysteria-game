@@ -1,6 +1,6 @@
 """Contact sheets for the round art window (WP-CARDART, getCardArtFocus).
 
-    python tools/cardart/qa_sheet.py [--mode qa|review] [--out DIR] [--only name,name] [--cols N]
+    python tools/cardart/qa_sheet.py [--mode qa|review|contact] [--out DIR] [--only name,name] [--cols N]
 
 Reads the shipped 512 px variants (src/assets/images/card-art/512) and the focus table in
 src/lib/cardArtFocus.ts, and renders, per art:
@@ -10,6 +10,8 @@ src/lib/cardArtFocus.ts, and renders, per art:
                 and rim bevel), with the attack/health gem positions marked.
   review        a larger full art with the window, the 86 % "safe" circle (inside the rim
                 bevel), the gem zones and a 0.1 grid on the edges, for choosing focus values.
+  contact       every art as a token at match size (window 150 px: a token is ~180-205 px wide
+                at 1920x1080, ARCHITECTURE layout), 48 per sheet, to remake-design/screens/cardart.
 
 Focus values are in image coordinates (x right, y DOWN from the top edge, 0..1) plus a zoom
 `scale` >= 1; getCardArtFocus converts y to texture UV (y up) for the shader.
@@ -44,7 +46,7 @@ SAFE = 0.86  # bevel starts here (fraction of the window radius)
 # radius, as fractions of the window radius.
 GEMS = ((-135.0, 1.0, 0.27, (255, 170, 43)), (135.0, 1.0, 0.27, (226, 50, 78)))
 
-ENTRY_RE = re.compile(r"""^\s*['"]([a-z0-9_-]+)['"]\s*:\s*(?:\[\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)\s*\]|(C)\b)""", re.M)
+ENTRY_RE = re.compile(r"""^\s*['"]?([a-z0-9_-]+)['"]?\s*:\s*(?:\[\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)\s*\]|(C)\b)""", re.M)
 
 
 def load_focus() -> dict[str, tuple[float, float, float]]:
@@ -141,11 +143,15 @@ def font(size: int) -> ImageFont.ImageFont:
     return ImageFont.load_default()
 
 
+MATCH_WINDOW = 150  # px, art window of a token at 1920x1080 (token ~195 px, window ~0.77 of it)
+
+
 def render(names: list[str], focus: dict, mode: str, out_dir: Path, cols: int, per_sheet: int) -> list[Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
     review = mode == "review"
-    art = 300 if review else 190
-    cell_w = art if review else art * 2 + 8
+    contact = mode == "contact"
+    art = 300 if review else MATCH_WINDOW if contact else 190
+    cell_w = art if (review or contact) else art * 2 + 8
     label_h = 34
     pad = 10
     label_font = font(14)
@@ -167,8 +173,11 @@ def render(names: list[str], focus: dict, mode: str, out_dir: Path, cols: int, p
             y0 = 26 + pad + r * (art + label_h + pad)
             img = Image.open(ART_DIR / f"{name}.webp")
             f = focus.get(name, (0.5, 0.5, 1.0))
-            sheet.paste(overlay(img, f, art, review=review), (x0, y0))
-            if not review:
+            if contact:
+                sheet.paste(token_preview(img, f, art), (x0, y0))
+            else:
+                sheet.paste(overlay(img, f, art, review=review), (x0, y0))
+            if not review and not contact:
                 sheet.paste(token_preview(img, f, art), (x0 + art + 8, y0))
             tag = "" if name in focus else "  (NO ENTRY)"
             d.text((x0, y0 + art + 2), f"{name}{tag}", fill=(230, 233, 245), font=label_font)
@@ -181,8 +190,8 @@ def render(names: list[str], focus: dict, mode: str, out_dir: Path, cols: int, p
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--mode", choices=("qa", "review"), default="qa")
-    ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    ap.add_argument("--mode", choices=("qa", "review", "contact"), default="qa")
+    ap.add_argument("--out", type=Path, default=None)
     ap.add_argument("--only", default="")
     ap.add_argument("--cols", type=int, default=0)
     ap.add_argument("--per-sheet", type=int, default=0)
@@ -192,9 +201,10 @@ def main() -> None:
         wanted = [n.strip() for n in args.only.split(",") if n.strip()]
         names = [n for n in wanted if (ART_DIR / f"{n}.webp").exists()]
     focus = load_focus()
-    cols = args.cols or (5 if args.mode == "review" else 4)
-    per_sheet = args.per_sheet or (cols * (4 if args.mode == "review" else 6))
-    for p in render(names, focus, args.mode, args.out, cols, per_sheet):
+    cols = args.cols or {"review": 5, "contact": 8}.get(args.mode, 4)
+    per_sheet = args.per_sheet or (cols * {"review": 4, "contact": 6}.get(args.mode, 6))
+    out = args.out or (DEFAULT_OUT.parents[1] / "screens" / "cardart" if args.mode == "contact" else DEFAULT_OUT)
+    for p in render(names, focus, args.mode, out, cols, per_sheet):
         print(p)
     reviewed = sum(1 for n in names if n in focus)
     print(f"{len(names)} arts, {reviewed} with a focus entry, {len(names) - reviewed} without (shown centred, marked NO ENTRY)")
