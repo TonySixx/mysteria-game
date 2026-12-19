@@ -243,9 +243,15 @@ describe('readGameState (§10)', () => {
     expect(fresh.messages[0]).toMatchObject({ type: 'snapshot', reason: 'join' });
     expect((fresh.messages[0] as { intro?: GameEvent[] }).intro).toHaveLength(2);
 
+    // A first state from the middle of a game (another tab, an unexpected game) is no join:
+    // a mid-game snapshot without intro, even when it carries the whole history (item 7).
     const resumed = readGameState(wireState({ seq: 40, events: [wev(40, 'turnEnded', { player: 'self' })] }), { lastSeq: null });
-    expect(resumed.messages[0]).toMatchObject({ type: 'snapshot', reason: 'join' });
+    expect(resumed.messages[0]).toMatchObject({ type: 'snapshot', reason: 'reconnect' });
     expect('intro' in resumed.messages[0]).toBe(false);
+    const history = [...started, ...Array.from({ length: 298 }, (_, i) => wev(i + 3, 'turnEnded', { player: i % 2 ? 'self' : 'opponent' }))];
+    const longJoin = readGameState(wireState({ seq: 300, events: history }), { lastSeq: null });
+    expect(longJoin.messages).toEqual([expect.objectContaining({ type: 'snapshot', reason: 'reconnect' })]);
+    expect('intro' in longJoin.messages[0]).toBe(false);
 
     const reconnect = readGameState(wireState({ seq: 2, events: started }), { lastSeq: null, reconnect: true });
     expect(reconnect.messages[0]).toMatchObject({ type: 'snapshot', reason: 'reconnect' });
@@ -300,8 +306,9 @@ describe('other server messages', () => {
       completedChallenges: [],
       challengeProgress: [],
       unlockedCardBacks: [{ id: 9, slug: 'crown-of-the-sanctum', name: 'Crown of the Sanctum', rarity: 'legendary' }],
+      recorded: false,
     } as WireRewards);
-    expect(full).toMatchObject({ result: 'draw', goldBalance: 1234, countsForRewards: false, blockedReason: 'shortGame', rank: { before: 1000, after: 1000, delta: 0 } });
+    expect(full).toMatchObject({ result: 'draw', goldBalance: 1234, countsForRewards: false, blockedReason: 'shortGame', rank: { before: 1000, after: 1000, delta: 0 }, recorded: false });
     expect(full.unlockedCardBacks?.[0].slug).toBe('crown-of-the-sanctum');
   });
 

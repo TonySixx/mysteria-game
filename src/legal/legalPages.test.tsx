@@ -131,6 +131,7 @@ describe('browser storage disclosure (Privacy Policy §7, ARCHITECTURE §10.6)',
     'src/lib/preloadRecovery.ts': ['mysteria:preload-reload:'],
     'src/App.jsx': ['tutorial_completed_'],
     'src/components/tutorial/TutorialGuide.jsx': ['tutorial_completed_'],
+    'src/screens/tutorial/progress.ts': ['tutorial_completed_'],
   };
 
   it(

@@ -1,0 +1,210 @@
+/*
+ * Home menu (references/C/menu.png). Positions are the kit gallery's HomeMock measurements on
+ * menu.png (1672×941) scaled to the 1920×1080 design grid; the extras are placed around them.
+ * The layer itself lets clicks through to the legal footer and the backdrop.
+ */
+.home {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.home > * { pointer-events: auto; }
+
+.menu {
+  position: absolute;
+  left: calc(29 * var(--u) + var(--safe-left, 0px));
+  top: calc(34 * var(--u) + var(--safe-top, 0px));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.logo { width: max(170px, calc(540 * var(--u))); }
+.buttons { display: flex; flex-direction: column; align-items: flex-start; margin-top: calc(22 * var(--u)); }
+.primary { display: flex; flex-direction: column; gap: calc(21 * var(--u)); margin-left: calc(11 * var(--u)); }
+.secondary { display: flex; flex-direction: column; gap: calc(15 * var(--u)); margin-top: calc(38 * var(--u)); margin-left: calc(57 * var(--u)); }
+
+/* Top right: challenges · gold · avatar. */
+.top {
+  position: absolute;
+  top: calc(18 * var(--u) + var(--safe-top, 0px));
+  right: calc(31 * var(--u) + var(--safe-right, 0px));
+  display: flex;
+  align-items: center;
+  gap: calc(16 * var(--u));
+}
+.challenges { margin-right: calc(6 * var(--u)); }
+.goldButton,
+.avatarButton {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  border-radius: var(--radius-pill);
+  outline: none;
+  transition: transform calc(160ms * var(--motion-scale)) var(--motion-out), filter calc(160ms * var(--motion-scale)) ease-out;
+}
+.goldButton:hover,
+.avatarButton:hover { transform: translateY(calc(-2 * var(--u))); filter: brightness(1.08); }
+.goldButton:active,
+.avatarButton:active { transform: scale(0.97); }
+.goldButton:focus-visible,
+.avatarButton:focus-visible { box-shadow: var(--focus-ring); }
+.avatarButton { border-radius: 50%; }
+.goldSkeleton {
+  width: max(140px, calc(240 * var(--u)));
+  height: max(40px, calc(61 * var(--u)));
+  border-radius: var(--radius-pill);
+}
+.loadError {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  max-width: max(220px, calc(420 * var(--u)));
+  padding: var(--space-xs) var(--space-sm) var(--space-xs) var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--color-panel-fill);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-heart-ruby) 70%, transparent);
+  color: var(--color-text-body);
+  font: 700 max(13px, calc(18 * var(--u))) / 1.3 var(--font-body);
+}
+
+/* Account popover under the avatar. */
+.account { position: relative; display: inline-flex; }
+.accountPopover {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + var(--space-sm));
+  right: 0;
+  width: max(220px, calc(320 * var(--u)));
+  animation: pop calc(180ms * var(--motion-scale)) var(--motion-out) both;
+}
+.accountPopover[hidden] { display: none; }
+.accountPanel { display: flex; flex-direction: column; gap: var(--space-xs); }
+.accountHead {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-xs) var(--space-sm) var(--space-sm);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-gilded-gold) 35%, transparent);
+}
+.accountName {
+  overflow: hidden;
+  color: var(--color-white);
+  font: 700 max(16px, calc(24 * var(--u))) / 1.2 var(--font-title);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.accountRank {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  color: var(--color-text-muted);
+  font: 700 max(13px, calc(18 * var(--u))) / 1.2 var(--font-label);
+}
+.accountList { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.accountItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  width: 100%;
+  min-height: var(--touch-target);
+  padding: 0 var(--space-sm);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text-body);
+  font: 700 max(15px, calc(21 * var(--u))) / 1 var(--font-label);
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+}
+.accountItem:hover,
+.accountItem:focus-visible { background: color-mix(in srgb, var(--color-arcane-teal) 16%, transparent); color: var(--color-white); }
+.accountItem:focus-visible { box-shadow: var(--focus-ring); }
+.accountIcon { flex: none; width: 1.25em; height: 1.25em; }
+.danger { color: var(--color-heart-ruby); }
+.danger:hover,
+.danger:focus-visible { background: color-mix(in srgb, var(--color-heart-ruby) 18%, transparent); color: var(--color-white); }
+
+/* Bottom right: how to play · community · fullscreen, then settings and sound as in menu.png. */
+.bottom {
+  position: absolute;
+  right: calc(31 * var(--u) + var(--safe-right, 0px));
+  bottom: calc(41 * var(--u) + var(--safe-bottom, 0px));
+  display: flex;
+  align-items: center;
+  gap: calc(14 * var(--u));
+}
+.big { --s: max(48px, calc(92 * var(--u))) !important; }
+.extras {
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  margin-right: calc(10 * var(--u));
+}
+.extras > * { --s: max(44px, calc(64 * var(--u))) !important; }
+
+/* Bottom left: how many players are online (to the online lobby). */
+.online {
+  position: absolute;
+  left: calc(36 * var(--u) + var(--safe-left, 0px));
+  bottom: calc(41 * var(--u) + var(--safe-bottom, 0px));
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55em;
+  min-height: var(--touch-target);
+  padding: 0 var(--space-md);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-void-indigo) 72%, transparent);
+  color: var(--color-text-body);
+  font: 700 max(14px, calc(20 * var(--u))) / 1 var(--font-label);
+  text-decoration: none;
+  text-shadow: 0 1px 2px var(--color-text-outline);
+  outline: none;
+}
+.online:hover { color: var(--color-white); background: color-mix(in srgb, var(--color-void-indigo) 85%, transparent); }
+.online:focus-visible { box-shadow: var(--focus-ring); }
+.onlineDot {
+  width: 0.6em;
+  height: 0.6em;
+  border-radius: 50%;
+  background: var(--color-life-green);
+  box-shadow: 0 0 0.5em var(--color-life-green);
+}
+
+/* Welcome dialog. */
+.welcome { display: flex; flex-direction: column; gap: var(--space-sm); font-size: max(15px, calc(21 * var(--u))); line-height: 1.5; }
+.welcome p { margin: 0; }
+.welcomeLead { color: var(--color-white); font: 700 max(18px, calc(28 * var(--u))) / 1.3 var(--font-title); }
+.welcomeNote { color: var(--color-text-muted); }
+.name { color: var(--color-halo-gold); overflow-wrap: anywhere; }
+
+@keyframes pop {
+  from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+}
+
+/* Phones in landscape: logo smaller, the four secondary buttons in a 2×2 grid. */
+@media (max-height: 560px) {
+  .menu { top: calc(var(--space-xs) + var(--safe-top, 0px)); }
+  .logo { width: max(150px, calc(400 * var(--u))); }
+  .buttons { margin-top: var(--space-xs); }
+  .primary { gap: var(--space-xs); margin-left: 0; }
+  .secondary { display: grid; grid-template-columns: auto auto; gap: var(--space-xs) var(--space-sm); margin: var(--space-sm) 0 0; }
+  .secondary > * { min-width: 0 !important; }
+  .top { top: calc(var(--space-sm) + var(--safe-top, 0px)); gap: var(--space-sm); }
+  .challenges { margin-right: 0; }
+  .bottom { bottom: calc(var(--space-sm) + var(--safe-bottom, 0px)); gap: var(--space-sm); }
+  .extras { gap: var(--space-xs); margin-right: 0; }
+  .online { bottom: auto; top: calc(var(--safe-top, 0px) + var(--space-sm) + max(56px, calc(126 * var(--u))) + var(--space-sm)); left: auto; right: calc(31 * var(--u) + var(--safe-right, 0px)); }
+}
+
+/* Portrait phones: one centred column. */
+@media (max-aspect-ratio: 4/5) {
+  .menu { left: 0; right: 0; top: calc(4vh + var(--safe-top, 0px)); align-items: center; }
+  .buttons { align-items: center; }
+  .primary, .secondary { align-items: center; margin-left: 0; }
+  .top { top: auto; bottom: calc(var(--space-md) + var(--safe-bottom, 0px)); right: auto; left: var(--space-md); }
+}
