@@ -1,6 +1,6 @@
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
-import { formatViewerOptions, groupBySet, inspectModel, parseViewerOptions, triangleCount } from './inspect';
+import { formatViewerOptions, groupBySet, inspectModel, parseViewerOptions, resolveRarity, triangleCount } from './inspect';
 
 describe('model viewer options', () => {
   it('parses defaults and explicit values', () => {
@@ -12,6 +12,8 @@ describe('model viewer options', () => {
       outlines: true,
       anchors: true,
       wireframe: false,
+      rarity: 'auto',
+      side: 'self',
       panel: true,
     });
     const o = parseViewerOptions('?model=pieces.token&view=game&spin=1&mode=gltf&outlines=0&anchors=false&wire=1&ui=0');
@@ -25,6 +27,20 @@ describe('model viewer options', () => {
       wireframe: true,
       panel: false,
     });
+  });
+
+  it('parses rarity and side', () => {
+    expect(parseViewerOptions('?rarity=epic&side=opponent')).toMatchObject({ rarity: 'epic', side: 'opponent' });
+    expect(parseViewerOptions('?rarity=mythic&side=left')).toMatchObject({ rarity: 'auto', side: 'self' });
+    expect(formatViewerOptions('', { ...parseViewerOptions(''), rarity: 'none', side: 'opponent' })).toBe('?rarity=none&side=opponent');
+  });
+
+  it('resolves the rarity from the model id or asset name', () => {
+    expect(resolveRarity('auto', 'pieces.token.epic')).toBe('epic');
+    expect(resolveRarity('auto', 'pieces.card', 'card-uncommon-unit')).toBe('uncommon');
+    expect(resolveRarity('auto', 'pieces.hero', 'hero')).toBeNull();
+    expect(resolveRarity('none', 'pieces.token.epic')).toBeNull();
+    expect(resolveRarity('legendary', 'pieces.token.epic')).toBe('legendary');
   });
 
   it('ignores unknown values', () => {

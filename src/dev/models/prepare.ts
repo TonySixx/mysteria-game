@@ -22,13 +22,18 @@ import {
   type Object3D,
   type Texture,
 } from 'three';
+import type { Rarity, Side } from '../../domain/types';
+import { rarityColor, rarityRamp, sideColor } from '../../scene/materials/palette';
 import { createToonMaterial } from '../../scene/materials/toon';
 import { SLOT_COLOR_HEX, SLOT_SPECS, slotColor, slotOf, type SlotName } from '../../scene/materials/slots';
 import { OUTLINE_SUFFIX, type MaterialMode } from './inspect';
 
-/** Palette used by the toon preview for slots whose colour does not come from Blender. */
+/**
+ * Palette used by the toon preview for slots whose colour does not come from Blender. `M_Frame`
+ * and `M_Gem_Rarity` follow the rarity control, the rim of lit surfaces the side control
+ * (interim: `scene/materials/palette.ts` until WP-RENDER's applySlotMaterials replaces this).
+ */
 const PALETTE: Partial<Record<SlotName, string>> = {
-  M_Frame: '#E8B64A',
   M_Gold: '#E8B64A',
   M_Silver: '#C8D0E0',
   M_Metal: '#3A4566',
@@ -75,11 +80,24 @@ interface PrepareOptions {
   mode: MaterialMode;
   art: Texture | null;
   outlineWidthPx: number;
+  /** Rarity recolouring of `M_Frame` / `M_Gem_Rarity`; null = the neutral gold frame. */
+  rarity: Rarity | null;
+  /** Owner colour of the rim light on lit surfaces. */
+  side: Side;
 }
 
 const asArray = (m: Material | Material[]): Material[] => (Array.isArray(m) ? m : [m]);
 
-function toonFor(source: Material, hasVertexColors: boolean, art: Texture | null): Material {
+function slotHex(slot: SlotName | null, opts: PrepareOptions): string | undefined {
+  if (slot === 'M_Frame') return rarityRamp(opts.rarity).mid;
+  if (slot === 'M_Gem_Rarity') return rarityColor(opts.rarity);
+  const named = slot ? slotColor(slot) : null;
+  return (named ? SLOT_COLOR_HEX[named] : null) ?? (slot ? PALETTE[slot] : undefined);
+}
+
+function toonFor(source: Material, hasVertexColors: boolean, opts: PrepareOptions): Material {
+  const art = opts.art;
+  const ownerRim = sideColor(opts.side);
   const name = source.name;
   const slot = slotOf(name);
   const std = source as Partial<MeshStandardMaterial>;
@@ -89,8 +107,7 @@ function toonFor(source: Material, hasVertexColors: boolean, art: Texture | null
   const blenderColor = std.color ? std.color.clone() : new Color('#808080');
   const extras = (source.userData ?? {}) as { intensity?: number };
   const intensity = Math.min(4, extras.intensity ?? 1);
-  const named = slot ? slotColor(slot) : null;
-  const paletteHex = (named ? SLOT_COLOR_HEX[named] : null) ?? (slot ? PALETTE[slot] : undefined);
+  const paletteHex = slotHex(slot, opts);
   const color = spec?.map === 'albedo' || !paletteHex ? blenderColor : new Color(paletteHex);
   let out: Material;
   switch (family) {
@@ -160,7 +177,7 @@ function toonFor(source: Material, hasVertexColors: boolean, art: Texture | null
       out = createToonMaterial({
         color,
         map,
-        rim: '#fff1c9',
+        rim: ownerRim,
         rimStrength: 0.45,
       });
       break;
@@ -168,8 +185,8 @@ function toonFor(source: Material, hasVertexColors: boolean, art: Texture | null
       out = createToonMaterial({
         color,
         map,
-        rim: '#9d8cff',
-        rimStrength: 0.25,
+        rim: ownerRim,
+        rimStrength: 0.3,
       });
   }
   if ('vertexColors' in out && family !== 'art' && family !== 'gem' && family !== 'crystal') out.vertexColors = hasVertexColors;
@@ -206,7 +223,7 @@ export function prepareModel(scene: Object3D, opts: PrepareOptions): Object3D {
       }
       let prepared = cache.get(m);
       if (!prepared) {
-        prepared = toonFor(m, hasVertexColors, opts.art);
+        prepared = toonFor(m, hasVertexColors, opts);
         prepared.userData.gltfName = m.name;
         cache.set(m, prepared);
       }
