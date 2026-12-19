@@ -1,34 +1,42 @@
 /*
  * Home menu (references/C/menu.png). Positions are the kit gallery's HomeMock measurements on
  * menu.png (1672×941) scaled to the 1920×1080 design grid; the extras are placed around them.
- * The layer itself lets clicks through to the legal footer and the backdrop.
+ * The layer fills the frame's <main> (row 2: inside the safe area, above the legal footer row),
+ * cancelling main's padding so the offsets stay measured from the screen edge. It lets clicks
+ * through to the backdrop.
  */
 .home {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: calc(-1 * max(10px, calc(24 * var(--u)))) calc(-1 * max(10px, calc(30 * var(--u))));
   overflow: hidden;
   pointer-events: none;
+}
+@media (max-height: 480px) {
+  .home { margin-block: -6px; }
 }
 .home > * { pointer-events: auto; }
 
 .menu {
   position: absolute;
-  left: calc(29 * var(--u) + var(--safe-left, 0px));
-  top: calc(34 * var(--u) + var(--safe-top, 0px));
+  left: calc(29 * var(--u));
+  top: calc(34 * var(--u));
   display: flex;
   flex-direction: column;
   align-items: flex-start;
 }
 .logo { width: max(170px, calc(540 * var(--u))); }
-.buttons { display: flex; flex-direction: column; align-items: flex-start; margin-top: calc(22 * var(--u)); }
-.primary { display: flex; flex-direction: column; gap: calc(21 * var(--u)); margin-left: calc(11 * var(--u)); }
+/* Button rows measured on menu.png in the real shell (1920×1080): Play vs AI centre y 372, Play Online 512, Deck Builder 648. */
+.buttons { display: flex; flex-direction: column; align-items: flex-start; margin-top: calc(7 * var(--u)); }
+.primary { display: flex; flex-direction: column; gap: calc(30 * var(--u)); margin-left: calc(11 * var(--u)); }
 .secondary { display: flex; flex-direction: column; gap: calc(15 * var(--u)); margin-top: calc(38 * var(--u)); margin-left: calc(57 * var(--u)); }
 
 /* Top right: challenges · gold · avatar. */
 .top {
   position: absolute;
-  top: calc(18 * var(--u) + var(--safe-top, 0px));
-  right: calc(31 * var(--u) + var(--safe-right, 0px));
+  top: calc(18 * var(--u));
+  right: calc(31 * var(--u));
   display: flex;
   align-items: center;
   gap: calc(16 * var(--u));
@@ -133,8 +141,8 @@
 /* Bottom right: how to play · community · fullscreen, then settings and sound as in menu.png. */
 .bottom {
   position: absolute;
-  right: calc(31 * var(--u) + var(--safe-right, 0px));
-  bottom: calc(41 * var(--u) + var(--safe-bottom, 0px));
+  right: calc(31 * var(--u));
+  bottom: calc(41 * var(--u));
   display: flex;
   align-items: center;
   gap: calc(14 * var(--u));
@@ -154,8 +162,8 @@
  */
 .online {
   position: absolute;
-  left: calc(520 * var(--u) + var(--safe-left, 0px));
-  bottom: calc(41 * var(--u) + var(--safe-bottom, 0px));
+  left: calc(520 * var(--u));
+  bottom: calc(41 * var(--u));
   display: inline-flex;
   align-items: center;
   gap: 0.55em;
@@ -192,17 +200,17 @@
 
 /* Phones in landscape: logo smaller, the four secondary buttons in a 2×2 grid. */
 @media (max-height: 560px) {
-  .menu { top: calc(var(--space-xs) + var(--safe-top, 0px)); }
+  .menu { top: var(--space-xs); }
   .logo { width: max(150px, calc(400 * var(--u))); }
   .buttons { margin-top: var(--space-xs); }
   .primary { gap: var(--space-xs); margin-left: 0; }
   .secondary { display: grid; grid-template-columns: auto auto; gap: var(--space-xs) var(--space-sm); margin: var(--space-sm) 0 0; }
   .secondary > * { min-width: 0 !important; }
-  .top { top: calc(var(--space-sm) + var(--safe-top, 0px)); gap: var(--space-sm); }
+  .top { top: var(--space-sm); gap: var(--space-sm); }
   .challenges { margin-right: 0; }
-  .bottom { bottom: calc(var(--space-sm) + var(--safe-bottom, 0px)); gap: var(--space-sm); }
+  .bottom { bottom: var(--space-sm); gap: var(--space-sm); }
   .extras { gap: var(--space-xs); margin-right: 0; }
-  .online { bottom: auto; top: calc(var(--safe-top, 0px) + var(--space-sm) + max(56px, calc(126 * var(--u))) + var(--space-sm)); left: auto; right: calc(31 * var(--u) + var(--safe-right, 0px)); }
+  .online { bottom: auto; top: calc(var(--space-sm) + max(56px, calc(126 * var(--u))) + var(--space-sm)); left: auto; right: calc(31 * var(--u)); }
 }
 
 /*
@@ -212,22 +220,22 @@
  */
 @media (max-aspect-ratio: 4/5) {
   .home { --top-row: max(56px, calc(126 * var(--u))); --bottom-row: max(48px, calc(92 * var(--u))); }
-  .top { top: calc(var(--space-sm) + var(--safe-top, 0px)); right: calc(var(--space-sm) + var(--safe-right, 0px)); gap: var(--space-xs); }
+  .top { top: var(--space-sm); right: var(--space-sm); gap: var(--space-xs); }
   .challenges { margin-right: 0; }
   .menu {
     left: 0;
     right: 0;
-    top: calc(var(--safe-top, 0px) + var(--space-sm) + var(--top-row) + var(--space-xs));
-    bottom: calc(var(--safe-bottom, 0px) + var(--space-sm) + var(--bottom-row) + var(--space-sm) + var(--touch-target) + var(--space-sm));
+    top: calc(var(--space-sm) + var(--top-row) + var(--space-xs));
+    bottom: calc(var(--space-sm) + var(--bottom-row) + var(--space-sm) + var(--touch-target) + var(--space-sm));
     align-items: center;
     justify-content: center;
   }
   .buttons { align-items: center; }
   .primary, .secondary { align-items: center; margin-left: 0; }
   .bottom {
-    left: calc(var(--space-sm) + var(--safe-left, 0px));
-    right: calc(var(--space-sm) + var(--safe-right, 0px));
-    bottom: calc(var(--space-sm) + var(--safe-bottom, 0px));
+    left: var(--space-sm);
+    right: var(--space-sm);
+    bottom: var(--space-sm);
     flex-wrap: wrap;
     justify-content: center;
     gap: var(--space-xs);
@@ -236,7 +244,7 @@
   .online {
     left: 0;
     right: 0;
-    bottom: calc(var(--safe-bottom, 0px) + var(--space-sm) + var(--bottom-row) + var(--space-sm));
+    bottom: calc(var(--space-sm) + var(--bottom-row) + var(--space-sm));
     width: fit-content;
     margin: 0 auto;
   }

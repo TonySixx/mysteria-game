@@ -109,7 +109,19 @@
 .email { font-weight: 800; color: var(--color-white); overflow-wrap: anywhere; }
 
 /* Phones in landscape: logo beside the panel, the page scrolls. */
+/*
+ * Laptop heights (1366×768, 1280×720 …): the panel sits beside the logo instead of under it, so
+ * the register form fits above the legal footer without scrolling.
+ */
+@media (min-aspect-ratio: 4/5) and (max-height: 900px) {
+  .layout { flex-direction: row; gap: calc(40 * var(--u)); }
+  .logo { width: max(150px, calc(440 * var(--u))); }
+  .panel { margin-top: calc(24 * var(--u)); }
+}
+
 @media (max-height: 560px) {
+  .tabs { margin-bottom: var(--space-sm); }
+  .form, .content { gap: var(--space-sm); }
   .layout { flex-direction: row; gap: var(--space-md); padding: var(--space-xs) 0 var(--space-sm); }
   .brand { position: sticky; top: 0; }
   .logo { width: max(150px, calc(380 * var(--u))); }

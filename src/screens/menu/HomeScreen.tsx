@@ -85,7 +85,7 @@ export default function HomeScreen() {
   const onlineCount = online.length;
 
   return (
-    <ScreenFrame bare width="full">
+    <ScreenFrame bare layout="fill" width="full">
       <h1 className="v2-visually-hidden">Main menu</h1>
       <div className={styles.home}>
         <div className={styles.menu}>

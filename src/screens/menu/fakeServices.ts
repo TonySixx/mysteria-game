@@ -151,9 +151,6 @@ export function createFakeServices(overrides: Partial<FakeWorld> = {}, extraAuth
           return { username, available: !taken, problem: taken ? 'taken' : null };
         }),
       acceptLegal: (consent) => call('auth.acceptLegal', [consent], () => world.session),
-      // Not offered by this fake (the screen then shows the e-mail path); tests pass their own.
-      requestPasswordReset: unavailable('auth.requestPasswordReset') as Services['auth']['requestPasswordReset'],
-      updatePassword: unavailable('auth.updatePassword') as Services['auth']['updatePassword'],
       markPrivacySeen: (version) => call('auth.markPrivacySeen', [version], () => undefined),
       refreshSession: () => call('auth.refreshSession', [], () => world.session),
       requestPasswordReset: (email) => call('auth.requestPasswordReset', [email], () => undefined),

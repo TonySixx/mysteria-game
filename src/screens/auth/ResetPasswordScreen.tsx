@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { RouteComponentProps } from '../../app/routeTypes';
-import { DataError, emailProblem, getServices, isDataError, passwordProblem } from '../../data';
+import { emailProblem, getServices, isDataError, passwordProblem } from '../../data';
 import { useSession } from '../../data/react/hooks';
 import { Button } from '../../ui/components/Button';
 import { Icon } from '../../ui/components/Icon';
@@ -18,17 +18,8 @@ import { EXPIRED_LINK_MESSAGE as EXPIRED_MESSAGE, PASSWORD_SAVED_MESSAGE, RECOVE
 import styles from './Auth.module.css';
 
 
-function requestReset(email: string): Promise<void> {
-  const auth = getServices().auth;
-  if (!auth.requestPasswordReset) return Promise.reject(new DataError('unavailable'));
-  return auth.requestPasswordReset(email);
-}
-
-function savePassword(password: string): Promise<void> {
-  const auth = getServices().auth;
-  if (!auth.updatePassword) return Promise.reject(new DataError('unavailable'));
-  return auth.updatePassword(password);
-}
+const requestReset = (email: string): Promise<void> => getServices().auth.requestPasswordReset(email);
+const savePassword = (password: string): Promise<void> => getServices().auth.updatePassword(password);
 
 function RequestStep({ onSent }: { onSent: (email: string) => void }) {
   const [email, setEmail] = useState('');
