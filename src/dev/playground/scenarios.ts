@@ -1,0 +1,110 @@
+import type { HandCard } from '../../domain/cards';
+import { createHero, createPlayer, createSnapshot, type GameSnapshot, type SecretState } from '../../domain/snapshot';
+import type { Side } from '../../domain/types';
+import { ScriptBuilder, devCard, devUnit, heroRef, unitRef, withBoard, type MatchScript } from '../scripts/scriptBuilder';
+
+/**
+ * Board scenarios of the playground (WP-BOARD): static compositions for look-compare-fix rounds
+ * against references/C/battlefield.png and a full 7 v 7 board for performance checks. They run
+ * through the same director as the scripts in src/dev/scripts.
+ */
+
+function hidden(prefix: string, n: number): HandCard[] {
+  return Array.from({ length: n }, (_, i) => ({ instanceId: `${prefix}-${i}`, hidden: true }) as HandCard);
+}
+
+function secrets(side: Side, n: number): SecretState[] {
+  return Array.from({ length: n }, (_, i) => ({
+    instanceId: `${side}-secret-${i}`,
+    card: side === 'self' ? devCard('Counterspell', 'counterspell', { type: 'secret', rarity: 'rare', cost: 3, effect: 'Counter the next spell.' }) : null,
+  }));
+}
+
+function referenceBoard(): MatchScript {
+  const self = [
+    devUnit('Fire Dragon', 'fireDragon', 8, 12, { rarity: 'legendary', cost: 8 }),
+    devUnit('Light Champion', 'lightChampion', 5, 8, { rarity: 'epic', cost: 6, divineShield: true }),
+    devUnit('Phoenix', 'phoenix', 7, 9, { rarity: 'legendary', cost: 7 }),
+    devUnit('Freezing Dragon', 'freezingDragon', 6, 10, { rarity: 'epic', cost: 7 }),
+  ];
+  const opponent = [
+    devUnit('Chaos Lord', 'chaosLord', 7, 8, { rarity: 'epic', cost: 6 }),
+    devUnit('Earth Golem', 'earthGolem', 5, 9, { rarity: 'rare', cost: 5, taunt: true }),
+    devUnit('Water Elemental', 'waterElemental', 6, 11, { rarity: 'rare', cost: 6 }),
+    devUnit('Shadow Assassin', 'shadowAssassin', 4, 2, { rarity: 'rare', cost: 3 }),
+    devUnit('Spirit Guardian', 'spiritGuardian', 3, 5, { rarity: 'common', cost: 3 }),
+  ];
+  const hand = [
+    devCard('Frostbolt', 'frostbolt', { type: 'spell', rarity: 'common', cost: 2, effect: 'Deal 3 damage and freeze.' }),
+    devCard('Holy Nova', 'holyNova', { type: 'spell', rarity: 'rare', cost: 4, effect: 'Deal 2 damage to all enemies. Restore 2 health to all friends.' }),
+    devCard('Lightning Bolt', 'lightningBolt', { type: 'spell', rarity: 'rare', cost: 3, effect: 'Deal 3 damage.' }),
+    devUnit('Holy Defender', 'holyDefender', 4, 6, { rarity: 'common', cost: 6, taunt: true }),
+  ];
+  let initial: GameSnapshot = createSnapshot({
+    gameId: 'board-reference',
+    turn: 14,
+    activeSide: 'self',
+    players: {
+      self: createPlayer('self', { username: 'Ignis', hero: createHero({ heroId: 1, image: 'mage', health: 27 }), mana: 7, maxMana: 10, deckSize: 14, hand }),
+      opponent: createPlayer('opponent', {
+        username: 'Elder Thorne',
+        hero: createHero({ heroId: 3, image: 'seer', health: 24 }),
+        mana: 0,
+        maxMana: 10,
+        deckSize: 11,
+        hand: hidden('ref-opp', 6),
+        secrets: secrets('opponent', 3),
+      }),
+    },
+  });
+  initial = withBoard(initial, 'self', self);
+  initial = withBoard(initial, 'opponent', opponent);
+  const dragon = unitRef('self', self[0].instanceId);
+  const golem = unitRef('opponent', opponent[1].instanceId);
+  return new ScriptBuilder(initial)
+    .batch(4000, (b) => b.damage(golem, 0, dragon))
+    .build('board-reference', 'Board: reference composition', 'Static board like references/C/battlefield.png (4 v 5, 3 enemy secrets, 4 cards, 7/10 mana).');
+}
+
+function fullBoard(): MatchScript {
+  const names: Array<[string, string]> = [
+    ['Ancient Guardian', 'ancientGuardian'],
+    ['Arcane Berserker', 'arcaneBerserker'],
+    ['Blood Knight', 'bloodKnight'],
+    ['Crystal Guardian', 'crystalGuardian'],
+    ['Elven Commander', 'elvenCommander'],
+    ['Frost Giant', 'frostGiant'],
+    ['Lava Golem', 'lavaGolem'],
+    ['Mana Wyrm', 'manaWyrm'],
+    ['Mountain Giant', 'mountainGiant'],
+    ['Runic Warden', 'runicWarden'],
+    ['Soul Harvester', 'soulHarvester'],
+    ['Time Weaver', 'timeWeaver'],
+    ['Twilight Guardian', 'twilightGuardian'],
+    ['Wolf Warrior', 'wolfWarrior'],
+  ];
+  const rarities = ['common', 'rare', 'epic', 'legendary'] as const;
+  const units = names.map(([name, image], i) =>
+    devUnit(name, image, 2 + (i % 6), 3 + ((i * 3) % 7), { rarity: rarities[i % 4], cost: 2 + (i % 7), taunt: i % 5 === 0, divineShield: i % 4 === 1 }),
+  );
+  let initial: GameSnapshot = createSnapshot({
+    gameId: 'board-full',
+    turn: 20,
+    activeSide: 'self',
+    players: {
+      self: createPlayer('self', { username: 'Ignis', hero: createHero({ heroId: 6, image: 'frostmage', health: 18 }), mana: 10, maxMana: 10, deckSize: 4, secrets: secrets('self', 2) }),
+      opponent: createPlayer('opponent', { username: 'Brakk', hero: createHero({ heroId: 5, image: 'warrior', health: 21 }), mana: 0, maxMana: 10, deckSize: 6, hand: hidden('full-opp', 9), secrets: secrets('opponent', 4) }),
+    },
+  });
+  initial = withBoard(initial, 'self', units.slice(0, 7));
+  initial = withBoard(initial, 'opponent', units.slice(7));
+  const builder = new ScriptBuilder(initial);
+  for (let i = 0; i < 7; i += 1) {
+    const attacker = unitRef('self', units[i].instanceId);
+    const target = i % 3 === 2 ? heroRef('opponent') : unitRef('opponent', units[7 + ((i * 2) % 7)].instanceId);
+    builder.batch(1500, (b) => b.damage(target, 1, attacker));
+  }
+  return builder.build('board-full', 'Board: full 7 v 7 (perf)', 'Seven units per side, secrets, full hands: the medium-tier 60 fps check.');
+}
+
+export const BOARD_SCENARIOS: readonly MatchScript[] = [referenceBoard(), fullBoard()];
