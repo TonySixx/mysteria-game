@@ -15,6 +15,7 @@ import { Capabilities } from './supabase/capabilities';
 import { FakeSupabase, missingFunction, raise, type FakeReply } from './supabase/fakeSupabase';
 import { packOddsFromJson, packFromRow } from './supabase/mappers';
 import { createSupabaseServices } from './supabase/services';
+import { usernameProblem } from './rules';
 import type { CardBackCollection, Deck } from './types';
 import { withCache } from './withCache';
 
@@ -280,5 +281,85 @@ describe('store, leaderboard and deck extras', () => {
 
   it('resources expose features', () => {
     expect(resources(createSupabaseServices(new FakeSupabase().client)).features().key).toBe(RESOURCE_KEYS.features);
+  });
+});
+
+describe('2.0 backend shapes (BACKEND-DESIGN §7.2)', () => {
+  const game = {
+    gameId: 'g-1',
+    playedAt: '2026-12-19T18:02:11.5+00:00',
+    mode: 'pvp',
+    aiDifficulty: null,
+    opponentId: 'user-2',
+    opponentUsername: 'Trinity',
+    opponentHeroId: 1,
+    heroId: 6,
+    result: 'win',
+    endReason: 'surrender',
+    turns: 3,
+    durationSeconds: 300,
+    rankBefore: 1025,
+    rankAfter: 1025,
+    rankDelta: 0,
+    gold: 0,
+    countsForStats: false,
+    countsForRewards: false,
+    rewardBlockedReason: 'opponent_left_early',
+    excludedReason: 'short_game',
+    unlockedCardBacks: [{ id: 9, slug: 'crown-of-the-sanctum', name: 'Crown of the Sanctum', rarity: 'legendary' }],
+  };
+
+  it('match history comes from get_my_match_history with every field, 1-based pages, size capped at 50', async () => {
+    const fake = new FakeSupabase({ 'rpc:get_my_match_history': { data: { page: 2, size: 50, total: 51, games: [game, { ...game, gameId: 'g-2', mode: 'ai', aiDifficulty: 'hard', opponentId: null, opponentUsername: null, opponentHeroId: null, result: 'draw' }] } } }, { user: { id: 'user-1' } });
+    const s = createSupabaseServices(fake.client, new Capabilities());
+    const page = await s.profile.getMatchHistory(1, 80);
+    expect(fake.callsTo('rpc:get_my_match_history')[0].args).toEqual({ p_page: 2, p_size: 50 });
+    expect(page).toMatchObject({ total: 51, hasMore: false });
+    expect(page.items[0]).toEqual({
+      id: 'g-1',
+      createdAt: game.playedAt,
+      opponentName: 'Trinity',
+      result: 'win',
+      won: true,
+      durationSeconds: 300,
+      endReason: 'surrender',
+      turns: 3,
+      mode: 'pvp',
+      aiDifficulty: null,
+      opponentId: 'user-2',
+      opponentHeroId: 1,
+      heroId: 6,
+      rankBefore: 1025,
+      rankAfter: 1025,
+      rankDelta: 0,
+      gold: 0,
+      countsForStats: false,
+      countsForRewards: false,
+      rewardBlockedReason: 'opponent_left_early',
+      excludedReason: 'short_game',
+      unlockedCardBacks: [{ id: 9, slug: 'crown-of-the-sanctum', name: 'Crown of the Sanctum', rarity: 'legendary' }],
+    });
+    expect(page.items[1]).toMatchObject({ mode: 'ai', aiDifficulty: 'hard', opponentName: null, result: 'draw', won: false });
+    expect(fake.callsTo('select:game_history')).toHaveLength(0);
+  });
+
+  it('match history falls back to the 1.x game_history read without the RPC', async () => {
+    const fake = new FakeSupabase({ 'select:game_history': { data: [], count: 0 } }, { user: { id: 'user-1' } });
+    const s = createSupabaseServices(fake.client, new Capabilities());
+    expect(await s.profile.getMatchHistory(0, 20)).toEqual({ items: [], total: 0, hasMore: false });
+    expect(fake.callsTo('rpc:get_my_match_history')).toHaveLength(1);
+  });
+
+  it('reserved names are compared without digits, "_" and "-", like username_problem()', () => {
+    for (const name of ['Admin1', 'Mod_2', 'Nyx-the-Seer', 'Sister_Maren', 'ai_bot', 'mysteria-x', 'x-ai']) expect(usernameProblem(name), name).toBe('reserved');
+    for (const name of ['Badminton', 'Nyxie', 'Merlin_77', 'Aiden']) expect(usernameProblem(name), name).toBeNull();
+  });
+
+  it('maps the new store errors', async () => {
+    const fake = new FakeSupabase({ 'rpc:buy_pack': raise('pack_unavailable') }, { user: { id: 'user-1' } });
+    const s = createSupabaseServices(fake.client, new Capabilities());
+    expect(await s.store.buyPack(1).catch((e: DataError) => e)).toMatchObject({ code: 'unavailable', message: expect.stringMatching(/no gold was taken/i) });
+    const limit = new FakeSupabase({ 'rpc:claim_challenge': raise('gold_limit') }, { user: { id: 'user-1' } });
+    expect(await createSupabaseServices(limit.client, new Capabilities()).challenges.claim(3).catch((e: DataError) => e)).toMatchObject({ code: 'conflict' });
   });
 });

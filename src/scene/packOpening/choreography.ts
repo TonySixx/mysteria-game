@@ -130,6 +130,15 @@ export interface StagePose {
   /** Camera push (legendary moment), 0..1. */
   push: number;
   back: { shown: boolean; rise: number; settle: number; light: number };
+  /** The two decorative face-down backs flanking the trio (slots 3 and 4, pack-opening.png). */
+  decor: DecorPose[];
+}
+
+export interface DecorPose {
+  shown: boolean;
+  travel: number;
+  arc: number;
+  scale: number;
 }
 
 const SEALED_PACK: PackOpenPose = { shake: 0, seal: 0, covers: 0, ribbons: 0, glow: 0, time: 0 };
@@ -198,6 +207,21 @@ function cardPose(log: ChoreoLog, i: number, t: number, input: PoseInput): CardP
   return { shown: scale > 0, travel, arc, scale, flip, lift, tremble, light, anticipation, faceUp: flip >= 0.5, sinceFace };
 }
 
+/** Decorative back `k` (0 = left, 1 = right): flies out right after the cards. */
+function decorPose(log: ChoreoLog, k: number, t: number, input: PoseInput): DecorPose {
+  if (log.skipped) return { shown: true, travel: 1, arc: 0, scale: 1 };
+  if (log.openAt === null) return { shown: false, travel: 0, arc: 0, scale: 0 };
+  const tt = t - log.openAt;
+  const n = input.rarities.length;
+  if (input.reduced) {
+    const s = clamp01((tt - arrivalAt(n + k, n, true) + 0.25) / 0.25);
+    return { shown: s > 0, travel: 1, arc: 0, scale: s };
+  }
+  const p = cardProgressAt(tt, n + k, n + 2);
+  const travel = easeOut(p);
+  return { shown: p > 0, travel, arc: Math.sin(Math.PI * travel) * 0.8, scale: p > 0 ? 0.35 + 0.65 * travel : 0 };
+}
+
 export function stagePose(log: ChoreoLog, t: number, input: PoseInput): StagePose {
   const n = input.rarities.length;
   const cards = Array.from({ length: n }, (_, i) => cardPose(log, i, t, input));
@@ -238,7 +262,8 @@ export function stagePose(log: ChoreoLog, t: number, input: PoseInput): StagePos
       back = { shown: true, rise, settle, light: light * (1 - 0.6 * settle) };
     }
   }
-  return { pack, cards, tome, ribbons, push, back };
+  const decor = [decorPose(log, 0, t, input), decorPose(log, 1, t, input)];
+  return { pack, cards, tome, ribbons, push, back, decor };
 }
 
 export type DueEvent = { key: string; cue?: SceneCue; milestone?: SceneMilestone };
