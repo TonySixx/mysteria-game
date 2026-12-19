@@ -33,10 +33,10 @@ import pieces_lib as L  # noqa: E402
 # Designed at the nominal size; `L.fit` scales the result to TOKEN in dimensions.ts.
 R = 0.8
 H = 0.22
-ART_R = 0.655
+ART_R = 0.705  # thin gilded ring like battlefield.png (art ≈ 88 % of the seal)
 ART_Z = 0.17
-GEM_RADIUS = 0.70  # distance of the gem centres from the token centre
-GEM_ANGLE = math.radians(42)  # from straight down (towards the player)
+GEM_RADIUS = 0.72  # distance of the gem centres from the token centre
+GEM_ANGLE = math.radians(40)  # from straight down (towards the player)
 GEM_SIZE = 0.195
 GEM_TOP = 0.288
 
@@ -70,18 +70,18 @@ def health_outline(s=GEM_SIZE):
 # (r, z) from the back centre outward, up the outer wall, over the crest, down to the art.
 PROFILE = [
     (0.0, 0.02),
-    (0.56, 0.02),
-    (0.745, 0.0),
-    (0.79, 0.012),
-    (0.80, 0.045),
+    (0.6, 0.02),
+    (0.77, 0.0),
+    (0.793, 0.014),
+    (0.80, 0.05),
     (0.80, 0.11),
-    (0.788, 0.16),
-    (0.76, 0.198),
-    (0.72, 0.22),
-    (0.688, 0.212),
-    (0.674, 0.194),
-    (0.665, 0.207),
-    (0.657, 0.196),
+    (0.792, 0.16),
+    (0.778, 0.198),
+    (0.758, 0.22),
+    (0.738, 0.214),
+    (0.728, 0.196),
+    (0.72, 0.207),
+    (0.712, 0.196),
     (ART_R, ART_Z),
 ]
 # slot per band (len(PROFILE) - 1): the band is M_Frame (rarity metal), the inner bead is gold
@@ -104,11 +104,6 @@ def build_frame(name="token__frame"):
         return (s, s * 0.97, s * 0.93)
 
     L.lathe(mb, PROFILE, PROFILE_MATS, SEGMENTS, color_fn=color)
-    # small gold rivets on the shoulder between the ornaments (the "notches" of the seal)
-    for deg in (68, 112, 180, 248, 292):
-        a = math.radians(deg)
-        c = (math.sin(a) * 0.758, math.cos(a) * 0.758)
-        L.faceted_gem(mb, L.polygon_regular(4, 0.034, math.radians(deg)), z0=0.185, girdle=0.008, height=0.05, mat=GOLD, center=c, table=0.25, star=0.75, base_col=(0.6, 0.52, 0.42))
     return mb
 
 
@@ -125,11 +120,11 @@ def build_art(name="token__art", radius=ART_R, z=ART_Z, n=64):
     return mb.to_object(sharp_angle=math.radians(80))
 
 
-def gem_with_bezel(mb_gem, mb_frame, outline, center, gem_slot, *, z_gem=0.17, top=GEM_TOP, bezel_w=0.03, bezel_top=0.206):
+def gem_with_bezel(mb_gem, mb_frame, outline, center, gem_slot, *, z_gem=0.17, top=GEM_TOP, bezel_w=0.026, bezel_top=0.206):
     L.slot(gem_slot)
     # girdle ends level with the bezel crest so the whole faceted crown shows (jewel setting)
     L.faceted_gem(mb_gem, outline, z0=z_gem, girdle=bezel_top - z_gem + 0.004, height=top - z_gem, mat=gem_slot, center=center, table=0.38, star=0.9)
-    L.bezel(mb_frame, outline, width=bezel_w, z0=0.03, z1=bezel_top, mat=GOLD, center=center, lip=0.25, foot=2.4)
+    L.bezel(mb_frame, outline, width=bezel_w, z0=0.03, z1=bezel_top, mat=GOLD, center=center, lip=0.25, foot=1.5)
 
 
 # --------------------------------------------------------------------------------------------
@@ -143,8 +138,8 @@ STUD = None
 # length, width, tip curl). Inner feathers rise steeply, outer ones spread sideways like a wing.
 FEATHERS = {
     "common": [],
-    "uncommon": [(14, 48, 0.16, 0.08, 0.2)],
-    "rare": [(14, 52, 0.22, 0.095, 0.2), (26, 24, 0.15, 0.075, 0.15)],
+    "uncommon": [(14, 46, 0.2, 0.09, 0.2), (27, 20, 0.14, 0.07, 0.15)],
+    "rare": [(14, 52, 0.27, 0.105, 0.2), (27, 26, 0.2, 0.085, 0.15)],
     "epic": [(13, 58, 0.31, 0.115, 0.22), (25, 32, 0.25, 0.1, 0.18), (37, 10, 0.17, 0.08, 0.12)],
     "legendary": [(12, 64, 0.44, 0.15, 0.25), (24, 40, 0.38, 0.13, 0.2), (36, 17, 0.3, 0.11, 0.16), (47, -4, 0.2, 0.085, 0.1)],
 }
@@ -158,7 +153,7 @@ def build_ornament(kind: str, mb_frame: L.MeshBuilder, mb_gem: L.MeshBuilder):
     for deg, direction, length, width, bend in FEATHERS[kind]:
         for side in (1, -1):
             a = math.radians(deg) * side
-            base = (math.sin(a) * 0.7, math.cos(a) * 0.7)
+            base = (math.sin(a) * 0.74, math.cos(a) * 0.74)
             heading = math.radians(direction) if side > 0 else math.pi - math.radians(direction)
             outline = L.feather_outline(length, width * 1.6, bend=bend * side)
             pts = L.place_outline(outline, base, heading)
@@ -265,7 +260,7 @@ def main():
         L.reset_scene()
         objs = build_token(rarity)
         L.triangulate_all(objs)
-        L.export_asset(args, f"token-{rarity}", "token", objs, node_prefix="token", outline=("frame",), anchors=("rarity",))
+        L.export_asset(args, f"token-{rarity}", "token", objs, node_prefix="token", outline=("frame", "gemAttack", "gemHealth"), anchors=("rarity",))
     if L.wanted(args, "token-taunt"):
         L.reset_scene()
         objs = build_taunt()

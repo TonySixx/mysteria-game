@@ -14,7 +14,8 @@ Nodes (prefix `hero`): hero__frame (M_Frame ring, recoloured/owner rim at runtim
 rivets and the gem bezel), hero__wings (M_Gold), hero__art (M_Art, UV0 = portrait square,
 window = inscribed circle), hero__gemHealth (M_Gem_Health); outlines for frame and wings.
 Anchors: healthGem (crown of the gem), art, fx (top centre), armor (upper right of the ring),
-power (where the hero power button sits: x = HERO.powerOffsetX).
+power / powerOpponent (where the hero power button sits: x = HERO.powerOffsetX for the own hero,
+HERO.powerOffsetOpponentX for the opponent's).
 
 Hero power: round gilded bezel (M_Gold) with an indigo enamel well (M_Enamel) holding a long
 faceted crystal (M_Crystal_Amber / M_Crystal_Violet). Nodes (prefix `hero-power`):
@@ -156,6 +157,7 @@ def build_hero():
     L.fit(objs, (s, s, hero["height"] / H))
     # in final units: the button offset is a layout distance, not a medallion size
     objs.append(L.anchor("power", (hero["powerOffsetX"], 0.0, 0.0)))
+    objs.append(L.anchor("powerOpponent", (hero.get("powerOffsetOpponentX", hero["powerOffsetX"]), 0.0, 0.0)))
     return objs
 
 
