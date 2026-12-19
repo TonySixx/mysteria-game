@@ -166,7 +166,7 @@ export const causeRule: BeatRule = {
         // The same target is hit again (Magic Arrows…): one projectile per hit, one after another.
         perHit = { effectId, lead: timing.impactAt, source: look.caster };
       } else {
-        cues.push(fx(castAt, effectId, look.caster, aimed, look.element, outcomesFor(aimed, ownEffects, entity)));
+        cues.push(fx(castAt, effectId, look.caster, aimed, look.element, outcomesFor(aimed, ownEffects, entity), look.targetMode));
         for (const t of aimed) covered.add(entityKey(t));
       }
       start = castAt + timing.impactAt;

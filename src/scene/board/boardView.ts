@@ -1,12 +1,27 @@
-import { entityKey, type TargetRef } from '../../domain/entities';
-import { highlightedTargets, type InteractionState } from '../../match/interaction/machine';
+import { entityKey } from '../../domain/entities';
+import { fullInteraction, type InteractionState } from '../../match/interaction/machine';
+import type { Highlights } from '../../match/selectors';
 import type { TargetMark } from './aim/TargetRing';
 
-/** Own-row gap while a unit card is dragged over the board, held while its play is pending. */
-export function ownRowGap(interaction: InteractionState, reserved: number | null): number | null {
-  if (interaction.mode === 'card' && interaction.isUnit && interaction.slot !== null && interaction.overBoard) return interaction.slot;
-  if (interaction.mode === 'pending' && interaction.intent.type === 'playCard' && interaction.intent.position !== undefined) return interaction.intent.position;
+/**
+ * Own-row gap: the insertion slot while a unit card is placed over the board, the slot it was
+ * dropped on while its battlecry aims (phase `aim`), the slot of a pending play, else the
+ * reserved gap between an accepted play and its summon.
+ */
+export function ownRowGap(stored: InteractionState, reserved: number | null): number | null {
+  const i = fullInteraction(stored);
+  if (i.mode === 'card' && i.cardType === 'unit') {
+    if (i.phase === 'aim' && i.position !== null) return i.position;
+    if (i.phase === 'place' && i.slot !== null && i.overBoard) return i.slot;
+  }
+  if (i.mode === 'pending' && i.intent.type === 'playCard' && i.intent.position !== undefined) return i.intent.position;
   return reserved;
+}
+
+/** Something is choosing a target (attack, hero power, a card in its `aim` phase). */
+export function isAiming(stored: InteractionState): boolean {
+  const i = fullInteraction(stored);
+  return i.mode === 'attack' || i.mode === 'heroPower' || (i.mode === 'card' && i.phase === 'aim');
 }
 
 export interface TargetView {
@@ -15,11 +30,9 @@ export interface TargetView {
   aiming: boolean;
 }
 
-export function targetView(interaction: InteractionState): TargetView {
-  const targets: TargetRef[] = highlightedTargets(interaction);
-  const aiming = interaction.mode === 'attack' || interaction.mode === 'heroPower' || (interaction.mode === 'card' && interaction.requiresTarget);
-  const hot = 'hoverTarget' in interaction && interaction.hoverTarget ? entityKey(interaction.hoverTarget) : null;
-  return { valid: new Set(targets.map(entityKey)), hot, aiming };
+/** Board marks from WP-MATCH's `selectHighlights` (authoritative valid targets + the hot one). */
+export function targetView(highlights: Highlights, stored: InteractionState): TargetView {
+  return { valid: new Set(highlights.valid.map(entityKey)), hot: highlights.hot ? entityKey(highlights.hot) : null, aiming: isAiming(stored) };
 }
 
 export function markOf(view: TargetView, key: string): TargetMark {
