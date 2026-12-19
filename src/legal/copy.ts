@@ -1,6 +1,6 @@
 /**
  * Exact UI copy from `docs/legal/registration-consent.md` (§2–§4). Do not reword here: change
- * the document first (it is the legal source), then this file. `copy.test.ts` compares both.
+ * the document first (it is the legal source), then this file. `legal.test.tsx` compares both.
  */
 import { CONTACT_EMAIL, MINIMUM_AGE, OPERATOR_NAME } from './versions';
 
@@ -44,6 +44,11 @@ export const PROMPT_ACCEPT_LABEL = 'Accept and continue';
 export const PROMPT_LOGOUT_LABEL = 'Log out';
 export const PROMPT_SMALL_PRINT = `Don't want to continue? You can log out, and you can ask us to delete your account at ${CONTACT_EMAIL}.`;
 /** Not in the copy document: shown when saving the acceptance fails and the server gave no message. */
+/** Blocking state while the acceptance record cannot be read (review M2). Not part of the reviewed legal copy. */
+export const CHECK_FAILED_TITLE = 'Checking your account';
+export const CHECK_FAILED_BODY = "We couldn't check whether you have accepted the current Terms of Service. Please check your connection and try again.";
+export const CHECK_FAILED_RETRY = 'Try again';
+export const CHECK_FAILED_CHECKING = 'Checking…';
 export const PROMPT_SAVE_FAILED = 'We could not save your acceptance. Please check your connection and try again.';
 
 export const PRIVACY_UPDATED_TEXT = 'We have updated our Privacy Policy.';

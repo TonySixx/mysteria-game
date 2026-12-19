@@ -5,15 +5,28 @@
  *
  * Lilita One (OFL) only has Latin glyphs without Czech diacritics: use it for numbers and
  * fixed English labels, never for user-generated text (usernames, chat stay in HTML).
- * WP-UI adds Nunito (card text) and Cinzel Decorative here.
+ * Nunito (OFL, static WOFFs vendored by WP-UI) is the card face: names and rules text.
+ * Cinzel (OFL) is the display face (END TURN and other engraved labels); it has Czech glyphs.
+ *
+ * troika reads TTF / OTF / WOFF, not WOFF2: canvas fonts are static WOFF instances.
+ * `Cinzel-Bold.woff` is the vendored variable `Cinzel-wght.woff2` instanced at wght 700
+ * (fontTools `varLib.instancer`, overlaps removed for clean SDFs), same OFL licence
+ * (cinzel/OFL.txt, no Reserved Font Name).
  */
+import cinzelBoldUrl from '../../assets/fonts/cinzel/Cinzel-Bold.woff?url';
 import lilitaOneUrl from '../../assets/fonts/lilita-one/LilitaOne-Regular.ttf?url';
+import nunitoExtraBoldUrl from '../../assets/fonts/nunito/Nunito-ExtraBold.woff?url';
+import nunitoSemiBoldUrl from '../../assets/fonts/nunito/Nunito-SemiBold.woff?url';
 
 export const FONTS = {
   /** Stats, damage numbers, mana, END TURN. */
   numbers: lilitaOneUrl,
-  /** Card names and rules text — Lilita until WP-UI vendors Nunito. */
-  body: lilitaOneUrl,
+  /** Card names and short labels: Nunito ExtraBold. */
+  body: nunitoExtraBoldUrl,
+  /** Rules text on cards: Nunito SemiBold. */
+  rules: nunitoSemiBoldUrl,
+  /** Engraved display labels (END TURN), as in the reference: Cinzel Bold. */
+  display: cinzelBoldUrl,
 } as const;
 
 /**

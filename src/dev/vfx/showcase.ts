@@ -27,13 +27,33 @@ export type GalleryAction =
 
 export interface GalleryEntry {
   id: string;
-  group: 'Showcase' | 'Primitives' | 'Themes';
+  group: 'Showcase' | 'Primitives' | 'Themes' | 'Readability';
   label: string;
   /** Seconds until the entry restarts when looping. */
   length: number;
   actions: GalleryAction[];
   /** Units hidden at the start (dead in this entry) — the gallery hides them after `die`. */
   dies?: string[];
+  /** The frame to judge (readability check: the effect's impact peak). */
+  peak?: number;
+}
+
+/**
+ * Readability check (owner review): every registered effect cast from a token onto a token,
+ * with a "-6" popping at its impact. Judge the `peak` frame: the hit reads as a shape around the
+ * hit point (≤ ~1.5 token diameters), the token art and the number stay legible.
+ */
+export function readabilityEntries(effects: readonly EffectDescriptor[]): GalleryEntry[] {
+  return effects
+    .filter((e) => !e.loop)
+    .map((e) => ({
+      id: `read.${e.id}`,
+      group: 'Readability' as const,
+      label: e.id,
+      length: Math.max(1.6, e.duration + 0.6),
+      peak: 0.1 + e.impactAt + 0.04,
+      actions: [fx(0.1, e.id, S(1), [O(1)]), { at: 0.1 + e.impactAt, kind: 'number' as const, target: O(1), value: -6, numberKind: 'damage' as const }],
+    }));
 }
 
 const fx = (at: number, effect: string | EffectDescriptor, source: EntityRef | null, targets: EntityRef[], element?: Element): GalleryAction => ({

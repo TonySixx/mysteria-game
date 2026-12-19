@@ -49,8 +49,8 @@ export interface FakeUser {
 
 export interface FakeAuthOptions {
   user?: FakeUser | null;
-  /** Override auth results: 'signIn' | 'signUp' | 'updateUser' | 'refresh' | 'signOut' | 'getSession'. */
-  replies?: Partial<Record<'signIn' | 'signUp' | 'updateUser' | 'refresh' | 'signOut' | 'getSession', FakeReply>>;
+  /** Override auth results: 'signIn' | 'signUp' | 'updateUser' | 'refresh' | 'signOut' | 'getSession' | 'resetPassword'. */
+  replies?: Partial<Record<'signIn' | 'signUp' | 'updateUser' | 'refresh' | 'signOut' | 'getSession' | 'resetPassword', FakeReply>>;
 }
 
 export const missingFunction = (name: string): FakeReply => ({
@@ -238,12 +238,17 @@ export class FakeSupabase {
         return { session: session(this.user), user: session(this.user).user };
       });
     },
-    updateUser: (attrs: { data?: Record<string, unknown> }) => {
+    updateUser: (attrs: { data?: Record<string, unknown>; password?: string }) => {
       this.calls.push({ route: 'auth:updateUser', kind: 'rpc', name: 'updateUser', args: attrs, filters: [], order: [] });
       return this.authReply('updateUser', () => {
         if (this.user) this.user = { ...this.user, user_metadata: { ...this.user.user_metadata, ...attrs.data } };
+        if (attrs.password !== undefined) this.emit('USER_UPDATED');
         return { user: this.user ? session(this.user).user : null };
       });
+    },
+    resetPasswordForEmail: (email: string, options?: { redirectTo?: string }) => {
+      this.calls.push({ route: 'auth:resetPassword', kind: 'rpc', name: 'resetPassword', args: { email, ...options }, filters: [], order: [] });
+      return this.authReply('resetPassword', () => ({}));
     },
     refreshSession: () => {
       this.calls.push({ route: 'auth:refresh', kind: 'rpc', name: 'refresh', filters: [], order: [] });

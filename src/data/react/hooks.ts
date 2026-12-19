@@ -35,6 +35,8 @@ export const usePacks = () => useResource(r().packs());
 export const useChallengeCatalog = () => useResource(r().challenges());
 export const useLeaderboard = (query: LeaderboardQuery) => useResource(r().leaderboard(query));
 export const useMatchHistory = (page: number, pageSize: number, enabled = true) => useResource(enabled ? r().matchHistory(page, pageSize) : null);
+/** What the backend offers (disable buttons up front). Signed in only. */
+export const useFeatures = (enabled = true) => useResource(enabled ? r().features() : null);
 
 export type { ResourceState };
 export { useResource };

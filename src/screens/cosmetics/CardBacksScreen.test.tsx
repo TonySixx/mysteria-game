@@ -121,6 +121,18 @@ describe('CardBacksScreen (PARITY 105)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
+  it('in the release lock-down buying and equipping say when they open, never an error', async () => {
+    const user = userEvent.setup();
+    installFakes(SCENARIOS.locked.input);
+    const grid = await renderBacks();
+    await user.click(within(grid).getByRole('button', { name: /^Frostglass Lattice/ }));
+    expect(within(showcase()).getByText('Buying card backs is available with the 2.0 release.')).toBeInTheDocument();
+    expect(within(showcase()).queryByRole('button', { name: /Buy/ })).not.toBeInTheDocument();
+    await user.click(within(grid).getByRole('button', { name: /^Moonstone Ward/ }));
+    expect(within(showcase()).getByText('Equipping card backs is available with the 2.0 release.')).toBeInTheDocument();
+    expect(within(showcase()).queryByRole('button', { name: 'Equip' })).not.toBeInTheDocument();
+  });
+
   it('before the 2.0 backend it is a read-only preview of what is coming', async () => {
     installFakes(SCENARIOS.legacy.input);
     const grid = await renderBacks();
