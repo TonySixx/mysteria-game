@@ -14,11 +14,13 @@ const floorSide = goldX + 0.5;
 const propsRight = Math.max(PROPS.deckOpponentX, PROPS.deckX) + (CARD.width / 2) * PROPS.deckScale + 0.35;
 const floorDepth = HERO.z + HERO.diameter / 2 + 0.47;
 const RIM = 1.2;
+/** The long sides bow outward by this much at the centre line (board_layout.py FLOOR_BULGE). */
+const BULGE = 0.35;
 
 /** Extents of the platform including its rim blocks (game units). */
 export const PLATFORM = {
-  left: -floorSide - RIM,
-  right: Math.max(floorSide, propsRight, PROPS.endTurnX + PROPS.endTurnWidth / 2 + 0.35) + RIM,
+  left: -floorSide - BULGE - RIM,
+  right: Math.max(floorSide, propsRight, PROPS.endTurnX + PROPS.endTurnWidth / 2 + 0.35) + BULGE + RIM,
   back: -floorDepth - RIM - 0.6,
   front: floorDepth + RIM,
 } as const;
@@ -50,15 +52,18 @@ export const CRYSTAL_VARIANTS = 3;
  * lower tier keeps the composition and only drops the extras.
  */
 /**
- * Framed shards first: the void the 16:9 match camera shows past the platform's front corners
- * and beside it, where the reference composition floats broken rock and a violet crystal.
+ * Framed shards first, solved on the 16:9 match camera (remake-design/artgen/board/proj2.py) for
+ * the void it shows around the island: the top corners and the top edge behind the back ruins,
+ * the left flank and the bottom corners far below the rim (big pieces, seen from high above).
  */
 const FRAMED: readonly { kind: ShardKind; variant: number; position: [number, number, number]; scale: number }[] = [
-  { kind: 'rock', variant: 1, position: [-floorSide + 0.3, -3.4, floorDepth - 0.2], scale: 1.5 },
-  { kind: 'crystal', variant: 2, position: [-floorSide + 1.9, -2.6, floorDepth + 0.6], scale: 0.85 },
-  { kind: 'rock', variant: 3, position: [floorSide + 2.3, -3.3, floorDepth + 0.1], scale: 1.4 },
-  { kind: 'rock', variant: 0, position: [-floorSide - 1.3, -2.4, 0.2], scale: 1.2 },
-  { kind: 'crystal', variant: 1, position: [floorSide + 1.4, -2.2, floorDepth + 0.9], scale: 0.7 },
+  { kind: 'rock', variant: 1, position: [-10.05, -1.8, -8.0], scale: 1.0 },
+  { kind: 'crystal', variant: 1, position: [9.8, -1.9, -8.0], scale: 0.8 },
+  { kind: 'rock', variant: 3, position: [4.0, -1.75, -8.5], scale: 0.55 },
+  { kind: 'rock', variant: 0, position: [-10.6, -8.5, 0.6], scale: 2.0 },
+  { kind: 'rock', variant: 2, position: [11.0, -9.1, 0.1], scale: 2.0 },
+  { kind: 'crystal', variant: 2, position: [-10.8, -5.3, -3.2], scale: 1.0 },
+  { kind: 'rock', variant: 4, position: [-8.2, -1.45, -8.0], scale: 0.6 },
 ];
 
 export function shardPlacements(count: number, seed = 0x5eed): ShardPlacement[] {

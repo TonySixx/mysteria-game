@@ -121,10 +121,38 @@ LEDGE_Z1 = END_Z + END_D / 2 + 0.45
 #: Little ledge with a gold diamond where the seam starts (left), like the reference.
 LEFT_NUB = 0.4
 
+#: Organic slab (reference): the long sides bow outward, most at the centre line, and the
+#: corners are curves rather than straight chamfers. Applied to the floor and the gold band alike
+#: (`bulge`), so the band follows the island's edge; it only ever moves points outward.
+FLOOR_BULGE = 0.35
+#: Fillet radii of the chamfer corners (floor / gold band) and of the small ledge and nub corners.
+FLOOR_ROUND_BACK = 2.5
+FLOOR_ROUND_FRONT = 2.2
+GOLD_ROUND_CORNER = 2.4
+LEDGE_ROUND = 0.35
+NUB_ROUND = 0.12
+
+
+def _smoothstep(e0: float, e1: float, x: float) -> float:
+    t = min(1.0, max(0.0, (x - e0) / (e1 - e0)))
+    return t * t * (3 - 2 * t)
+
+
+def bulge(x: float, z: float) -> tuple[float, float]:
+    """The outward bow of the long sides: strongest at z = 0 near the floor's side edges,
+    fading toward the middle of the floor and toward the back and front."""
+    s = _smoothstep(FLOOR_SIDE - 2.2, FLOOR_SIDE, abs(x))
+    w = math.cos(math.pi / 2 * max(-1.0, min(1.0, z / (FLOOR_FRONT + 0.5)))) ** 2
+    return x + math.copysign(FLOOR_BULGE * s * w, x), z
+
+
+#: x of the floor's left edge on the centre line after the bow (the seam's diamond nub hangs off it).
+LEFT_EDGE_X = bulge(FLOOR_LEFT, 0.0)[0]
+
 #: Ley seam (z = 0) from the left diamond ledge across the floor and under End Turn (it
 #: "feeds" the crystal in landscape; in portrait it simply ends at the right ledge).
-SEAM_X0 = FLOOR_LEFT - LEFT_NUB * 0.55
-SEAM_X1 = FLOOR_RIGHT - 0.45
+SEAM_X0 = LEFT_EDGE_X - LEFT_NUB * 0.55
+SEAM_X1 = bulge(FLOOR_RIGHT, 0.0)[0] - 0.45
 SEAM_CORE_W = 0.05
 SEAM_HALO_W = 0.55
 
@@ -164,35 +192,98 @@ def chamfer_rect(x0: float, x1: float, z0: float, z1: float, cb: float, cf: floa
     ]
 
 
-def floor_outline() -> list[tuple[float, float]]:
-    """Floor edge: chamfered octagon, right-hand prop ledge, small diamond nub on the left."""
-    cb, cf, cfl = FLOOR_CHAMFER_BACK, FLOOR_CHAMFER_FRONT, FLOOR_CHAMFER_FRONT_LEFT
-    side = FLOOR_SIDE
-    pts = [(FLOOR_LEFT + cb, FLOOR_BACK), (side - cb, FLOOR_BACK)]
-    if FLOOR_RIGHT > side + 0.05:
-        pts += [(FLOOR_RIGHT, min(LEDGE_Z0, FLOOR_BACK + cb)), (FLOOR_RIGHT, LEDGE_Z1), (side, LEDGE_Z1 + 0.3)]
-    else:
-        pts += [(side, FLOOR_BACK + cb)]
-    pts += [
-        (side, FLOOR_FRONT - cf),
-        (side - cf, FLOOR_FRONT),
-        (FLOOR_LEFT + cfl, FLOOR_FRONT),
-        (FLOOR_LEFT, FLOOR_FRONT - cfl),
-        (FLOOR_LEFT, 0.8),
-        (FLOOR_LEFT - LEFT_NUB, 0.42),
-        (FLOOR_LEFT - LEFT_NUB, -0.42),
-        (FLOOR_LEFT, -0.8),
-        (FLOOR_LEFT, FLOOR_BACK + cb),
-    ]
+def _dedupe(pts):
     out = []  # drop repeated corners (zero-length edges break the distance fields)
     for p in pts:
         if not out or math.hypot(p[0] - out[-1][0], p[1] - out[-1][1]) > 1e-3:
             out.append(p)
+    if len(out) > 2 and math.hypot(out[0][0] - out[-1][0], out[0][1] - out[-1][1]) <= 1e-3:
+        out.pop()
     return out
 
 
+def fillet(poly, radii, step: float = 0.18):
+    """Closed polygon with each corner i rounded to an arc of radius radii[i] (0 keeps it sharp;
+    a radius too big for the adjacent edges is reduced so neighbouring arcs never overlap)."""
+    n = len(poly)
+    out = []
+    for i in range(n):
+        ax, az = poly[i - 1]
+        px, pz = poly[i]
+        bx, bz = poly[(i + 1) % n]
+        r = radii[i]
+        l1 = math.hypot(px - ax, pz - az)
+        l2 = math.hypot(bx - px, bz - pz)
+        d1 = ((px - ax) / l1, (pz - az) / l1)
+        d2 = ((bx - px) / l2, (bz - pz) / l2)
+        turn = math.atan2(d1[0] * d2[1] - d1[1] * d2[0], d1[0] * d2[0] + d1[1] * d2[1])
+        if r <= 0 or abs(turn) < 1e-3:
+            out.append((px, pz))
+            continue
+        t = r * math.tan(abs(turn) / 2)
+        lim = 0.49 * min(l1, l2)
+        if t > lim:
+            t = lim
+            r = t / math.tan(abs(turn) / 2)
+        p1 = (px - d1[0] * t, pz - d1[1] * t)
+        sgn = 1.0 if turn > 0 else -1.0
+        cx, cz = p1[0] - d1[1] * r * sgn, p1[1] + d1[0] * r * sgn
+        a0 = math.atan2(p1[1] - cz, p1[0] - cx)
+        steps = max(2, int(math.ceil(r * abs(turn) / step)))
+        for k in range(steps + 1):
+            a = a0 + turn * k / steps
+            out.append((cx + r * math.cos(a), cz + r * math.sin(a)))
+    return _dedupe(out)
+
+
+def densify(poly, step: float = 0.3):
+    """Closed polygon with long edges split so a smooth deformation (`bulge`) can bend them."""
+    out = []
+    for (ax, az), (bx, bz) in polygon_edges(poly):
+        n = max(1, int(math.ceil(math.hypot(bx - ax, bz - az) / step)))
+        out += [(ax + (bx - ax) * k / n, az + (bz - az) * k / n) for k in range(n)]
+    return out
+
+
+def _organic(base, radii):
+    return _dedupe([bulge(x, z) for x, z in densify(fillet(base, radii))])
+
+
+def floor_outline() -> list[tuple[float, float]]:
+    """Floor edge: an organic slab (curved corners, sides bowing outward) with the right-hand
+    prop ledge and the small diamond nub on the left where the seam starts."""
+    cb, cf, cfl = FLOOR_CHAMFER_BACK, FLOOR_CHAMFER_FRONT, FLOOR_CHAMFER_FRONT_LEFT
+    side = FLOOR_SIDE
+    pts = [((FLOOR_LEFT + cb, FLOOR_BACK), FLOOR_ROUND_BACK), ((side - cb, FLOOR_BACK), FLOOR_ROUND_BACK)]
+    if FLOOR_RIGHT > side + 0.05:
+        pts += [
+            ((FLOOR_RIGHT, min(LEDGE_Z0, FLOOR_BACK + cb)), LEDGE_ROUND),
+            ((FLOOR_RIGHT, LEDGE_Z1), LEDGE_ROUND),
+            ((side, LEDGE_Z1 + 0.3), LEDGE_ROUND),
+        ]
+    else:
+        pts += [((side, FLOOR_BACK + cb), FLOOR_ROUND_BACK)]
+    pts += [
+        ((side, FLOOR_FRONT - cf), FLOOR_ROUND_FRONT),
+        ((side - cf, FLOOR_FRONT), FLOOR_ROUND_FRONT),
+        ((FLOOR_LEFT + cfl, FLOOR_FRONT), FLOOR_ROUND_FRONT),
+        ((FLOOR_LEFT, FLOOR_FRONT - cfl), FLOOR_ROUND_FRONT),
+        ((FLOOR_LEFT, 0.8), NUB_ROUND),
+        ((FLOOR_LEFT - LEFT_NUB, 0.42), NUB_ROUND),
+        ((FLOOR_LEFT - LEFT_NUB, -0.42), NUB_ROUND),
+        ((FLOOR_LEFT, -0.8), NUB_ROUND),
+        ((FLOOR_LEFT, FLOOR_BACK + cb), FLOOR_ROUND_BACK),
+    ]
+    base = _dedupe([p for p, _r in pts])
+    radii = [r for p, r in pts if p in base]
+    return _organic(base, radii)
+
+
 def gold_outline() -> list[tuple[float, float]]:
-    return chamfer_rect(-GOLD_X, GOLD_X, GOLD_BACK, GOLD_FRONT, GOLD_CHAMFER_BACK, GOLD_CHAMFER_FRONT)
+    """The gold band's centre line: the play border with curved corners, bowed like the floor
+    edge it follows. Densely sampled (arcs as short segments): ornaments go by arc length."""
+    base = chamfer_rect(-GOLD_X, GOLD_X, GOLD_BACK, GOLD_FRONT, GOLD_CHAMFER_BACK, GOLD_CHAMFER_FRONT)
+    return _organic(base, [GOLD_ROUND_CORNER] * len(base))
 
 
 def polygon_edges(poly):
@@ -275,13 +366,14 @@ CRYSTAL_SPIRES = [
 
 ARCHES = [
     # (x, z, width, height, yaw, broken_side): small ruined archways on the back border band,
-    # framing the opponent's side (reference: top-left and top-right behind the crystals)
-    (-4.3, GOLD_BACK - 0.35, 1.3, 1.5, 0.05, "right"),
-    (4.3, GOLD_BACK - 0.35, 1.25, 1.45, -0.05, "left"),
+    # framing the opponent's side (reference: top-left and top-right behind the crystals). Placed
+    # and sized on the 16:9 camera (proj2.py) so each reads whole just under the top of the frame.
+    (-5.0, GOLD_BACK - 0.35, 0.95, 0.9, 0.05, "right"),
+    (5.0, GOLD_BACK - 0.35, 0.92, 0.88, -0.05, "left"),
 ]
 
 PILLARS = [
     # (x, z, height, broken): on rock outcrops beside the island, left and right of the opponent side
-    (FLOOR_LEFT - 0.75, -1.7, 2.2, False),
-    (FLOOR_RIGHT + 0.7, -1.4, 1.8, True),
+    (bulge(FLOOR_LEFT, -1.7)[0] - 0.75, -1.7, 2.2, False),
+    (bulge(FLOOR_RIGHT, -1.4)[0] + 0.7, -1.4, 1.8, True),
 ]
