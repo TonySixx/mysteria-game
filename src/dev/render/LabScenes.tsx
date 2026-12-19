@@ -23,7 +23,8 @@ import type { Rarity, Side } from '../../domain/types';
 import { useModel } from '../../scene/assets/useModel';
 import { deckPosition, endTurnPosition, heroPosition, heroPowerPosition, pieceTilt, unitPosition } from '../../scene/layout/boardLayout';
 import { BOARD, CARD, HERO, PROPS, TOKEN } from '../../scene/layout/dimensions';
-import { createArtMaterial, setArtTexture, type ArtMaterial } from '../../scene/materials/artMaterial';
+import { createArtMaterial, setArtFocus, setArtTexture, type ArtMaterial } from '../../scene/materials/artMaterial';
+import { getCardArtFocus } from '../../lib/cardArtFocus';
 import { attachOutline } from '../../scene/materials/outline';
 import { materialForSlot } from '../../scene/materials/slotMaterials';
 import { SLOT_SPECS, type SlotName } from '../../scene/materials/slots';
@@ -368,8 +369,11 @@ function ModelToken({ side, index, count, art, rarity }: { side: Side; index: nu
   const model = useModel(`pieces.token.${rarity}`, { side, rarity });
   const texture = useCardArt(art, 512);
   useEffect(() => {
-    for (const mesh of model.art) setArtTexture(mesh.material, texture);
-  }, [model, texture]);
+    for (const mesh of model.art) {
+      setArtTexture(mesh.material, texture);
+      setArtFocus(mesh.material, getCardArtFocus(art));
+    }
+  }, [model, texture, art]);
   const tilt = pieceTilt('token', side);
   return (
     <group position={[x, 0, z]}>
@@ -393,8 +397,11 @@ function ModelHero({ side, art }: { side: Side; art: string }) {
   const power = useModel(side === 'self' ? 'pieces.heroPower.self' : 'pieces.heroPower.opponent', { side });
   const texture = useCardArt(art, 512);
   useEffect(() => {
-    for (const mesh of model.art) setArtTexture(mesh.material, texture);
-  }, [model, texture]);
+    for (const mesh of model.art) {
+      setArtTexture(mesh.material, texture);
+      setArtFocus(mesh.material, getCardArtFocus(art));
+    }
+  }, [model, texture, art]);
   const tilt = pieceTilt('hero', side);
   return (
     <>
