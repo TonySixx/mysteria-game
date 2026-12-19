@@ -77,7 +77,7 @@ footer{max-width:880px;margin:20px auto 0;color:var(--muted);font-size:.9rem;tex
     <div class="table"><table>
       <thead><tr><th scope="col">Purpose</th><th scope="col">Data used</th><th scope="col">Legal basis (GDPR)</th></tr></thead>
       <tbody>
-        <tr><td>Creating your account, logging you in and keeping you logged in</td><td>Account, login session</td><td>Performing our contract with you (the Terms of Service) — Art. 6(1)(b)</td></tr>
+        <tr><td>Creating your account, logging you in, keeping you logged in and letting you reset a forgotten password</td><td>Account, login session</td><td>Performing our contract with you (the Terms of Service) — Art. 6(1)(b)</td></tr>
         <tr><td>Providing the game: matches against other players and against the computer, matchmaking, your collection, decks, card packs, gold, challenges, rewards, card backs and profile</td><td>Account, profile and progress, match data, online status</td><td>Contract — Art. 6(1)(b)</td></tr>
         <tr><td>Showing your username, hero and card back to your opponent and passing on your chat messages</td><td>Username, profile, chat messages</td><td>Contract — Art. 6(1)(b)</td></tr>
         <tr><td>Ranked play: rank points, the public leaderboard, the online players list and your match history</td><td>Username, profile and progress, match records, online status</td><td>Contract — Art. 6(1)(b). These are core features of a competitive online game and are described in the Terms of Service.</td></tr>
@@ -102,7 +102,7 @@ footer{max-width:880px;margin:20px auto 0;color:var(--muted);font-size:.9rem;tex
     <div class="table"><table>
       <thead><tr><th scope="col">Provider</th><th scope="col">What it does for us</th><th scope="col">Data involved</th><th scope="col">Where</th></tr></thead>
       <tbody>
-        <tr><td><strong>Supabase</strong></td><td>Login service and database: stores your account, profile, progress, decks and match records</td><td>Account, record of acceptance, profile and progress, match records, login session, and technical data (IP address, browser type) when your browser or the game server connects to it</td><td>Database hosted in <mark class="confirm">[TO CONFIRM: Supabase project region, e.g. EU (Frankfurt)]</mark></td></tr>
+        <tr><td><strong>Supabase</strong></td><td>Login service and database: stores your account, profile, progress, decks and match records, and sends the e-mails of the login service (for example a password-reset link when you ask for one)</td><td>Account, record of acceptance, profile and progress, match records, login session, and technical data (IP address, browser type) when your browser or the game server connects to it</td><td>Database hosted in <mark class="confirm">[TO CONFIRM: Supabase project region, e.g. EU (Frankfurt)]</mark></td></tr>
         <tr><td><strong>Render</strong></td><td>Runs the game server (matches, matchmaking, chat relay, rewards)</td><td>Account ID, username, login token (checked, not stored), match data, chat messages in transit, online status, technical data, server logs</td><td><mark class="confirm">[TO CONFIRM: Render service region]</mark></td></tr>
         <tr><td><strong>Vercel</strong></td><td>Hosts and delivers the website files</td><td>Technical data (IP address, browser type)</td><td>Global content delivery network</td></tr>
         <tr><td><strong>Google (Gmail)</strong></td><td>Our e-mail service, only if you e-mail us or we e-mail you</td><td>Your e-mail address and the content of the messages</td><td>Google&#39;s data centres</td></tr>
@@ -117,7 +117,7 @@ footer{max-width:880px;margin:20px auto 0;color:var(--muted);font-size:.9rem;tex
     <h2 id="6-transfers-outside-the-eu">6. Transfers outside the EU</h2>
     <p>Supabase, Render, Vercel and Google are companies based in the United States or belonging to US groups <mark class="confirm">[TO CONFIRM: Supabase&#39;s contracting entity as named in its Data Processing Addendum]</mark>. Even where data is stored in the EU, these companies or their support staff may be able to access it from outside the European Economic Area. Such transfers are protected by <mark class="confirm">[TO CONFIRM: for each provider, the EU Standard Contractual Clauses in its Data Processing Addendum, or its certification under the EU-U.S. Data Privacy Framework]</mark>. You can ask us for more information about these safeguards at <a href="mailto:magicsoldier2@gmail.com">magicsoldier2@gmail.com</a>.</p>
     <h2 id="7-data-stored-in-your-browser">7. Data stored in your browser</h2>
-    <p>Mysteria <strong>does not use cookies</strong>. It uses your browser&#39;s local storage (and, for one entry, session storage) only for things the game needs to work:</p>
+    <p>Mysteria <strong>does not use cookies</strong>. It uses your browser&#39;s local storage (and, for two entries, session storage) only for things the game needs to work:</p>
     <div class="table"><table>
       <thead><tr><th scope="col">Name</th><th scope="col">What it stores</th><th scope="col">How long</th></tr></thead>
       <tbody>
@@ -126,6 +126,7 @@ footer{max-width:880px;margin:20px auto 0;color:var(--muted);font-size:.9rem;tex
         <tr><td><code>mysteria.settings.v1</code></td><td>Your game settings: sound volumes and mute, graphics quality, reduced motion, colour-blind palette, animation speed and whether the combat log is shown</td><td>Until you clear your browser data</td></tr>
         <tr><td><code>mysteria.v2</code></td><td>That you have switched to the new version of the game while both versions are available</td><td>Until you clear your browser data</td></tr>
         <tr><td><code>mysteria:preload-reload:&lt;file name&gt;</code> (session storage)</td><td>That the page was reloaded once because a game file failed to load after an update, so it is not reloaded again and again</td><td>Until you close the browser tab</td></tr>
+        <tr><td><code>mysteria.packs.v1</code> (session storage)</td><td>The card pack you are opening, if the page is reloaded before you have seen all of it: the cards you got, your new gold balance, a card back you got and which cards you have already turned over, so the summary can still be shown</td><td>Until you have seen the summary, at the latest until you close the browser tab</td></tr>
       </tbody>
     </table></div>
     <p>Your browser may also cache the game&#39;s files (images, 3D models, sounds and music) so that the game loads faster. These files contain no information about you.</p>

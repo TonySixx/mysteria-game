@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ConsentCheckbox } from './ConsentCheckbox';
 import {
@@ -12,7 +12,8 @@ import {
 } from './copy';
 import { useConsentField } from './useConsentField';
 import { useFocusTrap } from './useFocusTrap';
-import { CONTACT_EMAIL, TERMS_VERSION, type LegalConsentRecord } from './versions';
+import { useInertSiblings } from './useInertSiblings';
+import { CONTACT_EMAIL, PRIVACY_VERSION, TERMS_VERSION, type LegalConsentRecord } from './versions';
 import { ACCOUNT_DELETION_MAILTO } from './links';
 import styles from './LegalPrompt.module.css';
 
@@ -25,26 +26,9 @@ export interface LegalAcceptancePromptProps {
   onSignOut: () => unknown;
   /** After `onAccept` resolved. The gate closes by itself when the refreshed session arrives. */
   onAccepted?: () => void;
-}
-
-/**
- * Makes everything else on the page inert while the modal is open (the dialog is a direct
- * child of `<body>`), so neither pointer, keyboard nor screen reader can reach the menu.
- */
-function useInertSiblings(ref: RefObject<HTMLElement | null>): void {
-  useEffect(() => {
-    const own = ref.current;
-    if (!own || own.parentElement !== document.body) return;
-    const changed: HTMLElement[] = [];
-    for (const child of Array.from(document.body.children)) {
-      if (child === own || !(child instanceof HTMLElement) || child.inert || child.tagName === 'SCRIPT') continue;
-      child.inert = true;
-      changed.push(child);
-    }
-    return () => {
-      for (const child of changed) child.inert = false;
-    };
-  }, [ref]);
+  /** The versions shown and accepted — the server's current ones with the 2.0 backend. Default: this build's. */
+  termsVersion?: string;
+  privacyVersion?: string;
 }
 
 function errorMessage(error: unknown): string {
@@ -57,7 +41,7 @@ function errorMessage(error: unknown): string {
  * a modal dialog over the menu that Esc and outside clicks do not close, focus trapped and
  * starting on the heading, with `Log out` always available. Rendered into `document.body`.
  */
-export function LegalAcceptancePrompt({ variant, onAccept, onSignOut, onAccepted }: LegalAcceptancePromptProps) {
+export function LegalAcceptancePrompt({ variant, onAccept, onSignOut, onAccepted, termsVersion = TERMS_VERSION, privacyVersion = PRIVACY_VERSION }: LegalAcceptancePromptProps) {
   const id = useId();
   const titleId = `${id}-title`;
   const bodyId = `${id}-body`;
@@ -78,7 +62,7 @@ export function LegalAcceptancePrompt({ variant, onAccept, onSignOut, onAccepted
     setBusy('accept');
     setSaveError(null);
     try {
-      await onAccept(record);
+      await onAccept({ ...record, termsVersion, privacyVersion });
       onAccepted?.();
     } catch (error) {
       setSaveError(errorMessage(error));
@@ -117,7 +101,7 @@ export function LegalAcceptancePrompt({ variant, onAccept, onSignOut, onAccepted
             {PROMPT_TITLE}
           </h2>
           <p id={bodyId} className={styles.body}>
-            {variant === 'introduction' ? PROMPT_BODY_INTRODUCTION : promptBodyUpdate(TERMS_VERSION)}
+            {variant === 'introduction' ? PROMPT_BODY_INTRODUCTION : promptBodyUpdate(termsVersion)}
           </p>
           <ConsentCheckbox {...consent.props} disabled={busy !== null} className={styles.consent} />
           {saveError && (
