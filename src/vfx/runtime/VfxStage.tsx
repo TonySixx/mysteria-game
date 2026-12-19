@@ -116,6 +116,7 @@ export function VfxStage({ cues, clock, reducedMotion, colorBlind, crackFor, hos
       // `unit.shieldPop` needs nothing here: the director sends `fx.effect keyword.divineShield.pop` with it.
       cues.on('unit.die', (p, meta) => runtime.onUnitDie(p.unit, crackFor ?? p.crackFor, meta.rate, p.card.image)),
       cues.on('number.float', (p, meta) => runtime.number(p.target, p.value, p.kind, meta.rate, p.variant, meta.ghosts)),
+      cues.on('aim.show', (p, meta) => runtime.aim(p.from, p.to, p.duration, p.style, meta.rate)),
       cues.on('unit.attackCancel', (p) => {
         if (p.attacker) runtime.cancelFrom(p.attacker);
       }),

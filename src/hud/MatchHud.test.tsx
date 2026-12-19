@@ -148,8 +148,8 @@ describe('game over', () => {
     act(() => {
       vi.advanceTimersByTime(DETAILS_AFTER_MS);
     });
-    hud.server({ type: 'rewards', rewards: { gold: 0, completedChallenges: [], challengeProgress: [], countsForRewards: false, blockedReason: 'shortGame' } as never });
-    expect(screen.getByTestId('rewards')).toHaveTextContent('ended before turn 4');
+    hud.server({ type: 'rewards', rewards: { gold: 0, completedChallenges: [], challengeProgress: [], countsForRewards: false, blockedReason: 'opponentLeftEarly' } as never });
+    expect(screen.getByTestId('rewards')).toHaveTextContent('Your opponent left before turn 4');
     hud.server({ type: 'rewards', rewards: { gold: 0, completedChallenges: [], challengeProgress: [], recorded: false } as never });
     expect(screen.getByTestId('rewards')).toHaveTextContent('The result will be recorded shortly.');
     hud.server({ type: 'rewards', rewards: { gold: 50, completedChallenges: [], challengeProgress: [], delayed: true } as never });
