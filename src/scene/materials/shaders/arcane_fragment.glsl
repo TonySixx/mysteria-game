@@ -1,6 +1,14 @@
 // Arcane material: stylised lighting. Replaces three's light accumulation in MeshToonMaterial.
 // Inputs from the toon shader: diffuseColor (palette colour × map × vertex colour), normal
 // (view space, flat when FLAT_SHADED), vViewPosition, totalEmissiveRadiance (× emissiveMap).
+// Output convention (ARCHITECTURE §6.7): lit surfaces stay ≤ 1, emissive accents 1.5–4 so only
+// they pass the bloom threshold (1.0); everything is clamped at 4.
+#ifdef ARCANE_SIDE_TINT
+	// *_Self / *_Opponent slots: the colour is the side palette (colour-blind aware), not baked.
+	vec3 aSide = arcaneSideColor( uOwner );
+#else
+	vec3 aSide = vec3( 1.0 );
+#endif
 vec3 aN = normal;
 vec3 aV = normalize( vViewPosition );
 vec3 aL = normalize( ( viewMatrix * vec4( uKeyDir, 0.0 ) ).xyz );
@@ -12,7 +20,9 @@ float aS2 = smoothstep( uBandEdges.y - aAA, uBandEdges.y + aAA, aNdl );
 vec3 aTint = mix( mix( uTintShadow, vec3( 1.0 ), aS1 ), uTintLit, aS2 );
 float aFacing = clamp( dot( aN, aV ), 0.0, 1.0 );
 float aFres = 1.0 - aFacing;
-vec3 aAlbedo = diffuseColor.rgb;
+vec3 aAlbedo = diffuseColor.rgb * aSide;
+vec3 aCore = uCore * aSide;
+vec3 aEdgeCol = uEdge * aSide;
 vec3 aFill = mix( uFillGround, uFillSky, aNw.y * 0.5 + 0.5 ) * uFill;
 
 // 3-band toon ramp with hue-shifted shadows (band colours are palette colours, see palette.ts)
@@ -31,9 +41,9 @@ vec3 outgoingLight = aAlbedo * ( aTint * uKeyColor + aFill );
 
 #ifdef ARCANE_GEM
 	// Faceted gem: flat ramp + glowing core toward the viewer + own-colour fresnel + sparkle.
-	outgoingLight += uCore * uGlow * pow( aFacing, 2.0 );
+	outgoingLight += aCore * uGlow * pow( aFacing, 2.0 );
 	float aGemAA = max( fwidth( aFres ), 0.002 );
-	outgoingLight += uEdge * smoothstep( 0.5 - aGemAA, 0.5 + aGemAA, aFres ) * 0.55;
+	outgoingLight += aEdgeCol * smoothstep( 0.5 - aGemAA, 0.5 + aGemAA, aFres ) * 0.55;
 	vec3 aGH = normalize( aL + aV );
 	outgoingLight += vec3( 1.0 ) * smoothstep( 0.55, 0.7, pow( max( dot( aN, aGH ), 0.0 ), 24.0 ) ) * 0.6;
 #endif
@@ -43,11 +53,11 @@ vec3 outgoingLight = aAlbedo * ( aTint * uKeyColor + aFill );
 	// different slice of the "inside"; pale fresnel rim; emissive core that blooms.
 	vec3 aR = refract( -aV, aN, 0.72 );
 	float aInner = 0.5 + 0.5 * sin( aR.x * 7.0 + aR.y * 5.0 + vArcaneWorldPos.y * 2.5 + uTime * 0.35 * uSpeed );
-	vec3 aBody = mix( uCore * 0.32, aAlbedo, aInner );
+	vec3 aBody = mix( aCore * 0.32, aAlbedo, aInner );
 	aBody *= mix( 0.7, 1.12, 0.5 * ( aS1 + aS2 ) );
 	outgoingLight = aBody + aAlbedo * aFill;
-	outgoingLight += uEdge * pow( aFres, 2.2 ) * 1.3;
-	outgoingLight += uCore * uGlow * ( 0.3 + 0.7 * aInner ) * pow( aFacing, 1.4 );
+	outgoingLight += aEdgeCol * pow( aFres, 2.2 ) * 1.3;
+	outgoingLight += aCore * uGlow * ( 0.3 + 0.7 * aInner ) * pow( aFacing, 1.4 );
 #endif
 
 #ifdef ARCANE_LEY
@@ -62,7 +72,7 @@ vec3 outgoingLight = aAlbedo * ( aTint * uKeyColor + aFill );
 #endif
 
 #ifdef ARCANE_GLASS
-	outgoingLight = aAlbedo * ( 0.3 + 0.45 * aTint ) + uEdge * pow( aFres, 2.0 ) * 1.25;
+	outgoingLight = aAlbedo * ( 0.3 + 0.45 * aTint ) + aEdgeCol * pow( aFres, 2.0 ) * 1.25;
 	diffuseColor.a *= mix( 0.16, 0.92, pow( aFres, 1.6 ) );
 #endif
 
@@ -75,10 +85,7 @@ vec3 outgoingLight = aAlbedo * ( aTint * uKeyColor + aFill );
 #endif
 
 // Emissive (palette colour, or the side colour for *_Self / *_Opponent), masked and pulsing.
-vec3 aEmissive = totalEmissiveRadiance;
-#ifdef ARCANE_SIDE_TINT
-	aEmissive *= arcaneSideColor( uOwner );
-#endif
+vec3 aEmissive = totalEmissiveRadiance * aSide;
 float aMask = 1.0;
 #ifdef ARCANE_EMISSIVE_MASK
 	aMask = vArcaneMask;
@@ -86,11 +93,13 @@ float aMask = 1.0;
 float aWave = 0.5 + 0.5 * sin( uTime * 2.2 * uSpeed + dot( vArcaneWorldPos.xz, vec2( 0.8, 0.55 ) ) );
 outgoingLight += aEmissive * aMask * ( 1.0 - uPulse * ( 1.0 - aWave ) ) * uGlow;
 
-// Owner rim: crisp toon rim + soft falloff in the owner's colour (tokens, heroes, cards).
-if ( uOwnerRim > 0.0 && uOwner > -0.5 ) {
+// Owner rim: crisp toon rim + soft falloff in the owner's colour (tokens, heroes, cards), or a
+// fixed rim colour for materials without an owner.
+if ( uOwnerRim > 0.0 ) {
 	float aRAA = max( fwidth( aFres ), 0.002 );
 	float aRim = smoothstep( 0.62 - aRAA, 0.62 + aRAA, aFres ) * 0.7 + pow( aFres, 4.0 ) * 0.5;
-	outgoingLight += arcaneSideColor( uOwner ) * aRim * uOwnerRim;
+	vec3 aRimCol = uOwner > -0.5 ? arcaneSideColor( uOwner ) : uRimColor;
+	outgoingLight += aRimCol * aRim * uOwnerRim;
 }
 
 // Stage rims: teal light from the player's side, magenta from the opponent's.
