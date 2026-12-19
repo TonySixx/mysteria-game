@@ -32,6 +32,8 @@ export interface HeroMedallionProps {
   side: Side;
   hero: HeroState;
   mark: TargetMark;
+  /** Teal/plus or red/crosshair target ring (the aim's tone, see `friendlyRing`). */
+  friendlyRing: boolean;
   dimmed: boolean;
   hovered: boolean;
   colorBlind: boolean;
@@ -42,7 +44,7 @@ export interface HeroMedallionProps {
  * bottom (reference: top-centre opponent, bottom-centre player). Reacts to hits (flash + shake
  * + knock) and heals; registers the `hero:<side>` anchor and its proxy collider.
  */
-export const HeroMedallion = memo(function HeroMedallion({ side, hero, mark, dimmed, hovered, colorBlind }: HeroMedallionProps) {
+export const HeroMedallion = memo(function HeroMedallion({ side, hero, mark, friendlyRing, dimmed, hovered, colorBlind }: HeroMedallionProps) {
   const controller = useMatch();
   const registry = useProxies();
   const anchorRef = useAnchor(`hero:${side}`);
@@ -127,7 +129,7 @@ export const HeroMedallion = memo(function HeroMedallion({ side, hero, mark, dim
       <mesh geometry={flatQuadGeometry(R * 3.1)} material={ring} position-y={0.014} renderOrder={20} />
       <mesh geometry={flatQuadGeometry(R * 3.6)} material={glowMaterial(owner, 0.28)} position-y={0.016} renderOrder={21} />
       <mesh geometry={flatQuadGeometry(R * 2.9)} material={shadowMaterial()} position-y={0.012} renderOrder={19} />
-      <TargetRing mark={mark} friendly={side === 'self'} radius={R * 1.32} />
+      <TargetRing mark={mark} friendly={friendlyRing} radius={R * 1.32} />
       <group position-y={tiltLift} rotation-x={tiltAngle}>
         <mesh ref={proxyRef} geometry={proxyGeometry} visible={false} />
       </group>

@@ -10,7 +10,7 @@ export interface Session {
 
 /**
  * One playground session (mock connection + controller), created on the first acquire and
- * disposed a microtask after the last release. StrictMode's mount → unmount → mount therefore
+ * released a microtask after the last release. StrictMode's mount → unmount → mount therefore
  * keeps ONE live session instead of starting a disposed one or leaking a second (review L7).
  * The constructor has no side effects, so React may build and drop holders freely.
  */
@@ -37,6 +37,7 @@ export class SessionHolder {
     const connection = new MockGameConnection(this.script, { loop: true, delayScale: this.delayScale });
     // Effect timings injected (WP-MATCH createMatchController).
     const controller = createMatchController({ connection });
+    controller.retain();
     this.session = { connection, controller };
     connection.start();
     this.listeners.forEach((l) => l());
@@ -46,7 +47,8 @@ export class SessionHolder {
     this.refs -= 1;
     queueMicrotask(() => {
       if (this.refs > 0 || !this.session) return;
-      this.session.controller.dispose();
+      // The holder is the controller's one host (retain/release, as useMatchController does): it disposes itself.
+      this.session.controller.release();
       this.session = null;
       this.listeners.forEach((l) => l());
     });

@@ -48,6 +48,8 @@ export interface TokenProps {
   x: number;
   z: number;
   mark: TargetMark;
+  /** Teal/plus or red/crosshair target ring (the aim's tone, see `friendlyRing`). */
+  friendlyRing: boolean;
   dimmed: boolean;
   canAttack: boolean;
   selected: boolean;
@@ -61,7 +63,7 @@ export interface TokenProps {
  * presented snapshot (props); motion comes from cues (summon slam, attack lunge, recoil, damage
  * flash, death crack). Proxy collider and anchor live on the slot so input stays stable.
  */
-export const Token = memo(function Token({ unit, side, x, z, mark, dimmed, canAttack, selected, hovered, colorBlind }: TokenProps) {
+export const Token = memo(function Token({ unit, side, x, z, mark, friendlyRing, dimmed, canAttack, selected, hovered, colorBlind }: TokenProps) {
   const controller = useMatch();
   const ui = useBoardUi();
   const registry = useProxies();
@@ -312,7 +314,7 @@ export const Token = memo(function Token({ unit, side, x, z, mark, dimmed, canAt
       <mesh geometry={flatQuadGeometry(TOKEN.ringDiameter)} material={ring} position-y={0.014} renderOrder={20} />
       <mesh ref={halo} geometry={flatQuadGeometry(TOKEN.ringDiameter * 1.25)} material={ringGlowMaterial(owner, 0.9)} position-y={0.02} renderOrder={22} visible={false} />
       <mesh ref={shadow} geometry={flatQuadGeometry(R * 2.5)} material={shadowMat} position-y={0.012} renderOrder={19} />
-      <TargetRing mark={mark} friendly={side === 'self'} radius={R * 1.45} />
+      <TargetRing mark={mark} friendly={friendlyRing} radius={R * 1.45} />
       {/* Tilted like the resting seal, but not with its motion: input stays put while it lunges. */}
       <group position-y={tiltLift} rotation-x={tiltAngle}>
         <mesh ref={proxyRef} geometry={proxyGeometry} visible={false} />

@@ -109,7 +109,7 @@ function EndTurnModel({ live, myTurn }: { live: boolean; myTurn: boolean }) {
   return (
     <>
       <primitive object={model.scene} />
-      <GameText position={[0, Math.max(label?.y ?? 0.18, 0.18) + 0.12, label?.z ?? 0]} rotation={[-Math.PI / 2, 0, 0]} fontSize={0.3} lineHeight={0.95} textAlign="center" color="#FFFFFF" outlineWidth="9%" outlineColor="#0B3A46">
+      <GameText font="display" position={[0, Math.max(label?.y ?? 0.18, 0.18) + 0.12, label?.z ?? 0]} rotation={[-Math.PI / 2, 0, 0]} fontSize={0.27} lineHeight={0.95} textAlign="center" color="#FFFFFF" outlineWidth="9%" outlineColor="#0B3A46">
         {myTurn ? 'END\nTURN' : 'ENEMY\nTURN'}
       </GameText>
     </>
