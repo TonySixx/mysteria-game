@@ -28,6 +28,10 @@ interface Playing {
 }
 
 type HowlSound = { _node?: AudioNode };
+/** Howler's pool of unlocked HTML5 media elements (private, stable since 2.1). */
+type Html5Pool = { _html5AudioPool?: HTMLAudioElement[]; html5PoolSize?: number };
+/** Below this many free elements the pool is topped up before a stream needs one. */
+const HTML5_POOL_LOW = 4;
 type HowlPrivate = { _soundById?: (id: number) => HowlSound | null };
 
 /**
@@ -84,6 +88,7 @@ export function createHowlerBackend(): AudioBackend {
     const running = isRunning();
     if (running && !unlocked) {
       unlocked = true;
+      startDeferredStreams();
       emit({ type: 'unlocked' });
     }
   };
@@ -103,16 +108,48 @@ export function createHowlerBackend(): AudioBackend {
 
   // --- Loading -----------------------------------------------------------------------------------
 
-  const createHowl = (source: Source, candidates: string[], sprite?: [number, number]) =>
-    new Howl({
+  /**
+   * Streamed music plays through HTML5 media elements, which Howler takes from its pool of
+   * unlocked elements; an empty pool makes it create a fresh one and warn "HTML5 Audio pool
+   * exhausted" (QA D3). The pool is only filled by Howler's own gesture handler, so: streams are
+   * not created before audio is unlocked (they could not play anyway), and when the context runs
+   * without that handler having run (autoplay allowed, or our earlier `pointerdown`), the pool is
+   * topped up the same way Howler fills it.
+   */
+  const deferredStreams = new Map<Source, string[]>();
+  const ensureHtml5Pool = () => {
+    const h = Howler as unknown as Html5Pool;
+    const pool = h._html5AudioPool;
+    if (!pool || typeof Audio === 'undefined' || pool.length >= HTML5_POOL_LOW) return;
+    const size = Math.max(h.html5PoolSize ?? 10, HTML5_POOL_LOW);
+    while (pool.length < size) {
+      const node = new Audio() as HTMLAudioElement & { _unlocked?: boolean };
+      node._unlocked = true;
+      pool.push(node);
+    }
+  };
+  const startDeferredStreams = () => {
+    const waiting = [...deferredStreams];
+    deferredStreams.clear();
+    for (const [source, candidates] of waiting) startLoad(source, candidates);
+  };
+
+  const createHowl = (source: Source, candidates: string[], sprite?: [number, number]) => {
+    if (source.stream) ensureHtml5Pool();
+    return new Howl({
       src: candidates,
       html5: source.stream,
       preload: source.stream ? 'metadata' : true,
       ...(sprite ? { sprite: { [SPRITE]: sprite } } : {}),
     });
+  };
 
   const startLoad = (source: Source, candidates: string[]) => {
     source.state = 'loading';
+    if (source.stream && !unlocked) {
+      deferredStreams.set(source, candidates);
+      return;
+    }
     const howl = createHowl(source, candidates);
     source.howl = howl;
     howl.once('load', () => {
@@ -215,6 +252,7 @@ export function createHowlerBackend(): AudioBackend {
     unload(key) {
       const source = sources.get(key);
       if (!source) return;
+      deferredStreams.delete(source);
       for (const [handle, voice] of [...playing]) {
         if (voice.source !== source) continue;
         playing.delete(handle);
@@ -229,6 +267,7 @@ export function createHowlerBackend(): AudioBackend {
       const source = sources.get(key);
       const howl = source?.howl;
       if (!source || !howl || source.state !== 'ready') return null;
+      if (source.stream) ensureHtml5Pool(); // a second voice (crossfade) takes another element
       const id = source.sprite ? howl.play(SPRITE) : howl.play();
       if (typeof id !== 'number') return null;
       const needsSetup = params.offset > 0 || (params.pan !== 0 && !source.stream);
