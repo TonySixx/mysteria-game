@@ -67,11 +67,10 @@ GEM_TOP = 0.42
 # Blades per side: (root angle on the rim from the top, heading above the horizontal, length,
 # root width). Mirrored for the left side.
 BLADES = [
-    (48, 34, 0.95, 0.24),
-    (68, 16, 1.2, 0.26),
-    (92, -2, 1.45, 0.28),
-    (116, -20, 1.0, 0.24),
-    (136, -36, 0.7, 0.2),
+    (58, 30, 0.95, 0.42),
+    (77, 11, 1.32, 0.5),
+    (97, -7, 1.16, 0.46),
+    (116, -26, 0.82, 0.38),
 ]
 
 
@@ -80,13 +79,13 @@ def blade_outline(length: float, width: float):
     w = width
     pts = [
         (0.0, -w * 0.5),
-        (length * 0.38, -w * 0.4),
-        (length * 0.76, -w * 0.2),
+        (length * 0.3, -w * 0.42),
+        (length * 0.62, -w * 0.26),
         (length, 0.0),
-        (length * 0.72, w * 0.26),
-        (length * 0.5, w * 0.28),
-        (length * 0.3, w * 0.46),
-        (0.0, w * 0.45),
+        (length * 0.78, w * 0.12),
+        (length * 0.55, w * 0.3),
+        (length * 0.25, w * 0.5),
+        (0.0, w * 0.48),
     ]
     return L.ensure_cw(pts)
 
