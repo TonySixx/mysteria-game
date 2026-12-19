@@ -11,6 +11,10 @@ export const QUALITY_TIERS: readonly QualityTier[] = ['low', 'medium', 'high'];
 export interface TierSettings {
   /** Device-pixel-ratio clamp [min, max]. */
   dpr: [number, number];
+  /**
+   * `msaa`: multisampled WebGL context, no composer (low). `smaa`: composer with SMAA (the
+   * context is created without MSAA). Fixed when the canvas is created.
+   */
   antialias: 'none' | 'smaa' | 'msaa';
   bloom: boolean;
   /** Bloom mip levels / intensity budget. */
@@ -39,7 +43,7 @@ export interface TierSettings {
 export const TIER_SETTINGS: Record<QualityTier, TierSettings> = {
   low: {
     dpr: [1, 1.5],
-    antialias: 'none',
+    antialias: 'msaa',
     bloom: false,
     bloomLevels: 0,
     vignette: false,

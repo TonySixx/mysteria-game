@@ -58,6 +58,11 @@ export const missingFunction = (name: string): FakeReply => ({
   status: 404,
 });
 
+export const missingTable = (name: string): FakeReply => ({
+  error: { code: 'PGRST205', message: `Could not find the table 'public.${name}' in the schema cache`, details: null, hint: null },
+  status: 404,
+});
+
 export const raise = (message: string, code = 'P0001'): FakeReply => ({ error: { code, message, details: null, hint: null }, status: 400 });
 
 function session(user: FakeUser) {
@@ -125,6 +130,9 @@ class Query implements PromiseLike<FakeReply> {
   }
   ilike(c: string, v: unknown) {
     return this.filter('ilike', c, v);
+  }
+  not(c: string, op: string, v: unknown) {
+    return this.filter(`not.${op}`, c, v);
   }
   or(expr: string) {
     return this.filter('or', '', expr);

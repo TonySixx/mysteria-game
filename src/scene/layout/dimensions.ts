@@ -23,6 +23,14 @@ export const TOKEN = {
   attackLift: 0.6,
   /** Rune ring under a token (WP-BOARD decal): outer diameter, fits inside the slot pitch. */
   ringDiameter: 1.84,
+  /**
+   * Seal tilt toward the camera (rotation about +X, both sides; the rune ring stays flat).
+   * Measured on battlefield.png: seal faces read ~0.9 high/wide while the rings under them are
+   * strongly foreshortened. 18° gives 0.94 (own row) / 0.88 (opponent row) at the 16:9 camera.
+   */
+  tiltDeg: 18,
+  /** Lift so the tilted front edge stays on the stone: radius × sin(tilt). */
+  tiltLift: 0.25,
 } as const;
 
 export const HERO = {
@@ -31,9 +39,23 @@ export const HERO = {
   height: 0.3,
   /** Hero row distance from the centre line. */
   z: 3.6,
-  /** Hero power button offset from the hero (towards +X). */
-  powerOffsetX: 1.5,
+  /**
+   * Hero power offset from the hero toward +X. The reference is not mirror-symmetric: the own
+   * orb sits against the medallion, the opponent's further out.
+   */
+  powerOffsetX: 1.25,
+  powerOffsetOpponentX: 1.9,
   powerDiameter: 0.8,
+  /**
+   * Medallion tilt toward the camera per side (rotation about +X). The far medallion stands
+   * almost upright like a portrait, the near one barely tilts (battlefield.png: ~0.94 / ~0.83
+   * face ratio; ours 0.91 / 0.90 at the 16:9 camera).
+   */
+  tiltSelfDeg: 6,
+  tiltOpponentDeg: 26,
+  /** Lifts so the tilted front edge stays on the stone: radius × sin(tilt). */
+  tiltSelfLift: 0.09,
+  tiltOpponentLift: 0.39,
 } as const;
 
 export const BOARD = {
@@ -56,14 +78,14 @@ export const BOARD = {
 export const PROPS = {
   /** Own deck (pile of card backs, card laid portrait, scaled by `deckScale`). */
   deckX: 5.95,
-  deckZ: 3.15,
+  deckZ: 3.25,
   /** Opponent deck. */
   deckOpponentX: 7.2,
   deckOpponentZ: -2.35,
   deckScale: 0.8,
   /** End Turn crystal and its footprint (hexagon, pointy left/right). */
-  endTurnX: 6.85,
-  endTurnZ: 0.3,
+  endTurnX: 6.5,
+  endTurnZ: 0.7,
   endTurnWidth: 1.7,
   endTurnDepth: 1.45,
 } as const;
