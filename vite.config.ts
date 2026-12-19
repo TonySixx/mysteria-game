@@ -107,8 +107,10 @@ export default defineConfig(({ command, mode }) => {
       // idle machine is a defect to fix (docs/DEV.md §3). Per-test/hook timeouts still override.
       testTimeout: 20_000,
       hookTimeout: 20_000,
-      // Half the cores instead of all but one; `npx vitest run --maxWorkers=N` overrides.
-      maxWorkers: '50%',
+      // A quarter of the cores instead of all but one: with ~25 worktrees running gates at once,
+      // half the cores per run still starved forks past Vitest's fixed 60 s worker start timeout.
+      // `npx vitest run --maxWorkers=N` overrides.
+      maxWorkers: '25%',
     },
   };
 });

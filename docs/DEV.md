@@ -54,8 +54,9 @@ npm ci
 All four must pass before every delivery (`npm run gates`).
 
 **Test timeouts under load.** Many worktrees run their gates at once, so `vite.config.ts` sets
-`testTimeout` and `hookTimeout` to 20 s (Vitest's defaults: 5 s / 10 s) and runs at most half the
-cores as workers (`maxWorkers: '50%'`; `npx vitest run --maxWorkers=N` overrides). A loaded
+`testTimeout` and `hookTimeout` to 20 s (Vitest's defaults: 5 s / 10 s) and runs at most a quarter
+of the cores as workers (`maxWorkers: '25%'`; `npx vitest run --maxWorkers=N` overrides; half the
+cores still starved forks past Vitest's fixed 60 s worker start timeout). A loaded
 machine should make the gates slower, never red. The timeout is only a guard, not a budget: a
 test that needs more than about a second on an idle machine is still a defect to fix (split it,
 mock the slow part, or warm shared setup once in `beforeAll`). A per-test value
