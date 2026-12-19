@@ -295,11 +295,28 @@ export const models: ModelDef[] = [{ id: 'pieces.token', url: token, triangles: 
 
 The registry picks the file up by glob. `useModel(id)` (WP-RENDER) returns the prepared
 instance with slot materials, outlines and anchors. The dev model viewer `?v2=1&dev=models`
-(`src/dev/models/`) lists every registered model and renders the selected one
-(`&model=<id>`) with the runtime materials under the match lights, showing triangles,
-materials and anchors. Screenshot it with `npm run shot` at 1920×1080 and a phone viewport and
-compare with `remake-design/references/C/battlefield.png` / `menu.png` / `pack-opening.png`:
-that in-game look, not the Blender preview, is what the owner judges.
+(`src/dev/models/`) lists every registered model and renders the selected one under the match
+lights on a board-stone disc (lowered to the model's base for centre-pivot models), showing
+the GLB metadata, triangles against the budget, outline hulls, materials (non-slot names in
+red) and anchors. URL options:
+
+| Option | Values |
+| --- | --- |
+| `model` | a registered id, e.g. `pieces.token.epic` |
+| `view` | `orbit` (default), `front`, `game` (match camera), `top` |
+| `mode` | `toon` (slot look, default), `gltf` (materials as exported) |
+| `rarity` | `auto` (from the id/asset name), `none`, `common` … `legendary`: recolours `M_Frame`, `M_Gem_Rarity` |
+| `side` | `self`, `opponent`: owner rim colour |
+| `outlines`, `anchors`, `wire`, `spin` | `0` / `1` |
+| `ui` | `0` hides the panel (clean screenshots) |
+
+```bash
+npm run shot -- "http://localhost:3119/?v2=1&dev=models&model=pieces.card.rare.spell&view=front" out.png --wait-for "[data-testid=models-status]" --wait 4000
+```
+
+Screenshot it at 1920×1080 and a phone viewport (`--viewport 844x390`) and compare with
+`remake-design/references/C/battlefield.png` / `menu.png` / `pack-opening.png`: that in-game
+look, not the Blender preview, is what the owner judges.
 
 ## 12. Worked example: `tools/blender/make_sandbox_gem.py`
 
@@ -338,7 +355,35 @@ plinth and rim; scene extras `mysteria {pipeline, asset, category, budget, ancho
 animations, nodePrefix, source}` (provenance for the check). It is registered as `sandbox.gem`
 (`src/scene/assets/sets/sandbox.ts`) and shown at `?v2=1&dev=models&model=sandbox.gem`.
 
-## 13. Troubleshooting
+## 13. Card art variants and round-window focus (WP-CARDART)
+
+Card art is 2D, not a Blender asset, but it ships next to the models:
+
+- `node tools/cardart/sync.mjs` copies the owner-approved upscaled art from
+  `remake-design/staging/card-art/{512,1024}/*.webp` (with `manifest.json`) into
+  `src/assets/images/card-art/{512,1024}/` (byte-exact, stale files removed; masters are not
+  shipped). `--check` only reports and exits 1 when the client is out of date. The legacy files
+  in `src/assets/images/` stay untouched and are the 256 variant.
+- Runtime: `getCardArtUrl(key, 256 | 512 | 1024)` in `src/lib/cardAssets.ts` (no size = legacy
+  lookup), plus `getHeroPortraitUrl(heroImage, size)`, `getHeroPowerIconUrl`, `getPackImageUrl`,
+  `getCardBackUrl`, `pickCardArtSize(devicePixels)` and `getCardArtUrlOrPlaceholder` (unknown
+  key → visible placeholder + one warning). Only URL strings are bundled (≈ 21 KB raw / 5 KB
+  gzip in the lazy 3D chunk); each image is fetched when its URL is loaded.
+- Round windows (tokens, hero medallion, power buttons) crop the square art to a circle.
+  `getCardArtFocus(key)` / `getHeroPortraitFocus(heroImage)` in `src/lib/cardArtFocus.ts`
+  return `{ x, y, scale }` in texture UV (y up) for the art shader. The table stores image
+  coordinates (y down) and has a reviewed entry for every art; a test fails for new art without
+  one. Choose values on the review sheet and check the result on the QA sheet:
+
+```bash
+python tools/cardart/qa_sheet.py --mode review [--only earth-golem,zoxus]   # window, safe circle, gem zones, 0.1 grid
+python tools/cardart/qa_sheet.py                                            # full art + token as the shader draws it
+```
+
+Sheets go to `remake-design/qa/cardart/` (`--out` to change). Keep heads inside the white
+"safe" circle (86 % of the radius, inside the rim bevel) and clear of the gem zones.
+
+## 14. Troubleshooting
 
 | Symptom | Fix |
 |---|---|
