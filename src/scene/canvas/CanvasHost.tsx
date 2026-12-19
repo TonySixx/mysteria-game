@@ -1,5 +1,5 @@
 import { Canvas } from '@react-three/fiber';
-import { useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 import { CustomToneMapping, SRGBColorSpace } from 'three';
 import { log } from '../../core/log';
 import { useQuality } from '../../quality/qualityStore';
@@ -15,6 +15,11 @@ import styles from './CanvasHost.module.css';
 
 // Before any program compiles: `CustomToneMapping` = the Arcane curve (post/toneCurve.ts).
 installToneCurve();
+
+// `?perf=1` (dev builds only; never part of a production bundle): render statistics overlay and
+// `window.__mysteriaPerf` (perfStats.ts).
+const PerfProbe = import.meta.env.DEV ? lazy(() => import('./PerfProbe').then((m) => ({ default: m.PerfProbe }))) : null;
+const PerfOverlay = import.meta.env.DEV ? lazy(() => import('./PerfProbe').then((m) => ({ default: m.PerfOverlay }))) : null;
 
 export interface CanvasHostProps {
   children: ReactNode;
@@ -51,6 +56,7 @@ export function CanvasHost({ children, lostFallback, paused = false, post = true
   // From the settings directly (pure), so the first context already has the right attributes.
   const quality = useSettings((s) => s.quality);
   const autoTierFloor = useSettings((s) => s.autoTierFloor);
+  const [perf] = useState(() => import.meta.env.DEV && new URLSearchParams(window.location.search).get('perf') === '1');
   const msaa = useMemo(() => preferredTierSettings({ quality, autoTierFloor }).antialias === 'msaa', [quality, autoTierFloor]);
 
   return (
@@ -86,7 +92,17 @@ export function CanvasHost({ children, lostFallback, paused = false, post = true
         <AnchorView />
         {children}
         {post && <PostFX />}
+        {perf && PerfProbe && (
+          <Suspense fallback={null}>
+            <PerfProbe />
+          </Suspense>
+        )}
       </Canvas>
+      {perf && PerfOverlay && (
+        <Suspense fallback={null}>
+          <PerfOverlay />
+        </Suspense>
+      )}
       {lost && (
         <div className={styles.lost} role="status">
           {lostFallback ?? 'Restoring graphics…'}
