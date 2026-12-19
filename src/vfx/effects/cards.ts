@@ -453,117 +453,200 @@ function legend(id: string, el: Element, layers: Layers): EffectDescriptor {
 const SLAM = 0.42;
 
 const LEGENDS: EffectDescriptor[] = [
+  // Fire Dragon: a dragon-fire comet dives from the sky behind the board, a fire column and a ring of
+  // flame race out, the biggest inked ray fan the rules allow.
   legend('card.fireDragon.summon', 'fire', [
-    { kind: 'castCircle', at: 0, on: 'target', duration: 1.2, scale: 1.25, style: 'rune', color: INK.magenta, spin: 0.7 },
+    { kind: 'castCircle', at: 0, on: 'target', duration: 1.2, scale: 1.25, style: 'rune', color: '#FF7A2E', spin: 0.7 },
+    { kind: 'projectile', at: 0.04, from: 'target', offset: [-3.2, 5.5, -2.4], to: 'target', travel: 0.38, arc: 0.6, curve: 1.2, model: 'orb', trail: 'ribbon', trailRamp: 'fire', trailWidth: 0.7, scale: 2.2, ease: 'accelerate', color: '#FFB347' },
+    { kind: 'flash', at: SLAM, on: 'target', style: 'rays', rays: 22, size: 1.76, duration: 0.25, color: '#FFC24A' },
+    { kind: 'flash', at: SLAM, on: 'target', style: 'starburst', size: 1.5, duration: 0.2, color: '#FF7A2E' },
     { kind: 'column', at: SLAM, on: 'target', duration: 0.7, height: 4.2, radius: 0.8, style: 'fire' },
-    { kind: 'burst', at: SLAM, on: 'target', particles: 'flames', count: 26, shape: 'ring', radius: 1.1, direction: 'up', speed: 2.6, life: 0.6, size: 0.55 },
+    { kind: 'shockwave', at: SLAM, on: 'target', radius: 2.4, duration: 0.45, thickness: 0.16, color: '#FF7A2E' },
+    { kind: 'burst', at: SLAM, on: 'target', particles: 'flames', count: 26, shape: 'ring', radius: 1.1, direction: 'radial', speed: 3.2, life: 0.6, size: 0.55 },
     { kind: 'burst', at: SLAM, on: 'target', particles: 'embers', count: 40, shape: 'token', direction: 'up', speed: 5, spread: 40, gravity: 2, life: 1.2 },
     { kind: 'decal', at: SLAM, on: 'target', decal: 'scorch', size: 1.5, fadeAfter: 1.0 },
   ]),
+  // Freezing Dragon: a blizzard spirals in, three icicles spear down from the sky, an ice snap
+  // cross and an upright frost ring.
   legend('card.freezingDragon.summon', 'frost', [
     { kind: 'decal', at: 0.1, on: 'target', decal: 'frost', size: 2.0, fadeAfter: 1.2 },
     { kind: 'burst', at: 0, on: 'target', particles: 'snow', count: 40, shape: 'ring', radius: 2.2, direction: 'inward', orbit: 3, attract: 0.6, life: 0.6, emitFor: 0.35 },
+    { kind: 'projectile', at: 0.1, from: 'target', offset: [-1.4, 5, -0.6], to: 'target', travel: 0.3, arc: 0, model: 'shard', trail: 'sparks', scale: 1.8, ease: 'accelerate', color: '#CFF6FF' },
+    { kind: 'projectile', at: 0.16, from: 'target', offset: [1.5, 5, -0.4], to: 'target', travel: 0.26, arc: 0, model: 'shard', trail: 'sparks', scale: 1.5, ease: 'accelerate', color: '#CFF6FF' },
+    { kind: 'projectile', at: 0.2, from: 'target', offset: [0.1, 5.5, 0.6], to: 'target', travel: 0.22, arc: 0, model: 'shard', trail: 'sparks', scale: 2.0, ease: 'accelerate', color: '#E8FDFF' },
+    { kind: 'flash', at: SLAM, on: 'target', style: 'cross', size: 1.7, duration: 0.2, color: INK.white },
+    { kind: 'flash', at: SLAM, on: 'target', style: 'rays', rays: 18, size: 1.6, duration: 0.24, color: '#A8ECFF' },
     { kind: 'burst', at: SLAM, on: 'target', particles: 'iceShards', count: 24, direction: 'radial', speed: 6, life: 0.8 },
     { kind: 'column', at: SLAM, on: 'target', duration: 0.7, height: 4, radius: 0.75, style: 'frost' },
     { kind: 'shockwave', at: SLAM, on: 'target', radius: 2.4, duration: 0.5, color: 'highlight', style: 'upright', thickness: 0.08, minTier: 'medium' },
   ]),
+  // Sacred Dragon: a lance of holy light from the sky, a gold ray fan, god-rays and a feather storm.
   legend('card.sacredDragon.summon', 'holy', [
+    { kind: 'beam', at: SLAM - 0.1, from: 'target', offset: [0, 7, -0.5], to: 'target', duration: 0.45, style: 'holy', width: 0.95 },
+    { kind: 'flash', at: SLAM, on: 'target', style: 'rays', rays: 20, size: 1.76, duration: 0.25, color: '#FFE58A' },
     { kind: 'godRays', at: SLAM, on: 'target', duration: 1.35, size: 4.0, rays: 16, color: '#FFF1C2', minTier: 'medium' },
     { kind: 'burst', at: SLAM, on: 'target', particles: 'feathers', count: 26, shape: 'token', direction: 'up', speed: 3.2, life: 1.6, color: '#FFF6DA' },
     { kind: 'decal', at: SLAM, on: 'target', decal: 'holyGlyph', size: 2.0, fadeAfter: 1.2, color: INK.gold },
   ]),
+  // Phoenix: two flame wings sweep in from either side and fold together, then the rebirth column.
   legend('card.phoenix.summon', 'fire', [
-    { kind: 'ribbon', at: 0, on: 'target', duration: 0.42, turns: 2.4, height: 2.6, radius: 1.1, width: 0.26, ramp: 'fire', runes: false },
-    { kind: 'burst', at: SLAM, on: 'target', particles: 'feathers', count: 18, shape: 'ring', radius: 0.9, direction: 'up', speed: 3.4, life: 1.3, color: '#FFB070' },
+    { kind: 'projectile', at: 0.02, from: 'target', offset: [-2.6, 0.6, 0.4], to: 'target', travel: 0.4, arc: 2.2, curve: -1.4, model: 'orb', trail: 'ribbon', trailRamp: 'fire', trailWidth: 0.55, scale: 1.3, ease: 'decelerate' },
+    { kind: 'projectile', at: 0.02, from: 'target', offset: [2.6, 0.6, 0.4], to: 'target', travel: 0.4, arc: 2.2, curve: 1.4, model: 'orb', trail: 'ribbon', trailRamp: 'fire', trailWidth: 0.55, scale: 1.3, ease: 'decelerate' },
+    { kind: 'flash', at: SLAM, on: 'target', style: 'rays', rays: 16, size: 1.6, duration: 0.24, color: '#FFB070' },
+    { kind: 'burst', at: SLAM, on: 'target', particles: 'feathers', count: 22, shape: 'ring', radius: 0.9, direction: 'radial', speed: 3.8, gravity: -1, life: 1.3, color: '#FFB070' },
     { kind: 'burst', at: SLAM, on: 'target', particles: 'flames', count: 20, shape: 'ring', radius: 1.0, direction: 'up', speed: 2.4, life: 0.6 },
     { kind: 'column', at: SLAM, on: 'target', duration: 0.6, height: 3.6, radius: 0.65, style: 'fire' },
   ]),
+  // Cursed Imp: a violet "poof" with a cackle of skulls circling the token.
   legend('card.cursedImp.summon', 'shadow', [
     { kind: 'castCircle', at: 0, on: 'target', duration: 1.0, scale: 1.1, style: 'star', color: INK.blood, spin: -1 },
-    { kind: 'burst', at: SLAM, on: 'target', particles: 'skulls', count: 4, shape: 'ring', radius: 0.8, direction: 'up', speed: 1.6, life: 1.0, size: 0.4 },
+    { kind: 'flash', at: SLAM, on: 'target', style: 'starburst', size: 1.45, duration: 0.2, color: '#B678FF' },
     { kind: 'burst', at: SLAM, on: 'target', particles: 'smoke', count: 12, shape: 'ring', radius: 0.9, direction: 'radial', speed: 2, life: 0.8, color: '#3B1747', size: 0.5 },
+    { kind: 'burst', at: SLAM + 0.05, on: 'target', particles: 'skulls', count: 5, shape: 'ring', radius: 0.9, direction: 'up', orbit: 5, speed: 1.2, life: 1.1, size: 0.36 },
+    { kind: 'burst', at: SLAM, on: 'target', particles: 'glowMotes', count: 14, shape: 'token', direction: 'random', speed: 3, life: 0.6, color: '#9BFF6E' },
   ]),
+  // Divine Squire: a sword of light drops from the sky and the shield snaps on.
   legend('card.divineSquire.summon', 'holy', [
+    { kind: 'beam', at: SLAM - 0.12, from: 'target', offset: [0, 6, 0], to: 'target', duration: 0.3, style: 'holy', width: 0.4 },
+    { kind: 'flash', at: SLAM, on: 'target', style: 'cross', size: 1.6, duration: 0.22, color: INK.white },
     { kind: 'overlay', at: SLAM + 0.1, on: 'target', overlay: 'divineShield', action: 'gain' },
     { kind: 'burst', at: SLAM, on: 'target', particles: 'hexShards', count: 14, shape: 'ring', radius: 1.0, direction: 'up', speed: 1.4, life: 0.8, color: INK.goldPale },
   ]),
+  // Mystic Chronicler: a ring of runes orbits like turning pages, then they fly up as a script.
   legend('card.mysticChronicler.summon', 'arcane', [
     { kind: 'ribbon', at: 0, on: 'target', duration: 0.6, turns: 3, height: 2.4, radius: 1.1, width: 0.22, ramp: 'arcane', runes: true },
+    { kind: 'burst', at: 0.04, on: 'target', particles: 'runes', count: 12, shape: 'ring', radius: 1.2, direction: 'inward', orbit: 4, attract: 0.4, speed: 0.4, life: 0.5, size: 0.3, emitFor: 0.3 },
+    { kind: 'flash', at: SLAM, on: 'target', style: 'rays', rays: 12, size: 1.4, duration: 0.22, color: '#D9A6FF' },
     { kind: 'burst', at: SLAM, on: 'target', particles: 'runes', count: 18, shape: 'token', direction: 'up', speed: 2, orbit: 3, life: 1.2 },
   ]),
+  // Spirit Guardian: wisps circle in, a pale spirit pillar rises and the shield forms.
   legend('card.spiritGuardian.summon', 'holy', [
     { kind: 'burst', at: 0, on: 'target', particles: 'glowMotes', count: 20, shape: 'ring', radius: 1.4, direction: 'up', orbit: 3, speed: 0.6, life: 0.8, color: '#E9FFF7', emitFor: 0.4 },
+    { kind: 'column', at: SLAM - 0.05, on: 'target', duration: 0.6, height: 3.6, radius: 0.55, style: 'light', color: '#D9FFF4' },
+    { kind: 'shockwave', at: SLAM, on: 'target', style: 'upright', radius: 1.6, duration: 0.4, thickness: 0.07, color: '#BFFFF0' },
+    { kind: 'burst', at: SLAM, on: 'target', particles: 'glowMotes', count: 12, shape: 'ring', radius: 0.6, direction: 'up', orbit: 5, speed: 1.6, life: 1.0, color: '#BFFFF0' },
     { kind: 'overlay', at: SLAM + 0.1, on: 'target', overlay: 'divineShield', action: 'gain' },
   ]),
+  // Zoxus: a whirlwind of leaves, a green inked burst, thorny cracks and the shield.
   legend('card.zoxus.summon', 'nature', [
     { kind: 'burst', at: 0, on: 'target', particles: 'leaves', count: 24, shape: 'ring', radius: 1.4, direction: 'inward', orbit: 5, attract: 0.6, life: 0.6, emitFor: 0.3 },
+    { kind: 'ribbon', at: 0.02, on: 'target', duration: 0.4, turns: 3, height: 2.2, radius: 0.9, width: 0.2, ramp: 'nature', runes: false },
+    { kind: 'flash', at: SLAM, on: 'target', style: 'starburst', size: 1.5, duration: 0.2, color: '#8CF06E' },
+    { kind: 'decal', at: SLAM, on: 'target', decal: 'crack', size: 1.8, fadeAfter: 1.0, color: '#6CF79A' },
     { kind: 'burst', at: SLAM, on: 'target', particles: 'leaves', count: 20, shape: 'token', direction: 'radial', speed: 3.4, orbit: 3, life: 1.1 },
     { kind: 'overlay', at: SLAM + 0.1, on: 'target', overlay: 'divineShield', action: 'gain' },
   ]),
+  // Blood Cultist: blood drops are drawn into a pentagram, a blood-red ray fan and pillar.
   legend('card.bloodCultist.summon', 'shadow', [
     { kind: 'castCircle', at: 0, on: 'target', duration: 1.2, scale: 1.3, style: 'star', color: INK.blood, spin: -0.8 },
     { kind: 'burst', at: 0, on: 'target', particles: 'glowMotes', count: 24, shape: 'ring', radius: 1.8, direction: 'inward', attract: 0.9, life: 0.4, color: INK.blood, emitFor: 0.3 },
+    { kind: 'flash', at: SLAM, on: 'target', style: 'rays', rays: 16, size: 1.6, duration: 0.24, color: '#FF5A6E' },
     { kind: 'burst', at: SLAM, on: 'target', particles: 'skulls', count: 3, shape: 'ring', radius: 0.8, direction: 'up', speed: 1.4, life: 1.0, size: 0.38 },
     { kind: 'column', at: SLAM, on: 'target', duration: 0.6, height: 3.4, radius: 0.6, style: 'shadow', color: '#FF5A6E' },
   ]),
+  // Silence Assassin: smoke swirls, an X slash flares across the token, a hush ring, gone in smoke.
   legend('card.silenceAssassin.summon', 'shadow', [
     { kind: 'burst', at: 0, on: 'target', particles: 'smoke', count: 16, shape: 'ring', radius: 1.1, direction: 'up', orbit: 4, speed: 0.6, life: 0.8, color: '#3B1747', size: 0.5, emitFor: 0.4 },
+    { kind: 'beam', at: SLAM - 0.06, from: 'target', offset: [-1.3, 0.5, -1.0], to: 'target', duration: 0.14, style: 'shadow', width: 0.22, color: '#E9D2FF' },
+    { kind: 'beam', at: SLAM - 0.02, from: 'target', offset: [1.3, 0.5, -1.0], to: 'target', duration: 0.14, style: 'shadow', width: 0.22, color: '#E9D2FF' },
+    { kind: 'flash', at: SLAM, on: 'target', style: 'cross', size: 1.5, duration: 0.18, color: '#E9D2FF' },
     { kind: 'flash', at: SLAM, on: 'target', style: 'ring', size: 1.0, duration: 0.3, color: INK.violet },
+    { kind: 'burst', at: SLAM + 0.04, on: 'target', particles: 'smoke', count: 8, shape: 'ring', radius: 0.5, direction: 'radial', speed: 2.4, life: 0.6, color: '#2A1238', size: 0.45 },
   ]),
+  // Arcane Berserker: an arcane bolt from the sky, a rage-red ray fan and flying stone.
   legend('card.arcaneBerserker.summon', 'arcane', [
     { kind: 'beam', at: SLAM - 0.08, from: 'target', offset: [0.4, 6, -0.3], to: 'target', duration: 0.24, style: 'arcane', width: 0.36 },
+    { kind: 'flash', at: SLAM, on: 'target', style: 'rays', rays: 18, size: 1.7, duration: 0.24, color: '#FF7AB8' },
     { kind: 'burst', at: SLAM, on: 'target', particles: 'lightningSparks', count: 16, shape: 'token', direction: 'random', life: 0.4, color: '#E9D2FF' },
+    { kind: 'burst', at: SLAM, on: 'target', particles: 'rocks', count: 12, shape: 'ring', radius: 0.8, direction: 'radial', speed: 5, gravity: 9, size: 0.22, color: '#6A6F96' },
     { kind: 'burst', at: SLAM, on: 'target', particles: 'starMotes', count: 20, shape: 'token', direction: 'radial', speed: 4, life: 0.8 },
   ]),
+  // Elendralis: a blossom ribbon, pink petals and green-gold god-rays.
   legend('card.elendralis.summon', 'nature', [
     { kind: 'ribbon', at: 0, on: 'target', duration: 0.45, turns: 2.4, height: 2.4, radius: 1.1, width: 0.22, ramp: 'nature', runes: true },
-    { kind: 'burst', at: SLAM, on: 'target', particles: 'leaves', count: 26, shape: 'token', direction: 'up', speed: 3, orbit: 3, life: 1.3 },
+    { kind: 'castCircle', at: 0, on: 'target', duration: 1.1, scale: 1.2, style: 'holy', color: '#9BFFB8', spin: 0.3 },
+    { kind: 'godRays', at: SLAM, on: 'target', duration: 1.0, size: 2.8, rays: 12, color: '#E6FFC2', minTier: 'medium' },
+    { kind: 'burst', at: SLAM, on: 'target', particles: 'leaves', count: 22, shape: 'token', direction: 'up', speed: 3, orbit: 3, life: 1.3, color: '#FFB3D9' },
+    { kind: 'burst', at: SLAM, on: 'target', particles: 'leaves', count: 12, shape: 'token', direction: 'up', speed: 2.4, orbit: -3, life: 1.3 },
     { kind: 'burst', at: SLAM, on: 'target', particles: 'glowMotes', count: 16, shape: 'token', direction: 'up', speed: 1.6, life: 1.2, color: '#C8FFB0' },
   ]),
+  // Wise Oracle: a thin blue sight-line from the sky, two ripples of foresight and orbiting stars.
   legend('card.wiseOracle.summon', 'arcane', [
     { kind: 'castCircle', at: 0, on: 'target', duration: 1.2, scale: 1.3, style: 'star', color: '#57D4FF', spin: 0.2 },
+    { kind: 'beam', at: SLAM - 0.1, from: 'target', offset: [0, 6, 0], to: 'target', duration: 0.4, style: 'arcane', width: 0.24, color: '#BDEBFF' },
+    { kind: 'shockwave', at: SLAM, on: 'target', style: 'upright', radius: 1.5, duration: 0.4, thickness: 0.06, color: '#BDEBFF' },
+    { kind: 'shockwave', at: SLAM + 0.18, on: 'target', style: 'upright', radius: 2.0, duration: 0.45, thickness: 0.05, color: '#57D4FF', minTier: 'medium' },
     { kind: 'burst', at: SLAM, on: 'target', particles: 'starMotes', count: 26, shape: 'token', direction: 'up', speed: 2.4, orbit: 2, life: 1.3, color: '#BDEBFF' },
     { kind: 'burst', at: SLAM, on: 'target', particles: 'runes', count: 10, shape: 'ring', radius: 1.2, direction: 'up', speed: 1, life: 1.2 },
   ]),
+  // Chaos Lord: two magenta lightning strikes from a torn sky, cracks, skulls and a shadow pillar.
   legend('card.chaosLord.summon', 'shadow', [
     { kind: 'castCircle', at: 0, on: 'target', duration: 1.2, scale: 1.4, style: 'star', color: INK.magenta, spin: -1.6 },
+    { kind: 'beam', at: SLAM - 0.06, from: 'target', offset: [-1.2, 6, -0.6], to: 'target', duration: 0.22, style: 'lightning', width: 0.5, branches: 4, color: '#FF9BEA' },
+    { kind: 'beam', at: SLAM + 0.04, from: 'target', offset: [1.4, 6, -0.4], to: 'target', duration: 0.18, style: 'lightning', width: 0.34, branches: 3, color: '#D9B3FF' },
+    { kind: 'flash', at: SLAM, on: 'target', style: 'rays', rays: 18, size: 1.7, duration: 0.24, color: '#FF7AE0' },
     { kind: 'decal', at: SLAM, on: 'target', decal: 'crack', size: 2.0, fadeAfter: 1.2, color: INK.magenta },
     { kind: 'burst', at: SLAM, on: 'target', particles: 'skulls', count: 4, shape: 'ring', radius: 1.0, direction: 'up', speed: 1.8, life: 1.0, size: 0.42 },
     { kind: 'burst', at: SLAM, on: 'target', particles: 'lightningSparks', count: 14, shape: 'token', direction: 'random', life: 0.4, color: '#FF9BEA' },
     { kind: 'column', at: SLAM, on: 'target', duration: 0.6, height: 3.6, radius: 0.7, style: 'shadow' },
   ]),
+  // Mana Leech: three streams of mana crystals are sucked in from around the board.
   legend('card.manaLeech.summon', 'arcane', [
+    { kind: 'projectile', at: 0.0, from: 'target', offset: [-2.8, 0.6, 0.2], to: 'target', travel: 0.38, arc: 1.2, curve: 0.8, model: 'shard', trail: 'sparks', scale: 1.2, color: INK.mana },
+    { kind: 'projectile', at: 0.03, from: 'target', offset: [2.8, 0.6, 0.2], to: 'target', travel: 0.36, arc: 1.2, curve: -0.8, model: 'shard', trail: 'sparks', scale: 1.2, color: INK.mana },
+    { kind: 'projectile', at: 0.06, from: 'target', offset: [0, 0.6, -2.6], to: 'target', travel: 0.34, arc: 1.6, model: 'shard', trail: 'sparks', scale: 1.2, color: INK.mana },
     { kind: 'burst', at: 0, on: 'target', particles: 'crystalShards', count: 16, shape: 'ring', radius: 1.6, direction: 'inward', attract: 0.8, life: 0.45, color: INK.mana, emitFor: 0.3 },
+    { kind: 'flash', at: SLAM, on: 'target', style: 'starburst', size: 1.4, duration: 0.2, color: '#8FD8FF' },
     { kind: 'burst', at: SLAM, on: 'target', particles: 'starMotes', count: 20, shape: 'token', direction: 'up', speed: 2.6, life: 1.1, color: '#BDEBFF' },
   ]),
+  // Twilight Guardian: dusk and dawn ribbons twist against each other, a violet-gold burst.
   legend('card.twilightGuardian.summon', 'holy', [
     { kind: 'ribbon', at: 0, on: 'target', duration: 0.45, turns: 2, height: 2.4, radius: 1.1, width: 0.22, ramp: 'runeMagenta', runes: true },
     { kind: 'ribbon', at: 0.05, on: 'target', duration: 0.42, turns: 2, height: 2.4, radius: 1.0, width: 0.2, ramp: 'shieldGold', runes: true, direction: 'down' },
+    { kind: 'flash', at: SLAM, on: 'target', style: 'rays', rays: 16, size: 1.6, duration: 0.24, color: '#D9B3FF' },
+    { kind: 'flash', at: SLAM, on: 'target', style: 'starburst', size: 1.0, duration: 0.18, color: '#FFE58A' },
     { kind: 'burst', at: SLAM, on: 'target', particles: 'starMotes', count: 22, shape: 'token', direction: 'up', speed: 2.6, life: 1.2, color: '#D9B3FF' },
   ]),
+  // Ancient Protector: a golden hex dome closes over the token and the shield sets.
   legend('card.ancientProtector.summon', 'holy', [
     { kind: 'castCircle', at: 0, on: 'target', duration: 1.2, scale: 1.35, style: 'hex', color: INK.gold, spin: 0.2 },
+    { kind: 'shockwave', at: SLAM - 0.04, on: 'target', style: 'dome', radius: 1.3, duration: 0.5, thickness: 0.1, color: '#FFE58A' },
+    { kind: 'flash', at: SLAM, on: 'target', style: 'rays', rays: 12, size: 1.5, duration: 0.22, color: '#FFE58A' },
     { kind: 'burst', at: SLAM, on: 'target', particles: 'hexShards', count: 22, shape: 'ring', radius: 1.2, direction: 'up', speed: 1.4, life: 1.0, color: INK.goldPale },
     { kind: 'overlay', at: SLAM + 0.1, on: 'target', overlay: 'divineShield', action: 'gain' },
   ]),
+  // Time Weaver: counter-turning clock circles, a ribbon that runs backwards, motes orbiting in reverse.
   legend('card.timeWeaver.summon', 'arcane', [
     { kind: 'castCircle', at: 0, on: 'target', duration: 1.4, scale: 1.6, style: 'star', color: '#57D4FF', spin: -0.15 },
     { kind: 'castCircle', at: 0.05, on: 'target', duration: 1.3, scale: 1.0, style: 'rune', color: INK.gold, spin: 0.6 },
+    { kind: 'ribbon', at: 0.05, on: 'target', duration: 0.42, turns: 3, height: 2.2, radius: 0.95, width: 0.18, ramp: 'arcane', runes: true, direction: 'down' },
+    { kind: 'flash', at: SLAM, on: 'target', style: 'rays', rays: 12, size: 1.5, duration: 0.22, color: '#BDEBFF' },
     { kind: 'burst', at: SLAM, on: 'target', particles: 'glowMotes', count: 24, shape: 'ring', radius: 1.4, direction: 'up', orbit: -3, speed: 0.6, life: 1.2, color: '#BDEBFF' },
   ]),
+  // Legion Commander: a volley of arrows lands around the commander, a rally ring sweeps the side.
   legend('card.legionCommander.summon', 'physical', [
     { kind: 'castCircle', at: 0, on: 'targetSide', duration: 1.2, scale: 2.8, style: 'hex', color: '#FF8A4C', spin: 0.3 },
+    { kind: 'projectile', at: 0.06, from: 'target', offset: [-1.6, 5, -2.5], to: 'target', travel: 0.32, arc: 0.4, model: 'arrow', trail: 'sparks', scale: 1.4, color: '#FFD08A' },
+    { kind: 'projectile', at: 0.1, from: 'target', offset: [0.4, 5.2, -2.6], to: 'target', travel: 0.3, arc: 0.4, model: 'arrow', trail: 'sparks', scale: 1.4, color: '#FFD08A' },
+    { kind: 'projectile', at: 0.14, from: 'target', offset: [1.8, 5, -2.4], to: 'target', travel: 0.28, arc: 0.4, model: 'arrow', trail: 'sparks', scale: 1.4, color: '#FFD08A' },
+    { kind: 'flash', at: SLAM, on: 'target', style: 'rays', rays: 16, size: 1.6, duration: 0.24, color: '#FFD08A' },
     { kind: 'shockwave', at: SLAM, on: 'targetSide', radius: 5.5, duration: 0.6, color: '#FFB070', thickness: 0.06 },
     { kind: 'burst', at: SLAM, on: 'target', particles: 'sparks', count: 24, shape: 'token', direction: 'up', speed: 6, spread: 30, gravity: 4, life: 0.7, color: '#FFD08A' },
     { kind: 'burst', at: SLAM, on: 'targetSide', particles: 'dust', count: 30, shape: 'disc', radius: 4, direction: 'up', speed: 1.4, life: 0.8 },
   ]),
+  // Ancient Colossus: the ground breaks open, a stone-coloured inked burst and two quake rings.
   legend('card.ancientColossus.summon', 'nature', [
     { kind: 'decal', at: SLAM, on: 'target', decal: 'crack', size: 2.4, fadeAfter: 1.3, color: '#C8FFB0' },
+    { kind: 'flash', at: SLAM, on: 'target', style: 'starburst', size: 1.76, duration: 0.22, color: '#D9D2C0' },
     { kind: 'burst', at: SLAM, on: 'target', particles: 'rocks', count: 30, shape: 'ring', radius: 1.0, direction: 'up', speed: 5, size: 0.24 },
     { kind: 'burst', at: SLAM, on: 'target', particles: 'dust', count: 30, shape: 'ring', radius: 1.2, direction: 'radial', speed: 3.4, life: 1.0 },
     { kind: 'shockwave', at: SLAM + 0.1, on: 'target', radius: 3.4, duration: 0.6, color: INK.stone, thickness: 0.1 },
+    { kind: 'shockwave', at: SLAM + 0.3, on: 'target', radius: 2.4, duration: 0.5, color: INK.stone, thickness: 0.08, minTier: 'medium' },
   ]),
+  // Radiant Protector: a sun disc — god-rays, a holy sun circle and a gold ray fan — then the shield.
   legend('card.radiantProtector.summon', 'holy', [
+    { kind: 'castCircle', at: 0, on: 'target', duration: 1.2, scale: 1.4, style: 'holy', color: INK.gold, spin: 0.25 },
+    { kind: 'flash', at: SLAM, on: 'target', style: 'rays', rays: 24, size: 1.76, duration: 0.25, color: '#FFE58A' },
     { kind: 'godRays', at: SLAM, on: 'target', duration: 1.2, size: 3.2, rays: 18, color: '#FFF1C2', minTier: 'medium' },
     { kind: 'overlay', at: SLAM + 0.1, on: 'target', overlay: 'divineShield', action: 'gain' },
     { kind: 'burst', at: SLAM, on: 'target', particles: 'starMotes', count: 20, shape: 'token', direction: 'up', speed: 3, life: 1.1, color: INK.goldPale },
