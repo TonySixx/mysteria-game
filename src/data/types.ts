@@ -121,6 +121,7 @@ export interface PackOdds {
   total: number;
 }
 
+/** `odds`, `cardCount` and `guaranteed` are always set by the data layer; optional only for hand-made fakes. */
 export interface CardPack {
   id: number;
   name: string;
@@ -130,11 +131,11 @@ export interface CardPack {
   /** Pack art id as stored (`'basic_pack'` / `'premium_pack'`); the store picks the 3D variant by it. */
   image: string;
   /** `null` when the database has no readable distribution. */
-  odds: PackOdds | null;
+  odds?: PackOdds | null;
   /** Cards per pack (`card_packs.card_count` when present, else 3). */
-  cardCount: number;
+  cardCount?: number;
   /** Rarity of the guaranteed card (`card_packs.guaranteed_rarity` when present), else `null` — then the description states it. */
-  guaranteed: Rarity | null;
+  guaranteed?: Rarity | null;
 }
 
 /** A card from a pack. */
