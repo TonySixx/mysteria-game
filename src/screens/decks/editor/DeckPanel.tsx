@@ -34,12 +34,14 @@ export interface DeckPanelProps {
   /** A card dropped from the collection. */
   onDropCard: (cardId: number) => void;
   footer: ReactNode;
+  /** Phone drawer: the curve shrinks to a one-line spark next to the type mix. */
+  compact?: boolean;
   className?: string;
 }
 
 /** The deck being built: name, n/30, mana curve, type mix, the sorted card list, problems. */
 export const DeckPanel = forwardRef<HTMLElement, DeckPanelProps>(function DeckPanel(
-  { name, onRename, nameError, entries, size, curve, types, average, issues, refused, invalidIds, addBlock, nudge, onAdd, onRemove, onInspect, onDropCard, footer, className },
+  { name, onRename, nameError, entries, size, curve, types, average, issues, refused, invalidIds, addBlock, nudge, onAdd, onRemove, onInspect, onDropCard, footer, compact = false, className },
   ref,
 ) {
   const dropRef = useRef<HTMLDivElement>(null);
@@ -124,8 +126,8 @@ export const DeckPanel = forwardRef<HTMLElement, DeckPanelProps>(function DeckPa
         </div>
       </div>
 
-      <div className={styles.stats}>
-        <ManaCurve curve={curve} className={styles.curve} />
+      <div className={cx(styles.stats, compact && styles.statsCompact)}>
+        <ManaCurve curve={curve} variant={compact ? 'spark' : 'chart'} className={compact ? styles.spark : styles.curve} />
         <div className={styles.mix}>
           {(['unit', 'spell', 'secret'] as const).map((t) => (
             <span key={t} className={cx(styles.mixItem, styles[t], types[t] === 0 && styles.mixZero)}>

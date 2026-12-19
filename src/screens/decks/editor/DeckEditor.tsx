@@ -293,6 +293,7 @@ export function DeckEditor({ data, deck, onSaved }: DeckEditorProps) {
     <DeckPanel
       ref={panelRef}
       className={cx(styles.panel, compact && styles.panelCompact)}
+      compact={compact}
       name={draft.name}
       onRename={(name) => dispatch({ type: 'rename', name })}
       nameError={nameError}
@@ -369,7 +370,7 @@ export function DeckEditor({ data, deck, onSaved }: DeckEditorProps) {
             searchRef={searchRef}
             extra={
               compact ? (
-                <button ref={deckButtonRef} type="button" className={cx(styles.deckButton, size === DECK_SIZE && styles.deckButtonFull)} onClick={() => setDeckOpen(true)} aria-haspopup="dialog">
+                <button ref={deckButtonRef} type="button" className={cx(styles.deckButton, size === DECK_SIZE && styles.deckButtonFull)} onClick={() => setDeckOpen(true)} aria-haspopup="dialog" aria-label={`Your deck: ${size} of ${DECK_SIZE} cards`}>
                   <Glyph name="deck" /> {size}/{DECK_SIZE}
                 </button>
               ) : undefined
