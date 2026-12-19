@@ -1,0 +1,134 @@
+import { describe, expect, it } from 'vitest';
+import { Vector3 } from 'three';
+import { heroRef, unitRef } from '../../domain/entities';
+import type { InteractionState } from '../../match/interaction/machine';
+import { markOf, ownRowGap, targetView } from './boardView';
+import { aimPointPx, movedBeyond, nearestTarget, snapRadius, toInspectTarget, toPointable, TOUCH_AIM_OFFSET_PX } from './input/gesture';
+import { heroPortraitKey, heroPowerKey } from './shared/heroArt';
+import { clamp01, damp, easeOutBack, spring, stepSpring, stepSpring3 } from './shared/springs';
+
+describe('springs (B10: no jitter, frame-rate independent)', () => {
+  it('settles on the target without overshoot', () => {
+    const s = spring(0);
+    let max = 0;
+    for (let i = 0; i < 120; i += 1) max = Math.max(max, stepSpring(s, 1, 20, 1 / 60));
+    expect(s.x).toBeCloseTo(1, 4);
+    expect(max).toBeLessThanOrEqual(1 + 1e-9);
+  });
+
+  it('gives the same result for one big step as for many small ones', () => {
+    const a = spring(0);
+    const b = spring(0);
+    stepSpring(a, 1, 14, 0.1);
+    for (let i = 0; i < 10; i += 1) stepSpring(b, 1, 14, 0.01);
+    expect(a.x).toBeCloseTo(b.x, 6);
+    expect(a.v).toBeCloseTo(b.v, 6);
+  });
+
+  it('does not move on a zero time step and stays finite on a huge one', () => {
+    const s = spring(0.3);
+    stepSpring(s, 1, 22, 0);
+    expect(s.x).toBe(0.3);
+    stepSpring(s, 1, 22, 10);
+    expect(Number.isFinite(s.x)).toBe(true);
+    expect(s.x).toBeCloseTo(1, 3);
+  });
+
+  it('moves vectors the same way per axis', () => {
+    const p = new Vector3(0, 0, 0);
+    const v = new Vector3();
+    stepSpring3(p, v, new Vector3(2, 0, -2), 22, 0.05);
+    expect(p.x).toBeCloseTo(-p.z, 9);
+    expect(p.x).toBeGreaterThan(0);
+  });
+
+  it('damp, clamp and easing helpers stay in range', () => {
+    expect(damp(0, 1, 10, 0)).toBe(0);
+    expect(damp(0, 1, 10, 10)).toBeCloseTo(1, 6);
+    expect(clamp01(-1)).toBe(0);
+    expect(clamp01(2)).toBe(1);
+    expect(easeOutBack(0)).toBeCloseTo(0, 9);
+    expect(easeOutBack(1)).toBeCloseTo(1, 9);
+  });
+});
+
+describe('gesture rules', () => {
+  it('uses a larger drag threshold for touch than for the mouse', () => {
+    expect(movedBeyond('mouse', 7, 0)).toBe(true);
+    expect(movedBeyond('touch', 7, 0)).toBe(false);
+    expect(movedBeyond('touch', 10, 10)).toBe(true);
+  });
+
+  it('aims above the finger on touch and snaps from further away', () => {
+    expect(aimPointPx('touch', 100, 300)).toEqual({ x: 100, y: 300 - TOUCH_AIM_OFFSET_PX });
+    expect(aimPointPx('mouse', 100, 300)).toEqual({ x: 100, y: 300 });
+    expect(snapRadius('touch')).toBeGreaterThan(snapRadius('mouse'));
+  });
+
+  it('picks the nearest candidate inside the radius', () => {
+    const a = unitRef('opponent', 'a');
+    const b = heroRef('opponent');
+    const candidates = [
+      { ref: a, x: 100, y: 100 },
+      { ref: b, x: 140, y: 100 },
+    ];
+    expect(nearestTarget(candidates, 132, 100, 20)).toEqual(b);
+    expect(nearestTarget(candidates, 110, 100, 20)).toEqual(a);
+    expect(nearestTarget(candidates, 300, 300, 20)).toBeNull();
+  });
+
+  it('maps proxies to pointables and inspect targets', () => {
+    expect(toPointable({ kind: 'unit', side: 'self', id: 'u1' })).toEqual({ kind: 'unit', side: 'self', id: 'u1' });
+    expect(toPointable({ kind: 'endTurn' })).toBeNull();
+    expect(toInspectTarget({ kind: 'secret', side: 'opponent', index: 1 })).toEqual({ kind: 'secret', side: 'opponent', index: 1 });
+    expect(toInspectTarget({ kind: 'deck', side: 'self' })).toBeNull();
+  });
+});
+
+describe('board view', () => {
+  const cardState = (over: Partial<Extract<InteractionState, { mode: 'card' }>>): InteractionState => ({
+    mode: 'card',
+    cardId: 'c1',
+    handIndex: 0,
+    armed: false,
+    isUnit: true,
+    requiresTarget: false,
+    targets: [],
+    slot: null,
+    overBoard: false,
+    hoverTarget: null,
+    ...over,
+  });
+
+  it('opens the own row at the insertion slot only while a unit is over the board (PARITY 37)', () => {
+    expect(ownRowGap(cardState({ slot: 2, overBoard: true }), null)).toBe(2);
+    expect(ownRowGap(cardState({ slot: 2, overBoard: false }), null)).toBeNull();
+    expect(ownRowGap(cardState({ isUnit: false, slot: 2, overBoard: true }), null)).toBeNull();
+    expect(ownRowGap({ mode: 'idle' }, 3)).toBe(3);
+  });
+
+  it('keeps the gap while the unit play is pending', () => {
+    const pending: InteractionState = { mode: 'pending', since: 0, intent: { type: 'playCard', intentId: 'i1', cardId: 'c1', handIndex: 0, position: 1 } };
+    expect(ownRowGap(pending, null)).toBe(1);
+  });
+
+  it('highlights only valid targets and marks the hovered one hot', () => {
+    const target = unitRef('opponent', 'u9');
+    const state: InteractionState = { mode: 'attack', attackerId: 'a1', armed: false, targets: [target, heroRef('opponent')], hoverTarget: target };
+    const view = targetView(state);
+    expect(view.aiming).toBe(true);
+    expect(markOf(view, 'unit:u9')).toBe('hot');
+    expect(markOf(view, 'hero:opponent')).toBe('valid');
+    expect(markOf(view, 'unit:zz')).toBe('none');
+    expect(targetView({ mode: 'idle' }).aiming).toBe(false);
+  });
+});
+
+describe('hero art keys', () => {
+  it('maps hero images to the 1.x portrait and power files', () => {
+    expect(heroPortraitKey('mage')).toBe('fire-mage-hero');
+    expect(heroPortraitKey('frostmage')).toBe('frost-mage-hero');
+    expect(heroPowerKey('frostmage')).toBe('frost-mage');
+    expect(heroPortraitKey('unknown')).toBe('unknown-hero');
+  });
+});

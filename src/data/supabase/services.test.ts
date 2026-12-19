@@ -3,7 +3,7 @@ import { DataError } from '../errors';
 import type { DeckCard } from '../types';
 import { STARTER_DECK } from './account';
 import { Capabilities } from './capabilities';
-import { FakeSupabase, raise, type FakeAuthOptions, type FakeCall, type FakeRoute } from './fakeSupabase';
+import { FakeSupabase, missingTable, raise, type FakeAuthOptions, type FakeCall, type FakeRoute } from './fakeSupabase';
 import { createSupabaseServices } from './services';
 import { TRANSITIONAL_PATHS } from './transitional';
 
@@ -571,24 +571,59 @@ type Row = Record<string, unknown>;
 
 describe('leaderboard', () => {
   const profile = (id: string, wins: number, losses: number, draws = 0, rank = 1000) => ({ id, username: id, rank, wins, losses, draws, total_games: wins + losses + draws });
+  const viewRow = (id: string, extra: Record<string, unknown>) => ({ id, username: id, rank: 1000, wins: 1, losses: 1, draws: 0, total_games: 2, hero_id: 1, card_back_id: 1, win_rate: null, rank_position: 1, wins_position: 1, win_rate_position: null, ...extra });
 
-  it('orders by a column in the database and marks me', async () => {
+  it('2.0 view: server order and positions, my row marked, count on the view', async () => {
     const { s, fake } = setup({
+      'select:leaderboard': (call) =>
+        call.options?.head
+          ? { count: 160 }
+          : { data: [viewRow('a', { rank: 1300, wins: 9, rank_position: 1, win_rate: 0.9 }), viewRow(UID, { rank_position: 2, win_rate: null })] },
+    });
+    const page = await s.leaderboard.getLeaderboard({ sort: 'rank' });
+    expect(page).toMatchObject({ totalPlayers: 160, minGamesForWinRate: 10 });
+    expect(page.entries.map((e) => [e.position, e.username, e.isMe, e.winRate])).toEqual([
+      [1, 'a', false, 0.9],
+      [2, UID, true, null],
+    ]);
+    const list = fake.callsTo('select:leaderboard').find((c) => c.limit === 100);
+    expect(list?.order).toEqual([['rank_position', true]]);
+    expect(fake.callsTo('select:profiles')).toHaveLength(0);
+  });
+
+  it('2.0 view: win rate skips players below the minimum; ascending reverses by position', async () => {
+    const { s, fake } = setup({ 'select:leaderboard': (call) => (call.options?.head ? { count: 3 } : { data: [viewRow('x', { win_rate: 0.5, win_rate_position: 7 })] }) });
+    const page = await s.leaderboard.getLeaderboard({ sort: 'winRate', direction: 'asc' });
+    expect(page.entries[0]).toMatchObject({ position: 7, winRate: 0.5 });
+    const list = fake.callsTo('select:leaderboard').find((c) => c.limit === 100);
+    expect(list?.filters).toEqual([['not.is', 'win_rate', null]]);
+    expect(list?.order).toEqual([['win_rate_position', false]]);
+    await s.leaderboard.getLeaderboard({ sort: 'losses' });
+    expect(fake.callsTo('select:leaderboard').filter((c) => c.limit === 100)[1].order).toEqual([
+      ['losses', false],
+      ['rank_position', true],
+    ]);
+  });
+
+  it('before a70: orders profiles in the database and marks me', async () => {
+    const { s, fake } = setup({
+      'select:leaderboard': missingTable('leaderboard'),
       'select:profiles': (call) => (call.options?.head ? { data: null, count: 160 } : { data: [profile('a', 9, 1, 0, 1300), profile(UID, 1, 1)] }),
     });
     const page = await s.leaderboard.getLeaderboard({ sort: 'rank' });
     expect(page.totalPlayers).toBe(160);
     expect(page.entries.map((e) => [e.position, e.username, e.isMe, e.winRate])).toEqual([
       [1, 'a', false, 0.9],
-      [2, UID, true, 0.5],
+      [2, UID, true, null],
     ]);
     const list = fake.callsTo('select:profiles').find((c) => c.limit === 100);
     expect(list?.order[0]).toEqual(['rank', false]);
-    expect(list?.limit).toBe(100);
+    expect(fake.trace[0]).toBe('select:leaderboard');
   });
 
-  it('win rate: every player with enough games, ordered with tie-breaks', async () => {
+  it('before a70: win rate over every player with enough games, with the view tie-breaks', async () => {
     const { s, fake } = setup({
+      'select:leaderboard': missingTable('leaderboard'),
       'select:profiles': (call) => {
         if (call.options?.head) return { count: 5 };
         if (call.limit === 1) return { data: [{ draws: 0 }] };
@@ -596,18 +631,23 @@ describe('leaderboard', () => {
       },
     });
     const page = await s.leaderboard.getLeaderboard({ sort: 'winRate' });
-    // equal rate and games: points, then name
-    expect(page.entries.map((e) => e.username)).toEqual(['steady', 'lucky', 'drawer', 'half']);
-    expect(page.minGamesForWinRate).toBe(10);
+    // equal rate, games and points: by id
+    expect(page.entries.map((e) => [e.username, e.position])).toEqual([
+      ['steady', 1],
+      ['lucky', 2],
+      ['drawer', 3],
+      ['half', 4],
+    ]);
     const read = fake.callsTo('select:profiles').find((c) => c.range);
     expect(filter(read as FakeCall, 'gte', 'total_games')).toBe(10);
     expect(read?.range).toEqual([0, 999]);
     const asc = await s.leaderboard.getLeaderboard({ sort: 'winRate', direction: 'asc' });
-    expect(asc.entries[0].username).toBe('half');
+    expect([asc.entries[0].username, asc.entries[0].position]).toEqual(['half', 4]);
   });
 
   it('works without the draws column (before a10)', async () => {
     const { s, fake } = setup({
+      'select:leaderboard': missingTable('leaderboard'),
       'select:profiles': (call) => {
         if (call.options?.head) return { count: 1 };
         if (call.columns === 'draws') return { error: { code: '42703', message: 'column profiles.draws does not exist' } };

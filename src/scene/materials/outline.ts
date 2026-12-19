@@ -1,47 +1,50 @@
 /**
- * Coloured inverted-hull outlines (style bible §1.4): the mesh is drawn again with back faces
- * only, pushed out along SMOOTH normals. Thickness is given in world units (0.035 ≈ a token's
- * edge) and clamped on screen to 1–3 px at 1080p (scaled with the drawing buffer), so outlines
- * stay thin and even on near hand cards, far tokens, phones and 4K alike.
+ * Coloured inverted-hull outlines (style bible §1.4, ARCHITECTURE §6.6): the hull is drawn with
+ * back faces only and every vertex is pushed along its projected NORMAL in clip space, so the
+ * line has a near-constant on-screen width: 1.5–2.5 px at 1080p (scaled with the drawing-buffer
+ * height, so 4K and phones look the same). `thickness` (world units) picks where in that range
+ * an object sits: near, big pieces get the thick end, far, small ones the thin end.
  *
- * Use only on chunky meshes (token frame, hero medallion, cards, props) — never on art planes,
+ * The hull must have ONE normal per position, or it tears open at hard edges. GLB hulls
+ * (`<prefix>__<part>__outline`, docs/ASSETS.md §9) are welded with averaged normals by the
+ * pipeline; `attachOutline` builds such a hull for code-made meshes (`smoothNormalsGeometry`).
+ *
+ * Use only on chunky meshes (token frame, hero medallion, cards, props): never on art planes,
  * gem text or the board (style bible risk 5).
  */
-import {
-  BackSide,
-  BufferAttribute,
-  BufferGeometry,
-  Color,
-  Mesh,
-  ShaderMaterial,
-  type ColorRepresentation,
-  type Object3D,
-} from 'three';
+import { BackSide, BufferAttribute, BufferGeometry, Color, Mesh, ShaderMaterial, type ColorRepresentation, type Object3D } from 'three';
 import { STAGE } from './stage';
 
 export interface OutlineOptions {
-  /** Max on-screen width in px at 1080p (default 2.6). */
+  /** Max on-screen width in px at 1080p (default 2.5). */
   maxPx?: number;
-  /** Min on-screen width in px at 1080p (default 1.2). */
+  /** Min on-screen width in px at 1080p (default 1.5). */
   minPx?: number;
 }
+
+/** Default world thickness (≈ a token's gilded edge). */
+export const OUTLINE_THICKNESS = 0.035;
+export const OUTLINE_MIN_PX = 1.5;
+export const OUTLINE_MAX_PX = 2.5;
 
 const outlineCache = new Map<string, ShaderMaterial>();
 
 /** Inverted-hull outline material. Shared per (colour, thickness, limits): do not mutate. */
-export function createOutlineMaterial(color: ColorRepresentation = '#1A1240', thickness = 0.035, opts: OutlineOptions = {}): ShaderMaterial {
+export function createOutlineMaterial(color: ColorRepresentation = '#1A1240', thickness = OUTLINE_THICKNESS, opts: OutlineOptions = {}): ShaderMaterial {
   const c = new Color(color);
-  const key = `${c.getHexString()}:${thickness}:${opts.minPx ?? ''}:${opts.maxPx ?? ''}`;
+  const minPx = opts.minPx ?? OUTLINE_MIN_PX;
+  const maxPx = opts.maxPx ?? OUTLINE_MAX_PX;
+  const key = `${c.getHexString()}:${thickness}:${minPx}:${maxPx}`;
   const cached = outlineCache.get(key);
   if (cached) return cached;
   const material = new ShaderMaterial({
-    name: `outline:${c.getHexString()}`,
+    name: `outline:#${c.getHexString()}`,
     side: BackSide,
     uniforms: {
       uColor: { value: c },
       uThickness: { value: thickness },
-      uMinPx: { value: opts.minPx ?? 1.2 },
-      uMaxPx: { value: opts.maxPx ?? 2.6 },
+      uMinPx: { value: minPx },
+      uMaxPx: { value: maxPx },
       uResolution: STAGE.uResolution,
     },
     vertexShader: /* glsl */ `
@@ -64,7 +67,14 @@ export function createOutlineMaterial(color: ColorRepresentation = '#1A1240', th
         #include <morphtarget_vertex>
         #include <skinning_vertex>
         #include <project_vertex>
+        // Projected normal direction in pixels; the world thickness only picks the width
+        // inside [min, max] px, so the line never vanishes far away nor gets fat up close.
+        // BackSide defines FLIP_SIDED, which flips transformedNormal inward: undo it, the hull
+        // must grow outward.
         vec3 n = normalize( transformedNormal );
+        #ifdef FLIP_SIDED
+          n = -n;
+        #endif
         vec4 clipB = projectionMatrix * ( mvPosition + vec4( n * uThickness, 0.0 ) );
         vec2 ndcA = gl_Position.xy / gl_Position.w;
         vec2 ndcB = clipB.xy / clipB.w;
@@ -72,7 +82,7 @@ export function createOutlineMaterial(color: ColorRepresentation = '#1A1240', th
         float len = length( dPx );
         float scale = uResolution.y / 1080.0;
         float widthPx = clamp( len, uMinPx * scale, uMaxPx * scale );
-        vec2 dir = len > 1e-5 ? dPx / len : vec2( 0.0 );
+        vec2 dir = len > 1e-6 ? dPx / len : vec2( 0.0 );
         gl_Position.xy += dir * widthPx / ( 0.5 * uResolution ) * gl_Position.w;
       }`,
     fragmentShader: /* glsl */ `
@@ -90,8 +100,8 @@ export function createOutlineMaterial(color: ColorRepresentation = '#1A1240', th
 const smoothCache = new WeakMap<BufferGeometry, BufferGeometry>();
 
 /**
- * Copy of `geometry` (sharing its position/index buffers) whose normals are averaged over all
- * vertices at the same position, so the hull does not split open at hard edges.
+ * Hull geometry for `geometry`: vertices at the same position (1e-4) share one averaged normal
+ * so the hull does not split open at hard edges. Shares the position/index buffers; cached.
  */
 export function smoothNormalsGeometry(geometry: BufferGeometry): BufferGeometry {
   const cached = smoothCache.get(geometry);
@@ -134,26 +144,37 @@ export function smoothNormalsGeometry(geometry: BufferGeometry): BufferGeometry 
     }
   }
   out.setAttribute('normal', new BufferAttribute(smoothed, 3));
-  out.boundingSphere = geometry.boundingSphere;
-  out.boundingBox = geometry.boundingBox;
+  geometry.computeBoundingSphere();
+  out.boundingSphere = geometry.boundingSphere?.clone() ?? null;
+  if (out.boundingSphere) out.boundingSphere.radius += 0.05;
   smoothCache.set(geometry, out);
   return out;
 }
 
-/** Tag on outline meshes (so passes and raycasts can skip them). */
+/** userData flag on outline meshes (so passes, raycasts and toggles can find them). */
 export const OUTLINE_TAG = 'arcaneOutline';
+/** Node-name suffix of GLB outline hulls (docs/ASSETS.md §9). */
+export const OUTLINE_SUFFIX = '__outline';
+
+/** Turns `mesh` into an outline hull: outline material, tagged, not raycastable. */
+export function makeOutlineHull(mesh: Mesh, color: ColorRepresentation, thickness = OUTLINE_THICKNESS, opts?: OutlineOptions): Mesh {
+  mesh.material = createOutlineMaterial(color, thickness, opts);
+  mesh.userData[OUTLINE_TAG] = true;
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+  mesh.raycast = () => undefined;
+  return mesh;
+}
 
 /**
- * Adds an outline hull child to `mesh` (generated smooth normals). Returns the hull, or null
- * when the mesh has no normals. Raycasting ignores the hull.
+ * Adds an outline hull child to a code-made `mesh` (generated smooth normals). Returns the hull,
+ * or null when the mesh has no normals.
  */
-export function attachOutline(mesh: Mesh, color: ColorRepresentation = '#1A1240', thickness = 0.035, opts?: OutlineOptions): Mesh | null {
+export function attachOutline(mesh: Mesh, color: ColorRepresentation = '#1A1240', thickness = OUTLINE_THICKNESS, opts?: OutlineOptions): Mesh | null {
   if (!mesh.geometry.getAttribute('normal')) return null;
-  const hull = new Mesh(smoothNormalsGeometry(mesh.geometry), createOutlineMaterial(color, thickness, opts));
-  hull.name = `${mesh.name}__outline`;
-  hull.userData[OUTLINE_TAG] = true;
+  const hull = makeOutlineHull(new Mesh(smoothNormalsGeometry(mesh.geometry)), color, thickness, opts);
+  hull.name = `${mesh.name}${OUTLINE_SUFFIX}`;
   hull.renderOrder = mesh.renderOrder;
-  hull.raycast = () => undefined;
   mesh.add(hull);
   return hull;
 }

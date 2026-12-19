@@ -1,0 +1,67 @@
+.slider {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  row-gap: 4px;
+  column-gap: 12px;
+}
+.label { font: 800 max(14px, calc(21 * var(--u))) / 1.2 var(--font-label); letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-halo-gold); }
+.value { font: 400 max(14px, calc(21 * var(--u))) / 1 var(--font-numbers); color: #fff; min-width: 3.2em; text-align: right; }
+.input {
+  --track: max(10px, calc(14 * var(--u)));
+  --thumb: max(28px, calc(40 * var(--u)));
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+.input::-webkit-slider-runnable-track {
+  height: var(--track);
+  border-radius: var(--track);
+  background:
+    linear-gradient(90deg, #0e8c99, #2ee6d6 calc(var(--pct) - 1%), transparent var(--pct)) padding-box,
+    linear-gradient(180deg, #0a0820, #1a1446) padding-box,
+    linear-gradient(180deg, #ffe9a8, #c98a2e 60%, #7a4f16) border-box;
+  border: 2px solid transparent;
+  box-shadow: inset 0 2px 3px rgb(0 0 0 / 0.6), 0 0 6px rgb(46 230 214 / 0.25);
+}
+.input::-moz-range-track {
+  height: var(--track);
+  border-radius: var(--track);
+  background: linear-gradient(180deg, #0a0820, #1a1446);
+  border: 2px solid #c98a2e;
+}
+.input::-moz-range-progress {
+  height: var(--track);
+  border-radius: var(--track);
+  background: linear-gradient(90deg, #0e8c99, #2ee6d6);
+}
+.input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: var(--thumb);
+  height: var(--thumb);
+  margin-top: calc((var(--track) - 4px - var(--thumb)) / 2);
+  border: 0;
+  border-radius: 50%;
+  background: url('../art/gem-teal.webp') center / contain no-repeat, radial-gradient(circle, #2ee6d6 0 40%, transparent 41%);
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.6));
+  transition: transform calc(150ms * var(--motion-scale)) var(--motion-spring);
+}
+.input::-moz-range-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 0;
+  border-radius: 50%;
+  background: url('../art/gem-teal.webp') center / contain no-repeat;
+}
+@media (hover: hover) { .input:not(:disabled):hover::-webkit-slider-thumb { transform: scale(1.12); } }
+.input:active::-webkit-slider-thumb { transform: scale(0.95); }
+.input:focus-visible { outline: none; box-shadow: none; }
+.input:focus-visible::-webkit-slider-thumb { filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff) drop-shadow(0 0 6px rgb(255 233 168 / 0.95)); }
+.input:focus-visible::-moz-range-thumb { outline: 3px solid #fff; }
+.disabled { opacity: 0.45; }
+.disabled .input { cursor: not-allowed; }

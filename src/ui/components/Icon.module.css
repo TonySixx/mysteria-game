@@ -1,0 +1,10 @@
+.icon {
+  display: inline-block;
+  flex: none;
+  vertical-align: -0.125em;
+  overflow: visible;
+}
+
+.gold {
+  filter: drop-shadow(0 1px 0 rgb(60 34 6 / 0.85)) drop-shadow(0 0 1px rgb(40 20 4 / 0.6));
+}

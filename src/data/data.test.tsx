@@ -262,6 +262,18 @@ describe('capabilities', () => {
     expect(modern).toHaveBeenCalledTimes(2);
   });
 
+  it('looks again when the old path of a cached-absent capability is refused (release migration landed)', async () => {
+    const caps = new Capabilities();
+    caps.markAbsent('rpc.z');
+    const refused = new SupabaseFailure({ code: '42501', message: 'permission denied for table decks' });
+    expect(await caps.prefer('rpc.z', 'function', async () => 'new', async () => Promise.reject(refused))).toBe('new');
+    expect(caps.state('rpc.z')).toBe('present');
+    caps.markAbsent('rpc.z');
+    const stillMissing = async () => Promise.reject(new SupabaseFailure({ code: 'PGRST202', message: 'missing' }));
+    await expect(caps.prefer('rpc.z', 'function', stillMissing, async () => Promise.reject(refused))).rejects.toBe(refused);
+    expect(caps.state('rpc.z')).toBe('absent');
+  });
+
   it('errors raised inside an existing function are not "missing"', async () => {
     const caps = new Capabilities();
     await expect(caps.prefer('rpc.y', 'function', async () => Promise.reject(new SupabaseFailure({ code: 'P0001', message: 'deck_size' })), async () => 'old')).rejects.toBeInstanceOf(SupabaseFailure);
