@@ -97,7 +97,8 @@ const LAYERS = [
     name: 'match/react',
     path: 'src/match/react',
     // vfx/catalog: pure data injected by createMatch (orchestrator decision); plain match/ may not.
-    may: ['src/domain', 'src/net', 'src/vfx/registry', 'src/vfx/catalog', 'src/core'],
+    // audio/match/sounds: pure data (intro voice lengths) injected by createMatch.
+    may: ['src/domain', 'src/net', 'src/vfx/registry', 'src/vfx/catalog', 'src/audio/match/sounds', 'src/core'],
     types: ['src/vfx/types'],
     mayNot: ['src/net/protocol'],
     packages: THREE,
