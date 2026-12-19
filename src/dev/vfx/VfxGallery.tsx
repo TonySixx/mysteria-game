@@ -118,8 +118,11 @@ export function VfxGallery() {
         const a = actions[tl.fired];
         tl.fired += 1;
         if (a.kind === 'fx') runtime.play({ effect: a.effect, source: a.source ?? null, targets: a.targets ?? [], element: a.element });
-        else if (a.kind === 'number') cues.emit({ name: 'number.float', params: { target: a.target, value: a.value, kind: a.numberKind } }, META);
-        else if (a.kind === 'shieldPop') cues.emit({ name: 'unit.shieldPop', params: { unit: a.unit as Extract<EntityRef, { kind: 'unit' }> } }, META);
+        else if (a.kind === 'number') cues.emit({ name: 'number.float', params: { target: a.target, value: a.value, kind: a.numberKind, variant: a.variant } }, META);
+        else if (a.kind === 'shieldPop') {
+          cues.emit({ name: 'unit.shieldPop', params: { unit: a.unit as Extract<EntityRef, { kind: 'unit' }> } }, META);
+          runtime.play({ effect: 'keyword.divineShield.pop', targets: [a.unit] });
+        }
         else if (a.kind === 'die') {
           const unit = a.unit as Extract<EntityRef, { kind: 'unit' }>;
           runtime.onUnitDie(unit, DEFAULT_CRACK_FOR, 1, a.art ?? GALLERY_DEATH_ART);

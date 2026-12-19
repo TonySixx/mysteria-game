@@ -5,7 +5,8 @@ import { createRng } from '../../../core/rng';
 /** Chunk kinds written to `aInfo.y`. */
 export const CHUNK_ART = 0;
 export const CHUNK_ROCK = 1;
-export const CHUNK_GEM = 2;
+/** Solid colour faces (gold frame, gems): the material's own colour. */
+export const CHUNK_SOLID = 2;
 
 const ROCK = new Color('#4B4374').convertSRGBToLinear();
 
@@ -151,11 +152,12 @@ export function proceduralShatterGeometry(radius: number, height: number, cells 
   return g;
 }
 
-function kindOf(material: Material, nodeName: string): number {
-  const name = `${material.name} ${nodeName}`.toLowerCase();
-  if (name.includes('rock')) return CHUNK_ROCK;
-  if (nodeName.toLowerCase().includes('gem')) return CHUNK_GEM;
-  return CHUNK_ART;
+/** Face kind by material slot (`M_Art`, `M_Rock`, anything else = solid colour: frame, gold, gems). */
+function kindOf(material: Material): number {
+  const slot = String((material.userData as { slot?: string }).slot ?? material.name);
+  if (slot === 'M_Art' || slot.startsWith('M_Art')) return CHUNK_ART;
+  if (slot.includes('Rock')) return CHUNK_ROCK;
+  return CHUNK_SOLID;
 }
 
 /**
@@ -179,7 +181,8 @@ export function bakeShatterTemplate(root: Object3D): BufferGeometry | null {
     centre.setFromMatrixPosition(m.multiplyMatrices(toRoot, node.matrixWorld));
     node.traverse((o) => {
       const mesh = o as Mesh;
-      if (!mesh.isMesh) return;
+      // Outline hulls of a prepared instance (`__outline`) are not chunk surfaces.
+      if (!mesh.isMesh || o.name.endsWith('__outline')) return;
       const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       const src = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
       src.applyMatrix4(m.multiplyMatrices(toRoot, mesh.matrixWorld));
@@ -191,7 +194,7 @@ export function bakeShatterTemplate(root: Object3D): BufferGeometry | null {
       const cen = new Float32Array(count * 3);
       for (const group of groups) {
         const mat = materials[group.materialIndex ?? 0] ?? materials[0];
-        const kind = kindOf(mat, node.name);
+        const kind = kindOf(mat);
         const c = kind === CHUNK_ROCK ? ROCK : ((mat as Material & { color?: Color }).color ?? ROCK);
         for (let v = group.start; v < Math.min(count, group.start + group.count); v += 1) {
           info[v * 2] = id;

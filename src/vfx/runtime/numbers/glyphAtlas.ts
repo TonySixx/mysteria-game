@@ -2,9 +2,12 @@ import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RedFormat, Unsigne
 import lilitaOneUrl from '../../../assets/fonts/lilita-one/LilitaOne-Regular.ttf?url';
 import { coverageToSdf } from './sdf';
 
-/** Glyphs of the number atlas, in atlas order. `-` is drawn as a comic bar, not the hyphen. */
-export const NUMBER_GLYPHS = '0123456789+-';
-export const NUMBER_GRID = { columns: 4, rows: 3 } as const;
+/**
+ * Glyphs of the number atlas, in atlas order. `-` is drawn as a comic bar (the font's hyphen is
+ * thin and low), `@` is a skull (fatigue), `M I S` spell "MISS".
+ */
+export const NUMBER_GLYPHS = '0123456789+-MIS@';
+export const NUMBER_GRID = { columns: 4, rows: 4 } as const;
 const CELL = 128;
 const FONT_PX = 104;
 const SPREAD = 14;
@@ -50,6 +53,32 @@ export function glyphAtlas(): GlyphAtlas {
   return atlas;
 }
 
+/** A chunky comic skull (fatigue damage), `size` ≈ the digit height. */
+function drawSkull(ctx: CanvasRenderingContext2D, cx: number, cy: number, size: number): void {
+  const r = size * 0.5;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy - r * 0.12, r, Math.PI * 0.82, Math.PI * 2.18);
+  ctx.lineTo(cx + r * 0.55, cy + r * 0.95);
+  ctx.lineTo(cx - r * 0.55, cy + r * 0.95);
+  ctx.closePath();
+  ctx.fill();
+  ctx.globalCompositeOperation = 'destination-out';
+  for (const sx of [-1, 1]) {
+    ctx.beginPath();
+    ctx.ellipse(cx + sx * r * 0.4, cy - r * 0.05, r * 0.27, r * 0.31, sx * 0.25, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.beginPath();
+  ctx.moveTo(cx, cy + r * 0.3);
+  ctx.lineTo(cx - r * 0.13, cy + r * 0.55);
+  ctx.lineTo(cx + r * 0.13, cy + r * 0.55);
+  ctx.closePath();
+  ctx.fill();
+  for (const tx of [-0.27, 0, 0.27]) ctx.fillRect(cx + tx * r - r * 0.035, cy + r * 0.72, r * 0.07, r * 0.26);
+  ctx.restore();
+}
+
 function build(atlas: GlyphAtlas, w: number, h: number): void {
   const canvas = document.createElement('canvas');
   canvas.width = w;
@@ -66,7 +95,10 @@ function build(atlas: GlyphAtlas, w: number, h: number): void {
     const ch = NUMBER_GLYPHS[i];
     const cx = (i % NUMBER_GRID.columns) * CELL + CELL / 2;
     const cy = Math.floor(i / NUMBER_GRID.columns) * CELL + CELL / 2;
-    if (ch === '-') {
+    if (ch === '@') {
+      drawSkull(ctx, cx, cy, FONT_PX * 0.62);
+      atlas.advance[i] = (FONT_PX * 0.7) / CELL;
+    } else if (ch === '-') {
       // Chunky rounded minus bar (the font's hyphen is thin and low).
       const bw = FONT_PX * 0.46;
       const bh = FONT_PX * 0.17;

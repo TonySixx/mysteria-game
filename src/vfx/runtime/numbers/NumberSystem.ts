@@ -19,8 +19,12 @@ import frag from '../shaders/numbers.frag.glsl?raw';
 import { DIGIT_HEIGHT_IN_CELLS, glyphAtlas, NUMBER_GLYPHS, NUMBER_GRID, type GlyphAtlas } from './glyphAtlas';
 
 export type NumberKind = keyof typeof NUMBER_COLORS;
+/** `number.float` variants: fatigue (red with a skull), miss (white "MISS"), debuff (violet). */
+export type NumberVariant = 'fatigue' | 'miss' | 'debuff';
 
-const KIND_INDEX: Record<NumberKind, number> = { damage: 0, heal: 1, buff: 2, mana: 3 };
+/** Starburst / fill palette index in the shader: damage, heal, buff, mana, debuff, miss. */
+const STYLE_INDEX = { damage: 0, heal: 1, buff: 2, mana: 3, debuff: 4, miss: 5 } as const;
+const VARIANT_COLORS: Record<'debuff' | 'miss', string> = { debuff: '#B26BFF', miss: '#F4F1FF' };
 const CAPACITY = 192;
 const LIFE = 1.3;
 /** Digit height: fraction of the viewport height, with a floor for phones (CSS px). */
@@ -103,9 +107,12 @@ export class NumberSystem {
    * Pops a number at a world point. `key` groups numbers on one target: a second number within
    * 0.35 s stacks above the first instead of overlapping it.
    */
-  spawn(point: Vector3, value: number, kind: NumberKind, rate = 1, key = ''): void {
+  spawn(point: Vector3, value: number, kind: NumberKind, rate = 1, key = '', variant?: NumberVariant): void {
     const life = LIFE / Math.max(0.25, rate);
-    const text = `${kind === 'damage' ? '-' : '+'}${Math.round(Math.abs(value))}`;
+    const magnitude = Math.round(Math.abs(value));
+    const negative = kind === 'damage' || variant === 'debuff' || value < 0;
+    const text = variant === 'miss' ? 'MISS' : variant === 'fatigue' ? `@-${magnitude}` : `${negative ? '-' : '+'}${magnitude}`;
+    const style = variant === 'miss' ? STYLE_INDEX.miss : variant === 'debuff' ? STYLE_INDEX.debuff : STYLE_INDEX[kind];
     let stack = 0;
     if (key) {
       let rec = this.recent.find((r) => r.key === key);
@@ -123,19 +130,20 @@ export class NumberSystem {
         rec.count = 0;
       }
     }
-    const fill: Color = linearColor(NUMBER_COLORS[kind]);
+    const fill: Color = linearColor(variant === 'miss' || variant === 'debuff' ? VARIANT_COLORS[variant] : NUMBER_COLORS[kind]);
     this.seed = (this.seed * 16807) % 2147483647;
     const rnd = (this.seed % 1000) / 1000;
     const rotation = (rnd - 0.5) * 0.28;
     // Layout: centred, tracked.
     let width = 0;
-    for (const ch of text) width += this.advance(ch) * TRACKING;
+    for (let c = 0; c < text.length; c += 1) width += this.advance(text[c]) * TRACKING;
     // Starburst behind the number.
-    this.write(point, 0, -1, rotation * 0.5, Math.max(0.9, text.length * 0.36), life, rnd, stack, fill, kind);
+    this.write(point, 0, -1, rotation * 0.5, Math.max(0.9, text.length * 0.36), life, rnd, stack, fill, style);
     let x = -width / 2;
-    for (const ch of text) {
+    for (let c = 0; c < text.length; c += 1) {
+      const ch = text[c];
       const adv = this.advance(ch) * TRACKING;
-      this.write(point, x + adv / 2, NUMBER_GLYPHS.indexOf(ch), rotation, 1, life, rnd, stack, fill, kind);
+      this.write(point, x + adv / 2, NUMBER_GLYPHS.indexOf(ch), rotation, 1, life, rnd, stack, fill, style);
       x += adv;
     }
     this.anchor.needsUpdate = true;
@@ -151,13 +159,13 @@ export class NumberSystem {
     return i >= 0 ? this.atlas.advance[i] : 0.5;
   }
 
-  private write(point: Vector3, x: number, glyph: number, rotation: number, scale: number, life: number, seed: number, stack: number, fill: Color, kind: NumberKind): void {
+  private write(point: Vector3, x: number, glyph: number, rotation: number, scale: number, life: number, seed: number, stack: number, fill: Color, style: number): void {
     const i = this.cursor;
     this.cursor = (this.cursor + 1) % CAPACITY;
     this.anchor.setXYZ(i, point.x, point.y, point.z);
     this.a.setXYZW(i, x, glyph, rotation, scale);
     this.b.setXYZW(i, this.time, life, seed, stack);
-    this.color.setXYZW(i, fill.r, fill.g, fill.b, KIND_INDEX[kind]);
+    this.color.setXYZW(i, fill.r, fill.g, fill.b, style);
   }
 
   /** Advances the number clock; `viewport` in CSS pixels. */

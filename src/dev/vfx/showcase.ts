@@ -21,7 +21,7 @@ export const O = (i: number): EntityRef => unitRef('opponent', STAGE_UNITS.oppon
 
 export type GalleryAction =
   | { at: number; kind: 'fx'; effect: string | EffectDescriptor; source?: EntityRef | null; targets?: EntityRef[]; element?: Element }
-  | { at: number; kind: 'number'; target: EntityRef; value: number; numberKind: 'damage' | 'heal' | 'buff' | 'mana' }
+  | { at: number; kind: 'number'; target: EntityRef; value: number; numberKind: 'damage' | 'heal' | 'buff' | 'mana'; variant?: 'fatigue' | 'miss' | 'debuff' }
   | { at: number; kind: 'die'; unit: EntityRef; art?: string }
   | { at: number; kind: 'shieldPop'; unit: EntityRef };
 
@@ -337,6 +337,9 @@ export const GALLERY_ENTRIES: GalleryEntry[] = [
       { at: 0.1, kind: 'number', target: O(3), value: -3, numberKind: 'damage' },
       { at: 0.25, kind: 'number', target: O(3), value: -12, numberKind: 'damage' },
       { at: 0.1, kind: 'number', target: FOE, value: -10, numberKind: 'damage' },
+      { at: 0.1, kind: 'number', target: S(3), value: -2, numberKind: 'buff', variant: 'debuff' },
+      { at: 0.1, kind: 'number', target: O(0), value: 0, numberKind: 'damage', variant: 'miss' },
+      { at: 0.1, kind: 'number', target: O(2), value: -3, numberKind: 'damage', variant: 'fatigue' },
     ],
   },
   prim('castCircle', 'Cast circles (rune / holy / hex / star)', 2.0, [

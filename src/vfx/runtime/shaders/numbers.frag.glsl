@@ -23,8 +23,9 @@ vec4 starburst() {
   float inside = 1.0 - aaStep(edge, r);
   float ink = 1.0 - aaStep(edge + 0.07, r);
   float kind = vColor.a;
-  vec3 hot = kind < 0.5 ? vec3(1.0, 0.86, 0.3) : kind < 1.5 ? vec3(0.85, 1.0, 0.78) : kind < 2.5 ? vec3(1.0, 0.9, 0.5) : vec3(0.75, 0.95, 1.0);
-  vec3 rim = kind < 0.5 ? vec3(1.0, 0.45, 0.12) : kind < 1.5 ? vec3(0.3, 0.85, 0.5) : kind < 2.5 ? vec3(0.95, 0.65, 0.15) : vec3(0.25, 0.7, 1.0);
+  // damage, heal, buff, mana, debuff, miss
+  vec3 hot = kind < 0.5 ? vec3(1.0, 0.86, 0.3) : kind < 1.5 ? vec3(0.85, 1.0, 0.78) : kind < 2.5 ? vec3(1.0, 0.9, 0.5) : kind < 3.5 ? vec3(0.75, 0.95, 1.0) : kind < 4.5 ? vec3(0.85, 0.7, 1.0) : vec3(0.9, 0.9, 0.95);
+  vec3 rim = kind < 0.5 ? vec3(1.0, 0.45, 0.12) : kind < 1.5 ? vec3(0.3, 0.85, 0.5) : kind < 2.5 ? vec3(0.95, 0.65, 0.15) : kind < 3.5 ? vec3(0.25, 0.7, 1.0) : kind < 4.5 ? vec3(0.45, 0.2, 0.8) : vec3(0.55, 0.55, 0.65);
   vec3 col = mix(rim, hot, toonBand(clamp(1.0 - r / edge, 0.0, 1.0), 3.0));
   col = mix(uOutline, col, inside);
   float alpha = ink * 0.95 * vFade;
