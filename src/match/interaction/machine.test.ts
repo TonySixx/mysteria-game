@@ -208,6 +208,17 @@ describe('interaction machine', () => {
     expect(interact(played.state, { type: 'timeout', intentId }, ctx()).feedback).toMatchObject({ kind: 'bounce', code: 'TIMEOUT' });
   });
 
+  it('a move in flight when the link dropped leaves quietly (unconfirmed), never as a refusal', () => {
+    const played = run([press(bolt.instanceId), releaseOn(null)]);
+    const intentId = played.last.intent?.intentId ?? '';
+    expect(interact(played.state, { type: 'unconfirmed', intentId }, ctx())).toEqual({ state: IDLE, feedback: { kind: 'unconfirmed', intent: 'playCard', cardId: bolt.instanceId } });
+    expect(interact(played.state, { type: 'unconfirmed', intentId: 'other' }, ctx()).state).toBe(played.state);
+    // A queued action was never sent: nothing to confirm.
+    const queued = run([press(recruit.instanceId), releaseOn(null, true, 0)], ctx({ locked: true }));
+    const queuedId = queued.state.mode === 'pending' ? queued.state.intent.intentId : '';
+    expect(interact(queued.state, { type: 'unconfirmed', intentId: queuedId }, ctx()).state).toBe(queued.state);
+  });
+
   it('surrender is always available until the game is over', () => {
     expect(run([{ type: 'surrender' }], ctx({ locked: true, snapshot: snapshot({ activeSide: 'opponent' }) })).last.intent).toMatchObject({ type: 'surrender' });
     expect(run([{ type: 'surrender' }], ctx({ snapshot: snapshot({ result: { winner: 'self', reason: 'heroDefeated' } }) })).last.intent).toBeUndefined();

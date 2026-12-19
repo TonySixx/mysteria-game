@@ -49,16 +49,16 @@ export function OnlinePlayers({ players, connected, onRefresh, className }: Onli
           <div className={styles.tbody} role="rowgroup">
             {shown.map((p) => (
               <div key={p.userId} className={cx(styles.tr, p.isSelf && styles.self)} role="row">
-                <span role="cell" className={styles.player}>
+                <span role="cell" className={styles.player} title={p.username}>
                   {p.username}
                   {p.isSelf && <span className={styles.you}> (you)</span>}
                 </span>
                 <span role="cell" className={styles.num}>
                   {numbers.format(p.rank)}
                 </span>
-                <span role="cell" className={cx(styles.presence, styles[p.status])}>
+                <span role="cell" className={cx(styles.presence, styles[p.status])} title={PRESENCE_LABELS[p.status]}>
                   <Icon name={PRESENCE_ICONS[p.status]} className={styles.presenceIcon} />
-                  {PRESENCE_LABELS[p.status]}
+                  <span className={styles.presenceLabel}>{PRESENCE_LABELS[p.status]}</span>
                 </span>
               </div>
             ))}

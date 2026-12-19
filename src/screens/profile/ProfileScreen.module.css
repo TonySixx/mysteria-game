@@ -45,7 +45,7 @@
 }
 .portraitButton:hover { transform: scale(1.03); }
 .portraitButton:active { transform: scale(0.98); }
-.portraitButton:focus-visible { outline: var(--focus-ring); outline-offset: max(2px, calc(6 * var(--u))); }
+.portraitButton:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
 .portraitCta {
   position: absolute;

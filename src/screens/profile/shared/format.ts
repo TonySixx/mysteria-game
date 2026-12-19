@@ -18,10 +18,9 @@ export function formatDelta(value: number): string {
   return value > 0 ? `+${NUMBER.format(value)}` : `−${NUMBER.format(Math.abs(value))}`;
 }
 
-/** 0–1 rate → "62.5%" (one decimal, trailing ".0" dropped). */
+/** 0–1 rate → "62.5%", "71.0%": always one decimal, so a column lines up (review L6). */
 export function formatRate(rate: number): string {
-  const pct = Math.round(rate * 1000) / 10;
-  return `${Number.isInteger(pct) ? pct.toFixed(0) : pct.toFixed(1)}%`;
+  return `${(Math.round(rate * 1000) / 10).toFixed(1)}%`;
 }
 
 /**
@@ -48,10 +47,11 @@ export function formatWhen(iso: string, now: number): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '';
   const today = new Date(now);
-  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  // Calendar days, not 24 h: a DST day has 23 or 25 hours (review L5).
+  const day = (offset: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset).getTime();
   const t = date.getTime();
-  if (t >= startOfToday && t < startOfToday + 86_400_000) return `Today, ${TIME.format(date)}`;
-  if (t >= startOfToday - 86_400_000 && t < startOfToday) return `Yesterday, ${TIME.format(date)}`;
+  if (t >= day(0) && t < day(1)) return `Today, ${TIME.format(date)}`;
+  if (t >= day(-1) && t < day(0)) return `Yesterday, ${TIME.format(date)}`;
   return date.getFullYear() === today.getFullYear() ? DAY_MONTH.format(date) : DAY_MONTH_YEAR.format(date);
 }
 

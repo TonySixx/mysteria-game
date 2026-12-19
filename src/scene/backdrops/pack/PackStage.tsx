@@ -22,7 +22,8 @@ import { Motes } from '../shared/Motes';
 import { SkyPlate } from '../shared/SkyPlate';
 import { Vignette } from '../shared/Vignette';
 import { crystalMaterial } from '../menu/crystalMaterial';
-import { anchorNode, PACK_CAMERA, PACK_COLORS, PACK_FOCUS, PACK_GRADE, PACK_SHOT } from './packSpec';
+import { PaintedStage } from './PaintedStage';
+import { anchorNode, PACK_CAMERA, PACK_COLORS, PACK_FOCUS, PACK_GRADE, PACK_SHOT, STAGE_ANCHORS } from './packSpec';
 
 /** Plate UV kept fixed when cover-fitting the sky: centre of the platform in pack-opening.png. */
 const SKY_ANCHOR = [0.5, 1 - 0.8] as const;
@@ -33,6 +34,20 @@ export interface StageAnchors {
   /** Front-centre presentation point of a dropped card back (`BACK_DROP` in packSpec). */
   backDrop: Vector3 | null;
   slots: { position: Vector3; quaternion: Quaternion }[];
+}
+
+/** Anchors of the painted stage (fresh objects; the receiver may keep them). */
+function paintedStageAnchors(): StageAnchors {
+  const pose = (p: { position: readonly [number, number, number]; quaternion: readonly [number, number, number, number] }) => ({
+    position: new Vector3(...p.position),
+    quaternion: new Quaternion(...p.quaternion),
+  });
+  return {
+    pack: pose(STAGE_ANCHORS.pack),
+    cardEmit: new Vector3(...STAGE_ANCHORS.cardEmit),
+    backDrop: new Vector3(...STAGE_ANCHORS.backDrop),
+    slots: STAGE_ANCHORS.slots.map(pose),
+  };
 }
 
 function readAnchors(root: Object3D): StageAnchors {
@@ -119,16 +134,25 @@ export interface PackStageProps {
    * the tome is sealed, eased to 0 as it opens (the reveal needs the full shot).
    */
   focus?: { current: number };
+  /** Dev only: the modelled platform (pack-stage.glb) and sky plate instead of the painted stage. */
+  modelled?: boolean;
   /** Tome, reveal cards and effects (WP-STORE), rendered with the stage's uniforms. */
   children?: (uniforms: BackdropUniforms, motion: number) => ReactNode;
 }
 
+function PaintedAnchors({ onAnchors }: { onAnchors?: (a: StageAnchors) => void }) {
+  useEffect(() => onAnchors?.(paintedStageAnchors()), [onAnchors]);
+  return null;
+}
+
 /**
- * The pack-opening stage (pack-opening.png): painted void sky, the baked rune platform with
- * its glowing inlay and crystals, motes and the camera of the reference shot. The tome and the
- * reveal are rendered by `children` (WP-STORE owns the choreography; see the dev demo).
+ * The pack-opening stage (pack-opening.png): the painted rune platform, floating rocks and nebula
+ * as 2.5D layers (PaintedStage; breathing runes and crystals, flowing nebula), motes and the
+ * camera of the reference shot. The tome and the reveal are rendered by `children` (WP-STORE
+ * owns the choreography; see the dev demo). The plate itself (painted/scene.webp) is the
+ * no-WebGL fallback.
  */
-export function PackStage({ still, grade, onAnchors, onReady, push, focus, children }: PackStageProps) {
+export function PackStage({ still, grade, onAnchors, onReady, push, focus, modelled = false, children }: PackStageProps) {
   const settings = useQuality((s) => s.settings);
   const reducedSetting = useSettings((s) => s.reducedMotion);
   const frozen = still !== undefined || prefersReducedMotion(reducedSetting);
@@ -153,24 +177,33 @@ export function PackStage({ still, grade, onAnchors, onReady, push, focus, child
         focus={focus}
         focusPoint={PACK_FOCUS}
       />
+      {modelled && (
+        <Suspense fallback={null}>
+          <SkyPlate
+            url={settings.ambientFx ? skyPackUrl : skyPackLowUrl}
+            plateAspect={PACK_CAMERA.referenceAspect}
+            anchor={SKY_ANCHOR}
+            parallax={skyOffset}
+            fov={PACK_CAMERA.fov}
+            animate={!frozen}
+          />
+        </Suspense>
+      )}
       <Suspense fallback={null}>
-        <SkyPlate
-          url={settings.ambientFx ? skyPackUrl : skyPackLowUrl}
-          plateAspect={PACK_CAMERA.referenceAspect}
-          anchor={SKY_ANCHOR}
-          parallax={skyOffset}
-          fov={PACK_CAMERA.fov}
-          animate={!frozen}
-        />
-      </Suspense>
-      <Suspense fallback={null}>
-        <StageModel uniforms={uniforms} onAnchors={onAnchors} onReady={onReady} />
+        {modelled ? (
+          <StageModel uniforms={uniforms} onAnchors={onAnchors} onReady={onReady} />
+        ) : (
+          <>
+            <PaintedAnchors onAnchors={onAnchors} />
+            <PaintedStage still={still} frozen={frozen} onReady={onReady} />
+          </>
+        )}
         {settings.ambientFx && (
           <Motes count={settings.particleBudget >= 4000 ? 140 : 80} center={[0, 5, 0]} extent={[14, 6, 8]} colors={['#FFD27A', '#7FF6FF', '#C08BFF']} uniforms={uniforms} />
         )}
         {children?.(uniforms, motion)}
       </Suspense>
-      <Vignette center={[0.5, 0.45]} strength={0.5} bottom={0.3} left={0.2} />
+      {modelled && <Vignette center={[0.5, 0.45]} strength={0.5} bottom={0.3} left={0.2} />}
     </>
   );
 }

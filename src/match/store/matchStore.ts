@@ -2,7 +2,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { EmoteId, RejectionCode } from '../../domain/intents';
 import type { GameSnapshot } from '../../domain/snapshot';
 import type { Side } from '../../domain/types';
-import type { MatchRewards } from '../../net/GameConnection';
+import type { MatchRewards, RejectionReason } from '../../net/GameConnection';
 import type { FinalBlow } from '../cues';
 import type { DirectorStatus } from '../director/Director';
 import { IDLE, type Feedback, type InspectTarget, type InteractionState } from '../interaction/machine';
@@ -14,6 +14,11 @@ export interface Notice {
   text: string;
   /** Server code (rejections, coded notifications): lets the HUD place it (NOT_ENOUGH_MANA by the mana bar…). */
   code?: RejectionCode;
+  /**
+   * The connection's reason for a refusal (`unconfirmed`, `offline`, `notEnoughMana`…), when it
+   * gave one. `unconfirmed` comes as kind `connection`: a move in flight when the link dropped.
+   */
+  reason?: RejectionReason;
   at: number;
 }
 
