@@ -7,7 +7,7 @@ import { useAnchor } from '../../anchors/anchors';
 import { useModel } from '../../assets/useModel';
 import { useCardBackMaterial } from '../../cardBacks/useCardBackMaterial';
 import { deckPosition } from '../../layout/boardLayout';
-import { PROPS } from '../../layout/dimensions';
+import { PROPS, TOKEN } from '../../layout/dimensions';
 import { useLayoutProfile, useProxies } from '../hooks';
 import { useProxyRef } from '../input/proxies';
 import { flatQuadGeometry } from '../shared/geometry';
@@ -19,19 +19,36 @@ import { StatGem } from '../shared/StatGem';
 const DECK_W = 1.36;
 const DECK_D = 1.76;
 const STACK_H = 0.29;
-/** Cards at which the model's 12-slab stack is shown at full height. */
+/** Cards at which the stack reaches its full height. */
 const FULL_DECK = 30;
 /** A deck of one card still reads as a card, not a sheet of paper. */
-const MIN_SCALE = 0.1;
-/** Decks lean toward the camera a little, like the reference stacks… */
-const DECK_TILT = 0.32;
-/** …raised so the front edge stays on the table instead of sinking into it. */
-const DECK_LIFT = Math.sin(DECK_TILT) * 0.95;
-/** Collider = the stack itself in its tilted frame (review H3). */
-const proxyGeometry = new BoxGeometry(DECK_W, STACK_H + 0.1, DECK_D);
-proxyGeometry.translate(-0.08, (STACK_H + 0.1) / 2, 0.04);
+const MIN_SCALE = 0.12;
+/**
+ * The piles lie flat on the stone like battlefield.png's: top card parallel to the table, the
+ * stack's thickness showing along the near and inner edges. The reference's piles are chunky
+ * (a mid-game deck ≈ 30 px thick at 1920×1080): the stack grows with √count up to STACK_GAIN
+ * times the model's height.
+ */
+const STACK_GAIN = 1.9;
+/**
+ * The reference paints the top card less foreshortened than the stone around it (portrait, ~1.2
+ * high per wide on screen); lying flat under our camera a card reads ~0.95, so the pile is drawn
+ * this much longer along the table (the card back's proportions on screen then match).
+ */
+const DECK_STRETCH = 1.2;
+/**
+ * Turned a little toward the camera (landscape, at the frame's right edge) so the long edges
+ * lean only slightly on screen like the reference's, instead of fanning out with the perspective.
+ * Portrait phones (props nearer the centre) need half.
+ */
+const DECK_YAW = { self: 0.16, opponent: 0.1 } as const;
+/** Collider = the stack itself, lying on the table (review H3). */
+const proxyGeometry = new BoxGeometry(DECK_W, STACK_H * STACK_GAIN + 0.1, DECK_D * DECK_STRETCH);
+proxyGeometry.translate(-0.08, (STACK_H * STACK_GAIN + 0.1) / 2, 0.04 * DECK_STRETCH);
+/** The count gem leans toward the camera like the tokens' stat gems, so it reads at a glance. */
+const BADGE_TILT = (TOKEN.tiltDeg * Math.PI) / 180;
 
-const stackScale = (count: number) => (count <= 0 ? 0.001 : Math.max(MIN_SCALE, Math.min(1, count / FULL_DECK)));
+const stackScale = (count: number) => (count <= 0 ? 0.001 : STACK_GAIN * Math.max(MIN_SCALE, Math.sqrt(Math.min(1, count / FULL_DECK))));
 
 /**
  * Deck pile beside the board (PARITY 71): `pieces.deck` with the owner's card back on the top
@@ -44,15 +61,15 @@ export const DeckPile = memo(function DeckPile({ side, count, cardBack }: { side
   const profile = useLayoutProfile();
   const [x, , z] = deckPosition(side, profile);
   // PROPS.deckScale: the piles are 0.8 of the model like battlefield.png (they flank End Turn closely).
+  const outer = x >= 0 ? 1 : -1;
+  const yaw = -DECK_YAW[side] * outer * (profile === 'portrait' ? 0.5 : 1);
   return (
-    <group position={[x, 0, z]} scale={PROPS.deckScale}>
-      <mesh geometry={flatQuadGeometry(DECK_D * 1.15)} material={shadowMaterial()} position-y={0.01} renderOrder={19} />
-      <group position-y={DECK_LIFT} rotation-x={DECK_TILT}>
-        <mesh ref={proxyRef} geometry={proxyGeometry} visible={false} />
-        <Suspense fallback={null}>
-          <DeckModel side={side} count={count} cardBack={cardBack} outer={x >= 0 ? 1 : -1} />
-        </Suspense>
-      </group>
+    <group position={[x, 0, z]} rotation-y={yaw} scale={PROPS.deckScale}>
+      <mesh geometry={flatQuadGeometry(DECK_D * DECK_STRETCH * 1.1)} material={shadowMaterial()} position-y={0.01} renderOrder={19} />
+      <mesh ref={proxyRef} geometry={proxyGeometry} visible={false} />
+      <Suspense fallback={null}>
+        <DeckModel side={side} count={count} cardBack={cardBack} outer={outer} />
+      </Suspense>
     </group>
   );
 });
@@ -77,7 +94,7 @@ function DeckModel({ side, count, cardBack, outer }: { side: Side; count: number
   const cx = (countAt?.x ?? 0.6) * outer;
   const cy = countAt?.y ?? STACK_H;
   // The opponent's deck sits just above End Turn: its count goes on the far corner, clear of the crystal.
-  const cz = (countAt?.z ?? 0.84) * (side === 'opponent' ? -1 : 1);
+  const cz = (countAt?.z ?? 0.84) * DECK_STRETCH * (side === 'opponent' ? -1 : 1);
 
   useFrame(() => {
     // Stack and badge follow the animated height (review L4).
@@ -91,10 +108,12 @@ function DeckModel({ side, count, cardBack, outer }: { side: Side; count: number
 
   return (
     <group ref={anchorRef}>
-      <group ref={stack}>
-        <primitive object={model.scene} />
+      <group scale-z={DECK_STRETCH}>
+        <group ref={stack}>
+          <primitive object={model.scene} />
+        </group>
       </group>
-      <group ref={badge} position={[cx, cy, cz]}>
+      <group ref={badge} position={[cx, cy, cz]} rotation-x={BADGE_TILT}>
         <StatGem kind={count > 0 ? 'mana' : 'manaDim'} value={count} radius={0.2} position={[0, 0.01, 0]} />
       </group>
     </group>

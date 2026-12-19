@@ -60,7 +60,8 @@ def build_deck():
     rng = random.Random(42)
     stack = L.MeshBuilder("deck__stack")
     L.slot(GOLD)
-    outline = L.rounded_rect(w, h, cr, 3)
+    # 2 segments per corner (the corners are a few px on screen): the closed slabs stay in budget
+    outline = L.rounded_rect(w, h, cr, 2)
     top_z = DECK_CARDS * t
     top_off = (0.0, 0.0)
     for i in range(DECK_CARDS):
@@ -87,6 +88,10 @@ def build_deck():
         vl = L.loft(stack, loops, [GOLD, GOLD, GOLD], cols=[shade(0.26), shade(0.32), shade(s), shade(1.0)], smooth=False)
         if i == 0:
             L.cap(stack, vl[0], GOLD, col=shade(0.25))
+        if depth:
+            # every card is a closed slab: the staggered pile shows the top of each lower card as a
+            # thin gilded step, and lying flat the open steps let the table show through the pile
+            L.cap(stack, vl[-1], GOLD, col=shade(0.5), flip=True)
     back = L.MeshBuilder("deck__back", colors=False)
     L.slot("M_CardBack")
     inner = L.polygon_offset([(x + top_off[0], y + top_off[1]) for x, y in outline], -0.006)
