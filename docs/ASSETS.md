@@ -311,9 +311,10 @@ red) and anchors. URL options:
 | --- | --- |
 | `model` | a registered id, e.g. `pieces.token.epic` |
 | `view` | `orbit` (default), `front`, `game` (match camera), `top` |
-| `mode` | `toon` (slot look, default), `gltf` (materials as exported) |
-| `rarity` | `auto` (from the id/asset name), `none`, `common` … `legendary`: recolours `M_Frame`, `M_Gem_Rarity` |
+| `mode` | `toon` (panel: "runtime", default): the game's own materials via WP-RENDER `applySlotMaterials` (Arcane slots, art material, outline); `gltf`: materials as exported |
+| `rarity` | `auto` (from the id/asset name), `none`, `common` … `legendary`: colours `M_Gem_Rarity` (`M_Frame` stays gold) |
 | `side` | `self`, `opponent`: owner rim colour |
+| `art` | card key or asset name for the art window, e.g. `battleMage` (default `fireElemental`), with its round-window focus |
 | `outlines`, `anchors`, `wire`, `spin` | `0` / `1` |
 | `ui` | `0` hides the panel (clean screenshots) |
 
