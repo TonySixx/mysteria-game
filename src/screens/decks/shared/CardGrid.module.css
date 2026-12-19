@@ -1,0 +1,87 @@
+.root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+/* The tile width the layout aims for; the grid measures it to pick the column count. */
+.probe {
+  position: absolute;
+  visibility: hidden;
+  width: max(112px, calc(172 * var(--u)));
+  height: 0;
+}
+.scroller {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  padding: 0 max(8px, calc(16 * var(--u))) max(10px, calc(20 * var(--u)));
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-old-bronze) transparent;
+  border-radius: max(8px, calc(14 * var(--u)));
+  transition: box-shadow calc(var(--motion-scale) * 160ms) linear, background-color calc(var(--motion-scale) * 160ms) linear;
+}
+.scroller[data-drop-ready] {
+  box-shadow: inset 0 0 0 max(2px, calc(3 * var(--u))) color-mix(in srgb, var(--color-heart-ruby) 55%, transparent);
+}
+.scroller[data-drop-over] {
+  background: color-mix(in srgb, var(--color-heart-ruby) 10%, transparent);
+  box-shadow: inset 0 0 0 max(2px, calc(3 * var(--u))) var(--color-heart-ruby);
+}
+.space { position: relative; }
+.list {
+  position: absolute;
+  inset: 0 0 auto 0;
+  display: grid;
+  justify-content: space-between;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  will-change: transform;
+}
+.cell {
+  position: relative;
+  box-sizing: border-box;
+  min-width: 0;
+}
+.tile { touch-action: manipulation; -webkit-touch-callout: none; user-select: none; }
+.tile:focus-visible { outline: 3px solid var(--color-white); outline-offset: 3px; }
+
+.inspect {
+  position: absolute;
+  left: 8%;
+  top: 25%;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  width: 22%;
+  aspect-ratio: 1;
+  min-width: 30px;
+  padding: 0;
+  border: max(1px, calc(2 * var(--u))) solid var(--color-gilded-gold);
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 30%, var(--color-astral-violet), var(--color-void-indigo) 75%);
+  color: var(--color-halo-gold);
+  cursor: zoom-in;
+  opacity: 0;
+  transform: scale(0.8);
+  transition: opacity calc(var(--motion-scale) * 140ms) linear, transform calc(var(--motion-scale) * 160ms) var(--motion-spring);
+}
+.inspect svg { width: 62%; height: 62%; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.cell:hover .inspect,
+.cell:focus-within .inspect { opacity: 1; transform: none; }
+.inspect:hover { color: var(--color-white); border-color: var(--color-arcane-teal); }
+@media (hover: none) {
+  .inspect { opacity: 0.9; transform: none; min-width: 32px; }
+}
+
+.empty {
+  display: grid;
+  place-items: center;
+  min-height: 100%;
+  padding: max(16px, calc(40 * var(--u)));
+}
