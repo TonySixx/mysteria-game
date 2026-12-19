@@ -1,0 +1,72 @@
+.layer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal, 30);
+}
+.scrim {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--color-void-indigo) 62%, transparent);
+  animation: fade calc(var(--motion-scale) * 180ms) linear;
+}
+.panel {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  width: min(92vw, max(320px, calc(520 * var(--u))));
+  padding: max(10px, var(--safe-top, 0px)) max(10px, calc(18 * var(--u))) max(10px, var(--safe-bottom, 0px));
+  background:
+    radial-gradient(120% 50% at 50% 0%, color-mix(in srgb, var(--color-astral-violet) 45%, transparent), transparent 70%),
+    linear-gradient(180deg, var(--color-deep-violet), var(--color-void-indigo));
+  outline: none;
+  animation: slide calc(var(--motion-scale) * 240ms) var(--motion-out);
+}
+.right {
+  right: 0;
+  padding-right: max(10px, var(--safe-right, 0px));
+  border-left: max(2px, calc(3 * var(--u))) solid var(--color-gilded-gold);
+  box-shadow: inset max(1px, calc(1.5 * var(--u))) 0 0 var(--color-arcane-teal), calc(-12 * var(--u)) 0 calc(40 * var(--u)) color-mix(in srgb, var(--color-void-indigo) 80%, transparent);
+}
+.left {
+  left: 0;
+  --from: -100%;
+  padding-left: max(10px, var(--safe-left, 0px));
+  border-right: max(2px, calc(3 * var(--u))) solid var(--color-gilded-gold);
+  box-shadow: inset calc(-1.5 * var(--u)) 0 0 var(--color-arcane-teal), calc(12 * var(--u)) 0 calc(40 * var(--u)) color-mix(in srgb, var(--color-void-indigo) 80%, transparent);
+}
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: max(6px, calc(10 * var(--u)));
+  border-bottom: max(1px, calc(1.5 * var(--u))) solid color-mix(in srgb, var(--color-gilded-gold) 40%, transparent);
+}
+.title {
+  margin: 0;
+  font: 800 max(16px, calc(28 * var(--u))) / 1 var(--font-title);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-halo-gold);
+  text-shadow: 0 2px 0 var(--color-text-outline);
+}
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: max(8px, calc(14 * var(--u))) 2px;
+}
+.footer {
+  padding-top: max(6px, calc(10 * var(--u)));
+  border-top: max(1px, calc(1.5 * var(--u))) solid color-mix(in srgb, var(--color-gilded-gold) 40%, transparent);
+}
+@keyframes slide {
+  from { transform: translateX(var(--from, 100%)); }
+  to { transform: none; }
+}
+@keyframes fade {
+  from { opacity: 0; }
+}

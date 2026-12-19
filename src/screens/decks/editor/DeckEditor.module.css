@@ -1,0 +1,106 @@
+.layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(max(300px, calc(470 * var(--u))), max(340px, calc(520 * var(--u))));
+  gap: max(12px, calc(26 * var(--u)));
+}
+.collection {
+  display: flex;
+  flex-direction: column;
+  gap: max(8px, calc(14 * var(--u)));
+  min-width: 0;
+  min-height: 0;
+  padding: max(10px, calc(16 * var(--u))) max(8px, calc(14 * var(--u))) 0;
+  border-radius: max(12px, calc(20 * var(--u)));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-void-indigo) 72%, transparent), color-mix(in srgb, var(--color-deep-violet) 55%, transparent));
+  box-shadow: inset 0 0 0 max(1px, calc(1.5 * var(--u))) color-mix(in srgb, var(--color-gilded-gold) 35%, transparent);
+}
+.gridZone {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  margin: 0 calc(-8 * var(--u));
+}
+.panel { min-height: 0; }
+
+.saveWrap { position: relative; display: flex; justify-content: center; }
+.saveBlocked > button { filter: grayscale(0.75) brightness(0.8); }
+.saveNote {
+  margin: 0;
+  font: 700 max(12px, calc(16 * var(--u))) / 1.3 var(--font-body);
+  color: var(--color-halo-gold);
+  text-align: center;
+}
+.saveNoteOk { color: var(--color-text-muted); }
+.reset {
+  align-self: center;
+  padding: 0.3em 0.4em;
+  border: 0;
+  background: none;
+  font: 800 max(12px, calc(16 * var(--u))) / 1 var(--font-label);
+  letter-spacing: 0.04em;
+  color: var(--color-gilded-gold);
+  cursor: pointer;
+  border-bottom: max(1px, calc(1.5 * var(--u))) solid transparent;
+}
+.reset:hover { color: var(--color-halo-gold); border-bottom-color: currentColor; }
+
+.bubble {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  z-index: 6;
+  width: max-content;
+  max-width: min(90vw, max(180px, calc(320 * var(--u))));
+  padding: 0.5em 0.8em;
+  border-radius: max(8px, calc(10 * var(--u)));
+  font: 700 max(12px, calc(16 * var(--u))) / 1.3 var(--font-body);
+  text-align: center;
+  color: var(--color-white);
+  background: var(--color-void-indigo);
+  box-shadow: inset 0 0 0 max(1px, calc(2 * var(--u))) var(--color-heart-ruby), 0 6px 18px color-mix(in srgb, var(--color-void-indigo) 85%, transparent);
+  transform: translateX(-50%);
+  pointer-events: none;
+  animation: pop calc(var(--motion-scale) * 200ms) var(--motion-spring);
+}
+/* grid tiles: the bubble sits over the card art, not above the tile */
+:global([data-card-id]) > .bubble {
+  bottom: auto;
+  top: 34%;
+  max-width: 108%;
+  font-size: max(12px, calc(15 * var(--u)));
+}
+@keyframes pop {
+  from { transform: translateX(-50%) scale(0.85); opacity: 0; }
+}
+
+.emptyActions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+
+/* ---- phone ------------------------------------------------------------------------------ */
+.compact { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.compact .collection { padding: 6px 4px 0; border-radius: 10px; }
+.deckButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  flex: none;
+  height: 46px;
+  padding: 0 0.8em;
+  border: 2px solid var(--color-gilded-gold);
+  border-radius: 10px;
+  font: 400 18px / 1 var(--font-numbers);
+  color: var(--color-white);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-arcane-teal) 45%, var(--color-deep-violet)), var(--color-deep-violet));
+  cursor: pointer;
+}
+.deckButtonFull { border-color: var(--color-arcane-teal); box-shadow: 0 0 10px color-mix(in srgb, var(--color-arcane-teal) 60%, transparent); }
+.drawer { width: min(94vw, 420px); }
+.panelCompact {
+  height: 100%;
+  padding: 4px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}

@@ -1,0 +1,32 @@
+.root {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--color-void-indigo);
+}
+
+.picker {
+  position: fixed;
+  right: 8px;
+  bottom: 8px;
+  z-index: var(--z-debug);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  background: var(--color-panel-fill);
+  font-size: 12px;
+}
+
+.picker a {
+  color: var(--color-text-body);
+  text-decoration: none;
+}
+
+.picker a[aria-current='page'] {
+  color: var(--color-arcane-teal);
+  font-weight: 800;
+}
