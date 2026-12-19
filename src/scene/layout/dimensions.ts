@@ -78,8 +78,6 @@ export const BOARD = {
   /** Reference spacing between unit centres (rows of up to 4 own / 5 opponent units). */
   slotPitchSelf: 2.35,
   slotPitchOpponent: 2.18,
-  /** @deprecated Rows are not uniform any more: use `slotX(index, count, side)` (boardLayout). */
-  slotPitch: 2.35,
   /** Minimum gap between neighbouring token frames when a row compresses (× rowScale). */
   slotGap: 0.12,
   /**
@@ -142,4 +140,33 @@ export const CARD = {
 /** Row sign: self is toward +Z (near the camera), opponent toward -Z. */
 export function sideSign(side: Side): 1 | -1 {
   return side === 'self' ? 1 : -1;
+}
+
+/**
+ * Token scale of a row of `count` units: 1 up to 5, `BOARD.crowdScale6` / `crowdScale7` when
+ * crowded. Applies to the whole row (seal, rune ring, gems, text) on both sides alike; animate
+ * toward it when the count changes.
+ */
+export function rowScale(count: number): number {
+  if (count >= 7) return BOARD.crowdScale7;
+  if (count === 6) return BOARD.crowdScale6;
+  return 1;
+}
+
+/**
+ * Centre-to-centre spacing of a row of `count` units: the reference spacing per side
+ * (`slotPitchSelf` / `slotPitchOpponent`), narrowed when the outermost token would come closer
+ * to End Turn or a deck than the row's reach (`rowReachSelf` / `rowReachOpponent`).
+ */
+export function slotPitch(count: number, side: Side = 'self'): number {
+  const wide = side === 'self' ? BOARD.slotPitchSelf : BOARD.slotPitchOpponent;
+  if (count <= 1) return wide;
+  const reach = side === 'self' ? BOARD.rowReachSelf : BOARD.rowReachOpponent;
+  const fit = (reach - (TOKEN.diameter / 2) * rowScale(count)) / ((count - 1) / 2);
+  return Math.min(wide, fit);
+}
+
+/** X of slot `index` in a centred row of `count` units (re-flows as units come and go). */
+export function slotX(index: number, count: number, side: Side = 'self'): number {
+  return (index - (count - 1) / 2) * slotPitch(count, side);
 }
