@@ -15,6 +15,7 @@ import styles from './MatchHistory.module.css';
 export const HISTORY_PAGE_SIZE = 10;
 
 const RESULT_ICONS: Readonly<Record<MatchRecordView['result'], IconName>> = { win: 'trophy', loss: 'sword', draw: 'minus' };
+const AI_LABELS: Readonly<Record<string, string>> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 
 function MatchRow({ match, heroes, now }: { match: MatchRecordView; heroes: readonly HeroDef[]; now: number }) {
   const opponentHero = match.opponentHeroId == null ? null : (heroes.find((h) => h.id === match.opponentHeroId) ?? null);
@@ -23,8 +24,11 @@ function MatchRow({ match, heroes, now }: { match: MatchRecordView; heroes: read
   const duration = formatDuration(match.durationSeconds);
   const facts = [ending, match.turns ? plural(match.turns, 'turn') : null, duration].filter(Boolean).join(' · ');
   const blocked = match.countsForRewards === false || Boolean(match.rewardBlockedReason);
-  const reason = blocked ? notCountedText(match.rewardBlockedReason ?? '') : null;
-  const opponent = match.opponentName ?? 'Deleted player';
+  const reason = blocked ? notCountedText(match.rewardBlockedReason ?? '', match.countsForStats) : null;
+  const named = match.opponentName;
+  // AI opponents have no account: "Hard AI"; a deleted account has no name either.
+  const opponent = named ?? (ai ? `${AI_LABELS[match.aiDifficulty ?? ''] ?? ''} AI`.trim() : 'Deleted player');
+  const unlocked = match.unlockedCardBacks ?? [];
 
   return (
     <li className={cx(styles.row, styles[match.result], blocked && styles.blocked)}>
@@ -39,8 +43,8 @@ function MatchRow({ match, heroes, now }: { match: MatchRecordView; heroes: read
         <HeroPortrait image={opponentHero?.image ?? null} size="max(36px, calc(64 * var(--u)))" className={styles.oppHero} />
         <span className={styles.oppText}>
           <span className={styles.oppName}>
-            <span className={styles.vs}>vs</span> <bdi className={cx(!match.opponentName && styles.deleted)}>{opponent}</bdi>
-            {ai && <span className={styles.aiTag}>AI</span>}
+            <span className={styles.vs}>vs</span> <bdi className={cx(!named && !ai && styles.deleted)}>{opponent}</bdi>
+            {ai && named && <span className={styles.aiTag}>AI</span>}
           </span>
           {(facts || opponentHero) && <span className={styles.facts}>{[opponentHero?.name, facts].filter(Boolean).join(' · ')}</span>}
         </span>
@@ -64,6 +68,12 @@ function MatchRow({ match, heroes, now }: { match: MatchRecordView; heroes: read
           </span>
         )}
       </span>
+
+      {unlocked.length > 0 && (
+        <span className={styles.unlock}>
+          <Icon name="sparkle" /> Unlocked {unlocked.map((b) => b.name).join(', ')}
+        </span>
+      )}
 
       {reason && (
         <span className={styles.reason}>

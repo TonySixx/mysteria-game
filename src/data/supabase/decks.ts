@@ -27,7 +27,7 @@ export function quickDeckIssues(name: string, cards: readonly DeckCard[]): DeckI
   const issues: DeckIssue[] = [];
   if (deckNameProblem(name)) issues.push(issue('deck_name_invalid'));
   for (const c of cards) {
-    if (!Number.isInteger(c.cardId) || !Number.isInteger(c.quantity)) return [...issues, { code: 'unknown_card', message: 'The deck could not be read. Please reload and try again.' }];
+    if (!Number.isInteger(c.cardId) || !Number.isInteger(c.quantity)) return [...issues, issue('invalid_cards')];
     if (c.quantity < 1 || c.quantity > MAX_COPIES) issues.push(issue('too_many_copies', c.cardId));
   }
   if (deckSize(cards) !== DECK_SIZE) issues.push(issue('deck_size'));
