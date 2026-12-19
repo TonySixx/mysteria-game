@@ -1,3 +1,4 @@
+import { log } from '../../../core/log';
 import type { Rng } from '../../../core/rng';
 import type { ElementTheme } from '../../themes';
 import { resolveThemeColor } from '../../themes';
@@ -146,6 +147,9 @@ function samplePosition(rng: Rng, shape: EmitterShape, radius: number, out: XYZ)
   return out;
 }
 
+/** Most particles one burst may spawn (safety limit; validation also flags counts above it). */
+export const MAX_BURST = 600;
+
 /**
  * Emits `count × countScale` particles of a preset at `origin`. Allocation-free: one shared
  * spawn record is filled and copied into the particle ring buffer per particle.
@@ -153,7 +157,9 @@ function samplePosition(rng: Rng, shape: EmitterShape, radius: number, out: XYZ)
 export function emitParticles(system: ParticleSystem, req: EmitRequest, origin: XYZ, ctx: EmitContext): number {
   const preset = PARTICLE_PRESETS[req.preset];
   const { rng, theme, rate } = ctx;
-  const n = Math.max(1, Math.round(req.count * ctx.countScale));
+  const wanted = Math.max(1, Math.round((Number.isFinite(req.count) ? req.count : 1) * ctx.countScale));
+  const n = Math.min(wanted, MAX_BURST, system.frameRoom);
+  if (wanted > MAX_BURST) log.warnOnce('vfx', `burst:${req.preset}`, `burst of ${wanted} ${req.preset} clamped to ${MAX_BURST}`);
   const shape = req.shape ?? preset.shape;
   const radius = req.radius ?? preset.radius;
   let direction = req.direction ?? preset.direction;

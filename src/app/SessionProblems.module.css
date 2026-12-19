@@ -1,0 +1,18 @@
+.banner {
+  position: fixed;
+  top: max(8px, calc(14 * var(--u)));
+  left: 50%;
+  z-index: var(--z-toast, 40);
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 18px;
+  border: 1px solid rgb(242 193 78 / 0.7);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgb(42 31 92 / 0.95), rgb(20 15 54 / 0.95));
+  box-shadow: 0 6px 18px rgb(5 3 20 / 0.55);
+  font: 700 max(13px, calc(18 * var(--u))) / 1.2 var(--font-body);
+  color: #f3ead8;
+  pointer-events: none;
+}
