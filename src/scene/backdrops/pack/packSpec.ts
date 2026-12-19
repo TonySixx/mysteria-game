@@ -4,14 +4,15 @@
  * stage) and split_stage.py (the painted stage every tier shows).
  *
  * Tome (`pack.premium` / `pack.basic`, node prefix `pack`), in model space (Y-up): the tome lies
- * on its back, cover toward +Y, top edge toward −Z, spine at −X, 2.2 × 2.1 × 0.28 m, origin = centre of
+ * on its back, cover toward +Y, top edge toward −Z, spine at −X, 2.0 × 1.9 × 0.28 m, origin = centre of
  * the back board's underside. Parts and pivots (node origin = pivot):
  *
- *   back       back board + spine, static body
+ *   back       back board + spine + the whole cover with its medallion below the tear, static body
  *   pages      page block; the cards rise out of it (anchor `cardEmit`, along +Y)
- *   coverL     left cover half, origin on the spine hinge (x −1.1, y 0.24); posePack tears it open on its bottom-outer corner
- *   coverR     right cover half, origin on the right edge (x +1.1, y 0.24); mirrored
- *   seal       rune seal on the seam, origin at its centre (crack = scale/flash, then hide)
+ *   coverL     torn top-left flap, origin at the outer end of the tear line (x −1.0, y 0.24, z ≈ −0.7);
+ *              posePack lifts it and curls it outward
+ *   coverR     torn top-right flap, mirrored (x +1.0)
+ *   seal       medallion rune disc, origin at its centre (swell/flash; the painted disc stays when hidden)
  *   ribbon0..3 rune ribbons across the seam, origin at the ribbon centre (fly off / dissolve)
  *   glow       light slab between pages and covers (hidden until the seal cracks)
  *   anchors    cardEmit, seal, hingeL, hingeR, fx
@@ -43,7 +44,7 @@ export const anchorNode = (name: string): string => `anchor__${name}`;
 export type PackVariant = 'premium' | 'basic';
 export const packModelId = (variant: PackVariant): string => `pack.${variant}`;
 
-/** Scale of the tome on the stage (the GLB is 2.2 × 2.1 m; the reference tome reads larger). */
+/** Scale of the tome on the stage (the GLB is 2.0 × 1.9 m; the reference tome reads larger). */
 export const PACK_SCALE = 1.25;
 
 /** Camera focus point of the sealed tome (three axes; PackStage `focus`): the cover centre. */
@@ -55,11 +56,11 @@ export const STAGE_FLOOR_Y = 0.9;
 /**
  * Anchors of the painted stage (three world coordinates; rotations as quaternions [x, y, z, w]).
  * `pack` hovers over the painted rune disc (plate px 835, 762 seen by PACK_CAMERA; the disc centre
- * is `STAGE_FLOOR_Y` at the tome's depth), tilted 24° toward the camera; the cards' slots are
+ * is `STAGE_FLOOR_Y` at the tome's depth), tilted 38° toward the camera (the medallion reads like the reference); the cards' slots are
  * those of the modelled stage.
  */
 export const STAGE_ANCHORS = {
-  pack: { position: [0, 1.15, 4.4] as Vec3, quaternion: [0.20791, 0, 0, 0.97815] as const },
+  pack: { position: [0, 1.15, 4.4] as Vec3, quaternion: [0.32557, 0, 0, 0.94552] as const },
   cardEmit: [0, 2.25, 3.9] as Vec3,
   backDrop: [0, 3.9, 7.2] as Vec3,
   slots: [

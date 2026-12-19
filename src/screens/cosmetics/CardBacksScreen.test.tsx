@@ -85,12 +85,11 @@ describe('CardBacksScreen (PARITY 105)', () => {
     const grid = await renderBacks();
     await user.click(within(grid).getByRole('button', { name: /^Frostglass Lattice/ }));
     within(showcase()).getByRole('button', { name: /Buy for 600/ }).focus();
-    // The kit's 400 ms activation guard is off in unit tests unless armed.
-    activationGuard.armMs = 400;
+    // The kit's activation guard (400 ms in the app, its own tests check the timing) is off in unit
+    // tests unless armed. Armed long here, so a loaded test machine cannot outrun it.
+    activationGuard.armMs = 10_000;
     try {
-      const started = performance.now();
       await user.keyboard('{Enter}{Enter}{Enter}');
-      expect(performance.now() - started).toBeLessThan(400);
       const confirm = await screen.findByRole('dialog', { name: 'Buy Frostglass Lattice?' });
       // A purchase puts the focus on Cancel.
       expect(within(confirm).getByRole('button', { name: 'Cancel' })).toHaveFocus();

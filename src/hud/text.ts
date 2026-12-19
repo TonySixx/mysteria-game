@@ -119,13 +119,12 @@ export const BLOCK_TEXT: Readonly<Partial<Record<BlockReason, string>>> = {
 };
 
 /**
- * Texts the connection sends that the HUD reacts to, not only shows (pinned to src/net by a test):
- * the game is gone (the scrim says so instead of a failed connection) and a move in flight when the
- * link dropped (the calm reconnect state, not a refusal).
+ * A connection text the HUD reacts to, not only shows (pinned to src/net by a test): the game is gone,
+ * so the scrim says so instead of a failed connection. (A move caught by a dropped link comes as a
+ * `connection` notice with reason `unconfirmed`: no text match needed.)
  */
 export const NET_TEXT = {
   gameGone: 'The game ended while you were away.',
-  unconfirmed: 'Connection lost \u2014 checking your last action.',
 } as const;
 
 export const CONNECTION_TEXT = {
