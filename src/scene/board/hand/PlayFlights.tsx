@@ -8,9 +8,9 @@ import { anchorPosition, registerAnchor } from '../../anchors/anchors';
 import { useModel } from '../../assets/useModel';
 import { useCardBackMaterial } from '../../cardBacks/useCardBackMaterial';
 import { rowZ, slotX } from '../../layout/boardLayout';
-import { GameText } from '../../text/GameText';
 import { useCardArt } from '../../textures/useCardArt';
 import { useModelArt } from '../pieces/modelArt';
+import { CardName } from '../shared/CardName';
 import { StatGem } from '../shared/StatGem';
 import { HAND_DISTANCE, revealPose, type CardPose, type FanSpec } from './handFan';
 import type { HandFrame } from './HandCard';
@@ -214,9 +214,7 @@ const FlightFace = memo(function FlightFace({ flight, face, frame, spec, done }:
           {unit && face.health !== undefined && (
             <StatGem kind="health" value={face.health} radius={GEM_RADIUS} facing="front" gem={false} gemNode={model.nodes.card__gemHealth} position={at(anchors.healthGem, [0.557, -0.826, 0.078])} renderOrder={FLIGHT_ORDER + 2} />
           )}
-          <GameText font="body" position={at(anchors.name, [0, -0.525, 0.03], 0.02)} fontSize={0.12} maxWidth={1.15} renderOrder={FLIGHT_ORDER + 2}>
-            {face.name}
-          </GameText>
+          <CardName name={face.name} position={at(anchors.name, [0, -0.525, 0.03], 0.02)} renderOrder={FLIGHT_ORDER + 2} />
         </Suspense>
       </group>
     </group>
