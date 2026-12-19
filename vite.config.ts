@@ -1,6 +1,51 @@
 /// <reference types="vitest/config" />
-import { defineConfig, loadEnv } from 'vite';
+import { readFileSync } from 'node:fs';
+import { defineConfig, loadEnv, type Connect, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+
+interface VercelRoute {
+  src?: string;
+  dest?: string;
+  headers?: Record<string, string>;
+  continue?: boolean;
+}
+
+/**
+ * Mirrors the `routes` of vercel.json locally, so `npm run shot` and e2e runs see what production
+ * serves: `vite preview` gets the response headers (CSP, security, cache) and the static rewrites
+ * (/privacy → /legal/privacy-policy.html); the dev server gets only the rewrites — a CSP would
+ * break Vite's inline HMR/refresh scripts. The SPA fallback stays Vite's own.
+ */
+function vercelRoutes(): Plugin {
+  const { routes } = JSON.parse(readFileSync(new URL('./vercel.json', import.meta.url), 'utf8')) as {
+    routes: VercelRoute[];
+  };
+  const compiled = routes.flatMap((r) => (r.src ? [{ ...r, re: new RegExp(`^${r.src}$`) }] : []));
+  const headerRoutes = compiled.filter((r) => r.continue && r.headers);
+  const rewrites = compiled.filter((r) => r.dest && r.dest !== '/index.html');
+  const middleware =
+    (withHeaders: boolean): Connect.NextHandleFunction =>
+    (req, res, next) => {
+      const [path, query] = (req.url ?? '/').split('?', 2);
+      if (withHeaders) {
+        for (const r of headerRoutes) {
+          if (r.re.test(path)) for (const [name, value] of Object.entries(r.headers ?? {})) res.setHeader(name, value);
+        }
+      }
+      const rewrite = rewrites.find((r) => r.re.test(path));
+      if (rewrite?.dest) req.url = query === undefined ? rewrite.dest : `${rewrite.dest}?${query}`;
+      next();
+    };
+  return {
+    name: 'mysteria:vercel-routes',
+    configureServer(server) {
+      server.middlewares.use(middleware(false));
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(middleware(true));
+    },
+  };
+}
 
 // https://vite.dev/config/
 export default defineConfig(({ command, mode }) => {
@@ -11,10 +56,16 @@ export default defineConfig(({ command, mode }) => {
   // constant is `false`, so the sandbox code and its assets are tree-shaken away entirely.
   const enable3dSandbox = command === 'serve' || env.VITE_ENABLE_3D_SANDBOX === 'true';
 
+  // Opting into 2.0 with ?v2=1 before the flip (ARCHITECTURE §14.2, review F2) is honoured only
+  // in the dev server and in builds made with VITE_V2_OPT_IN=true (preview/staging); in a normal
+  // production build the constant is `false` and src/app/featureFlag.ts ignores the parameter.
+  const allowV2OptIn = command === 'serve' || env.VITE_V2_OPT_IN === 'true';
+
   return {
-    plugins: [react()],
+    plugins: [react(), vercelRoutes()],
     define: {
       __MYSTERIA_3D_SANDBOX__: JSON.stringify(enable3dSandbox),
+      __MYSTERIA_V2_OPT_IN__: JSON.stringify(allowV2OptIn),
     },
     // 3D asset formats are not in Vite's default asset list; this lets code `import url from './x.glb'`
     // and get a content-hashed URL in the build. Only self-contained formats: a `.gltf` would reference
