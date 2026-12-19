@@ -107,6 +107,23 @@ describe('vfx content: director timing contract', () => {
     for (const id of ['impact.melee', 'impact.heavy', ...ELEMENTS.map((el) => `impact.${el}`), ...ELEMENTS.map((el) => `attack.${el}`)]) expect(getEffect(id)!.impactAt, id).toBe(0);
   });
 
+  it('damaging projectiles vary by outcome: struck, killing blow, shield deflect, fizzle', () => {
+    for (const id of [...ELEMENTS.map((el) => `projectile.${el}`), 'spell.fireball', 'spell.frostbolt', 'spell.lightningBolt']) {
+      const whens = getEffect(id)!.layers.map((l) => l.when ?? []);
+      for (const outcome of ['damage', 'lethal', 'shieldPop', 'none'] as const) expect(whens.some((w) => w.includes(outcome)), `${id} ${outcome}`).toBe(true);
+      // The full element hit never plays on a blocked or empty blow.
+      expect(whens.filter((w) => w.includes('damage')).every((w) => !w.includes('shieldPop') && !w.includes('none')), id).toBe(true);
+    }
+  });
+
+  it('mixed spells split damage and healing looks by outcome (Holy Nova, Holy Strike)', () => {
+    for (const id of ['spell.holyNova', 'spell.holyStrike']) {
+      const whens = getEffect(id)!.layers.map((l) => l.when ?? []);
+      expect(whens.some((w) => w.includes('damage') && !w.includes('heal')), id).toBe(true);
+      expect(whens.some((w) => w.includes('heal') && !w.includes('damage')), id).toBe(true);
+    }
+  });
+
   it('area hits are spaced like cascade.area', () => {
     for (const effect of listEffects()) {
       for (const layer of effect.layers) {

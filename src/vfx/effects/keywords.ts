@@ -36,17 +36,31 @@ const THAW: EffectDescriptor = fx({
   ],
 });
 
+/**
+ * The one and only shield pop (the board's `unit.shieldPop` no longer plays one). Three beats:
+ * the blow lands and the golden dome flares with white crack lines (3 frames), the dome bursts
+ * (inked white-gold star, big faceted gold shards thrown off its surface, the runtime's hex
+ * shards), then a thin gold ring and falling glints settle. Shape over coverage: the token, its
+ * gems and the number underneath stay readable after the first 0.1 s.
+ */
 const SHIELD_POP: EffectDescriptor = fx({
   id: 'keyword.divineShield.pop',
   element: 'holy',
-  impactAt: 0,
-  duration: 0.6,
+  impactAt: 0.05,
+  duration: 0.75,
   layers: [
-    { kind: 'overlay', at: 0, on: 'allTargets', overlay: 'divineShield', action: 'pop', stagger: 0.045 },
-    // The runtime's overlay pop already throws gold hex shards, a ring and a glow; this adds the
-    // inked comic star (the readable shape) and a few hard sparks.
-    { kind: 'flash', at: 0, on: 'allTargets', style: 'starburst', size: 0.7, duration: 0.12, color: '#FFE7A3', stagger: 0.045 },
-    { kind: 'burst', at: 0.02, on: 'allTargets', particles: 'sparks', count: 8, direction: 'radial', speed: 6, life: 0.3, color: INK.goldPale, stagger: 0.045, minTier: 'medium' },
+    // Crack: the dome silhouette flares and white fracture lines run over it.
+    { kind: 'shockwave', at: 0, on: 'allTargets', style: 'dome', radius: 0.78, thickness: 0.34, duration: 0.12, color: '#FFE7A3', stagger: 0.045 },
+    { kind: 'burst', at: 0, on: 'allTargets', particles: 'lightningSparks', count: 7, shape: 'sphere', radius: 0.72, direction: 'random', speed: 0.4, life: 0.1, color: INK.white, colorEnd: INK.goldPale, stagger: 0.045 },
+    // Burst: the dome breaks (the runtime overlay pop adds its ring and 34 small hex shards).
+    { kind: 'overlay', at: 0.05, on: 'allTargets', overlay: 'divineShield', action: 'pop', stagger: 0.045 },
+    { kind: 'flash', at: 0.05, on: 'allTargets', style: 'starburst', size: 0.72, duration: 0.1, color: '#FFF4D0', stagger: 0.045 },
+    { kind: 'burst', at: 0.05, on: 'allTargets', particles: 'crystalShards', count: 12, shape: 'sphere', radius: 0.7, direction: 'radial', speed: 5.5, gravity: 9, drag: 1.2, life: 0.7, size: 0.3, color: INK.gold, colorEnd: '#C98A1E', stagger: 0.045 },
+    { kind: 'burst', at: 0.05, on: 'allTargets', particles: 'sparks', count: 10, shape: 'sphere', radius: 0.6, direction: 'radial', speed: 8, life: 0.22, color: INK.white, colorEnd: INK.gold, stagger: 0.045, minTier: 'medium' },
+    // Settle: an upright gold ring opens, glints drift down.
+    { kind: 'shockwave', at: 0.07, on: 'allTargets', style: 'upright', radius: 1.25, thickness: 0.08, duration: 0.3, color: INK.gold, stagger: 0.045, minTier: 'medium' },
+    { kind: 'burst', at: 0.12, on: 'allTargets', particles: 'starMotes', count: 8, shape: 'sphere', radius: 0.8, direction: 'up', speed: 0.5, gravity: 1.6, life: 0.55, color: INK.goldPale, stagger: 0.045, minTier: 'medium' },
+    { kind: 'light', at: 0.05, on: 'allTargets', duration: 0.3, radius: 1.0, intensity: 0.5, color: '#FFD66B', stagger: 0.045, minTier: 'high' },
   ],
 });
 

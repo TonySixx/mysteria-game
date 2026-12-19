@@ -1,6 +1,6 @@
 import type { Element } from '../../../domain/types';
 import { ELEMENT_THEMES } from '../../themes';
-import type { Anchor, EffectDescriptor, EffectLayer, ThemeColor } from '../../types';
+import type { Anchor, EffectDescriptor, EffectLayer, ThemeColor, VfxOutcome } from '../../types';
 
 /**
  * WP-VFX-CONTENT authoring kit: the shared building blocks every effect file composes from.
@@ -79,6 +79,26 @@ export interface HitOpts {
   scale?: number;
   /** Area mode: at most two quads per target on low/medium, ground extras on high only. */
   lite?: boolean;
+  /**
+   * Outcome variants (default true): the element hit plays on targets that took the blow; a
+   * killing blow adds weight, a divine shield deflects (the shield pop itself is the keyword fx),
+   * a target the spell did nothing to fizzles. Plays without outcomes show every variant, so the
+   * extras are kept small.
+   */
+  outcomes?: boolean;
+}
+
+/** Outcomes that show the full element hit (everything but a blocked or empty blow). */
+export const STRUCK: readonly VfxOutcome[] = ['damage', 'lethal', 'freeze', 'debuff', 'transform', 'control', 'bounce', 'keyword', 'counter', 'swap', 'summon', 'buff', 'heal', 'draw', 'mana'];
+export const KILLED: readonly VfxOutcome[] = ['lethal'];
+export const SHIELDED: readonly VfxOutcome[] = ['shieldPop'];
+export const NOTHING: readonly VfxOutcome[] = ['none'];
+export const HARMED: readonly VfxOutcome[] = ['damage', 'lethal', 'shieldPop', 'freeze', 'debuff', 'transform', 'control', 'bounce', 'counter'];
+export const HELPED: readonly VfxOutcome[] = ['heal', 'buff', 'keyword', 'summon', 'draw', 'mana'];
+
+/** Restricts layers to targets with one of `when` (per-target layers test their own target). */
+export function only(when: readonly VfxOutcome[], layers: readonly EffectLayer[]): Layers {
+  return layers.map((l) => ({ ...l, when }));
 }
 
 interface HitCtx {
@@ -119,13 +139,42 @@ function base(c: HitCtx, dt = 0): { at: number; on: Anchor; stagger?: number } {
  */
 export function hit(el: Element, o: HitOpts): Layers {
   const c = hitCtx(o);
+  const struck = elementHit(el, c);
+  if (o.outcomes === false) return struck;
+  return [...only(STRUCK, struck), ...only(KILLED, killingBlow(c)), ...only(SHIELDED, deflect(c)), ...only(NOTHING, fizzle(c))];
+}
+
+/** Extra weight on a killing blow: an ink ring snap, heavier chips and a crack in the stone. */
+function killingBlow(c: HitCtx): Layers {
+  const s = c.s;
+  return [
+    { kind: 'flash', ...base(c, 0.03), style: 'ring', size: 0.95 * s, duration: 0.14, color: INK.white },
+    { kind: 'burst', ...base(c, 0.02), particles: 'rocks', count: n(5, s), shape: 'token', direction: 'radial', speed: 4.2, gravity: 9, size: 0.2 * s, color: '#6A6F96' },
+    { kind: 'decal', ...base(c), decal: 'crack', size: 0.95 * s, fadeAfter: 0.6, color: INK.violet, minTier: c.extra },
+  ];
+}
+
+/** The blow glances off a divine shield: a few gold sparks (the pop is `keyword.divineShield.pop`). */
+function deflect(c: HitCtx): Layers {
+  return [{ kind: 'burst', ...base(c), particles: 'sparks', count: n(9, c.s), shape: 'sphere', radius: 0.7 * c.s, direction: 'radial', speed: 6.5, life: 0.22, color: INK.goldPale, colorEnd: INK.gold }];
+}
+
+/** Nothing happened: the magic fizzles into a grey puff. */
+function fizzle(c: HitCtx): Layers {
+  return [
+    { kind: 'burst', ...base(c), particles: 'smoke', count: n(3, c.s), direction: 'up', speed: 0.8, life: 0.5, size: 0.3 * c.s, color: '#B8B4C8', colorEnd: '#8A869C' },
+    { kind: 'burst', ...base(c), particles: 'sparks', count: n(5, c.s), direction: 'random', speed: 2, life: 0.25, color: '#C9C6D6' },
+  ];
+}
+
+function elementHit(el: Element, c: HitCtx): Layers {
   const s = c.s;
   switch (el) {
     case 'fire':
       return [
         { kind: 'flash', ...base(c), style: 'starburst', size: 0.95 * s, duration: 0.2, color: tone('fire', 'accent') },
         // Thin radiating rays (velocity-stretched sparks) like the reference hit.
-        { kind: 'burst', ...base(c), particles: 'sparks', count: n(14, s), direction: 'radial', speed: 10, life: 0.2, drag: 4, color: '#FFE9A8', colorEnd: 'accent' },
+        { kind: 'burst', ...base(c), particles: 'sparks', count: n(18, s), direction: 'radial', speed: 11, life: 0.28, drag: 3.5, size: 0.16 * s, color: '#FFF4C2', colorEnd: 'accent' },
         { kind: 'burst', ...base(c), particles: 'embers', count: n(22, s), direction: 'radial', speed: 4.6, life: 0.55 },
         { kind: 'burst', ...base(c), particles: 'flames', count: n(6, s), direction: 'up', size: 0.36 * s, life: 0.4, spread: 50, speed: 1.6 },
         { kind: 'burst', ...base(c, 0.1), particles: 'smoke', count: n(3, s), direction: 'up', color: '#C99AB4', colorEnd: '#7A5674', size: 0.32 * s, life: 0.6, speed: 1.0, minTier: c.extra },
@@ -203,7 +252,7 @@ export function hit(el: Element, o: HitOpts): Layers {
 // ─────────────────────────────────────────────────────────────────────────── casting
 
 const CIRCLE: Record<Element, { style: 'rune' | 'holy' | 'hex' | 'star'; color: ThemeColor; spin: number }> = {
-  fire: { style: 'rune', color: INK.magenta, spin: 0.35 },
+  fire: { style: 'rune', color: '#FF7A2E', spin: 0.35 },
   frost: { style: 'hex', color: 'core', spin: -0.15 },
   lightning: { style: 'rune', color: 'core', spin: 0.8 },
   arcane: { style: 'star', color: 'core', spin: 0.3 },

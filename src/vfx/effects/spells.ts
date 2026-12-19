@@ -1,5 +1,5 @@
 import type { EffectDescriptor } from '../types';
-import { AREA_STAGGER, bless, bolt, charge, dice, fateMark, fx, gift, hit, INK, n, spellSound } from './kit';
+import { AREA_STAGGER, bless, bolt, charge, dice, fateMark, fx, gift, HARMED, HELPED, hit, INK, n, only, spellSound } from './kit';
 
 /**
  * Signature spells (catalogue `cast` ids). The director plays a spell's cast effect at `castAt`
@@ -22,7 +22,7 @@ const FIREBALL = fx({
     ...charge('fire', { duration: 0.75, scale: 1.1 }),
     { kind: 'burst', at: 0, on: 'source', particles: 'embers', count: 16, shape: 'ring', radius: 0.9, direction: 'up', orbit: 5, speed: 1.2, life: 0.4, emitFor: 0.16 },
     { kind: 'flash', at: 0.16, on: 'source', offset: [0, 0.6, 0], style: 'glow', size: 0.55, duration: 0.14, color: 'accent' },
-    bolt('fire', { at: 0.18, travel: 0.46, scale: 1.3, arc: 1.9, curve: 0.9 }),
+    bolt('fire', { at: 0.18, travel: 0.46, scale: 0.95, arc: 1.9, curve: 0.9 }),
     ...hit('fire', { at: 0.64, scale: 1.25 }),
     { kind: 'burst', at: 0.66, on: 'allTargets', particles: 'flames', count: 8, shape: 'ring', radius: 0.6, direction: 'up', speed: 1.8, life: 0.45, size: 0.4, ...st, minTier: 'medium' },
   ],
@@ -38,10 +38,10 @@ const HELLFIRE = fx({
   layers: [
     ...charge('fire', { duration: 0.85, scale: 1.2 }),
     { kind: 'castCircle', at: 0.05, on: 'allTargets', duration: 0.95, scale: 1.0, style: 'rune', color: '#FF4D2E', spin: -1.2, ...st },
-    { kind: 'light', at: 0.1, on: 'allTargets', duration: 0.7, radius: 1.3, intensity: 0.5, color: '#FF6A2E', ...st },
+    { kind: 'light', at: 0.1, on: 'allTargets', duration: 0.7, radius: 1.3, intensity: 0.5, color: '#FF6A2E', ...st, minTier: 'high' },
     bolt('fire', { at: 0.3, from: 'allTargets', to: 'allTargets', offset: [-2.4, 9, 2.2], travel: 0.48, scale: 2.0, arc: 0.4, curve: 0 }),
-    ...hit('fire', { at: 0.78, scale: 1.4 }),
-    { kind: 'column', at: 0.78, on: 'allTargets', duration: 0.5, height: 3.0, radius: 0.6, style: 'fire', ...st },
+    ...hit('fire', { at: 0.78, scale: 1.35, lite: true }),
+    { kind: 'column', at: 0.78, on: 'allTargets', duration: 0.5, height: 3.0, radius: 0.6, style: 'fire', ...st, minTier: 'medium' },
     { kind: 'burst', at: 0.78, on: 'allTargets', particles: 'rocks', count: 10, direction: 'up', speed: 5, size: 0.2, ...st },
     { kind: 'shockwave', at: 0.8, on: 'allTargets', radius: 2.2, duration: 0.45, color: 'accent', thickness: 0.1, ...st, minTier: 'medium' },
   ],
@@ -124,8 +124,8 @@ const LIGHTNING_BOLT = fx({
     ...charge('lightning', { duration: 0.42, scale: 1.05 }),
     { kind: 'burst', at: 0, on: 'source', particles: 'lightningSparks', count: 10, shape: 'sphere', radius: 0.7, direction: 'random', life: 0.2, emitFor: 0.26 },
     { kind: 'beam', at: 0.14, from: 'source', to: 'allTargets', duration: 0.12, style: 'lightning', width: 0.1, branches: 1, ...st, minTier: 'medium' },
-    { kind: 'beam', at: 0.3, from: 'allTargets', offset: [0.6, 7.5, -0.4], to: 'allTargets', duration: 0.3, style: 'lightning', width: 0.38, branches: 4, ...st },
-    { kind: 'beam', at: 0.38, from: 'allTargets', offset: [-0.4, 7.5, 0.3], to: 'allTargets', duration: 0.16, style: 'lightning', width: 0.2, branches: 2, ...st, minTier: 'medium' },
+    { kind: 'beam', at: 0.3, from: 'allTargets', offset: [0.9, 4.4, 0.7], to: 'allTargets', duration: 0.3, style: 'lightning', width: 0.52, branches: 5, ...st },
+    { kind: 'beam', at: 0.36, from: 'allTargets', offset: [-0.8, 4.2, 0.4], to: 'allTargets', duration: 0.16, style: 'lightning', width: 0.26, branches: 2, ...st, minTier: 'medium' },
     ...hit('lightning', { at: 0.32, scale: 1.2 }),
   ],
   sound: { start: spellSound('lightning', 'cast'), impact: spellSound('lightning', 'impact') },
@@ -256,7 +256,8 @@ const HOLY_STRIKE = fx({
     ...charge('holy', { duration: 0.5 }),
     { kind: 'castCircle', at: 0.05, on: 'allTargets', duration: 0.45, scale: 0.75, style: 'holy', color: 'core', spin: 0.8, ...st },
     { kind: 'beam', at: 0.34, from: 'allTargets', offset: [0, 6, 0], to: 'allTargets', duration: 0.28, style: 'holy', width: 0.5, ...st },
-    ...hit('holy', { at: 0.4 }),
+    ...only(HARMED, hit('holy', { at: 0.4 })),
+    ...only(HELPED, bless({ at: 0.4, ramp: 'heal', particles: 'healCrosses', color: INK.heal, stagger: AREA_STAGGER })),
   ],
   sound: { start: spellSound('holy', 'cast'), impact: spellSound('holy', 'impact') },
 });
@@ -272,10 +273,16 @@ const HOLY_NOVA = fx({
     { kind: 'flash', at: 0.3, on: 'source', offset: [0, 0.6, 0], style: 'cross', size: 1.0, duration: 0.2, color: 'core' },
     { kind: 'shockwave', at: 0.3, on: 'source', radius: 9, duration: 0.55, color: 'core', thickness: 0.05 },
     { kind: 'shockwave', at: 0.34, on: 'source', radius: 6, duration: 0.5, color: INK.white, thickness: 0.05, minTier: 'medium' },
-    { kind: 'flash', at: 0.45, on: 'allTargets', style: 'cross', size: 0.7, duration: 0.18, color: 'core', ...st },
-    { kind: 'burst', at: 0.45, on: 'allTargets', particles: 'starMotes', count: 8, shape: 'token', direction: 'up', speed: 2.2, life: 0.6, color: 'highlight', ...st },
+    ...only(HARMED, [
+      { kind: 'flash', at: 0.45, on: 'allTargets', style: 'cross', size: 0.7, duration: 0.18, color: 'core', ...st },
+      { kind: 'burst', at: 0.45, on: 'allTargets', particles: 'starMotes', count: 8, shape: 'token', direction: 'up', speed: 2.2, life: 0.6, color: 'highlight', ...st },
+      { kind: 'decal', at: 0.45, on: 'allTargets', decal: 'holyGlyph', size: 0.75, fadeAfter: 0.5, ...st, minTier: 'high' },
+    ]),
+    ...only(HELPED, [
+      { kind: 'flash', at: 0.45, on: 'allTargets', style: 'glow', size: 0.6, duration: 0.2, color: '#DFFFE8', ...st },
+      { kind: 'burst', at: 0.45, on: 'allTargets', particles: 'healCrosses', count: 8, shape: 'token', direction: 'up', speed: 1.6, life: 0.8, color: INK.heal, ...st },
+    ]),
     { kind: 'burst', at: 0.47, on: 'allTargets', particles: 'feathers', count: 3, shape: 'token', direction: 'up', speed: 1.4, life: 1.0, ...st, minTier: 'medium' },
-    { kind: 'decal', at: 0.45, on: 'allTargets', decal: 'holyGlyph', size: 0.75, fadeAfter: 0.5, ...st, minTier: 'high' },
   ],
   sound: { start: spellSound('holy', 'cast'), impact: spellSound('holy', 'aoe') },
 });
@@ -292,7 +299,7 @@ function healBig(id: string, el: 'holy' | 'nature', impactAt: number, scale: num
       { kind: 'castCircle', at: 0, on: 'allTargets', duration: impactAt + 0.5, scale: 0.9 * scale, style: 'holy', color: crosses, spin: 0.35, ...st },
       { kind: 'ribbon', at: 0.05, on: 'allTargets', duration: impactAt, turns: 2, height: 1.9 * scale, radius: 1.15, width: 0.22, ramp: 'heal', runes: true, ...st },
       { kind: 'burst', at: 0.05, on: 'allTargets', particles: el === 'nature' ? 'leaves' : 'feathers', count: n(8, scale), shape: 'ring', radius: 1.2, direction: 'up', orbit: 3, speed: 0.8, life: 0.9, ...st },
-      { kind: 'column', at: impactAt - 0.08, on: 'allTargets', duration: 0.55, height: 3.2 * scale, radius: 0.62, style: 'light', color: '#DFFFE8', ...st },
+      { kind: 'column', at: impactAt - 0.08, on: 'allTargets', duration: 0.42, height: 2.4 * scale, radius: 0.42, style: 'light', color: '#BFFFD2', ...st },
       { kind: 'flash', at: impactAt, on: 'allTargets', style: 'glow', size: 0.8, duration: 0.25, color: '#DFFFE8', ...st },
       { kind: 'burst', at: impactAt, on: 'allTargets', particles: 'healCrosses', count: n(16, scale), shape: 'token', direction: 'up', speed: 1.8, life: 1.0, color: crosses, ...st },
       { kind: 'godRays', at: impactAt, on: 'allTargets', duration: 0.6, size: 2.2 * scale, rays: 10, color: '#E9FFD9', ...st, minTier: 'high' },
@@ -394,6 +401,7 @@ const SOOTHING_RETURN = fx({
     { kind: 'burst', at: 0.3, on: 'allTargets', particles: 'leaves', count: 14, shape: 'ring', radius: 1.0, direction: 'up', orbit: 5, speed: 1.2, life: 0.8, ...st },
     { kind: 'ribbon', at: 0.25, on: 'allTargets', duration: 0.35, turns: 1.8, height: 1.6, radius: 0.95, width: 0.18, ramp: 'nature', runes: false, ...st },
     { kind: 'flash', at: 0.42, on: 'allTargets', style: 'glow', size: 0.65, duration: 0.22, color: 'core', ...st },
+    ...only(HELPED, [{ kind: 'burst', at: 0.42, on: 'allTargets', particles: 'healCrosses', count: 10, shape: 'token', direction: 'up', speed: 1.6, life: 0.8, color: INK.heal, ...st }]),
   ],
   sound: { start: spellSound('nature', 'cast'), impact: spellSound('nature', 'impact') },
 });
