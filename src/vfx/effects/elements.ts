@@ -1,16 +1,16 @@
 import { ELEMENTS, type Element } from '../../domain/types';
 import type { EffectDescriptor, EffectLayer } from '../types';
-import { BOLTS, bless, bolt, charge, dice, fateMark, fx, gift, hit, INK, n, spellSound, type Layers } from './kit';
+import { aimSignature, BOLTS, bless, bolt, charge, fx, gift, hit, INK, n, spellSound, type Layers } from './kit';
 
 /**
  * Generic per-element effects the director asks for by id (`DIRECTOR_EFFECTS`), plus the
  * element families the card catalogue builds on:
  *
- * - `projectile.<el>`         chosen-target cast: charge → flight → inked element hit.
- * - `projectile.<el>.random`  same with the random-target "dice" signature (TARGETING §6.3).
+ * - `projectile.<el>`         aimed cast: charge → flight → inked element hit; random-target plays add
+ *                             the "dice" signature, chosen ones a side-coloured lock ring (`mode`).
  * - `impact.<el>`             continuation hit at a target (no source).
  * - `cast.<el>`               flourish at the caster when nothing on the board is hit.
- * - `support.<el>[.random]`   beneficial transfer (heal, buff, shield) — no inked hit.
+ * - `support.<el>`            beneficial transfer (heal, buff, shield) — no inked hit; same `mode` marks.
  * - `attack.<el>`             a unit's melee contact tinted by its element (catalogue
  *                             `attackImpact`; the director forces 'physical', so the element hit
  *                             is composed with an explicit element).
@@ -22,20 +22,19 @@ import { BOLTS, bless, bolt, charge, dice, fateMark, fx, gift, hit, INK, n, spel
 const LAUNCH = 0.12;
 
 /** Lightning does not fly: a forked bolt cracks from caster to every target. */
-function lightningProjectile(random: boolean): EffectDescriptor {
-  const impactAt = random ? 0.36 : 0.22;
+function lightningProjectile(): EffectDescriptor {
+  const impactAt = 0.22;
   const strike = impactAt - 0.03;
   const layers: Layers = [
     ...charge('lightning', { duration: impactAt + 0.12 }),
     { kind: 'burst', at: 0, on: 'source', particles: 'lightningSparks', count: 8, shape: 'sphere', radius: 0.6, direction: 'random', life: 0.2, emitFor: strike },
-    ...(random ? dice({ duration: 0.22 }) : []),
+    ...aimSignature({ impactAt }),
     { kind: 'beam', at: strike, from: 'source', to: 'allTargets', duration: 0.26, style: 'lightning', width: 0.26, branches: 3, stagger: 0.045 },
     { kind: 'beam', at: strike + 0.07, from: 'source', to: 'allTargets', duration: 0.16, style: 'lightning', width: 0.14, branches: 1, stagger: 0.045, minTier: 'medium' },
-    ...(random ? fateMark({ at: strike - 0.12 }) : []),
     ...hit('lightning', { at: impactAt }),
   ];
   return fx({
-    id: random ? 'projectile.lightning.random' : 'projectile.lightning',
+    id: 'projectile.lightning',
     element: 'lightning',
     impactAt,
     duration: impactAt + 0.5,
@@ -51,21 +50,20 @@ function holyLance(at: number, opts: { lite?: boolean } = {}): Layers {
   ];
 }
 
-function projectile(el: Element, random: boolean): EffectDescriptor {
-  if (el === 'lightning') return lightningProjectile(random);
+function projectile(el: Element): EffectDescriptor {
+  if (el === 'lightning') return lightningProjectile();
   const b = BOLTS[el];
-  const launch = random ? 0.3 : LAUNCH;
+  const launch = LAUNCH;
   const impactAt = Math.round((launch + b.travel) * 1000) / 1000;
   const layers: Layers = [
     ...charge(el, { duration: impactAt + 0.1 }),
-    ...(random ? dice({ duration: 0.28 }) : []),
-    bolt(el, { at: launch, random }),
-    ...(random ? fateMark({ at: impactAt - 0.22 }) : []),
+    ...aimSignature({ impactAt }),
+    bolt(el, { at: launch }),
     ...(el === 'holy' ? holyLance(impactAt) : []),
     ...hit(el, { at: impactAt }),
   ];
   return fx({
-    id: random ? `projectile.${el}.random` : `projectile.${el}`,
+    id: `projectile.${el}`,
     element: el,
     impactAt,
     duration: impactAt + 0.55,
@@ -112,19 +110,18 @@ const SUPPORT_LOOK: Record<Element, { particles: 'healCrosses' | 'starMotes' | '
 };
 
 /** Beneficial transfer: a soft mote arcs from the caster and blooms gently at each target. */
-function support(el: Element, random: boolean): EffectDescriptor {
-  const launch = random ? 0.3 : 0.1;
+function support(el: Element): EffectDescriptor {
+  const launch = 0.1;
   const travel = 0.36;
   const impactAt = launch + travel;
   const look = SUPPORT_LOOK[el];
   const layers: Layers = [
     ...charge(el, { duration: impactAt, scale: 0.85, motes: false }),
-    ...(random ? dice({ duration: 0.28 }) : []),
-    gift(el, { at: launch, travel, random }),
-    ...(random ? fateMark({ at: impactAt - 0.22 }) : []),
+    ...aimSignature({ impactAt }),
+    gift(el, { at: launch, travel }),
     ...bless({ at: impactAt, particles: look.particles, ramp: look.ramp }),
   ];
-  return fx({ id: random ? `support.${el}.random` : `support.${el}`, element: el, impactAt, duration: impactAt + 0.55, layers, sound: { start: spellSound(el, 'cast') } });
+  return fx({ id: `support.${el}`, element: el, impactAt, duration: impactAt + 0.55, layers, sound: { start: spellSound(el, 'cast') } });
 }
 
 /**
@@ -167,7 +164,7 @@ function attack(el: Element): EffectDescriptor {
 
 const all: EffectDescriptor[] = [melee(false), melee(true)];
 for (const el of ELEMENTS) {
-  all.push(projectile(el, false), projectile(el, true), impact(el), cast(el), support(el, false), support(el, true), attack(el));
+  all.push(projectile(el), impact(el), cast(el), support(el), attack(el));
 }
 
 export const effects: EffectDescriptor[] = all;

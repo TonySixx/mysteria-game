@@ -61,18 +61,15 @@ describe('card catalogue', () => {
     }
   });
 
-  it('random-by-design effects carry the dice signature, chosen ones do not (TARGETING §6.3)', () => {
+  it('random-by-design cards are marked; their effects carry the dice for random plays (TARGETING §6.3)', () => {
     for (const name of ['Frost Overseer', 'Frost Spirit', 'Ice Revenant', 'Twilight Guardian', 'Spirit Guardian', 'Magic Arrows']) {
       const fx = cardEffects(name)!;
       expect(fx.targeting, name).toBe('random');
       const effect = getEffect(fx.cast!)!;
-      expect(effect.layers.some((l) => l.kind === 'burst' && l.particles === 'hexShards'), `${name} dice`).toBe(true);
+      expect(effect.layers.some((l) => l.kind === 'burst' && l.particles === 'hexShards' && l.mode !== 'chosen'), `${name} dice`).toBe(true);
     }
     for (const name of ['Fireball', 'Frostbolt', 'Death Touch', 'Water Elemental', 'Frost Warden', 'Lightning Bolt']) {
-      const fx = cardEffects(name)!;
-      expect(fx.targeting, name).toBe('chosen');
-      const effect = getEffect(fx.cast!)!;
-      expect(effect.layers.some((l) => l.kind === 'burst' && l.particles === 'hexShards'), `${name} no dice`).toBe(false);
+      expect(cardEffects(name)!.targeting, name).toBe('chosen');
     }
   });
 

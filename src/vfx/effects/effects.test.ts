@@ -27,9 +27,9 @@ describe('vfx content: director coverage', () => {
     expect(getEffect(id), id).toBeDefined();
   });
 
-  it('every element has the full family (projectile, random projectile, impact, cast, support, attack, death, flair)', () => {
+  it('every element has the full family (projectile, impact, cast, support, attack, death, flair)', () => {
     for (const el of ELEMENTS) {
-      for (const id of [`projectile.${el}`, `projectile.${el}.random`, `impact.${el}`, `cast.${el}`, `support.${el}`, `support.${el}.random`, `attack.${el}`, `death.${el}`, `flair.${el}`]) {
+      for (const id of [`projectile.${el}`, `impact.${el}`, `cast.${el}`, `support.${el}`, `attack.${el}`, `death.${el}`, `flair.${el}`]) {
         expect(ids.has(id), id).toBe(true);
       }
     }
@@ -113,6 +113,16 @@ describe('vfx content: director timing contract', () => {
       for (const outcome of ['damage', 'lethal', 'shieldPop', 'none'] as const) expect(whens.some((w) => w.includes(outcome)), `${id} ${outcome}`).toBe(true);
       // The full element hit never plays on a blocked or empty blow.
       expect(whens.filter((w) => w.includes('damage')).every((w) => !w.includes('shieldPop') && !w.includes('none')), id).toBe(true);
+    }
+  });
+
+  it('aimed effects look different for chosen and random targets (TARGETING §6.3), additively', () => {
+    for (const id of [...ELEMENTS.map((el) => `projectile.${el}`), ...ELEMENTS.map((el) => `support.${el}`), 'chill.frost', 'shield.give']) {
+      const layers = getEffect(id)!.layers;
+      expect(layers.some((l) => l.mode === 'random' && l.kind === 'burst' && l.particles === 'hexShards'), `${id} dice`).toBe(true);
+      expect(layers.some((l) => l.mode === 'chosen'), `${id} lock ring`).toBe(true);
+      // The flight itself is shared: a play without a mode never shows two projectiles.
+      expect(layers.filter((l) => l.kind === 'projectile' && l.mode).length, id).toBe(0);
     }
   });
 

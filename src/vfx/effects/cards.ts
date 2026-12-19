@@ -1,6 +1,6 @@
 import { ELEMENTS, type Element } from '../../domain/types';
 import type { EffectDescriptor, ParticlePreset, ThemeColor } from '../types';
-import { AREA_STAGGER, bless, bolt, charge, deathCore, dice, fateMark, fx, gift, hit, INK, n, spellSound, type Layers } from './kit';
+import { aimSignature, AREA_STAGGER, bless, bolt, charge, deathCore, fx, gift, hit, INK, n, spellSound, type Layers } from './kit';
 
 /**
  * Card-level effects: hero powers, unit abilities (battlecry / trigger / deathrattle casts),
@@ -92,20 +92,19 @@ const FROST_NOVA = fx({
 // ─────────────────────────────────────────────────────────────── ability families
 
 /** Freeze-only zap (no damage): an ice shard and a snow puff; the shell is `keyword.freeze`. */
-function chill(random: boolean): EffectDescriptor {
-  const launch = random ? 0.28 : 0.08;
+function chill(): EffectDescriptor {
+  const launch = 0.08;
   const travel = 0.26;
   const impactAt = launch + travel;
   return fx({
-    id: random ? 'chill.frost.random' : 'chill.frost',
+    id: 'chill.frost',
     element: 'frost',
     impactAt,
     duration: impactAt + 0.5,
     layers: [
       ...charge('frost', { duration: impactAt, scale: 0.8, motes: false }),
-      ...(random ? dice({ duration: 0.26 }) : []),
-      bolt('frost', { at: launch, travel, random, scale: 0.85 }),
-      ...(random ? fateMark({ at: impactAt - 0.2 }) : []),
+      ...aimSignature({ impactAt }),
+      bolt('frost', { at: launch, travel, scale: 0.85 }),
       { kind: 'flash', at: impactAt, on: 'allTargets', style: 'cross', size: 0.55, duration: 0.12, color: INK.white, ...st },
       { kind: 'burst', at: impactAt, on: 'allTargets', particles: 'snow', count: 12, shape: 'token', direction: 'radial', speed: 1.8, life: 0.7, ...st },
       { kind: 'burst', at: impactAt, on: 'allTargets', particles: 'iceShards', count: 5, shape: 'token', direction: 'radial', speed: 2.6, life: 0.45, size: 0.2, ...st },
@@ -164,20 +163,19 @@ const CURSE = fx({
 });
 
 /** A divine shield sent to another minion (Ancient Protector, Twilight / Spirit Guardian). */
-function shieldGive(random: boolean): EffectDescriptor {
-  const launch = random ? 0.28 : 0.1;
+function shieldGive(): EffectDescriptor {
+  const launch = 0.1;
   const travel = 0.34;
   const impactAt = launch + travel;
   return fx({
-    id: random ? 'shield.give.random' : 'shield.give',
+    id: 'shield.give',
     element: 'holy',
     impactAt,
     duration: impactAt + 0.5,
     layers: [
       ...charge('holy', { duration: impactAt, scale: 0.8, motes: false }),
-      ...(random ? dice({ duration: 0.26 }) : []),
-      gift('holy', { at: launch, travel, random, color: INK.goldPale }),
-      ...(random ? fateMark({ at: impactAt - 0.2 }) : []),
+      ...aimSignature({ impactAt }),
+      gift('holy', { at: launch, travel, color: INK.goldPale }),
       { kind: 'flash', at: impactAt, on: 'allTargets', style: 'glow', size: 0.6, duration: 0.2, color: INK.goldPale, ...st },
       { kind: 'burst', at: impactAt, on: 'allTargets', particles: 'hexShards', count: 8, shape: 'ring', radius: 0.85, direction: 'up', speed: 0.8, life: 0.5, color: INK.goldPale, ...st },
     ],
@@ -583,16 +581,14 @@ export const effects: EffectDescriptor[] = [
   PROTECT,
   BATTLE_COMMAND,
   FROST_NOVA,
-  chill(false),
-  chill(true),
+  chill(),
   FROST_HIT_ZAP,
   healTransfer('heal.transfer', 'holy', false),
   healTransfer('heal.transfer.big', 'holy', true),
   healTransfer('heal.transfer.nature', 'nature', false),
   DRAIN,
   CURSE,
-  shieldGive(false),
-  shieldGive(true),
+  shieldGive(),
   buffWave('buff.wave.nature', 'nature'),
   buffWave('buff.wave.physical', 'physical'),
   TAUNT_COLLECTOR,

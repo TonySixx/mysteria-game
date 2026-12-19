@@ -4,8 +4,9 @@ import { AREA_STAGGER, bless, bolt, charge, dice, fateMark, fx, gift, HARMED, HE
 /**
  * Signature spells (catalogue `cast` ids). The director plays a spell's cast effect at `castAt`
  * with every aimed target; the first hit must land at `impactAt`, later targets
- * `AREA_STAGGER` apart. Spells whose targets get different outcomes (Holy Nova, Holy Strike,
- * Soothing Return) use a neutral per-target look until `outcomes` reach the runtime.
+ * `AREA_STAGGER` apart. Every element hit is outcome-gated (struck / killing blow / shield
+ * deflect / fizzle); spells whose targets get different outcomes (Holy Nova, Holy Strike, Soothing
+ * Return) split harm and help with `when`.
  */
 
 const st = { stagger: AREA_STAGGER };
@@ -22,8 +23,10 @@ const FIREBALL = fx({
     ...charge('fire', { duration: 0.75, scale: 1.1 }),
     { kind: 'burst', at: 0, on: 'source', particles: 'embers', count: 16, shape: 'ring', radius: 0.9, direction: 'up', orbit: 5, speed: 1.2, life: 0.4, emitFor: 0.16 },
     { kind: 'flash', at: 0.16, on: 'source', offset: [0, 0.6, 0], style: 'glow', size: 0.55, duration: 0.14, color: 'accent' },
-    bolt('fire', { at: 0.18, travel: 0.46, scale: 0.95, arc: 1.9, curve: 0.9 }),
+    bolt('fire', { at: 0.18, travel: 0.46, scale: 0.72, arc: 1.9, curve: 0.9 }),
     ...hit('fire', { at: 0.64, scale: 1.25 }),
+    // The reference hit radiates: a short burst of thin golden rays behind the starburst.
+    { kind: 'godRays', at: 0.64, on: 'allTargets', duration: 0.32, size: 1.45, rays: 18, color: '#FFB347', ...st, when: ['damage', 'lethal'] },
     { kind: 'burst', at: 0.66, on: 'allTargets', particles: 'flames', count: 8, shape: 'ring', radius: 0.6, direction: 'up', speed: 1.8, life: 0.45, size: 0.4, ...st, minTier: 'medium' },
   ],
   sound: { start: spellSound('fire', 'cast'), impact: spellSound('fire', 'impact') },
@@ -300,10 +303,10 @@ function healBig(id: string, el: 'holy' | 'nature', impactAt: number, scale: num
       { kind: 'ribbon', at: 0.05, on: 'allTargets', duration: impactAt, turns: 2, height: 1.9 * scale, radius: 1.15, width: 0.22, ramp: 'heal', runes: true, ...st },
       { kind: 'burst', at: 0.05, on: 'allTargets', particles: el === 'nature' ? 'leaves' : 'feathers', count: n(8, scale), shape: 'ring', radius: 1.2, direction: 'up', orbit: 3, speed: 0.8, life: 0.9, ...st },
       { kind: 'column', at: impactAt - 0.08, on: 'allTargets', duration: 0.42, height: 2.4 * scale, radius: 0.42, style: 'light', color: '#BFFFD2', ...st },
-      { kind: 'flash', at: impactAt, on: 'allTargets', style: 'glow', size: 0.8, duration: 0.25, color: '#DFFFE8', ...st },
+      { kind: 'flash', at: impactAt, on: 'allTargets', style: 'glow', size: 0.6, duration: 0.2, color: '#DFFFE8', ...st },
       { kind: 'burst', at: impactAt, on: 'allTargets', particles: 'healCrosses', count: n(16, scale), shape: 'token', direction: 'up', speed: 1.8, life: 1.0, color: crosses, ...st },
       { kind: 'godRays', at: impactAt, on: 'allTargets', duration: 0.6, size: 2.2 * scale, rays: 10, color: '#E9FFD9', ...st, minTier: 'high' },
-      { kind: 'light', at: impactAt - 0.1, on: 'allTargets', duration: 0.7, radius: 1.4, intensity: 0.55, color: crosses, ...st },
+      { kind: 'light', at: impactAt - 0.1, on: 'allTargets', duration: 0.6, radius: 0.95, intensity: 0.35, color: crosses, ...st, minTier: 'medium' },
     ],
     sound: { start: spellSound(el, 'cast'), impact: spellSound(el, 'impact') },
   });

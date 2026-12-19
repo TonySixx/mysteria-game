@@ -1,6 +1,6 @@
 import type { Element } from '../../../domain/types';
 import { ELEMENT_THEMES } from '../../themes';
-import type { Anchor, EffectDescriptor, EffectLayer, ThemeColor, VfxOutcome } from '../../types';
+import type { Anchor, EffectDescriptor, EffectLayer, ThemeColor, VfxOutcome, VfxTargetMode } from '../../types';
 
 /**
  * WP-VFX-CONTENT authoring kit: the shared building blocks every effect file composes from.
@@ -82,8 +82,8 @@ export interface HitOpts {
   /**
    * Outcome variants (default true): the element hit plays on targets that took the blow; a
    * killing blow adds weight, a divine shield deflects (the shield pop itself is the keyword fx),
-   * a target the spell did nothing to fizzles. Plays without outcomes show every variant, so the
-   * extras are kept small.
+   * a target the spell did nothing to fizzles. The director sends outcomes with every play; a play
+   * without them (gallery, previews) shows every variant.
    */
   outcomes?: boolean;
 }
@@ -144,13 +144,19 @@ export function hit(el: Element, o: HitOpts): Layers {
   return [...only(STRUCK, struck), ...only(KILLED, killingBlow(c)), ...only(SHIELDED, deflect(c)), ...only(NOTHING, fizzle(c))];
 }
 
-/** Extra weight on a killing blow: an ink ring snap, heavier chips and a crack in the stone. */
+/**
+ * Extra weight on a killing blow (outcomes reach every play now, so this only fires on kills): an
+ * ink ring snaps out, heavy stone chips and dust burst off the token, an upright ring and a violet
+ * crack mark the stone. The shatter itself is the `unit.die` / `unit.death` beat that follows.
+ */
 function killingBlow(c: HitCtx): Layers {
   const s = c.s;
   return [
-    { kind: 'flash', ...base(c, 0.03), style: 'ring', size: 0.95 * s, duration: 0.14, color: INK.white },
-    { kind: 'burst', ...base(c, 0.02), particles: 'rocks', count: n(5, s), shape: 'token', direction: 'radial', speed: 4.2, gravity: 9, size: 0.2 * s, color: '#6A6F96' },
-    { kind: 'decal', ...base(c), decal: 'crack', size: 0.95 * s, fadeAfter: 0.6, color: INK.violet, minTier: c.extra },
+    { kind: 'flash', ...base(c, 0.03), style: 'ring', size: Math.min(1.25, 1.0 * s), duration: 0.16, color: INK.white },
+    { kind: 'burst', ...base(c, 0.02), particles: 'rocks', count: n(9, s), shape: 'token', direction: 'radial', speed: 4.6, gravity: 9, size: 0.24 * s, color: '#6A6F96' },
+    { kind: 'burst', ...base(c, 0.03), particles: 'dust', count: n(8, s), shape: 'ring', radius: 0.6 * s, direction: 'radial', speed: 2.2, life: 0.6, minTier: c.extra },
+    { kind: 'shockwave', ...base(c, 0.03), style: 'upright', radius: 1.1 * s, duration: 0.24, thickness: 0.1, color: INK.white, minTier: c.extra },
+    { kind: 'decal', ...base(c), decal: 'crack', size: 1.0 * s, fadeAfter: 0.7, color: INK.violet, minTier: c.ground },
   ];
 }
 
@@ -375,14 +381,14 @@ export function dice(o: { on?: Anchor; at?: number; duration?: number } = {}): L
 }
 
 /** Small lock-on ring at a randomly picked target right before the hit ("fate chose you"). */
-export function fateMark(o: { at: number; on?: Anchor; stagger?: number }): Layers {
+export function fateMark(o: { at: number; on?: Anchor; stagger?: number; duration?: number }): Layers {
   const on = o.on ?? 'allTargets';
   return [
     {
       kind: 'castCircle',
       at: o.at,
       on,
-      duration: 0.4,
+      duration: o.duration ?? 0.4,
       scale: 0.6,
       style: 'hex',
       color: INK.gold,
@@ -462,4 +468,26 @@ export function deathCore(): Layers {
 export function spellSound(el: Element, kind: 'cast' | 'impact' | 'aoe' | 'travel'): string {
   if (el === 'physical') return kind === 'cast' ? 'spell.physical.cast' : 'unit.impact.light';
   return `spell.${el}.${kind}`;
+}
+
+// ─────────────────────────────────────────────────────────────────────────── targeting
+
+/** Restricts layers to plays whose targets were `chosen` or picked at `random`. */
+export function inMode(mode: VfxTargetMode, layers: readonly EffectLayer[]): Layers {
+  return layers.map((l) => ({ ...l, mode }));
+}
+
+/**
+ * TARGETING §6.3: random and chosen targets must look different. One effect serves both (same
+ * flight, same `impactAt`, so the director's timing holds); the difference is additive, so a
+ * play without a mode (it fires both) still reads:
+ * - random: the gold hex "dice" spins at the caster through the whole flight and a gold lock-on
+ *   ring turns under each target until the hit lands;
+ * - chosen: a crisp ring in the caster's side colour snaps onto each target as the shot leaves.
+ */
+export function aimSignature(o: { impactAt: number; source?: Anchor }): Layers {
+  return [
+    ...inMode('random', [...dice({ on: o.source ?? 'source', duration: Math.max(0.28, o.impactAt - 0.1) }), ...fateMark({ at: 0.04, duration: Math.max(0.3, o.impactAt + 0.02) })]),
+    ...inMode('chosen', [{ kind: 'flash', at: 0.06, on: 'allTargets', style: 'ring', size: 0.52, duration: 0.14, color: 'side', stagger: AREA_STAGGER }]),
+  ];
 }
