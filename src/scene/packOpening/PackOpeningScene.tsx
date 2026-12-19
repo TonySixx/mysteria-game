@@ -38,10 +38,11 @@ interface Clock {
 export default function PackOpeningScene(props: PackOpeningSceneProps) {
   const [anchors, setAnchors] = useState<StageAnchors | null>(null);
   const push = useMemo(() => ({ current: 0 }), []);
+  const focus = useMemo(() => ({ current: 0 }), []);
   const { onReady } = props;
   return (
-    <PackStage onAnchors={setAnchors} onReady={onReady} push={push} still={pinnedSceneTime() ?? undefined}>
-      {(uniforms) => anchors && <Choreography {...props} anchors={anchors} uniforms={uniforms} push={push} />}
+    <PackStage onAnchors={setAnchors} onReady={onReady} push={push} focus={focus} still={pinnedSceneTime() ?? undefined}>
+      {(uniforms) => anchors && <Choreography {...props} anchors={anchors} uniforms={uniforms} push={push} cameraFocus={focus} />}
     </PackStage>
   );
 }
@@ -50,10 +51,12 @@ interface ChoreographyProps extends PackOpeningSceneProps {
   anchors: StageAnchors;
   uniforms: BackdropUniforms;
   push: { current: number };
+  /** PackStage `focus` (camera close on the sealed tome). */
+  cameraFocus: { current: number };
 }
 
 function Choreography(props: ChoreographyProps) {
-  const { anchors, uniforms, push, variant, cards, cardBackSlug, drop, phase, tear, revealed, skipped, focus, reducedMotion, speed, onTear, onOpen, onFlip, onCue, onMilestone } = props;
+  const { anchors, uniforms, push, cameraFocus, variant, cards, cardBackSlug, drop, phase, tear, revealed, skipped, focus, reducedMotion, speed, onTear, onOpen, onFlip, onCue, onMilestone } = props;
   const tier = useQuality((s) => s.settings);
   const n = cards.length;
   const rarities = useMemo(() => cards.map((c) => c.rarity), [cards]);
@@ -121,6 +124,7 @@ function Choreography(props: ChoreographyProps) {
   // RevealFx strengths are props: quantised so React re-renders only on visible steps.
   const [fx, setFx] = useState({ burst: 0, tome: 0, ribbons: 0, s1: 0, s2: 0 });
   const pushRef = push;
+  const size = useThree((s) => s.size);
   useFrame((_, delta) => {
     clock.current += Math.min(delta, 0.1) * Math.max(0.5, speed);
     const t = api.now();
@@ -132,6 +136,8 @@ function Choreography(props: ChoreographyProps) {
     }
     const pose = api.pose();
     setPush(pushRef, pose.push);
+    // phones: the camera sits close on the sealed tome (the full shot leaves it small and low)
+    setPush(cameraFocus, Math.min(size.width, size.height) <= 600 ? pose.focus : 0);
     const next = { burst: q(pose.cards[0]?.light ?? 0), tome: q(pose.tome), ribbons: q(pose.ribbons), s1: q((pose.cards[1]?.light ?? 0) * 1.1), s2: q((pose.cards[2]?.light ?? 0) * 1.1) };
     if (next.burst !== fx.burst || next.tome !== fx.tome || next.ribbons !== fx.ribbons || next.s1 !== fx.s1 || next.s2 !== fx.s2) setFx(next);
   });
@@ -209,12 +215,12 @@ function Choreography(props: ChoreographyProps) {
       {/* hit box of the sealed tome (drag across it or tap it) */}
       {sealed && (
         <mesh
-          position={[pack.position.x, pack.position.y + 0.9, pack.position.z]}
+          position={[pack.position.x, pack.position.y + 0.15, pack.position.z]}
           onPointerDown={onTomeDown}
           onPointerOver={() => setHover(-1)}
           onPointerOut={() => setHover(null)}
         >
-          <boxGeometry args={[3.6, 2.2, 4]} />
+          <boxGeometry args={[3.0, 2.0, 2.2]} />
           <meshBasicMaterial transparent opacity={0} depthWrite={false} />
         </mesh>
       )}

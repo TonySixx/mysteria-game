@@ -127,4 +127,14 @@ describe('pack-opening choreography', () => {
     expect(settled.decor.map((d) => d.travel)).toEqual([1, 1]);
     expect(stagePose({ ...emptyLog(3), skipped: true }, 0, input).decor.every((d) => d.shown && d.scale === 1)).toBe(true);
   });
+
+  it('focus: close on the sealed tome, eased back as the covers burst; reduced motion cuts at the tap', () => {
+    const input = { rarities, hasBack: false, reduced: false, tear: 0 };
+    expect(stagePose(emptyLog(3), 0, input).focus).toBe(1);
+    const opened = { ...emptyLog(3), openAt: 0 };
+    expect(stagePose(opened, 0.5, input).focus).toBe(1);
+    expect(stagePose(opened, 3, input).focus).toBe(0);
+    expect(stagePose(opened, 0.01, { ...input, reduced: true }).focus).toBe(0);
+    expect(stagePose({ ...emptyLog(3), skipped: true }, 0, input).focus).toBe(0);
+  });
 });
