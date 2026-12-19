@@ -24,9 +24,11 @@ import {
 } from 'three';
 import { log } from '../../core/log';
 import type { Rarity, Side } from '../../domain/types';
+import { useQuality } from '../../quality/qualityStore';
 import { COLORS } from '../../ui/tokens';
 import { createArcaneMaterial, type ArcaneOptions } from './arcaneMaterial';
 import { createArtMaterial, type ArtMaterial, type ArtShape } from './artMaterial';
+import { downscaleTexture } from './downscaleTexture';
 import { createGlowMaterial, createShadowMaterial } from './glow';
 import { makeOutlineHull, OUTLINE_SUFFIX, OUTLINE_THICKNESS } from './outline';
 import { RAMPS, rarityRamp, type Ramp } from './palette';
@@ -104,6 +106,10 @@ function slotSide(slot: SlotName): Side | null {
 }
 
 const cache = new Map<string, Material>();
+
+/** Long side of unlit GLB face textures on the low tier (px). */
+export const UNLIT_LOW_MAX = 512;
+const lowTier = () => useQuality.getState().tier === 'low';
 const warned = new Set<string>();
 
 function cacheKey(slot: SlotName, o: SlotMaterialOptions): string {
@@ -117,6 +123,7 @@ function cacheKey(slot: SlotName, o: SlotMaterialOptions): string {
     o.vertexColors ? 'vc' : '',
     o.emissiveMask ? 'em' : '',
     spec.map !== 'ignored' && o.map ? o.map.uuid : '',
+    spec.family === 'unlit' && o.map && lowTier() ? 'lo' : '',
     color && spec.map !== 'detail' ? color.getHexString() : '',
     k.intensity ?? '',
     k.pulse ?? '',
@@ -162,22 +169,22 @@ function build(slot: SlotName, o: SlotMaterialOptions): Material {
     case 'metal': {
       if (slot === 'M_Holo') break;
       const frameRamp = o.frameByRarity ? rarityRamp(o.rarity) : RAMPS.gold;
-      const m = slot === 'M_Frame' ? { ramp: frameRamp, shine: 0.16, spec: 0.6 } : (METAL[slot] ?? { ramp: RAMPS.gold, shine: 0.1, spec: 0.6 });
+      const m = slot === 'M_Frame' ? { ramp: frameRamp, shine: 0.08, spec: 0.6 } : (METAL[slot] ?? { ramp: RAMPS.gold, shine: 0.07, spec: 0.6 });
       return createArcaneMaterial({
         ...common,
         family: 'metal',
         ramp: m.ramp,
         map, // detail: multiplies the palette colour (greyscale engraving)
         shine: clampKnob(k.shine, 0, 1, m.shine),
-        // Metals: tops stay mid (the painted streak is the highlight, the lit band only on faces
-        // square to the key); walls turned from the key (outer near wall, far inner bevel) drop
-        // into the dark bronze band.
-        bandEdges: [0.25, 0.95],
+        // Metals (soft bands, see the shader): tops (dot ≈ 0.8) mid with a little lift, bevels
+        // turned to the key lit, walls turned away dark bronze: a gradient across every bevel.
+        bandEdges: [0.45, 0.88],
         spec: m.ramp.lit,
         specStrength: m.spec,
         side: owner,
         ownerRim,
-        stageRim,
+        // The teal / magenta side light turns gold olive or pink: a hint on metals only.
+        stageRim: stageRim * 0.35,
       });
     }
     case 'gem': {
@@ -186,13 +193,12 @@ function build(slot: SlotName, o: SlotMaterialOptions): Material {
         ...common,
         family: 'gem',
         ramp,
-        // Faceted two-tone: facets split between the shadow and mid colour, few lit.
-        bandEdges: [0.3, 0.8],
+        // Per-facet shading in the shader (no bands); the ramp is shadow / body / lit facet.
         core: ramp.mid,
         edge: ramp.lit,
         // Small inner glow for depth only: board gems do not bloom in the reference.
-        glow: clampKnob(k.intensity, 0, 4, 0.15),
-        stageRim: 0.35,
+        glow: clampKnob(k.intensity, 0, 4, 0.1),
+        stageRim: 0.15,
       });
     }
     case 'crystal': {
@@ -262,7 +268,14 @@ function build(slot: SlotName, o: SlotMaterialOptions): Material {
     case 'shadow':
       return createShadowMaterial({ map: map ?? undefined });
     case 'unlit':
-      return new MeshBasicMaterial({ name: slot, color: blenderColor ?? new Color('#FFFFFF'), map, vertexColors: o.vertexColors ?? false, side: o.doubleSided ? DoubleSide : FrontSide });
+      // Low tier: GLB faces (card trims, 666×1024) at most UNLIT_LOW_MAX on the long side.
+      return new MeshBasicMaterial({
+        name: slot,
+        color: blenderColor ?? new Color('#FFFFFF'),
+        map: map && lowTier() ? downscaleTexture(map, UNLIT_LOW_MAX) : map,
+        vertexColors: o.vertexColors ?? false,
+        side: o.doubleSided ? DoubleSide : FrontSide,
+      });
     case 'cardBack':
       // Placeholder only: real backs come from src/scene/cardBacks (useCardBackMaterial).
       return new MeshBasicMaterial({ name: slot, color: map ? '#FFFFFF' : COLORS.deepViolet, map });
