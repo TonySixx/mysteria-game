@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { RouteTable, routeTable, setRouteTable, useLocation } from '../../app/router';
 import { setServices } from '../../data';
 import type { PlayerChallenge } from '../../data/types';
 import { useSettings } from '../../settings/settingsStore';
@@ -32,6 +33,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setRouteTable(null);
   setServices(null);
   setGameSessionOverride(null);
   useWelcomeNote.getState().setNote(null);
@@ -74,8 +76,16 @@ describe('HomeScreen', () => {
     expect(await screen.findByRole('button', { name: 'Challenges: 2 rewards to claim' })).toBeInTheDocument();
   });
 
+  it('opens a registered destination', () => {
+    install();
+    render(<HomeScreen />);
+    fireEvent.click(screen.getByRole('button', { name: 'Deck Builder' }));
+    expect(useLocation.getState().pathname).toBe('/decks');
+  });
+
   it('explains a destination that is not available yet instead of failing', async () => {
     install();
+    setRouteTable(new RouteTable(routeTable().all().filter((route) => route.id !== 'decks.list')));
     render(<HomeScreen />);
     fireEvent.click(screen.getByRole('button', { name: 'Deck Builder' }));
     await waitFor(() => expect(useToasts.getState().items.map((t) => t.message)).toContain('This part of Mysteria is not available yet.'));
