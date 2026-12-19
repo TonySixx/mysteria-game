@@ -1,32 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useStore } from 'zustand';
-import type { MatchController } from '../../match/MatchController';
-import { createMatchController } from '../../match/react/createMatch';
+import { useMatchAudio } from '../../audio/react';
 import { MatchContext } from '../../match/react/matchContext';
-import { MockGameConnection } from '../../net/MockGameConnection';
 import { MatchScene } from '../../scene/board/MatchScene';
 import { CanvasHost } from '../../scene/canvas/CanvasHost';
 import { prefersReducedMotion, useSettings } from '../../settings/settingsStore';
 import { SCRIPTS as BASE_SCRIPTS } from '../scripts';
 import { BOARD_SCENARIOS } from './scenarios';
 import { initiallyOpenPanels, PANELS } from './panels';
+import { SessionHolder, type Session } from './session';
 import styles from './PlaygroundScreen.module.css';
 
 const SCRIPTS = [...BASE_SCRIPTS, ...BOARD_SCENARIOS];
 const findScript = (id: string | null | undefined) => SCRIPTS.find((s) => s.id === id) ?? SCRIPTS[0];
-
-interface Session {
-  connection: MockGameConnection;
-  controller: MatchController;
-}
-
-function createSession(scriptId: string | null, delayScale: number): Session {
-  const script = (scriptId && findScript(scriptId)) || SCRIPTS[0];
-  const connection = new MockGameConnection(script, { loop: true, delayScale });
-  // Effect timings injected (WP-MATCH createMatchController).
-  const controller = createMatchController({ connection });
-  return { connection, controller };
-}
 
 /**
  * Dev playground (`?v2=1&dev=playground[&script=<id>]`, sandbox builds only): replays a scripted
@@ -34,10 +20,28 @@ function createSession(scriptId: string | null, delayScale: number): Session {
  * board pieces and VFX in isolation (WP-BOARD, WP-VFX-*), and as the target of visual checks.
  */
 export default function PlaygroundScreen() {
+  const [holder, setHolder] = useState(() => new SessionHolder(findScript(new URLSearchParams(window.location.search).get('script')), 1));
+  const session = useSyncExternalStore(holder.subscribe, holder.get);
+  useEffect(() => {
+    holder.acquire();
+    return () => holder.release();
+  }, [holder]);
+  useMatchAudio(session?.controller ?? null);
+  if (!session) return null;
+  return <PlaygroundView key={holder.script.id + holder.delayScale} session={session} scriptId={holder.script.id} delayScale={holder.delayScale} restart={(id, scale) => setHolder(new SessionHolder(findScript(id), scale))} />;
+}
+
+interface PlaygroundViewProps {
+  session: Session;
+  scriptId: string;
+  delayScale: number;
+  restart: (scriptId: string, delayScale: number) => void;
+}
+
+function PlaygroundView({ session, scriptId: initialScript, delayScale: initialScale, restart: newSession }: PlaygroundViewProps) {
   const params = new URLSearchParams(window.location.search);
-  const [scriptId, setScriptId] = useState(params.get('script') ?? SCRIPTS[0]?.id ?? '');
-  const [delayScale, setDelayScale] = useState(1);
-  const [session, setSession] = useState(() => createSession(scriptId, delayScale));
+  const [scriptId, setScriptId] = useState(initialScript);
+  const [delayScale, setDelayScale] = useState(initialScale);
   const [paused, setPaused] = useState(false);
   const [timeScale, setTimeScale] = useState(() => Number(params.get('timeScale') ?? 1) || 1);
   const [collapsed, setCollapsed] = useState(params.get('ui') === '0');
@@ -48,11 +52,6 @@ export default function PlaygroundScreen() {
   const desyncs = useStore(session.controller.store, (s) => s.desyncs);
   const turn = useStore(session.controller.store, (s) => s.presented.turn);
   const active = useStore(session.controller.store, (s) => s.presented.activeSide);
-
-  useEffect(() => {
-    session.connection.start();
-    return () => session.controller.dispose();
-  }, [session]);
 
   useEffect(() => {
     session.controller.setReducedMotion(reducedMotion);
@@ -70,7 +69,7 @@ export default function PlaygroundScreen() {
 
   const restart = (id = scriptId, scale = delayScale) => {
     setPaused(false);
-    setSession(createSession(id, scale));
+    newSession(id, scale);
   };
 
   return (

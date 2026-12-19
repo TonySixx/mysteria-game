@@ -1,4 +1,5 @@
 import { useFrame } from '@react-three/fiber';
+import { idPhase } from '../shared/hash';
 import { memo, useEffect, useMemo, useRef } from 'react';
 import { AdditiveBlending, BufferAttribute, Color, InstancedBufferAttribute, InstancedBufferGeometry, ShaderMaterial, Vector3, type Mesh } from 'three';
 import type { GameSnapshot } from '../../../domain/snapshot';
@@ -201,7 +202,7 @@ function SideLines({ side, ids, active, colorBlind }: { side: Side; ids: string;
         else s.pulses.set(id, next);
         pulse = next;
       }
-      params.setXYZW(n, 0.075, s.intensity, pulse, (id.charCodeAt(0) % 13) / 13);
+      params.setXYZW(n, 0.075, s.intensity, pulse, idPhase(id));
       n += 1;
     }
     g.instanceCount = n;
