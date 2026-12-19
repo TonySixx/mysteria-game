@@ -41,6 +41,10 @@ function fromServerCode(code: string): Mapped | null {
       return ['legalAcceptanceRequired'];
     case 'unknown_pack':
       return ['notFound', 'This card pack is not available any more.'];
+    case 'pack_unavailable':
+      return ['unavailable', 'This card pack cannot be opened right now. No gold was taken.'];
+    case 'gold_limit':
+      return ['conflict', 'Your gold balance is already at the maximum.'];
     case 'not_enough_gold':
       return ['insufficientGold'];
     case 'unknown_challenge':
