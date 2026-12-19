@@ -1,10 +1,10 @@
-"""Physical cards: one GLB per rarity and card type, plus the generic card.
+"""Physical cards: one GLB per rarity and card type (the generic card is the common unit).
 
     blender -b --factory-startup -P tools/blender/pieces/make_card.py -- --out src/assets/models/pieces/
 
 Outputs (ids in src/scene/assets/sets/pieces.ts):
   card-<rarity>-<type>.glb   pieces.card.<rarity>.<type>   rarity: common…legendary, type: unit|spell|secret
-  card.glb                   pieces.card                   = common unit (opponent hand, draws, backs)
+                             pieces.card = alias of card-common-unit.glb (opponent hand, draws, backs)
 
 Contract (ARCHITECTURE §6.1/§6.3, card-back agreement with WP-ASSET-CARDBACKS):
 * CARD 1.5 × 2.1 × 0.03, corner radius 0.09, pivot at the geometric centre of the slab.
@@ -12,12 +12,17 @@ Contract (ARCHITECTURE §6.1/§6.3, card-back agreement with WP-ASSET-CARDBACKS)
 * `card__back`: its own node, one primitive, slot `M_CardBack`; UV0 spans 0..1 over the full
   1.5 × 2.1 back rectangle, upright and not mirrored when you look at the back with the card's
   top up (u to the viewer's right, v up). The rounded corners clip the texture.
-* Front relief (frame, banner, gems) rises up to ~0.05 in front of the slab face; ornaments of
-  the higher rarities stick out of the outline (legendary dragon crest ~0.38 above the top).
+* Front relief (frame, banner, gems) rises up to ~0.06 in front of the slab face. The mana gem
+  overlaps the top-left corner, stat gems the bottom corners, a pendant under the rarity gem the
+  bottom edge; higher rarities add a top ornament (legendary dragon crest ~0.3 above the top).
+  Ornaments are balanced so the bounding-box centre stays on the slab centre (pivot rule).
+* Nodes (prefix `card` in every file): card__body (+ outline), card__panel, card__back,
+  card__art, card__banner (+ outline), card__gemMana, card__gemAttack, card__gemHealth,
+  card__gemRarity; anchors manaGem, attackGem, healthGem (units), rarityGem, name, art, text, fx.
 
 Look (references/C/pack-opening.png): rarity frame (M_Frame, recoloured at runtime: stone-silver
 common, blue-steel rare, gold legendary), art window (M_Art, UV 0..1), parchment name ribbon
-(M_Parchment), stone lower panel (M_Stone), blue mana gem top-left, amber attack gem bottom-left,
+(M_Parchment), recessed lower panel (M_Frame darkened by COLOR_0), blue mana gem top-left, amber attack gem bottom-left,
 ruby health gem bottom-right (units only), rarity gem bottom centre. Spells get an arched art
 window, secrets an arched window and a violet eye sigil. Names, numbers and text are rendered by
 the game on the anchors: manaGem, attackGem, healthGem, rarityGem, name, art, text, fx.
@@ -33,6 +38,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import pieces_lib as L  # noqa: E402
 
+# Designed at the nominal CARD size; `L.fit` scales the result to CARD in dimensions.ts.
 W, HGT, T, CR = 1.5, 2.1, 0.03, 0.09
 HW, HH, HT = W / 2, HGT / 2, T / 2
 WIN_INSET = 0.13
@@ -51,7 +57,7 @@ GOLD = "M_Gold"
 # Front face of the slab at z = +HT, back face at z = -HT. `stand_up` turns it to face -Y.
 
 
-def outline_card(inset=0.0, seg=4):
+def outline_card(inset=0.0, seg=3):
     return L.rounded_rect(W - 2 * inset, HGT - 2 * inset, max(0.004, CR - inset), seg)
 
 
@@ -125,27 +131,27 @@ def build_art(kind: str):
 
 
 def build_panel(mb: L.MeshBuilder):
-    """Stone plate under the ribbon: a small grid so COLOR_0 can paint AO under the ribbon and
-    darker edges (the runtime M_Stone ramp does the rest)."""
-    L.slot("M_Stone")
+    """Recessed plate under the ribbon. Like the reference it is the frame's own stone in the
+    rarity colour, darkened: M_Frame × COLOR_0 (≈0.5), with AO under the ribbon."""
+    L.slot(FRAME)
     x0, x1 = -HW + WIN_INSET, HW - WIN_INSET
     y0, y1 = PANEL_BOTTOM - 0.005, ART_BOTTOM - 0.05
     z = HT - 0.001
-    nx, ny = 6, 4
+    nx, ny = 4, 3
     grid = [[mb.vert((x0 + (x1 - x0) * i / nx, y0 + (y1 - y0) * j / ny, z)) for i in range(nx + 1)] for j in range(ny + 1)]
 
     def shade(i, j):
         u, v = i / nx, j / ny
         edge = min(u, 1 - u, v, 1 - v)
-        s = 0.62 + 0.38 * min(1.0, edge * 5)
-        s *= 1.0 - 0.35 * max(0.0, v - 0.6) / 0.4  # ribbon shadow at the top
-        return (s * 0.92, s * 0.92, s)
+        k = 0.36 + 0.18 * min(1.0, edge * 4)
+        k *= 1.0 - 0.3 * max(0.0, v - 0.6) / 0.4  # ribbon shadow at the top
+        return (k, k, k * 1.04)
 
     for j in range(ny):
         for i in range(nx):
             vs = [grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]]
             cs = [shade(i, j), shade(i + 1, j), shade(i + 1, j + 1), shade(i, j + 1)]
-            mb.face(vs, "M_Stone", cols=cs, smooth=True)
+            mb.face(vs, FRAME, cols=cs, smooth=True)
 
 
 def arch_fillets(mb: L.MeshBuilder):
@@ -330,13 +336,13 @@ def build_ornaments(rarity: str, mb_frame: L.MeshBuilder, mb_gem: L.MeshBuilder)
         side_spikes(mb_frame, 2, 0.07, [0.45, 0.1], GOLD)
         return (0.0, top_y + 0.02, HT + 0.032)
     # legendary: dragon crest on top, spikes along the sides, pointed flare at the bottom
-    crest = L.ensure_cw([(x, top_y - 0.03 + y) for x, y in DRAGON])
+    crest = L.ensure_cw([(x * 0.95, top_y - 0.1 + y * 0.92) for x, y in DRAGON])
     L.relief(mb_frame, crest, z0=HT - 0.01, z1=HT + 0.022, ridge=0.012, inset=0.026, mat=GOLD, bevel=0.01)
     # the dragon's eye: a small rarity gem
     eye = L.polygon_regular(6, 0.028, 0.0, sx=1.3, sy=0.8)
-    L.faceted_gem(mb_gem, eye, z0=HT + 0.03, girdle=0.004, height=0.016, mat="M_Gem_Rarity", center=(DRAGON_EYE[0], top_y - 0.03 + DRAGON_EYE[1]), table=0.4, star=0.85)
+    L.faceted_gem(mb_gem, eye, z0=HT + 0.03, girdle=0.004, height=0.016, mat="M_Gem_Rarity", center=(DRAGON_EYE[0] * 0.95, top_y - 0.1 + DRAGON_EYE[1] * 0.92), table=0.4, star=0.85)
     side_spikes(mb_frame, 4, 0.085, [0.72, 0.42, 0.12, -0.6], GOLD)
-    flare = [(0.0, -HH - 0.16), (0.13, -HH - 0.02), (0.2, -HH + 0.05), (0.0, -HH + 0.12), (-0.2, -HH + 0.05), (-0.13, -HH - 0.02)]
+    flare = [(0.0, -HH - 0.22), (0.12, -HH - 0.06), (0.24, -HH + 0.02), (0.1, -HH + 0.08), (0.0, -HH + 0.2), (-0.1, -HH + 0.08), (-0.24, -HH + 0.02), (-0.12, -HH - 0.06)]
     L.relief(mb_frame, L.ensure_cw(flare), z0=HT - 0.012, z1=HT + 0.012, ridge=0.008, inset=0.02, mat=GOLD, bevel=0.006)
     return None
 
@@ -392,7 +398,12 @@ def build_card(rarity: str, ctype: str):
     if ctype == "unit":
         anchors["attackGem"] = gem(gems["Attack"], body, octagon(0.19), (-HW + 0.15, -HH + 0.13), "M_Gem_Attack", z0=HT, top=HT + 0.058)
         anchors["healthGem"] = gem(gems["Health"], body, octagon(0.19), (HW - 0.15, -HH + 0.13), "M_Gem_Health", z0=HT, top=HT + 0.058)
-    rg_y = -HH + 0.15 if rarity != "legendary" else -HH + 0.1
+    rg_y = -HH + 0.1
+    if rarity != "legendary":
+        # pendant plate under the rarity gem, over the bottom edge (legendary has its flare)
+        drop = 0.14 if rarity == "epic" else 0.1
+        pend = [(0.0, -HH - drop), (0.15, -HH + 0.03), (0.0, -HH + 0.2), (-0.15, -HH + 0.03)]
+        L.relief(body, L.ensure_cw(pend), z0=HT - 0.012, z1=HT + 0.01, ridge=0.0, inset=0.0, mat=FRAME, bevel=0.008)
     anchors["rarityGem"] = gem(gems["Rarity"], body, L.polygon_regular(4, 0.09, 0.0, sx=0.85, sy=1.15), (0.0, rg_y), "M_Gem_Rarity", z0=HT, top=HT + 0.04, bezel_w=0.022)
     accent = build_ornaments(rarity, body, gems["Rarity"])
     if accent is not None:
@@ -403,13 +414,6 @@ def build_card(rarity: str, ctype: str):
             objs.append(mb.to_object(sharp_angle=math.radians(10)))
         else:
             mb.bm.free()
-    # outline hull: the slab silhouette, welded, smooth normals, no material
-    hull = L.MeshBuilder("card__body__outline", colors=False)
-    o = outline_card(0.003, seg=3)
-    vl = L.loft(hull, [[(x, y, -HT + 0.002) for x, y in o], [(x, y, HT + 0.004) for x, y in o]], [None], smooth=True)
-    L.cap(hull, vl[0], None)
-    L.cap(hull, vl[1], None, flip=True)
-    objs.append(hull.to_object(sharp_angle=math.pi))
     # anchors (lying coordinates; stand_up turns them with the meshes)
     a_objs = [L.anchor(k, v) for k, v in anchors.items()]
     a_objs.append(L.anchor("name", (0.0, BANNER_Z - 0.012, HT + 0.036)))
@@ -418,20 +422,21 @@ def build_card(rarity: str, ctype: str):
     a_objs.append(L.anchor("fx", (0.0, 0.0, HT)))
     all_objs = objs + a_objs
     L.stand_up(all_objs)
-    return all_objs
+    c = L.dims()["CARD"]
+    return L.fit(all_objs, (c["width"] / W, c["thickness"] / T, c["height"] / HGT))
 
 
 def main():
-    args = L.parse_args()
+    args = L.parse_args(__file__)
     jobs = [(r, t, f"card-{r}-{t}") for r in RARITIES for t in TYPES]
-    jobs.append(("common", "unit", "card"))
     for rarity, ctype, name in jobs:
         if not L.wanted(args, name):
             continue
         L.reset_scene()
         objs = build_card(rarity, ctype)
         L.triangulate_all(objs)
-        L.export_glb(os.path.join(args.out, f"{name}.glb"), objs, budget=1500)
+        anchors = ["manaGem", "rarityGem", "name", "art", "text", "fx"] + (["attackGem", "healthGem"] if ctype == "unit" else [])
+        L.export_asset(args, name, "card", objs, node_prefix="card", outline=("body", "banner"), anchors=anchors)
 
 
 if __name__ == "__main__":

@@ -6,15 +6,18 @@ Outputs (ids in src/scene/assets/sets/pieces.ts):
   token-common.glb … token-legendary.glb   pieces.token.<rarity>   (pieces.token = common)
   token-taunt.glb                           pieces.token.taunt      (add-on under any token)
 
-Contract (ARCHITECTURE §6.1, §9): diameter 1.6, body height 0.22, pivot at the base centre,
-face up. The bottom of the face (attack/health gems) points at the local player (world +Z,
-Blender -Y). Gem crowns rise to ~0.26 so the numbers sit proud of the rim, as in the reference.
+Contract (ARCHITECTURE §6.1, §9): diameter TOKEN.diameter, body height TOKEN.height (read from
+src/scene/layout/dimensions.ts; the model is designed at 1.6 × 0.22 and scaled to the current
+numbers), pivot at the base centre, face up. The bottom of the face (attack/health gems) points
+at the local player (world +Z, Blender -Y). Gem crowns rise to ~0.29 so the numbers sit proud of
+the rim, as in the reference. No shadow and no rune ring: WP-BOARD renders both under the token.
 
-Nodes: token__frame (M_Frame band recoloured by rarity at runtime, M_Gold lip/bezels/ornaments),
-token__art (M_Art, UV0 = art square, the window is the inscribed circle), token__gemAttack,
-token__gemHealth, token__gemRarity, token__frame__outline (hull, no material), token__shadow
-(M_Shadow quad, keep it on the table), anchors anchor__attackGem, anchor__healthGem, anchor__art,
-anchor__fx, anchor__rarity.
+Nodes (node prefix `token` in every rarity file): token__frame (M_Frame band recoloured by rarity
+at runtime, M_Gold lip/bezels/rivets/wing feathers), token__frame__outline (hull baked by the
+pipeline), token__art (M_Art, UV0 = art square, the window is the inscribed circle),
+token__gemAttack, token__gemHealth, token__gemRarity; anchors anchor__attackGem,
+anchor__healthGem (centres of the gem crowns), anchor__art, anchor__fx (top of the body),
+anchor__rarity. Taunt add-on: token__taunt (+ outline), base pivot, sits under the seal.
 """
 
 from __future__ import annotations
@@ -27,8 +30,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import pieces_lib as L  # noqa: E402
 
-R = 0.8  # TOKEN.diameter / 2
-H = 0.22  # TOKEN.height
+# Designed at the nominal size; `L.fit` scales the result to TOKEN in dimensions.ts.
+R = 0.8
+H = 0.22
 ART_R = 0.655
 ART_Z = 0.17
 GEM_RADIUS = 0.70  # distance of the gem centres from the token centre
@@ -180,25 +184,6 @@ def build_ornament(kind: str, mb_frame: L.MeshBuilder, mb_gem: L.MeshBuilder):
 # --------------------------------------------------------------------------------------------
 
 
-def build_outline(extra_centers, extra_r=0.2, name="token__frame__outline"):
-    mb = L.MeshBuilder(name, colors=False)
-    hull = [(0.0, 0.004), (0.785, 0.006), (0.797, 0.08), (0.782, 0.165), (0.72, 0.212), (0.0, 0.17)]
-    L.lathe(mb, hull, [None] * (len(hull) - 1), 32, smooth=True)
-    for c in extra_centers:
-        gh = [(0.0, 0.03), (extra_r, 0.032), (extra_r, 0.2), (0.0, 0.255)]
-        L.lathe(mb, gh, [None] * (len(gh) - 1), 10, smooth=True, center=c)
-    return mb.to_object(sharp_angle=math.pi)
-
-
-def build_shadow(name="token__shadow", radius=1.02):
-    mb = L.MeshBuilder(name, colors=False)
-    L.slot("M_Shadow")
-    z = 0.003
-    pts = [(-radius, -radius, z), (radius, -radius, z), (radius, radius, z), (-radius, radius, z)]
-    mb.poly(pts, "M_Shadow", uvs=[(0, 0), (1, 0), (1, 1), (0, 1)])
-    return mb.to_object()
-
-
 # --------------------------------------------------------------------------------------------
 # Assemble
 # --------------------------------------------------------------------------------------------
@@ -218,13 +203,17 @@ def build_token(rarity: str):
     objs = [frame.to_object(), build_art()]
     for mb in gems_mb.values():
         objs.append(mb.to_object(sharp_angle=math.radians(10)))
-    objs.append(build_outline([(ax, ay), (hx, hy)]))
     objs.append(L.anchor("attackGem", (ax, ay, GEM_TOP + 0.004)))
     objs.append(L.anchor("healthGem", (hx, hy, GEM_TOP + 0.004)))
     objs.append(L.anchor("art", (0.0, 0.0, ART_Z)))
     objs.append(L.anchor("fx", (0.0, 0.0, H)))
     objs.append(L.anchor("rarity", rarity_c))
-    return objs
+    return fit_token(objs)
+
+
+def fit_token(objs):
+    t = L.dims()["TOKEN"]
+    return L.fit(objs, (t["diameter"] / (2 * R), t["diameter"] / (2 * R), t["height"] / H))
 
 
 # Taunt: heavy heater shield under the seal; its top corners, flanks and point show around it.
@@ -265,29 +254,23 @@ def build_taunt():
     L.loft(mb, loops, [GOLD] * 3, cols=[(0.55, 0.45, 0.35), (1, 1, 1), (0.9, 0.85, 0.75), (0.45, 0.38, 0.3)])
     for (x, y) in [(0.74, 0.93), (-0.74, 0.93), (0.0, -0.96), (0.8, 0.1), (-0.8, 0.1)]:
         L.faceted_gem(mb, L.polygon_regular(6, 0.045), z0=0.12, girdle=0.01, height=0.06, mat=GOLD, center=(x, y), table=0.3, star=0.8, base_col=(0.7, 0.62, 0.5))
-    obj = mb.to_object()
-    hull = L.MeshBuilder("token__taunt__outline", colors=False)
-    sh = L.polygon_offset(outline, -0.006)
-    vl = L.loft(hull, [[(x, y, 0.004) for x, y in sh], [(x, y, 0.14) for x, y in sh]], [None], smooth=True)
-    L.cap(hull, vl[1], None, flip=True)
-    hobj = hull.to_object(sharp_angle=math.pi)
-    return [obj, hobj]
+    return fit_token([mb.to_object()])
 
 
 def main():
-    args = L.parse_args()
+    args = L.parse_args(__file__)
     for rarity in RARITIES:
         if not L.wanted(args, f"token-{rarity}"):
             continue
         L.reset_scene()
         objs = build_token(rarity)
         L.triangulate_all(objs)
-        L.export_glb(os.path.join(args.out, f"token-{rarity}.glb"), objs, budget=3000)
+        L.export_asset(args, f"token-{rarity}", "token", objs, node_prefix="token", outline=("frame",), anchors=("rarity",))
     if L.wanted(args, "token-taunt"):
         L.reset_scene()
         objs = build_taunt()
         L.triangulate_all(objs)
-        L.export_glb(os.path.join(args.out, "token-taunt.glb"), objs, budget=1000)
+        L.export_asset(args, "token-taunt", "overlay", objs, node_prefix="token", outline=("taunt",), triangles=1000)
 
 
 if __name__ == "__main__":

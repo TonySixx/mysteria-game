@@ -22,15 +22,25 @@ Conventions (docs/ARCHITECTURE.md §6.1 and §9):
 
 from __future__ import annotations
 
+import copy
 import math
 import os
 import random
 import sys
-from dataclasses import dataclass, field
+
+import re
+from pathlib import Path
 
 import bmesh
 import bpy
 from mathutils import Matrix, Vector
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # tools/blender
+from _lib import Asset  # noqa: E402
+from _lib import materials as lib_materials  # noqa: E402
+from _lib import scene as lib_scene  # noqa: E402
+
+REPO = Path(__file__).resolve().parents[3]
 
 TAU = math.tau
 
@@ -100,43 +110,38 @@ def smoothstep(e0, e1, x):
 # --------------------------------------------------------------------------------------------
 
 
-@dataclass
-class Args:
-    out: str
-    only: list[str] = field(default_factory=list)
+def parse_args(script_file: str):
+    """Shared pipeline arguments (`--out`, `--only`, `--report`, `--keep-going`), docs/ASSETS.md §1."""
+    args = lib_scene.parse_args(script_file)
+    args.out.mkdir(parents=True, exist_ok=True)
+    return args
 
 
-def parse_args() -> Args:
-    argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
-    out = None
-    only: list[str] = []
-    i = 0
-    while i < len(argv):
-        if argv[i] == "--out" and i + 1 < len(argv):
-            out = argv[i + 1]
-            i += 2
-        elif argv[i] == "--only" and i + 1 < len(argv):
-            only.extend(argv[i + 1].split(","))
-            i += 2
-        else:
-            # Positional output dir is accepted too (pipeline convention may pass it bare).
-            if out is None and not argv[i].startswith("--"):
-                out = argv[i]
-            i += 1
-    if out is None:
-        here = os.path.dirname(os.path.abspath(__file__))
-        out = os.path.normpath(os.path.join(here, "..", "..", "..", "src", "assets", "models", "pieces"))
-    os.makedirs(out, exist_ok=True)
-    return Args(out=out, only=only)
-
-
-def wanted(args: Args, name: str) -> bool:
-    return not args.only or any(name == o or name.startswith(o) for o in args.only)
+def wanted(args, name: str) -> bool:
+    only = getattr(args, "only", None)
+    return not only or any(name == o or name.startswith(o) for o in only)
 
 
 def reset_scene() -> None:
-    bpy.ops.wm.read_factory_settings(use_empty=True)
+    lib_scene.reset()
     random.seed(1234)
+
+
+_DIMS: dict | None = None
+
+
+def dims() -> dict:
+    """Numbers from src/scene/layout/dimensions.ts (the single source; never hardcode them):
+    dims()["TOKEN"]["diameter"] -> 1.6."""
+    global _DIMS
+    if _DIMS is None:
+        text = (REPO / "src" / "scene" / "layout" / "dimensions.ts").read_text(encoding="utf-8")
+        out: dict = {}
+        for m in re.finditer(r"export const (\w+) = \{(.*?)\} as const;", text, re.S):
+            body = re.sub(r"/\*.*?\*/", "", m.group(2), flags=re.S)
+            out[m.group(1)] = {k: float(v) for k, v in re.findall(r"(\w+):\s*(-?[\d.]+)", body)}
+        _DIMS = out
+    return _DIMS
 
 
 # --------------------------------------------------------------------------------------------
@@ -155,27 +160,22 @@ def material(
     alpha: float | None = None,
     double_sided: bool = False,
 ) -> bpy.types.Material:
-    """A glTF-exportable slot material. Base colour factor only (no texture) unless one is set later."""
-    mat = bpy.data.materials.get(name)
-    if mat is None:
-        mat = bpy.data.materials.new(name)
-    if mat.node_tree is None:
-        mat.use_nodes = True
-    bsdf = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
-    rgb = hex_rgb(color) if isinstance(color, str) else color
-    bsdf.inputs["Base Color"].default_value = (*rgb, 1.0)
-    bsdf.inputs["Metallic"].default_value = metallic
-    bsdf.inputs["Roughness"].default_value = roughness
+    """Slot material through the shared pipeline (`_lib.materials.slot`, name-checked against
+    src/scene/materials/slots.ts). Palette keys or sRGB hex are converted to linear."""
+    rgb = hex_rgb(color) if isinstance(color, str) else tuple(color)
+    em = None
     if emissive is not None:
-        e = hex_rgb(emissive) if isinstance(emissive, str) else emissive
-        bsdf.inputs["Emission Color"].default_value = (*e, 1.0)
-        bsdf.inputs["Emission Strength"].default_value = emissive_strength
-    if alpha is not None:
-        bsdf.inputs["Alpha"].default_value = alpha
-        if hasattr(mat, "surface_render_method"):
-            mat.surface_render_method = "BLENDED"
-    mat.use_backface_culling = not double_sided
-    return mat
+        em = (*(hex_rgb(emissive) if isinstance(emissive, str) else tuple(emissive)), 1.0)
+    return lib_materials.slot(
+        name,
+        (*rgb[:3], 1.0),
+        roughness=roughness,
+        metallic=metallic,
+        emissive=em,
+        emissive_strength=emissive_strength if emissive is not None else 1.0,
+        alpha=1.0 if alpha is None else alpha,
+        double_sided=double_sided,
+    )
 
 
 # Default Blender look per runtime slot (src/scene/materials/slots.ts). For 'detail' and
@@ -208,22 +208,28 @@ CRYSTAL_HEX = {
 }
 
 
-def slot(name: str, **extras) -> str:
+def slot(name: str, color=None, **extras) -> str:
     """Create (once) the slot material `name` with its default look; returns the name.
 
     `extras` become material custom properties (glTF extras): intensity, pulse, speed, shine.
     """
     mat = bpy.data.materials.get(name)
+    base = name.split(".")[0]
     if mat is None:
-        if name in SLOT_DEFAULTS:
-            mat = material(name, **SLOT_DEFAULTS[name])
-        elif name.startswith(("M_Crystal_", "M_Emissive_")):
-            hexc = CRYSTAL_HEX[name.split("_")[-1]]
+        if base in SLOT_DEFAULTS:
+            spec = dict(SLOT_DEFAULTS[base])
+            if color is not None:
+                spec["color"] = color
+            mat = material(name, **spec)
+        elif base.startswith(("M_Crystal_", "M_Emissive_")):
+            hexc = color or CRYSTAL_HEX[base.split("_")[-1]]
             mat = material(name, hexc, roughness=0.1, emissive=hexc, emissive_strength=1.0)
         else:
             raise SystemExit(f"unknown slot {name}")
     for k, v in extras.items():
-        mat[k] = v
+        if k not in lib_materials.SLOT_EXTRAS:
+            raise SystemExit(f"slot {name}: unknown extras key {k!r} (allowed: {lib_materials.SLOT_EXTRAS})")
+        mat[k] = float(v)
     return name
 
 
@@ -621,50 +627,42 @@ def triangulate_all(objects) -> None:
         bm.free()
 
 
-def export_glb(path: str, objects, *, budget: int | None = None) -> int:
-    """Export exactly `objects` (and their children) as a self-contained GLB; returns triangles."""
-    for o in bpy.context.scene.objects:
-        o.select_set(False)
-    sel = set()
+def export_asset(args, name: str, category: str, objects, *, node_prefix: str, outline=(), triangles: int | None = None,
+                 anchors=(), outline_decimate: float = 1.0):
+    """Exports `objects` as `<args.out>/<name>.glb` through the shared pipeline (`_lib.Asset`):
+    slot/anchor/budget validation, pipeline metadata, baked outline hulls.
 
-    def add(o):
-        sel.add(o)
-        for c in o.children:
-            add(c)
-
-    for o in objects:
-        add(o)
-    for o in sel:
-        o.select_set(True)
-    # Budgets count render triangles; outline hulls are reported separately and may not exceed
-    # the render triangles (same rule as tools/blender/_lib and `npm run assets:check`).
-    hulls = [o for o in sel if o.name.split(".")[0].endswith("__outline")]
-    hull_tris = triangles(hulls)
-    tris = triangles(sel) - hull_tris
-    if budget is not None and tris > budget:
-        raise SystemExit(f"{os.path.basename(path)}: {tris} triangles exceed the budget of {budget}")
-    if hull_tris > tris:
-        raise SystemExit(f"{os.path.basename(path)}: outline hulls ({hull_tris}) exceed the render triangles ({tris})")
-    bpy.ops.export_scene.gltf(
-        filepath=path,
-        export_format="GLB",
-        use_selection=True,
-        export_yup=True,
-        export_apply=True,
-        export_texcoords=True,
-        export_normals=True,
-        export_materials="EXPORT",
-        export_vertex_color="ACTIVE",
-        export_active_vertex_color_when_no_material=True,
-        export_image_format="AUTO",
-        export_cameras=False,
-        export_lights=False,
-        export_animations=False,
-        export_extras=True,
-        export_draco_mesh_compression_enable=False,
-    )
-    print(f"[pieces] wrote {path} ({tris} triangles{'' if budget is None else f' / budget {budget}'}, outline {hull_tris})")
-    return tris
+    Mesh objects are named `<node_prefix>__<part>` while modelling; empties `anchor__<name>`.
+    `outline` = parts that get a hull (`<prefix>__<part>__outline`: welded, averaged normals, no
+    material; docs/ASSETS.md §9)."""
+    if not wanted(args, name):
+        return None
+    asset = Asset(name, category, node_prefix=node_prefix, triangles=triangles, anchors=anchors)
+    anchor_specs = []
+    for obj in objects:
+        base = obj.name.split(".")[0]
+        if obj.type == "EMPTY":
+            if not base.startswith("anchor__"):
+                raise SystemExit(f"{name}: empty '{obj.name}' is not an anchor")
+            rot = tuple(math.degrees(a) for a in obj.rotation_euler)
+            anchor_specs.append((base[len("anchor__"):], tuple(obj.matrix_world.translation), rot))
+            continue
+        if base.endswith("__outline"):
+            raise SystemExit(f"{name}: hand-built hull '{obj.name}' - pass the part in `outline=` instead")
+        prefix, _, part = base.partition("__")
+        if prefix != node_prefix or not part:
+            raise SystemExit(f"{name}: mesh '{obj.name}' must be named {node_prefix}__<part>")
+        asset.add(part, obj, None, outline=part in outline, outline_decimate=outline_decimate)
+    for o in [o for o in objects if o.type == "EMPTY"]:
+        bpy.data.objects.remove(o, do_unlink=True)
+    for anchor_name, loc, rot in anchor_specs:
+        asset.anchor(anchor_name, loc, rot)
+    run = copy.copy(args)
+    run.only = None  # `wanted` already filtered (prefix match); Asset.export matches exact names
+    path = asset.export(run)
+    render, hull = asset.triangles()
+    print(f"[pieces] {name}: {render} triangles (budget {asset.budget}), outline {hull}")
+    return path
 
 
 def link_new_collection(name: str):
@@ -756,3 +754,17 @@ def stand_up(objs) -> None:
             transform_object(o, m)
         else:
             o.location = m @ o.location
+
+
+def fit(objs, scale):
+    """Scale a model built at its nominal size to the numbers in dimensions.ts (no-op at 1)."""
+    sx, sy, sz = scale
+    if max(abs(sx - 1), abs(sy - 1), abs(sz - 1)) < 1e-9:
+        return objs
+    m = Matrix.Diagonal((sx, sy, sz, 1.0))
+    for o in objs:
+        if o.type == "MESH":
+            transform_object(o, m)
+        else:
+            o.location = m @ o.location
+    return objs
