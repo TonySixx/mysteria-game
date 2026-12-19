@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { SIDES } from '../../domain/types';
 import { useMatch, useMatchState } from '../../match/react/matchContext';
-import { highlightedTargets } from '../../match/interaction/machine';
+import { selectHighlights } from '../../match/selectors';
 import { VfxLayer } from '../../vfx/runtime/VfxLayer';
 import { CameraRig } from '../camera/CameraRig';
 import { FrameDriver } from '../canvas/FrameDriver';
@@ -20,9 +20,9 @@ import { PlaceholderToken } from './PlaceholderToken';
 export function PlaceholderMatchScene({ reducedMotion = false }: { reducedMotion?: boolean }) {
   const controller = useMatch();
   const presented = useMatchState((s) => s.presented);
-  const interaction = useMatchState((s) => s.interaction);
+  const highlights = useMatchState(selectHighlights);
   const onFrame = useCallback((dt: number) => controller.tick(dt), [controller]);
-  const lit = new Set(highlightedTargets(interaction).map((t) => (t.kind === 'hero' ? `hero:${t.side}` : t.id)));
+  const lit = new Set(highlights.valid.map((t) => (t.kind === 'hero' ? `hero:${t.side}` : t.id)));
 
   return (
     <>
