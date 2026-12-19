@@ -628,7 +628,7 @@ def triangulate_all(objects) -> None:
 
 
 def export_asset(args, name: str, category: str, objects, *, node_prefix: str, outline=(), triangles: int | None = None,
-                 anchors=(), outline_decimate: float = 1.0):
+                 anchors=(), outline_decimate: float = 1.0, keep_transform: bool = False):
     """Exports `objects` as `<args.out>/<name>.glb` through the shared pipeline (`_lib.Asset`):
     slot/anchor/budget validation, pipeline metadata, baked outline hulls.
 
@@ -652,7 +652,7 @@ def export_asset(args, name: str, category: str, objects, *, node_prefix: str, o
         prefix, _, part = base.partition("__")
         if prefix != node_prefix or not part:
             raise SystemExit(f"{name}: mesh '{obj.name}' must be named {node_prefix}__<part>")
-        asset.add(part, obj, None, outline=part in outline, outline_decimate=outline_decimate)
+        asset.add(part, obj, None, outline=part in outline, outline_decimate=outline_decimate, keep_transform=keep_transform)
     for o in [o for o in objects if o.type == "EMPTY"]:
         bpy.data.objects.remove(o, do_unlink=True)
     for anchor_name, loc, rot in anchor_specs:
