@@ -1,5 +1,6 @@
 import { entityKey } from '../../domain/entities';
 import { fullInteraction, type InteractionState } from '../../match/interaction/machine';
+import type { Side } from '../../domain/types';
 import type { Highlights } from '../../match/selectors';
 import type { TargetMark } from './aim/TargetRing';
 
@@ -28,11 +29,23 @@ export interface TargetView {
   valid: Set<string>;
   hot: string | null;
   aiming: boolean;
+  /** Colour of the aim from `selectHighlights` (a heal on an enemy is friendly); null = by side. */
+  tone: 'enemy' | 'friendly' | null;
 }
 
 /** Board marks from WP-MATCH's `selectHighlights` (authoritative valid targets + the hot one). */
 export function targetView(highlights: Highlights, stored: InteractionState): TargetView {
-  return { valid: new Set(highlights.valid.map(entityKey)), hot: highlights.hot ? entityKey(highlights.hot) : null, aiming: isAiming(stored) };
+  return {
+    valid: new Set(highlights.valid.map(entityKey)),
+    hot: highlights.hot ? entityKey(highlights.hot) : null,
+    aiming: isAiming(stored),
+    tone: highlights.tone ?? null,
+  };
+}
+
+/** Is the target ring under a piece on `side` the friendly (teal, plus) or hostile (red, crosshair) one? */
+export function friendlyRing(view: TargetView, side: Side): boolean {
+  return view.tone !== null ? view.tone === 'friendly' : side === 'self';
 }
 
 export function markOf(view: TargetView, key: string): TargetMark {

@@ -12,13 +12,15 @@ import type { ArtMaterial } from '../../materials/artMaterial';
 import { TargetRing, type TargetMark } from '../aim/TargetRing';
 import { useBoardUi, useLayoutProfile, useProxies } from '../hooks';
 import { useProxyRef } from '../input/proxies';
-import { tintArt } from '../shared/art';
+import { DIM_AMOUNT, DIM_DESAT, tintArt } from '../shared/art';
+import { idPhase } from '../shared/hash';
 import { TokenSeal } from '../pieces/TokenSeal';
 import { flatQuadGeometry } from '../shared/geometry';
 import { ringGlowMaterial, shadowMaterial, sideColor } from '../shared/materials';
 import { clamp01, damp, easeInOutCubic, easeOutBack, spring, stepSpring, stepSpring3 } from '../shared/springs';
 import { createRuneRingMaterial } from './runeRingMaterial';
-import { DivineShield, FrostShell } from './TokenOverlays';
+import { keywordIcons } from './keywordIcons';
+import { DivineShield, FrostShell, KeywordBadges } from './TokenOverlays';
 
 const R = TOKEN.diameter / 2;
 /** Collider = the seal's face, in the tilted frame (review M6): a flat disc a hair wider than the bezel. */
@@ -46,6 +48,8 @@ export interface TokenProps {
   x: number;
   z: number;
   mark: TargetMark;
+  /** Teal/plus or red/crosshair target ring (the aim's tone, see `friendlyRing`). */
+  friendlyRing: boolean;
   dimmed: boolean;
   canAttack: boolean;
   selected: boolean;
@@ -59,7 +63,7 @@ export interface TokenProps {
  * presented snapshot (props); motion comes from cues (summon slam, attack lunge, recoil, damage
  * flash, death crack). Proxy collider and anchor live on the slot so input stays stable.
  */
-export const Token = memo(function Token({ unit, side, x, z, mark, dimmed, canAttack, selected, hovered, colorBlind }: TokenProps) {
+export const Token = memo(function Token({ unit, side, x, z, mark, friendlyRing, dimmed, canAttack, selected, hovered, colorBlind }: TokenProps) {
   const controller = useMatch();
   const ui = useBoardUi();
   const registry = useProxies();
@@ -73,7 +77,7 @@ export const Token = memo(function Token({ unit, side, x, z, mark, dimmed, canAt
   const proxyRef = useProxyRef(registry, { kind: 'unit', side, id });
   const artRef = useRef<ArtMaterial | null>(null);
   const { angle: tiltAngle, lift: tiltLift } = pieceTilt('token', side, useLayoutProfile());
-  const ring = useMemo(() => createRuneRingMaterial(sideColor(side, colorBlind), (id.charCodeAt(0) % 17) / 17), [side, colorBlind, id]);
+  const ring = useMemo(() => createRuneRingMaterial(sideColor(side, colorBlind), idPhase(id)), [side, colorBlind, id]);
   const props = useRef({ x, z, dimmed, canAttack, selected, hovered, mark, tiltAngle, tiltLift });
 
   const anim = useRef({
@@ -289,8 +293,8 @@ export const Token = memo(function Token({ unit, side, x, z, mark, dimmed, canAt
     a.dim = damp(a.dim, p.dimmed ? 1 : 0, 10, real);
     const artMaterial = artRef.current;
     if (a.dying >= 0) tintArt(artMaterial, DEATH, clamp01(a.dying / 0.3) * 0.8, 0.3);
-    else if (a.flash > 0.01) tintArt(artMaterial, a.flashColor, a.flash * 0.65, a.dim * 0.5);
-    else tintArt(artMaterial, DIM, a.dim * 0.55, a.dim * 0.6);
+    else if (a.flash > 0.01) tintArt(artMaterial, a.flashColor, a.flash * 0.65, a.dim * DIM_DESAT);
+    else tintArt(artMaterial, DIM, a.dim * DIM_AMOUNT, a.dim * DIM_DESAT);
 
     // Rune ring.
     const u = ring.uniforms;
@@ -300,7 +304,9 @@ export const Token = memo(function Token({ unit, side, x, z, mark, dimmed, canAt
     u.uIntensity.value = damp(u.uIntensity.value, intensity * (a.ignite < 1 ? 1 + (1 - a.ignite) * 2 : 1), 10, real);
   });
 
-  const atkTone = unit.baseAttack !== undefined && unit.attack > unit.baseAttack ? 'buffed' : 'normal';
+  const baseAttack = unit.baseAttack ?? unit.card.attack;
+  const atkTone = baseAttack === undefined || unit.attack === baseAttack ? 'normal' : unit.attack > baseAttack ? 'buffed' : 'damaged';
+  const icons = useMemo(() => keywordIcons(unit), [unit]);
   const hpTone = unit.health < unit.maxHealth ? 'damaged' : unit.card.health !== undefined && unit.maxHealth > unit.card.health ? 'buffed' : 'normal';
   const owner = sideColor(side, colorBlind);
   return (
@@ -308,7 +314,7 @@ export const Token = memo(function Token({ unit, side, x, z, mark, dimmed, canAt
       <mesh geometry={flatQuadGeometry(TOKEN.ringDiameter)} material={ring} position-y={0.014} renderOrder={20} />
       <mesh ref={halo} geometry={flatQuadGeometry(TOKEN.ringDiameter * 1.25)} material={ringGlowMaterial(owner, 0.9)} position-y={0.02} renderOrder={22} visible={false} />
       <mesh ref={shadow} geometry={flatQuadGeometry(R * 2.5)} material={shadowMat} position-y={0.012} renderOrder={19} />
-      <TargetRing mark={mark} friendly={side === 'self'} radius={R * 1.45} />
+      <TargetRing mark={mark} friendly={friendlyRing} radius={R * 1.45} />
       {/* Tilted like the resting seal, but not with its motion: input stays put while it lunges. */}
       <group position-y={tiltLift} rotation-x={tiltAngle}>
         <mesh ref={proxyRef} geometry={proxyGeometry} visible={false} />
@@ -320,6 +326,7 @@ export const Token = memo(function Token({ unit, side, x, z, mark, dimmed, canAt
           </Suspense>
           <FrostShell on={unit.frozen} />
           <DivineShield on={unit.divineShield} />
+          <KeywordBadges icons={icons} />
         </group>
       </group>
     </group>

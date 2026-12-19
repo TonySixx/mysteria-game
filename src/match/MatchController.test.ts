@@ -388,3 +388,85 @@ describe('MatchController: input against the authoritative state', () => {
     expect(controller.director.status.rate).toBe(2.5);
   });
 });
+
+describe('MatchController: presentation gate (scene ready)', () => {
+  function gated() {
+    let now = 0;
+    const connection = new TestConnection();
+    const controller = new MatchController({ connection, now: () => now, fallbackTicker: false, sceneReady: false });
+    const cues: Array<{ name: string; params: unknown }> = [];
+    controller.cues.onAny((name, params) => cues.push({ name, params }));
+    const advance = (ms: number) => {
+      for (let t = 0; t < ms; t += 1000 / 60) {
+        now += 1000 / 60;
+        controller.tick(1 / 60);
+      }
+    };
+    return { connection, controller, cues, advance };
+  }
+  const join = (): Extract<MatchMessage, { type: 'snapshot' }> => {
+    const s = { ...board(), seq: 2 };
+    return { type: 'snapshot', snapshot: s, reason: 'join', intro: [makeEvent('gameStarted', 1, { firstSide: 'self' }), makeEvent('turnStarted', 2, { side: 'self', turn: 1 })] };
+  };
+  /** Turns passed back and forth: two events per push. */
+  const turns = (from: GameSnapshot, count: number): Array<Extract<MatchMessage, { type: 'batch' }>> => {
+    const out: Array<Extract<MatchMessage, { type: 'batch' }>> = [];
+    let s = from;
+    for (let i = 0; i < count; i++) {
+      const side = s.activeSide;
+      const next = side === 'self' ? 'opponent' : 'self';
+      const events = [makeEvent('turnEnded', s.seq + 1, { side }), makeEvent('turnStarted', s.seq + 2, { side: next, turn: i + 2 })];
+      s = applyEvents(s, events);
+      out.push({ type: 'batch', events, snapshot: s });
+    }
+    return out;
+  };
+
+  it('holds pushes and the clock until the scene is ready, then plays the opening first and in order', () => {
+    const { connection, controller, cues, advance } = gated();
+    const opening = join();
+    const pushes = turns(opening.snapshot, 2);
+    connection.emit(opening);
+    for (const p of pushes) connection.emit(p);
+    advance(3000);
+    expect(cues).toEqual([]);
+    expect(controller.store.getState().presented.gameId).toBe('pending');
+
+    controller.setSceneReady(true);
+    advance(20000);
+    const names = cues.map((c) => c.name);
+    expect(names[0]).toBe('board.resync');
+    expect(names.indexOf('game.start')).toBeGreaterThan(0);
+    // The opening (game start + its turn banner) comes before anything of the held pushes.
+    const firstEnd = names.indexOf('turn.end');
+    expect(firstEnd).toBeGreaterThan(names.indexOf('game.start'));
+    expect(cues.filter((c) => c.name === 'turn.start').map((c) => (c.params as { turn: number }).turn)).toEqual([1, 2, 3]);
+    const state = controller.store.getState();
+    expect(state.presented.seq).toBe(pushes[1].snapshot.seq);
+    expect(state.desyncs).toBe(0);
+  });
+
+  it('adopts the latest state when more than an intro of events piled up meanwhile', () => {
+    const { connection, controller, cues, advance } = gated();
+    const opening = join();
+    const pushes = turns(opening.snapshot, 15); // 2 + 30 events > 24
+    connection.emit(opening);
+    for (const p of pushes) connection.emit(p);
+    controller.setSceneReady(true);
+    // At once on the newest board, with only the last action shown.
+    expect(controller.store.getState().presented.seq).toBe(pushes[14].snapshot.seq);
+    expect(cues[0]).toEqual({ name: 'board.resync', params: { reason: 'join' } });
+    advance(20000);
+    expect(cues.filter((c) => c.name === 'turn.start')).toHaveLength(1);
+    expect(cues.some((c) => c.name === 'game.start')).toBe(false);
+    expect(controller.store.getState().desyncs).toBe(0);
+    expect(controller.director.status.busy).toBe(false);
+  });
+
+  it('is open by default (tests, playground)', () => {
+    const { connection, controller } = setup();
+    const pushes = turns(controller.director.authoritative, 1);
+    connection.emit(pushes[0]);
+    expect(controller.store.getState().authoritative.seq).toBe(pushes[0].snapshot.seq);
+  });
+});

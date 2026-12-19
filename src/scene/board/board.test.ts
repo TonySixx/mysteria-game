@@ -5,6 +5,10 @@ import type { InteractionState } from '../../match/interaction/machine';
 import { isAiming, markOf, ownRowGap, targetView } from './boardView';
 import { aimPointPx, DRAG_THRESHOLD_PX, ignoreBoardKey, movedBeyond, nearestTarget, pickPriority, snapRadius, toInspectTarget, toPointable, TOUCH_AIM_OFFSET_PX } from './input/gesture';
 import { heroPortraitKey } from './shared/heroArt';
+import { idPhase } from './shared/hash';
+import { keywordIcons } from './tokens/keywordIcons';
+import { unitFromCard } from '../../domain/reducer';
+import { devUnit } from '../../dev/scripts/scriptBuilder';
 import { clamp01, damp, easeOutBack, spring, stepSpring, stepSpring3 } from './shared/springs';
 
 describe('springs (B10: no jitter, frame-rate independent)', () => {
@@ -189,5 +193,31 @@ describe('hero art keys', () => {
     expect(heroPortraitKey('frostmage')).toBe('frost-mage-hero');
     expect(heroPortraitKey('mage')).toBe('fire-mage-hero');
     expect(heroPortraitKey('unknown')).toBe('unknown-hero');
+  });
+});
+
+describe('token keyword badges (review M4)', () => {
+  const unit = (patch: Partial<ReturnType<typeof unitFromCard>> = {}, flags = {}) => ({ ...unitFromCard(devUnit('U', 'u', 1, 1)), ...patch, flags });
+
+  it('shows every state the board must read', () => {
+    expect(keywordIcons(unit())).toEqual([]);
+    expect(keywordIcons(unit({ sleeping: true }))).toEqual(['sleeping']);
+    expect(keywordIcons(unit({ sleeping: true }, { cannotAttack: true }))).toEqual(['cannotAttack']);
+    expect(keywordIcons(unit({}, { attackTwice: true }))).toEqual(['attackTwice']);
+    expect(keywordIcons(unit({ attacksMade: 1 }, { attackTwice: true }))).toEqual(['attackOnceMore']);
+    expect(keywordIcons(unit({ attacksMade: 2 }, { attackTwice: true }))).toEqual([]);
+    expect(keywordIcons(unit({}, { cursed: true, blind: true, returnsInTurns: 1 }))).toEqual(['cursed', 'blind', 'stolen']);
+  });
+});
+
+describe('id phase seeds (review L1)', () => {
+  it('differ for ids that share a first character and stay in 0…1', () => {
+    const a = idPhase('c1');
+    const b = idPhase('c2');
+    expect(a).not.toBe(b);
+    for (const v of [a, b, idPhase(''), idPhase('card-123456')]) {
+      expect(v).toBeGreaterThanOrEqual(0);
+      expect(v).toBeLessThan(1);
+    }
   });
 });
