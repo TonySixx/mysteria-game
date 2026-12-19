@@ -103,7 +103,7 @@ export function EndTurnCrystal() {
   );
 }
 
-/** Label: battlefield.png's bold rounded sans, white, thin dark-teal outline, ~70 % of the crystal's width. */
+/** Label: the `label` preset (white, thin dark-teal outline, 128 px glyphs) in battlefield.png's bold rounded sans, ~70 % of the crystal's width. */
 const LABEL_WIDTH = 0.86;
 const LABEL_EM = 0.7;
 const labelAt = new Vector3();
@@ -132,7 +132,7 @@ function EndTurnModel({ live, hovered, myTurn, over }: { live: boolean; hovered:
       <primitive object={model.scene} />
       {!over && (
         <group ref={labelRef} position={[0, Math.max(label?.y ?? 0.18, 0.18) + 0.12, label?.z ?? 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <GameText font="body" fontSize={fontSize} lineHeight={0.92} textAlign="center" color="#FFFFFF" outlineWidth="5%" outlineColor="#0B3A46">
+          <GameText preset="label" font="body" fontSize={fontSize} lineHeight={0.92} textAlign="center">
             {myTurn ? 'END\nTURN' : 'ENEMY\nTURN'}
           </GameText>
         </group>

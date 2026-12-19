@@ -133,7 +133,8 @@ export const HeroMedallion = memo(function HeroMedallion({ side, hero, mark, fri
   const owner = sideColor(side, colorBlind);
   return (
     <group position={[x, 0, z]}>
-      <mesh geometry={flatQuadGeometry(R * 3.1)} material={ring} position-y={0.014} renderOrder={20} />
+      {/* A thin rune circle ~15 % wider than the medallion (battlefield.png). */}
+      <mesh geometry={flatQuadGeometry(R * 2.36)} material={ring} position-y={0.014} renderOrder={20} />
       <mesh geometry={flatQuadGeometry(R * 3.6)} material={glowMaterial(owner, 0.28)} position-y={0.016} renderOrder={21} />
       <mesh geometry={flatQuadGeometry(R * 2.9)} material={shadowMaterial()} position-y={0.012} renderOrder={19} />
       <TargetRing mark={mark} friendly={friendlyRing} radius={R * 1.32} />

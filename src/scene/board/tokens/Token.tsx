@@ -46,8 +46,8 @@ interface AttackAnim {
   hold: boolean;
 }
 
-/** Rune ring under a token: ~1.3× the seal like the reference, its glyph band clear of the seal's front rim. */
-export const RUNE_RING_DIAMETER = TOKEN.diameter * 1.3;
+/** Rune ring under a token: two thin lines ~15 % wider than the seal (battlefield.png). */
+export const RUNE_RING_DIAMETER = TOKEN.diameter * 1.18;
 
 /** Settling back from an interrupted attack (`unit.attackCancel`), seconds. */
 export const ATTACK_SETTLE_S = 0.28;

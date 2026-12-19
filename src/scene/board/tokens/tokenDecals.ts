@@ -55,7 +55,7 @@ const ringFragment = /* glsl */ `
     vec2 p = (vUv * 2.0 - 1.0) * ${HALO_ROOM.toFixed(3)};
     float r0 = length(p);
     // Ready / selected halo: a soft owner-coloured glow around the circle.
-    float haloGlow = haloAmount * smoothstep(${HALO_ROOM.toFixed(3)}, 0.93, r0) * smoothstep(0.55, 0.97, r0) * 0.55;
+    float haloGlow = haloAmount * smoothstep(${HALO_ROOM.toFixed(3)}, 0.97, r0) * smoothstep(0.8, 0.98, r0) * 0.22;
     float r = r0 / uIgnite;
     if (r > 1.0 && haloGlow <= 0.0) discard;
     float a = atan(p.y, p.x);
@@ -64,7 +64,7 @@ const ringFragment = /* glsl */ `
     if (r <= 1.0) {
       float spin = uTime * 0.12;
       // two crisp circles
-      float rings = band(r, 0.965, 0.018) + band(r, 0.855, 0.013);
+      float rings = band(r, 0.965, 0.015) + band(r, 0.86, 0.012);
       // rune glyph band: 28 cells, each a short stroke pattern
       float cells = 28.0;
       float u = (a + spin) / 6.2831853 * cells;
@@ -77,19 +77,20 @@ const ringFragment = /* glsl */ `
       float vert = smoothstep(0.09, 0.0, abs(fu - 0.5 - (h - 0.5) * 0.4));
       float hor = smoothstep(0.016, 0.0, abs(r - mix(0.885, 0.93, h2))) * stroke;
       float diag = smoothstep(0.08, 0.0, abs((fu - 0.5) - (r - 0.907) * 9.0 * (h > 0.5 ? 1.0 : -1.0))) * step(0.35, h2);
-      float glyph = glyphR * max(max(vert * step(0.25, h), hor), diag) * 1.7;
+      float glyph = glyphR * max(max(vert * step(0.25, h), hor), diag) * 1.4;
       // small dots on the outer circle
       float dots = smoothstep(0.03, 0.0, length(vec2(fract(u * 0.5) - 0.5, (r - 0.985) * 9.0))) * 0.7;
-      // soft inner glow and a faint outer halo
-      float fill = smoothstep(0.98, 0.35, r) * 0.1;
-      float halo = smoothstep(1.0, 0.94, r) * smoothstep(0.86, 0.95, r) * 0.45;
+      // faint inner glow and outer halo (the bloom pass widens whatever is left: keep them low)
+      float fill = smoothstep(0.98, 0.35, r) * 0.05;
+      float halo = smoothstep(1.0, 0.94, r) * smoothstep(0.86, 0.95, r) * 0.13;
       float pulse = 0.85 + 0.15 * sin(uTime * 2.0 + vSeed * 6.0);
       v = (rings + glyph + dots + halo) * pulse + fill;
       float fade = smoothstep(1.0, 0.97, r);
       col = mix(vColor, vec3(1.0), clamp(rings * 0.35 + glyph * 0.25, 0.0, 0.55));
       v *= fade;
     }
-    gl_FragColor = vec4(col * v * uIntensity + vColor * haloGlow, 1.0);
+    // Two thin crisp lines with legible runes (battlefield.png): the peak stays just over 1 under bloom.
+    gl_FragColor = vec4(col * min(v * uIntensity, 1.15) + vColor * haloGlow, 1.0);
   }
 `;
 
