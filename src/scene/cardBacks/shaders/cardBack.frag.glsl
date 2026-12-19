@@ -3,7 +3,9 @@
 // light sweep, gold glint; epic = + energy flow, parallax field, drifting motes; legendary = + foil
 // and rim.
 // Mask channels: R glow, G energy channels, B deep window, A gilding.
-// Unlit like the card art (style bible §1.2); emissive is added on top and blooms on medium/high.
+// Unlit painting (no scene lights); the paint stays <= 1, glowing parts are pushed to ~1.5-4 so the
+// bloom pass (threshold >= 1) picks only them. Goes through the scene's one tone curve like
+// everything else (renderer tone mapping on low, the post pass on medium/high).
 uniform sampler2D uAlbedo;
 uniform float uTime;
 uniform vec3 uGlow;
@@ -284,5 +286,6 @@ void main() {
 #endif
 
   gl_FragColor = vec4(col + min(emissive, vec3(4.0)), 1.0);
+  #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }

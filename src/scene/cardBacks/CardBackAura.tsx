@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
-import { PlaneGeometry, type ShaderMaterial } from 'three';
+import { useEffect, useMemo } from 'react';
+import { PlaneGeometry } from 'three';
 import { CARD } from '../layout/dimensions';
 import type { CardBackRef } from './catalog';
-import { AURA_MARGIN, retainAuraMaterial } from './cardBackMaterial';
+import { AURA_MARGIN, peekAuraMaterial, retainAuraMaterial } from './cardBackMaterial';
 import { getCardBack } from './registry';
 import { useCardBackMode } from './useCardBackMaterial';
 
@@ -35,15 +35,11 @@ export interface CardBackAuraProps {
 export function CardBackAura({ slug, facing = '-z', renderOrder = 80, visible = true }: CardBackAuraProps) {
   const def = getCardBack(slug);
   const mode = useCardBackMode();
-  const [material, setMaterial] = useState<ShaderMaterial | null>(null);
+  const material = useMemo(() => peekAuraMaterial(def, mode), [def, mode]);
 
   useEffect(() => {
     const handle = retainAuraMaterial(def, mode);
-    setMaterial(handle?.material ?? null);
-    return () => {
-      handle?.release();
-      setMaterial(null);
-    };
+    return () => handle.release();
   }, [def, mode]);
 
   const transform = useMemo(() => {

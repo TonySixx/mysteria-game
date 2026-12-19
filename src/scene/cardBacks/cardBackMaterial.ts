@@ -147,8 +147,8 @@ function build(def: CardBackDef, size: CardBackTextureSize, mode: CardBackMode):
     defines,
     vertexShader,
     fragmentShader,
-    // Unlit painting like the card art: tone mapping would shift the gold and indigo.
-    toneMapped: false,
+    // One tone curve for the whole scene on every tier (renderer on low, post pass otherwise).
+    toneMapped: true,
   });
   return { material, handles };
 }
@@ -247,12 +247,12 @@ interface AuraEntry {
   material: ShaderMaterial;
   noise: TextureHandle;
   refs: number;
+  disposeTimer: ReturnType<typeof setTimeout> | null;
 }
 
 const auras = new Map<string, AuraEntry>();
 
-/** Additive glow material for `<CardBackAura>`; null when the design has no aura. */
-export function retainAuraMaterial(def: CardBackDef, mode: CardBackMode): { material: ShaderMaterial; release(): void } | null {
+function auraEntry(def: CardBackDef, mode: CardBackMode): [string, AuraEntry] | null {
   const aura = def.look.aura;
   if (!aura || mode === 'low') return null;
   const key = `${def.slug}|${mode}`;
@@ -274,22 +274,37 @@ export function retainAuraMaterial(def: CardBackDef, mode: CardBackMode): { mate
       transparent: true,
       depthWrite: false,
       blending: AdditiveBlending,
-      toneMapped: false,
+      toneMapped: true,
     });
-    entry = { material, noise, refs: 0 };
+    entry = { material, noise, refs: 0, disposeTimer: null };
     auras.set(key, entry);
   }
-  const e = entry;
+  return [key, entry];
+}
+
+/** Additive aura material for `<CardBackAura>` without a reference; null when the design has none. */
+export function peekAuraMaterial(def: CardBackDef, mode: CardBackMode): ShaderMaterial | null {
+  return auraEntry(def, mode)?.[1].material ?? null;
+}
+
+/** Takes a reference on the aura material (pair with `peekAuraMaterial` in an effect). */
+export function retainAuraMaterial(def: CardBackDef, mode: CardBackMode): { release(): void } {
+  const found = auraEntry(def, mode);
+  if (!found) return { release: () => undefined };
+  const [key, e] = found;
   e.refs += 1;
+  if (e.disposeTimer) {
+    clearTimeout(e.disposeTimer);
+    e.disposeTimer = null;
+  }
   let released = false;
   return {
-    material: e.material,
     release() {
       if (released) return;
       released = true;
       e.refs -= 1;
       if (e.refs > 0) return;
-      setTimeout(() => {
+      e.disposeTimer = setTimeout(() => {
         if (e.refs > 0 || auras.get(key) !== e) return;
         e.material.dispose();
         e.noise.release();

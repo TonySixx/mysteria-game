@@ -50,5 +50,6 @@ void main() {
   vec3 col = uColor * (halo * 0.55 + tongues * 0.9) + mix(uColor, uColor2, h) * sp * 1.6;
   col += uColor2 * tongues * n2 * 0.35;
   gl_FragColor = vec4(col * outside * uStrength, 1.0);
+  #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }

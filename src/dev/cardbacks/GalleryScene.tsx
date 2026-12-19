@@ -1,8 +1,9 @@
-import { Html } from '@react-three/drei';
+import { Html, PerspectiveCamera } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Bloom, EffectComposer, SMAA, Vignette } from '@react-three/postprocessing';
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
-import { Color, MeshBasicMaterial, type Group, type Material } from 'three';
+import { Bloom, EffectComposer, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing';
+import { ToneMappingMode } from 'postprocessing';
+import { useMemo, useRef, type ReactNode } from 'react';
+import { Color, HalfFloatType, MeshBasicMaterial, type Group, type Material } from 'three';
 import { computeFraming } from '../../scene/camera/framing';
 import { CARD, PROPS } from '../../scene/layout/dimensions';
 import { createToonMaterial } from '../../scene/materials/toon';
@@ -126,40 +127,22 @@ function RowView({ opts }: { opts: GalleryOptions }) {
   );
 }
 
+/** Straight-on camera at a distance that fits `width` × `height` world units. */
+function FitCamera({ width, height, fov = 30 }: { width: number; height: number; fov?: number }) {
+  const size = useThree((s) => s.size);
+  const aspect = size.width / size.height;
+  const halfV = (fov * Math.PI) / 360;
+  const dist = Math.max(height / 2 / Math.tan(halfV), width / 2 / (Math.tan(halfV) * aspect));
+  return <PerspectiveCamera makeDefault fov={fov} near={0.5} far={200} position={[0, 0, dist]} />;
+}
+
 function RowCamera() {
-  const { camera, size } = useThree();
-  useEffect(() => {
-    const aspect = size.width / size.height;
-    const fov = 30;
-    // Fit 5 cards (≈ 10.4 u) wide and two rows (≈ 6.4 u) tall.
-    const halfV = (fov * Math.PI) / 360;
-    const distH = 6.6 / 2 / Math.tan(halfV);
-    const distW = 10.8 / 2 / (Math.tan(halfV) * aspect);
-    camera.position.set(0, 0, Math.max(distH, distW));
-    camera.lookAt(0, 0, 0);
-    if ('fov' in camera) {
-      camera.fov = fov;
-      camera.updateProjectionMatrix();
-    }
-  }, [camera, size]);
-  return null;
+  // Five cards (≈ 10.4 u) wide and two rows (≈ 6.4 u) tall.
+  return <FitCamera width={10.8} height={6.6} />;
 }
 
 function FocusView({ opts }: { opts: GalleryOptions }) {
-  const { camera, size } = useThree();
   const ref = useRef<Group>(null);
-  useEffect(() => {
-    const fov = 30;
-    const halfV = (fov * Math.PI) / 360;
-    const aspect = size.width / size.height;
-    const dist = Math.max(2.9 / Math.tan(halfV) / 2, 2.2 / (Math.tan(halfV) * aspect));
-    camera.position.set(0, 0, dist);
-    camera.lookAt(0, 0, 0);
-    if ('fov' in camera) {
-      camera.fov = fov;
-      camera.updateProjectionMatrix();
-    }
-  }, [camera, size]);
   useFrame((state) => {
     const g = ref.current;
     if (!g) return;
@@ -169,41 +152,36 @@ function FocusView({ opts }: { opts: GalleryOptions }) {
     g.rotation.set(py, Math.PI + px, 0);
   });
   return (
-    <group ref={ref}>
-      <Card slug={opts.slug} size={opts.size} still={opts.still} />
-    </group>
+    <>
+      <FitCamera width={2.6} height={2.9} />
+      <group ref={ref}>
+        <Card slug={opts.slug} size={opts.size} still={opts.still} />
+      </group>
+    </>
   );
 }
 
+/** The match camera (same framing as the real board). */
 function ContextCamera() {
-  const { camera, size } = useThree();
-  useEffect(() => {
-    const f = computeFraming(size.width / size.height);
-    camera.position.set(...f.position);
-    camera.lookAt(...f.target);
-    if ('fov' in camera) {
-      camera.fov = f.fov;
-      camera.updateProjectionMatrix();
-    }
-  }, [camera, size]);
-  return null;
+  const size = useThree((s) => s.size);
+  const f = computeFraming(size.width / size.height);
+  return <PerspectiveCamera makeDefault fov={f.fov} near={0.5} far={200} position={f.position} onUpdate={(c) => c.lookAt(...f.target)} />;
 }
 
 /** Group that follows the camera, so its children sit in camera space (like the hand rigs). */
 function CameraSpace({ children }: { children: ReactNode }) {
   const ref = useRef<Group>(null);
-  const { camera } = useThree();
-  useFrame(() => {
+  useFrame((state) => {
     const g = ref.current;
     if (!g) return;
-    g.position.copy(camera.position);
-    g.quaternion.copy(camera.quaternion);
+    g.position.copy(state.camera.position);
+    g.quaternion.copy(state.camera.quaternion);
   });
   return <group ref={ref}>{children}</group>;
 }
 
 function OpponentHand({ opts, count = 6 }: { opts: GalleryOptions; count?: number }) {
-  const { size } = useThree();
+  const size = useThree((s) => s.size);
   const aspect = size.width / size.height;
   const dist = 5;
   const halfH = Math.tan((34 * Math.PI) / 360) * dist;
@@ -246,7 +224,7 @@ function DeckPile({ opts, side }: { opts: GalleryOptions; side: 1 | -1 }) {
 /** A hand card turning over and back (the back on a moving card at hand size). */
 function FlippingHandCard({ opts }: { opts: GalleryOptions }) {
   const ref = useRef<Group>(null);
-  const { size } = useThree();
+  const size = useThree((s) => s.size);
   const dist = 5;
   const halfH = Math.tan((34 * Math.PI) / 360) * dist;
   const halfW = halfH * (size.width / size.height);
@@ -305,10 +283,13 @@ export function GalleryScene({ opts, lowTier }: { opts: GalleryOptions; lowTier:
       {opts.view === 'focus' && <FocusView opts={opts} />}
       {opts.view === 'context' && <ContextView opts={opts} />}
       {opts.bloom && !lowTier && (
-        <EffectComposer multisampling={0}>
+        // Mirrors the planned pipeline (WP-RENDER): HalfFloat buffer, bloom threshold 1.0, one
+        // ACES tone curve at the end (the renderer skips tone mapping for render targets).
+        <EffectComposer multisampling={0} frameBufferType={HalfFloatType}>
           <SMAA />
-          <Bloom mipmapBlur luminanceThreshold={0.8} luminanceSmoothing={0.1} intensity={0.9} levels={6} />
+          <Bloom mipmapBlur luminanceThreshold={1.0} luminanceSmoothing={0.15} intensity={0.8} levels={6} />
           <Vignette offset={0.3} darkness={0.55} />
+          <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
         </EffectComposer>
       )}
     </>
