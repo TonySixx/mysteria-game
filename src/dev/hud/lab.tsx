@@ -32,7 +32,7 @@ import styles from './HudGallery.module.css';
 type Recorded =
   | { event: string; data: unknown }
   | { mark: 'reload' | 'lost' | 'gone' }
-  | { mark: 'drop' | 'resync'; lastSeq: number }
+  | { mark: 'drop' | 'resync'; lastSeq: number | null }
   | { mark: 'intent'; name: string; payload: unknown };
 
 interface GoldenLog {
@@ -46,10 +46,11 @@ const GOLDEN_NAMES = Object.keys(goldenLogs).map((path) => /golden-(.+)\.json$/.
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** The app holder's contract over one session: every announced start waits to be claimed. */
-function holderFor(session: GameSession): GameSessionModule {
+function holderFor(session: GameSession, onStart?: (start: GameStart) => void): GameSessionModule {
   let pending: GameStart | null = null;
   session.onGameStart((connection, snapshot, info) => {
     pending = { connection, snapshot, info };
+    onStart?.(pending);
   });
   return {
     getGameSession: () => session,
@@ -107,6 +108,8 @@ async function runGolden(name: string, viewerIndex: number, paceMs: number, publ
   let stopped = false;
   const io: { socket: FakeSocket | null } = { socket: null };
   let session: GameSession | null = null;
+  // The game's connection, for the log's 'resync' marks (the client asked for a full state there).
+  const live: { game: GameStart | null } = { game: null };
 
   const open = () => {
     session?.close();
@@ -125,7 +128,11 @@ async function runGolden(name: string, viewerIndex: number, paceMs: number, publ
         },
       },
     );
-    provideGameSessionModule(holderFor(session));
+    provideGameSessionModule(
+      holderFor(session, (start) => {
+        live.game = start;
+      }),
+    );
     return session;
   };
 
@@ -160,6 +167,9 @@ async function runGolden(name: string, viewerIndex: number, paceMs: number, publ
           break;
         } else if (entry.mark === 'lost') {
           skipNextState = true;
+        } else if (entry.mark === 'resync') {
+          // The next state is the answer to a resync the client asked for (e.g. a prepared scenario).
+          live.game?.connection.requestResync(entry.lastSeq ?? 0);
         }
         continue;
       }

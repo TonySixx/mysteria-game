@@ -71,7 +71,7 @@ export interface FakeServices {
   /** Arguments of the last call per method. */
   args: Record<string, unknown[]>;
   /** Changes the session as if supabase-js reported it. */
-  emit(session: Session | null, event?: SessionEvent | 'passwordRecovery'): void;
+  emit(session: Session | null, event?: SessionEvent): void;
 }
 
 export function createFakeServices(overrides: Partial<FakeWorld> = {}, extraAuth: Record<string, unknown> = {}): FakeServices {
@@ -80,9 +80,9 @@ export function createFakeServices(overrides: Partial<FakeWorld> = {}, extraAuth
   const args: Record<string, unknown[]> = {};
   const listeners = new Set<(session: Session | null, event: SessionEvent) => void>();
 
-  const emit = (session: Session | null, event: SessionEvent | 'passwordRecovery' = session ? 'signedIn' : 'signedOut') => {
+  const emit = (session: Session | null, event: SessionEvent = session ? 'signedIn' : 'signedOut') => {
     world.session = session;
-    for (const listener of [...listeners]) listener(session, event as SessionEvent);
+    for (const listener of [...listeners]) listener(session, event);
   };
 
   function call<T>(name: string, params: unknown[], answer: () => T): Promise<T> {
@@ -151,11 +151,14 @@ export function createFakeServices(overrides: Partial<FakeWorld> = {}, extraAuth
           return { username, available: !taken, problem: taken ? 'taken' : null };
         }),
       acceptLegal: (consent) => call('auth.acceptLegal', [consent], () => world.session),
-      // Not offered by this fake (the screen then shows the e-mail path); tests pass their own.
-      requestPasswordReset: unavailable('auth.requestPasswordReset') as Services['auth']['requestPasswordReset'],
-      updatePassword: unavailable('auth.updatePassword') as Services['auth']['updatePassword'],
       markPrivacySeen: (version) => call('auth.markPrivacySeen', [version], () => undefined),
       refreshSession: () => call('auth.refreshSession', [], () => world.session),
+      requestPasswordReset: (email) => call('auth.requestPasswordReset', [email], () => undefined),
+      updatePassword: (password) =>
+        call('auth.updatePassword', [password.length], () => {
+          if (password.length < 6) throw new DataError('weakPassword', { message: 'Password must be at least 6 characters long.', details: { field: 'password' } });
+          setTimeout(() => emit(world.session, 'userUpdated'), 0);
+        }),
       signOut: () =>
         call('auth.signOut', [], () => {
           setTimeout(() => emit(null, 'signedOut'), 0);

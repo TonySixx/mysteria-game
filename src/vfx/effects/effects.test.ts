@@ -93,12 +93,14 @@ describe('vfx content: descriptors are sound', () => {
     }
   });
 
-  it('readability: flashes stay compact (radius ≤ 1.2, full brightness ≤ 0.3 s)', () => {
+  it('readability: light flashes ≤ 1.2, inked shapes ≤ 1.76 and only ≤ 0.25 s above 1.2, all ≤ 0.3 s', () => {
     for (const effect of all) {
       for (const layer of effect.layers) {
         if (layer.kind !== 'flash') continue;
-        expect(layer.size ?? 1.2, `${effect.id} flash`).toBeLessThanOrEqual(1.2);
-        expect(layer.duration ?? 0.42, `${effect.id} flash duration`).toBeLessThanOrEqual(0.3);
+        const inked = layer.style === undefined || layer.style === 'starburst' || layer.style === 'cross' || layer.style === 'rays';
+        const size = layer.size ?? 1;
+        expect(size, `${effect.id} ${layer.style ?? 'starburst'} flash`).toBeLessThanOrEqual(inked ? 1.76 : 1.2);
+        expect(layer.duration ?? 0.42, `${effect.id} flash duration`).toBeLessThanOrEqual(size > 1.2 ? 0.25 : 0.3);
       }
     }
   });

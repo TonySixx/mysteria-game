@@ -10,7 +10,7 @@ import {
   overlayGeometry,
   type OverlayGeometryKind,
   type OverlayMaterial,
-} from '../../../vfx/runtime/persistent/overlayMaterials';
+} from '../../../vfx/runtime';
 import type { OverlayEvent } from '../boardUi';
 import { useBoardUi } from '../hooks';
 import { damp } from '../shared/springs';

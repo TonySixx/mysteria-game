@@ -59,7 +59,10 @@ describe('mock server rules', () => {
     expect(validateIntent(attack({ kind: 'hero', side: 'opponent' }), board({ taunt: true }))).toBe('mustAttackTaunt');
     expect(validateIntent(attack({ kind: 'unit', side: 'opponent', id: ids.taunt }), board({ taunt: true }))).toBeNull();
     expect(validateIntent(attack({ kind: 'hero', side: 'opponent' }), board({ mine: { frozen: true } }))).toBe('frozen');
-    expect(validateIntent(attack({ kind: 'hero', side: 'opponent' }), board({ mine: { hasAttacked: true, attacksThisTurn: 1, canAttack: false } }))).toBe('alreadyAttacked');
+    // The engine's codes and order (game/combatLogic.js): frozen first, then "has attacked"
+    // (UNIT_CANNOT_ATTACK, as for a unit that cannot attack at all).
+    expect(validateIntent(attack({ kind: 'hero', side: 'opponent' }), board({ mine: { hasAttacked: true, attacksThisTurn: 1, canAttack: false } }))).toBe('cannotAttack');
+    expect(validateIntent(attack({ kind: 'hero', side: 'opponent' }), board({ mine: { frozen: true, hasAttacked: true, attacksThisTurn: 1, canAttack: false } }))).toBe('frozen');
     expect(validateIntent(attack({ kind: 'hero', side: 'opponent' }), board({ mine: { canAttack: false } }))).toBe('cannotAttack');
     expect(validateIntent(attack({ kind: 'unit', side: 'self', id: ids.mine }), board())).toBe('invalidTarget');
     expect(validateIntent({ type: 'heroPower', intentId: 'h' }, board({ used: true }))).toBe('heroPowerUsed');
@@ -67,6 +70,28 @@ describe('mock server rules', () => {
     expect(validateIntent({ type: 'heroPower', intentId: 'h' }, board({ abilityName: 'Frost Nova' }))).toBe('targetRequired');
     expect(validateIntent({ type: 'heroPower', intentId: 'h', target: { kind: 'unit', side: 'opponent', id: ids.frozen } }, board({ abilityName: 'Frost Nova' }))).toBe('invalidTarget');
     expect(validateIntent({ type: 'chat', intentId: 'c', text: ' ' }, board())).toBe('invalid');
+    // Emotes are not relayed after the end (GAME_OVER); chat still is.
+    expect(validateIntent({ type: 'emote', intentId: 'm', emote: 'wow' }, board({ over: true }))).toBe('gameOver');
+    expect(validateIntent({ type: 'chat', intentId: 'c', text: 'gg' }, board({ over: true }))).toBeNull();
+  });
+
+  it('refuses the Fate Token (cost 99) as mana, like the engine', () => {
+    const s = board({ mana: 10 });
+    const token = { ...s.players.self.hand[1], name: 'Fate Token', manaCost: 99 } as (typeof s.players.self.hand)[number];
+    const withToken = { ...s, players: { ...s.players, self: { ...s.players.self, hand: [token] } } };
+    expect(validateIntent(play(ids.golem), withToken)).toBe('notEnoughMana');
+  });
+
+  it('Mirror Entity: no enemy minion with its own Attack and Health; without targets the battlecry is skipped', () => {
+    const s = board({ mana: 10 });
+    const mirror = { ...s.players.self.hand[1], instanceId: 'mirror000001', name: 'Mirror Entity', type: 'unit', manaCost: 3, attack: 3, health: 3 } as (typeof s.players.self.hand)[number];
+    const enemies = s.players.opponent.board;
+    const same = { ...enemies[0], attack: 3, health: 3 };
+    const other = { ...enemies[1], attack: 2, health: 3 };
+    const at = (board: typeof enemies) => ({ ...s, players: { self: { ...s.players.self, hand: [mirror] }, opponent: { ...s.players.opponent, board } } });
+    expect(targetingOf(at([same, other]), 'Mirror Entity', false)?.validTargets).toEqual([{ kind: 'unit', side: 'opponent', id: other.instanceId }]);
+    expect(targetingOf(at([same]), 'Mirror Entity', false)).toMatchObject({ mode: 'chosen', required: false, validTargets: [] });
+    expect(validateIntent({ type: 'playCard', intentId: 'p', cardId: 'mirror000001', handIndex: 0 }, at([same]))).toBeNull();
   });
 
   it('mirrors the server table: castable spells, battlecries that need a target only when there is one, random aims', () => {
@@ -151,6 +176,15 @@ describe('MockGameConnection', () => {
 });
 
 describe('MockGameSession', () => {
+  it('plays the server-busy fault: a retrying banner until connect()', () => {
+    const session = new MockGameSession({ createGame: () => ({ connection: new MockGameConnection({ id: 's', title: '', description: '', initial: board(), batches: [] }), snapshot: board() }) });
+    session.serverBusy();
+    session.serverBusy();
+    expect(session.status$.get()).toMatchObject({ connection: 'reconnecting', problem: 'serverUnavailable', attempts: 2 });
+    session.connect();
+    expect(session.status$.get()).toMatchObject({ connection: 'connected', problem: null, attempts: 0 });
+  });
+
   it('runs the lobby flows and hands games over', async () => {
     const clock = new FakeClock();
     const snapshot = board();

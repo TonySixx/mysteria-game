@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import type { Side } from '../../domain/types';
 import { useMatch, useMatchState } from '../../match/react/matchContext';
 import { useHud } from '../hudContext';
-import { TURN_TEXT } from '../text';
+import { plainName, TURN_TEXT } from '../text';
 import styles from './TurnBanner.module.css';
 
 interface Shown {
@@ -32,7 +32,7 @@ function useCentreLine(ref: RefObject<HTMLDivElement | null>, shown: Shown | nul
  */
 export function TurnBanner() {
   const controller = useMatch();
-  const opponent = useMatchState((s) => s.presented.players.opponent.username);
+  const opponent = useMatchState((s) => plainName(s.presented.players.opponent.username, s.presented.isAIGame));
   const [shown, setShown] = useState<Shown | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   useCentreLine(ref, shown);

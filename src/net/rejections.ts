@@ -27,6 +27,8 @@ export type RejectionReason =
   | 'gameOver'
   /** Not connected: the intent was not sent. */
   | 'offline'
+  /** Sent, then the connection dropped before the answer: the resync after the reconnect tells. */
+  | 'unconfirmed'
   /** Sent, but the server did not answer in time. */
   | 'timeout'
   /** Too many requests in a short time (server rate limit). */
@@ -52,6 +54,7 @@ export const REJECTION_MESSAGES: Record<RejectionReason, string> = {
   stale: 'That card or unit is no longer there.',
   gameOver: 'The game is over.',
   offline: 'Not connected to the server. Your action was not sent.',
+  unconfirmed: 'Connection lost — checking your last action.',
   timeout: 'The server did not answer. Your action may not have been played.',
   rateLimited: 'Too many actions at once. Please slow down.',
   invalid: 'That action is not allowed.',
@@ -77,6 +80,7 @@ export const DOMAIN_REJECTION_CODES: Readonly<Record<RejectionReason, RejectionC
   stale: 'INVALID_REQUEST',
   gameOver: 'GAME_OVER',
   offline: 'UNKNOWN',
+  unconfirmed: 'UNKNOWN',
   timeout: 'TIMEOUT',
   rateLimited: 'RATE_LIMITED',
   invalid: 'INVALID_REQUEST',

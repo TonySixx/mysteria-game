@@ -35,6 +35,9 @@ const ERRORS: Readonly<Record<SessionErrorCode, Omit<SessionNotice, 'tone'> | nu
 export const AI_TIMEOUT_MESSAGE = 'The server is not responding. Please try again.';
 export const AI_FAILED_MESSAGE = 'The game could not be started. Please try again.';
 
+/** The server's sentence for `already_searching` (PROTOCOL §3.1). */
+export const ALREADY_SEARCHING_MESSAGE = 'You are already searching for a game.';
+
 /** Codes whose refusal comes with the server's own fixed sentence (shown as it is). */
 const SERVER_SENTENCE: ReadonlySet<SessionErrorCode> = new Set<SessionErrorCode>(['serverError', 'rateLimited', 'alreadyInGame', 'legalAcceptanceRequired', 'profileMissing', 'notSignedIn']);
 
@@ -52,7 +55,13 @@ export function startErrorNotice(error: SessionError, flow: Flow): SessionNotice
     return { message: said || 'Your sign-in has expired. Please log in again.', action: 'login', actionLabel: 'Log in again', tone: 'error' };
   }
   if (raw === 'already_searching') {
-    return { message: said || 'You are already searching for an opponent. Cancel that search first.', action: 'cancelSearch', actionLabel: 'Cancel search', tone: 'warning' };
+    // WP-NET replaces the server's sentence with a generic "busy" text: say what the server says.
+    return { message: ALREADY_SEARCHING_MESSAGE, action: 'cancelSearch', actionLabel: 'Cancel search', tone: 'warning' };
+  }
+  // Refusals about the player's loadout (deck, hero …) come as serverError with their own raw code
+  // and a fixed server sentence ("You cannot play right now."): retrying cannot help (review L5).
+  if (error.code === 'serverError' && raw && raw !== 'server_error') {
+    return { message: said || 'You cannot play right now.', action: null, tone: 'error' };
   }
   const base = ERRORS[error.code];
   if (!base) return null;

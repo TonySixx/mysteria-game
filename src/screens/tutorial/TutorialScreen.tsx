@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { back } from '../../app/router';
 import { useAudioScene } from '../../audio/react';
 import { useSession } from '../../data/react/hooks';
@@ -49,17 +49,26 @@ export default function TutorialScreen() {
     back(ROUTES.home);
   };
 
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.target instanceof HTMLInputElement) return;
-    if (event.key === 'ArrowRight') goTo(index + 1);
-    else if (event.key === 'ArrowLeft') goTo(index - 1);
-    else return;
-    event.preventDefault();
-  };
+  // Arrow keys page the guide wherever focus is (review L1: right after opening it focus is on
+  // the page body), except in fields, open dialogs or with a modifier key.
+  const pageBy = useEffectEvent((delta: number) => goTo(index + delta));
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="alertdialog"], [role="slider"], [role="tablist"]')) return;
+      if (event.key === 'ArrowRight') pageBy(1);
+      else if (event.key === 'ArrowLeft') pageBy(-1);
+      else return;
+      event.preventDefault();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   return (
     <ScreenFrame title="How to play" onBack={leave} backLabel="Close the guide" layout="center" width="wide">
-      <Panel variant="ornate" padding="lg" className={styles.panel} onKeyDown={onKeyDown} aria-roledescription="guide" aria-label="How to play">
+      <Panel variant="ornate" padding="lg" className={styles.panel} aria-roledescription="guide" aria-label="How to play">
         <div className={styles.page} key={index}>
           <div className={styles.artBox} aria-hidden="true">
             <TutorialArt id={step.art} />

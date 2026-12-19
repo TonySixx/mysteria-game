@@ -38,6 +38,14 @@ interface GoldenLog {
 const DIR = new URL('../../net/protocol/__fixtures__/', import.meta.url);
 const FILES = readdirSync(DIR).filter((f) => /^golden-.*\.json$/.test(f)).sort();
 const load = (file: string): GoldenLog => JSON.parse(readFileSync(new URL(file, DIR), 'utf8')) as GoldenLog;
+// Which viewers each log has, without parsing ~11 MB of logs at collection: WP-NET's index says
+// (AI games one viewer, PvP two); a log it does not list is read.
+const INDEX = JSON.parse(readFileSync(new URL('golden.index.json', DIR), 'utf8')) as { scenarios: Array<{ file: string; kind: 'ai' | 'pvp' }> };
+const viewersOf = (file: string): number[] => {
+  const listed = INDEX.scenarios.find((s) => s.file === file);
+  return listed ? (listed.kind === 'ai' ? [0] : [0, 1]) : load(file).viewers.map((v) => v.viewer);
+};
+const CASES = FILES.flatMap((file) => viewersOf(file).map((viewer) => [file, viewer] as const));
 
 const flush = async () => {
   for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0));
@@ -182,31 +190,31 @@ beforeEach(() => {
 });
 afterEach(() => warn.mockRestore());
 
-describe('golden logs through the match layer (presentation)', () => {
+// Load-proof (a loaded machine runs many gates at once): one test per log and viewer, each loads
+// its own log, and a generous timeout for this file only (each takes ~0.1–0.3 s idle).
+describe('golden logs through the match layer (presentation)', { timeout: 120_000 }, () => {
   it('has logs to replay', () => {
     expect(FILES.length).toBeGreaterThan(0);
   });
 
-  for (const file of FILES) {
-    it(file, async () => {
-      const log = load(file);
-      for (const v of log.viewers) {
-        const { client, clients, label } = await replay(log, v.viewer);
-        for (const c of clients) {
-          if (c.desyncs - c.prepared) problems.push(`${label}: ${c.desyncs - c.prepared} desyncs`);
-          if (c.controller?.director.status.busy) problems.push(`${label}: still busy`);
-        }
-        if (client.windups > client.settles) problems.push(`${label}: ${client.windups - client.settles} wind-ups never settled`);
-        const boards = client.messages.filter((m): m is Extract<MatchMessage, { snapshot: GameSnapshot }> => m.type === 'batch' || m.type === 'snapshot');
-        const last = boards.at(-1)?.snapshot;
-        if (last && client.controller) {
-          const d = diffSnapshots(client.controller.director.presented, last);
-          if (d.length) problems.push(`${label}: final board differs ${d.slice(0, 3).join('; ')}`);
-        }
-        client.dispose();
-      }
-    });
-  }
+  it.each(CASES)('%s, viewer %i', async (file, viewer) => {
+    const { client, clients, label } = await replay(load(file), viewer);
+    const found: string[] = [];
+    for (const c of clients) {
+      if (c.desyncs - c.prepared) found.push(`${label}: ${c.desyncs - c.prepared} desyncs`);
+      if (c.controller?.director.status.busy) found.push(`${label}: still busy`);
+    }
+    if (client.windups > client.settles) found.push(`${label}: ${client.windups - client.settles} wind-ups never settled`);
+    const boards = client.messages.filter((m): m is Extract<MatchMessage, { snapshot: GameSnapshot }> => m.type === 'batch' || m.type === 'snapshot');
+    const last = boards.at(-1)?.snapshot;
+    if (last && client.controller) {
+      const d = diffSnapshots(client.controller.director.presented, last);
+      if (d.length) found.push(`${label}: final board differs ${d.slice(0, 3).join('; ')}`);
+    }
+    client.dispose();
+    problems.push(...found);
+    expect(found).toEqual([]);
+  });
   it('nothing desynced or was left unsettled, and every pushed event type was presented', () => {
     expect(problems).toEqual([]);
     expect([...pushedTypes].filter((t) => !presentedTypes.has(t))).toEqual([]);

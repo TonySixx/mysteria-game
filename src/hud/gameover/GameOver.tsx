@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMatch, useMatchState } from '../../match/react/matchContext';
 import { Button, cx, Panel } from '../../ui';
 import { useHud } from '../hudContext';
-import { finalBlowText, OUTCOME_TITLE, outcomeOf, resultReasonText } from '../text';
+import { finalBlowText, OUTCOME_TITLE, outcomeOf, plainName, resultReasonText } from '../text';
 import { readRewards } from './rewards';
 import { RewardsPanel } from './RewardsPanel';
 import styles from './GameOver.module.css';
@@ -22,7 +22,7 @@ export function GameOver() {
   const result = useMatchState((s) => s.presented.result);
   const finalBlow = useMatchState((s) => s.finalBlow);
   const selfName = useMatchState((s) => s.presented.players.self.username);
-  const opponentName = useMatchState((s) => s.presented.players.opponent.username);
+  const opponentName = useMatchState((s) => plainName(s.presented.players.opponent.username, s.presented.isAIGame));
   const rawRewards = useMatchState((s) => s.rewards);
   const chat = useMatchState((s) => s.chat);
   const [details, setDetails] = useState(false);

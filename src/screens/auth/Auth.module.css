@@ -57,7 +57,17 @@
 .formError > svg,
 .formInfo > svg { flex: none; width: 1.2em; height: 1.2em; margin-top: 0.1em; }
 .formInfo > svg { color: var(--color-arcane-teal); }
-.switch { margin: 0; text-align: center; color: var(--color-text-muted); font-size: max(14px, calc(19 * var(--u))); }
+.switch { margin: 0; padding-top: var(--space-xs); text-align: center; color: var(--color-text-muted); font-size: max(14px, calc(19 * var(--u))); }
+/*
+ * Inline links keep the text's line height; their vertical padding (inline boxes are hit-tested
+ * with it) gives the finger a full touch-target-tall area (review M3).
+ */
+.link,
+.consent :global(a) {
+  padding: calc((var(--touch-target) - 1.2em) / 2) 0.3em;
+  margin: 0 -0.3em;
+}
+.consent :global(label) { min-height: var(--touch-target); align-items: center; }
 .link {
   color: var(--color-arcane-teal);
   font-weight: 700;
@@ -73,8 +83,8 @@
 .reveal {
   display: grid;
   place-items: center;
-  width: max(40px, calc(52 * var(--u)));
-  height: max(40px, calc(52 * var(--u)));
+  width: max(var(--touch-target), calc(52 * var(--u)));
+  height: max(var(--touch-target), calc(52 * var(--u)));
   padding: max(9px, calc(13 * var(--u)));
   border: 0;
   border-radius: var(--radius-sm);
@@ -99,7 +109,19 @@
 .email { font-weight: 800; color: var(--color-white); overflow-wrap: anywhere; }
 
 /* Phones in landscape: logo beside the panel, the page scrolls. */
+/*
+ * Laptop heights (1366×768, 1280×720 …): the panel sits beside the logo instead of under it, so
+ * the register form fits above the legal footer without scrolling.
+ */
+@media (min-aspect-ratio: 4/5) and (max-height: 900px) {
+  .layout { flex-direction: row; gap: calc(40 * var(--u)); }
+  .logo { width: max(150px, calc(440 * var(--u))); }
+  .panel { margin-top: calc(24 * var(--u)); }
+}
+
 @media (max-height: 560px) {
+  .tabs { margin-bottom: var(--space-sm); }
+  .form, .content { gap: var(--space-sm); }
   .layout { flex-direction: row; gap: var(--space-md); padding: var(--space-xs) 0 var(--space-sm); }
   .brand { position: sticky; top: 0; }
   .logo { width: max(150px, calc(380 * var(--u))); }

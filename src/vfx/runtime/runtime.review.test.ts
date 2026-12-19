@@ -152,7 +152,7 @@ describe('1. soak: thousands of effects return every pool to baseline', () => {
       // H2c: impact quads are never refused (tails give way). Cosmetic tails (decals, sigils,
       // columns, light pools, god-rays) may be refused under this synthetic load (QuadPool: the
       // caller skips the layer), but only rarely, so a regression still shows.
-      const IMPACT_MODES = new Set(['starburst', 'glow', 'cross', 'ring', 'shockwave', 'orb', 'sprite']); // = QuadPool IMPACT_MODES
+      const IMPACT_MODES = new Set(['starburst', 'glow', 'cross', 'ring', 'rays', 'shockwave', 'orb', 'sprite']); // = QuadPool IMPACT_MODES
       const refusedImpacts = trace.filter((x) => x.mode.endsWith('(EXHAUSTED)') && IMPACT_MODES.has(x.mode.replace('(EXHAUSTED)', ''))).length;
       say(`soak ${tier}: refused impacts=${refusedImpacts} refused tails=${exhausted - refusedImpacts} of ${trace.length} acquires`);
       expect(refusedImpacts).toBe(0);

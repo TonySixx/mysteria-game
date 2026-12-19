@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber';
 import { Suspense, memo, useEffect, useMemo, useRef } from 'react';
-import { Color, CylinderGeometry, Group, Mesh, MeshBasicMaterial, Quaternion, Vector3 } from 'three';
+import { Color, CylinderGeometry, Group, Quaternion, Vector3 } from 'three';
 import { sameEntity, unitRef } from '../../../domain/entities';
 import { refusedOn } from '../boardView';
 import type { UnitState } from '../../../domain/snapshot';
@@ -17,10 +17,8 @@ import { useProxyRef } from '../input/proxies';
 import { DIM_AMOUNT, DIM_DESAT, tintArt } from '../shared/art';
 import { idPhase } from '../shared/hash';
 import { TokenSeal } from '../pieces/TokenSeal';
-import { flatQuadGeometry } from '../shared/geometry';
-import { ringGlowMaterial, shadowMaterial, sideColor } from '../shared/materials';
+import { sideColor } from '../shared/materials';
 import { clamp01, damp, easeInOutCubic, easeOutBack, spring, stepSpring, stepSpring3 } from '../shared/springs';
-import { createRuneRingMaterial } from './runeRingMaterial';
 import { keywordIcons } from './keywordIcons';
 import { DivineShield, FrostShell, KeywordBadges } from './TokenOverlays';
 
@@ -87,14 +85,13 @@ export const Token = memo(function Token({ unit, side, x, z, scale, mark, friend
   const self = useMemo(() => unitRef(side, id), [side, id]);
   const slot = useRef<Group>(null);
   const body = useRef<Group>(null);
-  const shadow = useRef<Mesh>(null);
-  const halo = useRef<Mesh>(null);
-  const shadowMat = useMemo(() => shadowMaterial().clone(), []);
+  // Rune circle, halo and blob shadow are drawn by the board's instanced decals (review M7).
+  const decal = useRef(-1);
   const anchorRef = useAnchor(`unit:${id}`);
   const proxyRef = useProxyRef(registry, { kind: 'unit', side, id });
   const artRef = useRef<ArtMaterial | null>(null);
   const { angle: tiltAngle, lift: tiltLift } = pieceTilt('token', side, useLayoutProfile());
-  const ring = useMemo(() => createRuneRingMaterial(sideColor(side, colorBlind), idPhase(id)), [side, colorBlind, id]);
+  const ringLook = useRef({ color: new Color(sideColor(side, colorBlind)), seed: idPhase(id), intensity: 1, halo: 0 });
   const props = useRef({ x, z, scale, dimmed, canAttack, selected, hovered, mark, tiltAngle, tiltLift });
 
   const anim = useRef({
@@ -139,8 +136,17 @@ export const Token = memo(function Token({ unit, side, x, z, scale, mark, friend
     a.ignite = 0;
   }, [ui, id]);
 
-  useEffect(() => () => ring.dispose(), [ring]);
-  useEffect(() => () => shadowMat.dispose(), [shadowMat]);
+  useEffect(() => {
+    ringLook.current.color.set(sideColor(side, colorBlind));
+  }, [side, colorBlind]);
+  useEffect(() => {
+    const slot = ui.decals.alloc();
+    decal.current = slot;
+    return () => {
+      decal.current = -1;
+      ui.decals.release(slot);
+    };
+  }, [ui]);
 
   useEffect(() => {
     const me = unitRef(side, id);
@@ -341,18 +347,9 @@ export const Token = memo(function Token({ unit, side, x, z, scale, mark, friend
     }
 
     // Ground pieces follow the body over the board.
-    if (shadow.current) {
-      shadow.current.position.set(off.x * inv, 0.012, off.z * inv);
-      const h = Math.max(0, off.y);
-      shadow.current.scale.setScalar(1 + h * 0.45);
-      // Blob shadow (review R3): spreads and fades as the piece lifts — the depth cue while dragging/attacking.
-      (shadow.current.material as MeshBasicMaterial).opacity = 0.55 * (1 - clamp01(h / 1.6) * 0.65);
-    }
-    if (halo.current) {
-      const show = p.canAttack || p.selected;
-      halo.current.visible = show;
-      if (show) halo.current.scale.setScalar(1 + Math.sin(state.clock.elapsedTime * 3.2) * 0.04 + (p.selected ? 0.12 : 0));
-    }
+    // Blob shadow (review R3): spreads and fades as the piece lifts — the depth cue while dragging/attacking.
+    const h = Math.max(0, off.y);
+    ui.decals.shadow(decal.current, a.pos.x + off.x, 0.012, a.pos.z + off.z, R * 2.5 * a.scale * (1 + h * 0.45), 0.55 * (1 - clamp01(h / 1.6) * 0.65));
 
     // Art tint: damage/heal flash, death glow, dim when not a valid target.
     a.flash = Math.max(0, a.flash - real * 3.2);
@@ -362,12 +359,13 @@ export const Token = memo(function Token({ unit, side, x, z, scale, mark, friend
     else if (a.flash > 0.01) tintArt(artMaterial, a.flashColor, a.flash * 0.65, a.dim * DIM_DESAT);
     else tintArt(artMaterial, DIM, a.dim * DIM_AMOUNT, a.dim * DIM_DESAT);
 
-    // Rune ring.
-    const u = ring.uniforms;
-    u.uTime.value = state.clock.elapsedTime;
-    u.uIgnite.value = Math.max(0.001, easeOutBack(a.ignite, 1.4) * (a.dying >= 0 ? 1 - clamp01(a.dying / 0.3) * 0.6 : 1));
+    // Rune ring (+ the ready / selected halo).
+    const look = ringLook.current;
+    const ignite = Math.max(0.001, easeOutBack(a.ignite, 1.4) * (a.dying >= 0 ? 1 - clamp01(a.dying / 0.3) * 0.6 : 1));
     const intensity = p.dimmed ? 0.35 : p.selected ? 1.9 : p.canAttack ? 1.08 + Math.sin(state.clock.elapsedTime * 3.2) * 0.12 : 1;
-    u.uIntensity.value = damp(u.uIntensity.value, intensity * (a.ignite < 1 ? 1 + (1 - a.ignite) * 2 : 1), 10, real);
+    look.intensity = damp(look.intensity, intensity * (a.ignite < 1 ? 1 + (1 - a.ignite) * 2 : 1), 10, real);
+    look.halo = damp(look.halo, p.selected ? 1 : p.canAttack ? 0.62 + Math.sin(state.clock.elapsedTime * 3.2) * 0.08 : 0, 10, real);
+    ui.decals.ring(decal.current, a.pos.x, 0.014, a.pos.z, RUNE_RING_DIAMETER * a.scale, { color: look.color, intensity: look.intensity, ignite, seed: look.seed, halo: look.halo });
 
     // The seal's shared parts are drawn instanced: hand them this frame's pose.
     ui.batcher.write(batchOwner, s);
@@ -377,12 +375,8 @@ export const Token = memo(function Token({ unit, side, x, z, scale, mark, friend
   const atkTone = baseAttack === undefined || unit.attack === baseAttack ? 'normal' : unit.attack > baseAttack ? 'buffed' : 'damaged';
   const icons = useMemo(() => keywordIcons(unit), [unit]);
   const hpTone = unit.health < unit.maxHealth ? 'damaged' : unit.card.health !== undefined && unit.maxHealth > unit.card.health ? 'buffed' : 'normal';
-  const owner = sideColor(side, colorBlind);
   return (
     <group ref={slot} position={[x, 0, z]}>
-      <mesh geometry={flatQuadGeometry(RUNE_RING_DIAMETER)} material={ring} position-y={0.014} renderOrder={20} />
-      <mesh ref={halo} geometry={flatQuadGeometry(RUNE_RING_DIAMETER * 1.08)} material={ringGlowMaterial(owner, 0.32)} position-y={0.02} renderOrder={22} visible={false} />
-      <mesh ref={shadow} geometry={flatQuadGeometry(R * 2.5)} material={shadowMat} position-y={0.012} renderOrder={19} />
       <TargetRing mark={mark} friendly={friendlyRing} radius={R * 1.45} />
       {/* Tilted like the resting seal, but not with its motion: input stays put while it lunges. */}
       <group position-y={tiltLift} rotation-x={tiltAngle}>

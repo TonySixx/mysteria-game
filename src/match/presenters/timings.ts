@@ -122,6 +122,8 @@ export const TIMINGS = {
     hitStopMs: 55,
     heavyHitStopMs: 80,
     aoeHitStopMs: 70,
+    /** A spell's hit kills a unit (once per effect, however many it kills). */
+    spellKillHitStopMs: 60,
     lethal: { hitStopMs: 140, slowMoMs: 1100, slowMoScale: 0.3, focusFor: 1.8 },
   },
 } as const;

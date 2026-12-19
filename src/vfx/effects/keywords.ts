@@ -12,13 +12,21 @@ const FREEZE: EffectDescriptor = fx({
   id: 'keyword.freeze',
   element: 'frost',
   impactAt: 0.25,
-  duration: 0.8,
+  duration: 1.0,
   layers: [
+    // Ice grows over the token: frost creeps out on the stone, crystals converge and set...
     { kind: 'decal', at: 0, on: 'allTargets', decal: 'frost', fadeAfter: 1.2, size: 1.15, stagger: 0.045 },
     { kind: 'burst', at: 0, on: 'allTargets', particles: 'snow', count: 18, shape: 'ring', radius: 1.0, direction: 'inward', attract: 0.7, orbit: 2.4, life: 0.4, emitFor: 0.12, stagger: 0.045 },
+    { kind: 'burst', at: 0.02, on: 'allTargets', particles: 'iceShards', count: 10, shape: 'ring', radius: 0.85, direction: 'inward', attract: 0.9, speed: 2.6, life: 0.24, size: 0.22, color: '#CFF6FF', emitFor: 0.16, stagger: 0.045 },
     { kind: 'overlay', at: 0.22, on: 'allTargets', overlay: 'frostShell', action: 'gain', stagger: 0.045 },
-    { kind: 'flash', at: 0.25, on: 'allTargets', style: 'cross', size: 0.62, duration: 0.14, color: INK.white, stagger: 0.045 },
+    // ...then the crack-snap: an inked white-blue snap, a crisp cross, a hairline ring and a crack...
+    { kind: 'flash', at: 0.25, on: 'allTargets', style: 'starburst', size: 0.8, duration: 0.09, color: '#E8FDFF', stagger: 0.045 },
+    { kind: 'flash', at: 0.25, on: 'allTargets', style: 'cross', size: 0.95, duration: 0.14, color: INK.white, stagger: 0.045 },
+    { kind: 'shockwave', at: 0.25, on: 'allTargets', radius: 0.9, duration: 0.24, thickness: 0.08, color: '#BFF3FF', stagger: 0.045 },
+    { kind: 'decal', at: 0.25, on: 'allTargets', decal: 'crack', size: 0.85, fadeAfter: 0.55, color: '#CFF6FF', stagger: 0.045, minTier: 'medium' },
     { kind: 'burst', at: 0.25, on: 'allTargets', particles: 'iceShards', count: 8, shape: 'token', direction: 'up', speed: 2.2, life: 0.5, size: 0.24, stagger: 0.045 },
+    // ...and frost breath rolls off along the stone.
+    { kind: 'burst', at: 0.3, on: 'allTargets', particles: 'smoke', count: 5, shape: 'ring', radius: 0.55, direction: 'radial', speed: 0.9, life: 0.8, size: 0.38, color: '#E6F7FF', colorEnd: '#9FC8E8', stagger: 0.045, minTier: 'medium' },
     { kind: 'light', at: 0.2, on: 'allTargets', duration: 0.5, radius: 1.0, intensity: 0.45, color: '#8FE3FF', stagger: 0.045, minTier: 'high' },
   ],
 });
@@ -50,17 +58,22 @@ const SHIELD_POP: EffectDescriptor = fx({
   duration: 0.75,
   layers: [
     // Crack: the dome silhouette flares and white fracture lines run over it.
-    { kind: 'shockwave', at: 0, on: 'allTargets', style: 'dome', radius: 0.78, thickness: 0.34, duration: 0.12, color: '#FFE7A3', stagger: 0.045 },
+    { kind: 'shockwave', at: 0, on: 'allTargets', style: 'dome', radius: 0.8, thickness: 0.14, duration: 0.1, color: '#FFF4D0', stagger: 0.045 },
     { kind: 'burst', at: 0, on: 'allTargets', particles: 'lightningSparks', count: 7, shape: 'sphere', radius: 0.72, direction: 'random', speed: 0.4, life: 0.1, color: INK.white, colorEnd: INK.goldPale, stagger: 0.045 },
     // Burst: the dome breaks (the runtime overlay pop adds its ring and 34 small hex shards).
     { kind: 'overlay', at: 0.05, on: 'allTargets', overlay: 'divineShield', action: 'pop', stagger: 0.045 },
-    { kind: 'flash', at: 0.05, on: 'allTargets', style: 'starburst', size: 0.72, duration: 0.1, color: '#FFF4D0', stagger: 0.045 },
-    { kind: 'burst', at: 0.05, on: 'allTargets', particles: 'crystalShards', count: 12, shape: 'sphere', radius: 0.7, direction: 'radial', speed: 5.5, gravity: 9, drag: 1.2, life: 0.7, size: 0.3, color: INK.gold, colorEnd: '#C98A1E', stagger: 0.045 },
+    // Inked gold ray fan + a small pale snap: reads at a glance next to the number without a glow wash.
+    { kind: 'flash', at: 0.05, on: 'allTargets', style: 'rays', rays: 14, size: 1.35, duration: 0.2, color: '#FFE58A', stagger: 0.045 },
+    { kind: 'flash', at: 0.05, on: 'allTargets', style: 'starburst', size: 0.62, duration: 0.08, color: '#FFF4D0', stagger: 0.045 },
+    // Hex-lattice plates of the dome fly outward 1–2 token widths and tumble down.
+    { kind: 'burst', at: 0.05, on: 'allTargets', particles: 'hexShards', count: 14, shape: 'sphere', radius: 0.75, direction: 'radial', speed: 6.5, gravity: 7, drag: 1.0, life: 0.7, size: 0.3, color: '#FFE58A', colorEnd: INK.gold, stagger: 0.045 },
+    { kind: 'burst', at: 0.05, on: 'allTargets', particles: 'crystalShards', count: 6, shape: 'sphere', radius: 0.7, direction: 'radial', speed: 5, gravity: 9, drag: 1.2, life: 0.6, size: 0.24, color: INK.gold, colorEnd: '#C98A1E', stagger: 0.045, minTier: 'medium' },
     { kind: 'burst', at: 0.05, on: 'allTargets', particles: 'sparks', count: 10, shape: 'sphere', radius: 0.6, direction: 'radial', speed: 8, life: 0.22, color: INK.white, colorEnd: INK.gold, stagger: 0.045, minTier: 'medium' },
     // Settle: an upright gold ring opens, glints drift down.
+    { kind: 'shockwave', at: 0.05, on: 'allTargets', radius: 1.15, thickness: 0.07, duration: 0.24, color: '#FFF4D0', stagger: 0.045 },
     { kind: 'shockwave', at: 0.07, on: 'allTargets', style: 'upright', radius: 1.25, thickness: 0.08, duration: 0.3, color: INK.gold, stagger: 0.045, minTier: 'medium' },
     { kind: 'burst', at: 0.12, on: 'allTargets', particles: 'starMotes', count: 8, shape: 'sphere', radius: 0.8, direction: 'up', speed: 0.5, gravity: 1.6, life: 0.55, color: INK.goldPale, stagger: 0.045, minTier: 'medium' },
-    { kind: 'light', at: 0.05, on: 'allTargets', duration: 0.3, radius: 1.0, intensity: 0.5, color: '#FFD66B', stagger: 0.045, minTier: 'high' },
+    { kind: 'light', at: 0.05, on: 'allTargets', duration: 0.22, radius: 0.9, intensity: 0.35, color: '#FFD66B', stagger: 0.045, minTier: 'high' },
   ],
 });
 

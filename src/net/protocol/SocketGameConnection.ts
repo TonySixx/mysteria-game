@@ -59,6 +59,12 @@ export interface SocketGameConnectionOptions {
   /** Adopt the snapshot when the events of a gap do not arrive within this time (ms). Default 2000. */
   gapTimeoutMs?: number;
   timers?: Timers;
+  /**
+   * The server echoes request ids (protocol v2, which the session's handshake asks for):
+   * answers are matched by id only, never by order, so a refusal without an id (a chat or flood
+   * refusal) never takes a move in flight. Off: a 1.x server, answered in order.
+   */
+  echo?: boolean;
   /** First game over seen (final snapshot): the session updates presence. Called once. */
   onGameOver?: (connection: SocketGameConnection) => void;
   /** `close()` was called. */
@@ -116,8 +122,12 @@ const RESYNC_STALE_MS = 3000;
 /** Notification ids remembered for deduplication. */
 const NOTICE_MEMORY = 64;
 
+/** Shown when the server has no game to return to after a reconnect (§6.1). */
+export const GAME_GONE_NOTICE = 'The game ended while you were away.';
+
 /** Request ids are unique per page, so a late answer never matches another connection's intent. */
 let lastRequestId = 0;
+
 function nextRequestId(): number {
   lastRequestId = lastRequestId >= Number.MAX_SAFE_INTEGER ? 1 : lastRequestId + 1;
   return lastRequestId;
@@ -170,6 +180,7 @@ export class SocketGameConnection implements GameConnection {
     this.gapTimeoutMs = opts.gapTimeoutMs ?? DEFAULT_GAP_TIMEOUT_MS;
     this.onGameOver = opts.onGameOver;
     this.onClose = opts.onClose;
+    this.echoSeen = opts.echo === true;
     this.context = opts.isAIGame === null ? {} : { isAIGame: opts.isAIGame };
   }
 
@@ -199,8 +210,8 @@ export class SocketGameConnection implements GameConnection {
     if (!this.latest) return this.reject(intent.intentId, 'stale');
     const translated = translateIntent(intent, this.latest);
     if (!translated.ok) return this.reject(intent.intentId, translated.code);
-    // Emotes are answered only by servers that echo ids (v2); legacy ones never answer them.
-    const answered = ANSWERED_INTENTS.has(intent.type) || (intent.type === 'emote' && this.echoSeen);
+    // Emotes and surrenders are answered only by servers that echo ids (v2, §2.3).
+    const answered = ANSWERED_INTENTS.has(intent.type) || ((intent.type === 'emote' || intent.type === 'surrender') && this.echoSeen);
     const requestId = ID_INTENTS.has(intent.type) ? nextRequestId() : null;
     const command = requestId === null ? translated.command : withRequestId(translated.command, requestId);
     if (!this.emitCommand(command)) return this.reject(intent.intentId, 'offline');
@@ -305,12 +316,14 @@ export class SocketGameConnection implements GameConnection {
       this.resyncAskedAt = -Infinity;
       this.resyncAnsweredAt = -Infinity;
       this.flushGap();
-      // The fate of a move in flight is unknown; bounce it now, the resync after the reconnect
-      // replays it if the server did play it.
+      // The fate of a move in flight is unknown (the server may have played it): free the
+      // input now; the reconnect's events show whether it happened (review L2).
       for (const p of this.pending.splice(0)) {
         this.timers.clearTimeout(p.timer);
-        this.emit(rejectedMessage('offline', null, p.intentId));
+        this.emit(rejectedMessage('unconfirmed', null, p.intentId));
       }
+      // No game to return to: it ended while we were away, or the server lost it (§6.1).
+      if (status === 'reconnectFailed' && !this.over) this.emit({ type: 'notice', message: GAME_GONE_NOTICE });
     }
     if (status === 'connected' && previous === 'connected') return;
     this.emit({ type: 'connection', status });
@@ -453,7 +466,10 @@ export class SocketGameConnection implements GameConnection {
       this.counters.rejections += 1;
       this.emit(rejectedMessage(code, message, answer.pending.intentId));
     }
-    if (noticeText && !explained) {
+    // After the end, GAME_OVER refuses what was still on its way (an emote, PROTOCOL §2.4): the
+    // moves in flight were settled with the end and the result is on screen; nothing to show.
+    const late = this.over && noticeText?.code === 'gameOver';
+    if (noticeText && !explained && !late) {
       // A refusal reason without a move of ours in flight (e.g. answered after our timeout).
       if (noticeText.code && read.unchanged) this.emit(rejectedMessage(noticeText.code, noticeText.message));
     }
@@ -464,7 +480,7 @@ export class SocketGameConnection implements GameConnection {
         this.emit({ ...message, accepted });
       } else this.emit(message);
     }
-    if (noticeText && !explained && !(noticeText.code && read.unchanged)) this.emit({ type: 'notice', message: noticeText.message });
+    if (noticeText && !explained && !late && !(noticeText.code && read.unchanged)) this.emit({ type: 'notice', message: noticeText.message });
     if (mode === 'reconnect') this.onReconnectAnswer();
 
     if (read.snapshot.result && !this.over) {

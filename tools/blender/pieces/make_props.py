@@ -43,6 +43,8 @@ def shade(s):
     return (s, s * 0.97, s * 0.93)
 
 
+
+
 # --------------------------------------------------------------------------------------------
 # Deck pile
 # --------------------------------------------------------------------------------------------
@@ -57,7 +59,6 @@ def build_deck():
     w, h, t, cr = card["width"] * k, card["height"] * k, card["thickness"] * k, card["cornerRadius"] * k
     rng = random.Random(42)
     stack = L.MeshBuilder("deck__stack")
-    L.slot("M_Metal", color="#1E1A2E")
     L.slot(GOLD)
     outline = L.rounded_rect(w, h, cr, 3)
     top_z = DECK_CARDS * t
@@ -74,18 +75,18 @@ def build_deck():
             top_off = (ox, oy)
         chamfer = L.polygon_offset(pts, -0.006)
         gap = L.polygon_offset(pts, -0.005)
-        # each card edge: a thin dark seam at the bottom, then the gilded edge (battlefield.png:
-        # layered gold card edges with dark separations, readable on the stone-beige default back)
+        # each card edge (battlefield.png): a broad dark gold-brown gap (M_Gold × COLOR_0 ~0.3, so
+        # it follows the gold retunes), then a thin bright gilded edge line
         loops = [
             [(x, y, z0 + 0.001) for x, y in gap],
-            [(x, y, z0 + t * 0.3) for x, y in pts],
-            [(x, y, z1 - 0.006) for x, y in pts],
+            [(x, y, z0 + t * 0.58) for x, y in pts],
+            [(x, y, z1 - 0.005) for x, y in pts],
             [(x, y, z1) for x, y in chamfer],
         ]
         s = 0.62 + 0.22 * (i % 2)
-        vl = L.loft(stack, loops, ["M_Metal", GOLD, GOLD], cols=[shade(0.35), shade(s * 0.8), shade(s), shade(1.0)], smooth=False)
+        vl = L.loft(stack, loops, [GOLD, GOLD, GOLD], cols=[shade(0.26), shade(0.32), shade(s), shade(1.0)], smooth=False)
         if i == 0:
-            L.cap(stack, vl[0], "M_Metal", col=shade(0.4))
+            L.cap(stack, vl[0], GOLD, col=shade(0.25))
     back = L.MeshBuilder("deck__back", colors=False)
     L.slot("M_CardBack")
     inner = L.polygon_offset([(x + top_off[0], y + top_off[1]) for x, y in outline], -0.006)
@@ -136,9 +137,12 @@ def build_end_turn():
     xs = [p[0] for p in outer]
     positions = [(max(xs) - 0.015, 0.0), (min(xs) + 0.015, 0.0), (0.0, D / 2 - 0.015), (0.0, -D / 2 + 0.015)]
     for c in positions:
-        diamond = L.polygon_regular(4, 0.115, 0.0, sx=1.0, sy=1.0)
-        L.relief(studs, L.ensure_cw([(c[0] + x, c[1] + y) for x, y in diamond]), z0=0.08, z1=0.19, ridge=0.0, inset=0.0, mat=GOLD, bevel=0.03)
-        L.faceted_gem(studs, L.polygon_regular(4, 0.06, 0.0), z0=0.18, girdle=0.01, height=0.05, mat="M_Crystal_Green", center=c, table=0.4, star=0.85)
+        # corner diamond (reference): a bevelled gold diamond setting, drawn out along the outward
+        # axis like a kite point, holding a green stud
+        sx, sy = (1.4, 0.92) if c[1] == 0.0 else (0.92, 1.3)
+        diamond = L.polygon_regular(4, 0.13, 0.0, sx=sx, sy=sy)
+        L.relief(studs, L.ensure_cw([(c[0] + x, c[1] + y) for x, y in diamond]), z0=0.08, z1=0.2, ridge=0.0, inset=0.0, mat=GOLD, bevel=0.035)
+        L.faceted_gem(studs, L.polygon_regular(4, 0.075, 0.0, sx=sx, sy=sy), z0=0.19, girdle=0.008, height=0.05, mat="M_Crystal_Green", center=c, table=0.42, star=0.85)
     objs = [frame.to_object(sharp_angle=math.radians(35)), crystal.to_object(sharp_angle=math.radians(10)), studs.to_object(sharp_angle=math.radians(30))]
     objs.append(L.anchor("label", (0.0, 0.0, 0.18)))
     objs.append(L.anchor("fx", (0.0, 0.0, 0.2)))

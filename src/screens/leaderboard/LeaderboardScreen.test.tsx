@@ -1,4 +1,4 @@
-import { configure, render, screen, within } from '@testing-library/react';
+import { configure, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installFakes, resetFakes, SCENARIOS, setFailure } from '../profile/__fixtures__/fakes';
@@ -64,7 +64,7 @@ describe('LeaderboardScreen (PARITY 93)', () => {
     expect(screen.queryByRole('rowgroup', { name: 'Your place' })).not.toBeInTheDocument();
   });
 
-  it('sorts by tabs and by column headers, toggling the direction, never renumbering', async () => {
+  it('sorts by tabs and by column headers, toggling the direction', async () => {
     const user = userEvent.setup();
     installFakes(SCENARIOS.veteran.input);
     await renderBoard();
@@ -80,11 +80,58 @@ describe('LeaderboardScreen (PARITY 93)', () => {
     await user.click(within(byLosses).getByRole('button', { name: /losses/i }));
     expect(within(byLosses).getByRole('columnheader', { name: /losses/i })).toHaveAttribute('aria-sort', 'ascending');
 
-    await user.click(screen.getByRole('tab', { name: 'Rank points' }));
+  });
+
+  it('gives medals, podium and places only to points, wins or win rate, best first (review H2)', async () => {
+    const user = userEvent.setup();
+    installFakes(SCENARIOS.veteran.input);
+    const table = await renderBoard();
+    await within(table).findAllByRole('img', { name: /medal/ });
+
+    const noPlaces = (t: HTMLElement) => {
+      expect(within(t).queryAllByRole('img', { name: /medal/ })).toHaveLength(0);
+      expect(screen.queryByRole('list', { name: 'Top three' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'Champions' })).not.toBeInTheDocument();
+      // No invented 1, 2, 3…: every place cell is a dash.
+      for (const row of rowsOf(t)) expect(within(row).getAllByRole('cell')[0]).toHaveTextContent(/^—$/);
+    };
+
+    // Lowest points first.
     await user.click(screen.getByRole('button', { name: /show lowest first/ }));
     const asc = await screen.findByRole('table', { name: 'Top players by rank points' });
-    await within(asc).findByText('241');
-    expect(rowsOf(asc)[0]).toHaveTextContent('241');
+    await within(asc).findAllByText('—');
+    noPlaces(asc);
+
+    // Most losses, and names A→Z.
+    await user.click(within(asc).getByRole('button', { name: /losses/i }));
+    const byLosses = await screen.findByRole('table', { name: 'Top players by losses' });
+    await waitFor(() => expect(rowsOf(byLosses).length).toBeGreaterThan(3));
+    noPlaces(byLosses);
+    await user.click(within(byLosses).getByRole('button', { name: /player/i }));
+    const byName = await screen.findByRole('table', { name: 'Top players by name' });
+    await waitFor(() => expect(rowsOf(byName).length).toBeGreaterThan(3));
+    noPlaces(byName);
+
+    // Back to wins, best first: medals return.
+    await user.click(screen.getByRole('tab', { name: 'Wins' }));
+    const byWins = await screen.findByRole('table', { name: 'Top players by wins' });
+    expect(await within(byWins).findByRole('img', { name: 'Gold medal, place 1' })).toBeInTheDocument();
+  });
+
+  it('keeps the champions column while another ranked view loads (review M4)', async () => {
+    const user = userEvent.setup();
+    installFakes(SCENARIOS.veteran.input);
+    await renderBoard();
+    await screen.findByRole('list', { name: 'Top three' });
+    await user.click(screen.getByRole('tab', { name: 'Wins' }));
+    // Straight after the switch the new view has no data yet; the hall stays.
+    expect(screen.getByRole('region', { name: 'Champions' })).toBeInTheDocument();
+    expect(await screen.findByRole('list', { name: 'Top three' })).toBeInTheDocument();
+  });
+
+  it('opens only real views from ?sort= (review L7)', async () => {
+    installFakes(SCENARIOS.veteran.input);
+    expect(await renderBoard('sort=constructor')).toHaveAccessibleName('Top players by rank points');
   });
 
   it('a sparse win-rate board shows the way in with the own games n/10', async () => {
