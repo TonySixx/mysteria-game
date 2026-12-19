@@ -30,7 +30,8 @@ Contract (ARCHITECTURE §6.1/§6.3, card-back agreement with WP-ASSET-CARDBACKS)
   of the slab.
 * glTF/three space: front faces +Z, card top is +Y; the back faces -Z.
 * `card__back`: its own node, one primitive, slot `M_CardBack`; UV0 spans 0..1 over the full
-  back rectangle (showcase: the shorter one, so a back design is squashed ~6 % there), upright and not mirrored when you look at the back with the card's
+  back rectangle (showcase: V spans the centred 94 %, the design is cropped, not squashed),
+  upright and not mirrored when you look at the back with the card's
   top up (glTF convention: v grows down, the card top is v = 0).
 * Nodes (prefix `card`): card__body (slab, dark rim, + outline hull: a clean rounded rectangle),
   card__trim (the painted face plate, slot M_Unlit with the frame texture: front-facing, open at
@@ -123,8 +124,9 @@ def build_back(hgt):
     vs = [mb.vert((x, y, -HT)) for x, y in o]
 
     def uv(co):
-        # Seen from the back (card top up) the viewer's right is -X; 0..1 over the (possibly shorter) card.
-        return (0.5 - co[0] / W, co[1] / hgt + 0.5)
+        # Seen from the back (card top up) the viewer's right is -X. V keeps the full CARD scale, so a
+        # shorter (showcase) card shows the centred part of the back design (crop, not squash).
+        return (0.5 - co[0] / W, co[1] / HGT + 0.5)
 
     L.cap(mb, vs, "M_CardBack", uv_fn=uv)  # clockwise from +Z = facing -Z
     return mb.to_object(sharp_angle=math.radians(80))
