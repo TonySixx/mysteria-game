@@ -29,6 +29,11 @@ export function isMissingObject(error: unknown, kind: ObjectKind): boolean {
   return MISSING_CODES[kind].includes(raw.code);
 }
 
+/** The database refused the call (permission / RLS), as the 1.x paths will be after the lock-down. */
+function isRefused(error: unknown): boolean {
+  return error instanceof SupabaseFailure && (error.raw.code === '42501' || error.raw.code === 'PGRST301' || error.raw.status === 403);
+}
+
 export type CapabilityState = 'present' | 'absent' | 'unknown';
 
 export interface CapabilitiesOptions {
@@ -65,7 +70,27 @@ export class Capabilities {
    * that the object does not exist, remembers that and runs `transitional` instead.
    */
   async prefer<T>(name: string, kind: ObjectKind, modern: () => Promise<T>, transitional: () => Promise<T>): Promise<T> {
-    if (this.state(name) === 'absent') return transitional();
+    if (this.state(name) === 'absent') {
+      try {
+        return await transitional();
+      } catch (error) {
+        // The release migration may have landed since we looked (it revokes the 1.x writes and
+        // grants the RPCs at once): if the old path is refused, look again before failing.
+        if (!isRefused(error)) throw error;
+        this.absentSince.delete(name);
+        try {
+          const result = await modern();
+          this.markPresent(name);
+          return result;
+        } catch (retry) {
+          if (isMissingObject(retry, kind)) {
+            this.markAbsent(name);
+            throw error;
+          }
+          throw retry;
+        }
+      }
+    }
     try {
       const result = await modern();
       this.markPresent(name);
