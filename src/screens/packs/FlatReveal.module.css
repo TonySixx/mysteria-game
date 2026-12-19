@@ -11,6 +11,18 @@
 .flat > * {
   pointer-events: auto;
 }
+/* the summary panel and its buttons take the lower part: the fan moves up and a little smaller */
+.atSummary {
+  padding-top: max(16px, calc(40 * var(--u)));
+  padding-bottom: max(170px, calc(400 * var(--u)));
+  transition: padding calc(var(--motion-base) * var(--motion-scale)) var(--motion-out);
+}
+.atSummary .slot {
+  --card-w: max(92px, calc(250 * var(--u)));
+}
+.atSummary .centre {
+  --card-w: max(112px, calc(300 * var(--u)));
+}
 
 .pack {
   position: relative;
