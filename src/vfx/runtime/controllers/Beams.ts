@@ -10,6 +10,8 @@ type BeamLayer = Extract<EffectLayer, { kind: 'beam' }>;
 
 const MAIN_POINTS = 22;
 const BRANCH_POINTS = 9;
+/** Strips kept free when adding lightning branches. */
+const STRIP_RESERVE = 4;
 const MAX_BRANCHES = 3;
 
 interface Beam {
@@ -78,9 +80,21 @@ export class Beams {
         break;
       }
     }
-    if (!rec) return false;
+    // Pool full: the most finished beam makes room (a hop is never dropped).
+    if (!rec) {
+      rec = this.mostFinished();
+      if (!rec) return false;
+      this.finish(rec);
+    }
     const mode: StripMode = layer.style;
-    const main = this.strips.acquire(mode);
+    let main = this.strips.acquire(mode);
+    // Strips short: take branches of other beams first, then the most finished beam.
+    if (!main && this.dropBranch()) main = this.strips.acquire(mode);
+    if (!main) {
+      const old = this.mostFinished();
+      if (old) this.finish(old);
+      main = this.strips.acquire(mode);
+    }
     if (!main) return false;
     rec.active = true;
     rec.age = 0;
@@ -102,6 +116,8 @@ export class Beams {
     if (layer.style === 'lightning') {
       const wanted = Math.min(MAX_BRANCHES, layer.branches ?? 2);
       for (let b = 0; b < wanted; b += 1) {
+        // Branches are decoration: leave strips for trails, ribbons and other beams.
+        if (this.strips.free <= STRIP_RESERVE) break;
         const s = this.strips.acquire('lightning');
         if (!s) break;
         s.u.uRampRow.value = ramp;
@@ -113,6 +129,32 @@ export class Beams {
       }
     }
     this.reroll(rec);
+    return true;
+  }
+
+  private mostFinished(): Beam | null {
+    let best: Beam | null = null;
+    let bestP = -1;
+    for (const r of this.recs) {
+      if (!r.active) continue;
+      const p = r.age / r.duration;
+      if (p > bestP) {
+        bestP = p;
+        best = r;
+      }
+    }
+    return best;
+  }
+
+  /** Frees one branch strip of the beam with the most branches. */
+  private dropBranch(): boolean {
+    let best: Beam | null = null;
+    for (const r of this.recs) if (r.active && r.branchCount > 0 && (!best || r.branchCount > best.branchCount)) best = r;
+    if (!best) return false;
+    best.branchCount -= 1;
+    const s = best.branches[best.branchCount];
+    if (s) this.strips.release(s);
+    best.branches[best.branchCount] = null;
     return true;
   }
 

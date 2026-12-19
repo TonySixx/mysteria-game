@@ -104,6 +104,63 @@ describe('VfxRuntime', () => {
     runtime.dispose();
   });
 
+  it('emits effect sounds once per play, positioned, with a capped burst for staggered targets', () => {
+    const sounds: Array<[string, string | null]> = [];
+    const runtime = new VfxRuntime(textures, settings, { sound: (id, at) => sounds.push([id, at ? `${at.kind}:${at.side}` : null]) });
+    const keys = Array.from({ length: 16 }, (_, i) => `unit:${i}`);
+    for (const [i, key] of keys.entries()) offs.push(anchorAt(key, i - 8, -1.35));
+    const nova: EffectDescriptor = {
+      id: 'test.sound.nova',
+      element: 'holy',
+      impactAt: 0.2,
+      duration: 2,
+      layers: [{ kind: 'flash', at: 0.2, on: 'allTargets', stagger: 0.05 }],
+      sound: { start: 'cast', impact: 'hit' },
+    };
+    const targets = keys.map((_, i) => ({ kind: 'unit', side: 'opponent', id: String(i) }) as const);
+    runtime.play({ effect: nova, source: { kind: 'hero', side: 'self' }, targets });
+    for (let i = 0; i < 120; i += 1) runtime.update(1 / 60);
+    expect(sounds.filter(([id]) => id === 'cast')).toEqual([['cast', 'hero:self']]);
+    const hits = sounds.filter(([id]) => id === 'hit');
+    expect(hits.length).toBeGreaterThan(1);
+    expect(hits.length).toBeLessThanOrEqual(4);
+    sounds.length = 0;
+    runtime.play({ effect: nova, targets, silent: true });
+    for (let i = 0; i < 120; i += 1) runtime.update(1 / 60);
+    expect(sounds).toEqual([]);
+    runtime.dispose();
+  });
+
+  it('starts a loop sound once and stops it when the loop is stopped', () => {
+    const events: string[] = [];
+    const runtime = new VfxRuntime(textures, settings, {
+      loopStart: (key, id) => events.push(`start ${id} ${key}`),
+      loopStop: (key) => events.push(`stop ${key}`),
+    });
+    const aura: EffectDescriptor = { id: 'test.aura', element: 'holy', impactAt: 0, duration: 1, loop: { period: 1 }, layers: [{ kind: 'light', at: 0, on: 'boardCenter', duration: 0.9 }], sound: { loop: 'hum' } };
+    const id = runtime.play({ effect: aura });
+    for (let i = 0; i < 200; i += 1) runtime.update(1 / 60);
+    expect(events).toHaveLength(1);
+    runtime.stop(id);
+    expect(events).toEqual([`start hum vfx:${id}`, `stop vfx:${id}`]);
+    runtime.dispose();
+  });
+
+  it('fans out projectiles from all targets (drain)', () => {
+    const runtime = new VfxRuntime(textures, settings, {});
+    offs.push(anchorAt('hero:self', 0, 3.6), anchorAt('unit:a', -2, -1.35), anchorAt('unit:b', 0, -1.35), anchorAt('unit:c', 2, -1.35));
+    const drain: EffectDescriptor = {
+      id: 'test.drain',
+      element: 'shadow',
+      impactAt: 0.6,
+      duration: 1,
+      layers: [{ kind: 'projectile', at: 0, from: 'allTargets', to: 'source', travel: 0.5, arc: 1, model: 'skull' }],
+    };
+    runtime.play({ effect: drain, source: { kind: 'hero', side: 'self' }, targets: ['a', 'b', 'c'].map((id) => ({ kind: 'unit', side: 'opponent', id }) as const) });
+    expect(runtime.projectiles.active).toBe(3);
+    runtime.dispose();
+  });
+
   it('pops numbers at an entity and ignores unknown anchors', () => {
     const runtime = new VfxRuntime(textures, settings, {});
     const spawn = vi.spyOn(runtime.numbers, 'spawn');
