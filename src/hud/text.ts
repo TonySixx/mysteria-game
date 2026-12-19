@@ -234,3 +234,8 @@ export const INSPECT_TEXT = {
   cannotAttack: 'Never attacks',
   returnsIn: (n: number) => `Returns in ${n} ${n === 1 ? 'turn' : 'turns'}`,
 } as const;
+
+/** A player's name as the HUD shows it: the AI's " (AI)" suffix goes (its plate and cards say AI already). */
+export function plainName(name: string, aiGame: boolean | null | undefined): string {
+  return aiGame ? name.replace(/\s*\(AI\)\s*$/i, '') : name;
+}

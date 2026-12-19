@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readRewards, signed } from './gameover/rewards';
-import { aiLabel, finalBlowText, notCountedText, outcomeOf, resultReasonText } from './text';
+import { aiLabel, finalBlowText, notCountedText, outcomeOf, plainName, resultReasonText } from './text';
 
 const names = { self: 'Ignis', opponent: 'Thorne' };
 
@@ -72,5 +72,12 @@ describe('readRewards', () => {
     expect(signed(25)).toBe('+25');
     expect(signed(-25)).toBe('\u221225');
     expect(signed(0)).toBe('\u00b10');
+  });
+});
+
+describe('plainName', () => {
+  it('drops the AI suffix only in AI games', () => {
+    expect(plainName('Ragna Ironfist (AI)', true)).toBe('Ragna Ironfist');
+    expect(plainName('Neo (AI)', false)).toBe('Neo (AI)');
   });
 });
