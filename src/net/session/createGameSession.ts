@@ -11,10 +11,13 @@
  *    `gameState` of an unknown game IS the start; its `gameId` is used (PvP
  *    `joinGameResponse.gameId` is `{}`, B2). Messages that come before it are buffered.
  *  - Reconnect: socket.io reconnects with backoff; then the session asks the server for the
- *    game (`attemptReconnect { lastEventSeq }`) and retries while the server may not have
- *    noticed the old socket yet, up to `reconnectGiveUpMs`. After every connect it also asks
- *    once without a game, so a page reload returns to a running game.
- *  - Presence: online players stream; `gameEnded` is sent as soon as a game is over (B11).
+ *    game once (`attemptReconnect { lastEventSeq }`; the server takes the game over from a
+ *    socket it has not noticed dropping). That answer is the game's resync: the session owns
+ *    reconnect and resync, the match layer only asks for its own gaps and timeouts. After
+ *    every connect it also asks once without a game, so a page reload returns to a running game.
+ *  - Presence: the full list once after every connect (`request_online_players`), then the
+ *    server's `online_players_delta`s (or full lists from servers without deltas). The server
+ *    sets presence by itself; the account is free for a new game as soon as its game ends.
  *  - Tab sleep/wake and network changes trigger a reconnect or a resync.
  * Nothing here throws into callers; listener errors are logged.
  */
@@ -32,9 +35,9 @@ import {
   readConnectError,
   isFinalState,
   joinGamePayload,
-  readGameStarted,
   readJoinResponse,
   readOnlinePlayers,
+  applyOnlinePlayersDelta,
   reconnectState,
   startAIGamePayload,
 } from '../protocol/lobby';
@@ -91,10 +94,6 @@ export interface GameSessionOptions {
   aiStartTimeoutMs?: number;
   /** After `joinGameResponse`, give up when the game does not start within this time. */
   matchStartTimeoutMs?: number;
-  /** Keep asking the server for our game after a reconnect for this long. */
-  reconnectGiveUpMs?: number;
-  /** The server forgets a finished game 5 s after its end and refuses new games until then. */
-  postGameCooldownMs?: number;
   /** Passed to every `SocketGameConnection`. */
   intentTimeoutMs?: number;
   /** null disables browser hooks; default: `document`/`window` when present. */
@@ -106,8 +105,6 @@ export interface GameSessionOptions {
 const DEFAULTS = {
   aiStartTimeoutMs: 15_000,
   matchStartTimeoutMs: 15_000,
-  reconnectGiveUpMs: 30_000,
-  postGameCooldownMs: 5_500,
   intentTimeoutMs: 5_000,
 };
 
@@ -120,10 +117,19 @@ const AUTH_REFRESH_TIMEOUT_MS = 5000;
 /** Longest wait between AUTH_UNAVAILABLE retries. */
 const UNAVAILABLE_BACKOFF_MAX_MS = 30_000;
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-/** `request_online_players` makes the server broadcast to everyone (M9): at most every 5 s. */
+/** `refreshOnlinePlayers()` asks for the full list at most this often. */
 const ONLINE_PLAYERS_MIN_INTERVAL_MS = 5_000;
 /** Game ids remembered as finished, to drop their late messages. */
 const FINISHED_MEMORY = 32;
+
+/** `joinGameResponse` error codes (PROTOCOL §3.1) → session error codes; others: serverError. */
+const JOIN_ERROR_CODES: Partial<Record<string, SessionErrorCode>> = {
+  legal_acceptance_required: 'legalAcceptanceRequired',
+  profile_missing: 'profileMissing',
+  already_in_game: 'alreadyInGame',
+  already_searching: 'busy',
+  not_authenticated: 'notSignedIn',
+};
 
 const ERROR_TEXT: Record<SessionErrorCode, string> = {
   notSignedIn: 'Please sign in first.',
@@ -176,10 +182,7 @@ interface GameRecord {
 interface ReconnectProbe {
   /** The game we try to return to; null = only asking whether the server holds one. */
   gameId: string | null;
-  deadline: number;
   waiters: Array<(start: GameStart | null) => void>;
-  retryTimer: unknown;
-  attempt: number;
 }
 
 function defaultEnvironment(): SessionEnvironment | null {
@@ -246,7 +249,6 @@ class GameSessionImpl implements GameSession {
   private finished: string[] = [];
   private buffered: Array<[GameScopedMessageName, unknown]> = [];
   private probe: ReconnectProbe | null = null;
-  private lastGameEndedAt = -Infinity;
   private lastPlayersRequestAt = -Infinity;
   private gameStartListeners = new Set<GameStartListener>();
   private rewardListeners = new Set<(rewards: MatchRewards, gameId: string | null) => void>();
@@ -272,8 +274,6 @@ class GameSessionImpl implements GameSession {
     this.opts = {
       aiStartTimeoutMs: options.aiStartTimeoutMs ?? DEFAULTS.aiStartTimeoutMs,
       matchStartTimeoutMs: options.matchStartTimeoutMs ?? DEFAULTS.matchStartTimeoutMs,
-      reconnectGiveUpMs: options.reconnectGiveUpMs ?? DEFAULTS.reconnectGiveUpMs,
-      postGameCooldownMs: options.postGameCooldownMs ?? DEFAULTS.postGameCooldownMs,
       intentTimeoutMs: options.intentTimeoutMs ?? DEFAULTS.intentTimeoutMs,
     };
     this.env = options.environment === undefined ? defaultEnvironment() : options.environment;
@@ -467,12 +467,12 @@ class GameSessionImpl implements GameSession {
     server('reconnectedToGame', (payload) => this.onReconnected(payload));
     server('reconnectFailed', () => this.onReconnectFailed());
     server('joinGameResponse', (payload) => this.onJoinResponse(payload));
-    server('gameStarted', (payload) => this.onPvPGameStarted(payload));
-    server('searchCancelled', () => undefined); // our cancel already resolved the search
+    server('searchCancelled', () => this.onSearchCancelled());
     server('auth:refreshed', (payload) => this.onAuthRefreshed(payload));
     server('auth:expired', () => this.onAuthExpired());
     server('session:replaced', () => this.onSessionReplaced());
     server('online_players_update', (payload) => this.onlinePlayers$.set(readOnlinePlayers(payload, this.user?.userId ?? null)));
+    server('online_players_delta', (payload) => this.onlinePlayers$.set(applyOnlinePlayersDelta(this.onlinePlayers$.get(), payload, this.user?.userId ?? null)));
     server('error', (payload) => this.onServerError(payload));
     server('rewardEarned', (payload) => this.onRewardEarned(payload));
     for (const name of ['opponentDisconnected', 'opponentReconnected', 'gameOver', 'chatMessage', 'emote'] as const) {
@@ -783,15 +783,10 @@ class GameSessionImpl implements GameSession {
     return request;
   }
 
-  /** Sends the request once the server can accept it (connected, past the post-game cooldown). */
+  /** Sends the request once the server can accept it (connected). */
   private sendRequestWhenReady(request: PendingRequest): void {
     if (this.request !== request || request.sent || !this.socket?.connected || !this.user) return;
-    const wait = this.lastGameEndedAt + this.opts.postGameCooldownMs - this.timers.now();
-    if (wait > 0) {
-      request.timers.push(this.timers.setTimeout(() => this.sendRequestWhenReady(request), wait));
-      return;
-    }
-    // The previous game must be released before a new one starts.
+    // The previous game is over: forget it (the server freed the account at its end).
     if (this.game?.over) this.forgetGame(this.game);
     request.sent = true;
     if (request.kind === 'search') {
@@ -827,16 +822,7 @@ class GameSessionImpl implements GameSession {
         void this.resendWithFreshToken(request);
         return;
       }
-      const sessionCode: SessionErrorCode =
-        code === 'legal_acceptance_required'
-          ? 'legalAcceptanceRequired'
-          : code === 'profile_missing'
-            ? 'profileMissing'
-            : code === 'already_in_game'
-              ? 'alreadyInGame'
-              : code.toUpperCase() === 'RATE_LIMITED'
-                ? 'rateLimited'
-                : 'serverError';
+      const sessionCode: SessionErrorCode = JOIN_ERROR_CODES[code] ?? (code.toUpperCase() === 'RATE_LIMITED' ? 'rateLimited' : 'serverError');
       this.finishRequest(request, { ok: false, error: sessionError(sessionCode, sessionCode === 'serverError' ? message ?? undefined : undefined, code) });
       return;
     }
@@ -851,10 +837,10 @@ class GameSessionImpl implements GameSession {
     );
   }
 
-  private onPvPGameStarted(payload: unknown): void {
-    const gameId = readGameStarted(payload);
-    // Legacy presence handshake: acknowledge, as the 1.x client does.
-    if (gameId) this.emit('gameStarted', gameId);
+  /** The server took us out of the queue (the account searched again from another socket). */
+  private onSearchCancelled(): void {
+    const request = this.request;
+    if (request?.kind === 'search' && !request.matched) this.finishRequest(request, { ok: false, error: sessionError('cancelled') });
   }
 
   private onServerError(payload: unknown): void {
@@ -867,10 +853,6 @@ class GameSessionImpl implements GameSession {
         this.finishRequest(request, { ok: false, error: sessionError('rateLimited') });
       } else if (/legal/i.test(text)) {
         this.finishRequest(request, { ok: false, error: sessionError('legalAcceptanceRequired', undefined, text.trim()) });
-      } else if (/already in game/i.test(text) && request.kind === 'ai') {
-        // The server still holds our finished game for a few seconds: ask again shortly.
-        request.sent = false;
-        request.timers.push(this.timers.setTimeout(() => this.sendRequestWhenReady(request), 1000));
       } else {
         this.finishRequest(request, { ok: false, error: sessionError('serverError', error.message, error.details ?? undefined) });
       }
@@ -932,19 +914,9 @@ class GameSessionImpl implements GameSession {
       }
       return;
     }
+    // Gone: the game ended while we were away, or the server restarted (PARITY 82). The server
+    // takes a game over from a socket it has not noticed dropping, so one answer is final.
     const game = this.game;
-    if (game && game.gameId === probe.gameId && !game.over && this.timers.now() < probe.deadline) {
-      // The server may not have noticed our old socket's drop yet: ask again with backoff.
-      probe.attempt += 1;
-      const delay = Math.min(1000 * 2 ** (probe.attempt - 1), 5000);
-      probe.retryTimer = this.timers.setTimeout(() => {
-        if (this.probe !== probe || !this.socket?.connected) return;
-        probe.retryTimer = null;
-        this.emit('attemptReconnect', attemptReconnectPayload(game.connection.lastSeq));
-      }, delay);
-      return;
-    }
-    // Gone: the game ended while we were away, or the server restarted (PARITY 82).
     this.endProbe(null);
     if (game && game.gameId === probe.gameId) {
       if (!game.connection.isClosed) game.connection.setLink('reconnectFailed');
@@ -958,7 +930,7 @@ class GameSessionImpl implements GameSession {
       if (waiter) this.probe.waiters.push(waiter);
       return;
     }
-    this.probe = { gameId, deadline: this.timers.now() + this.opts.reconnectGiveUpMs, waiters: waiter ? [waiter] : [], retryTimer: null, attempt: 0 };
+    this.probe = { gameId, waiters: waiter ? [waiter] : [] };
     const game = gameId ? this.game : null;
     this.emit('attemptReconnect', attemptReconnectPayload(game ? game.connection.lastSeq : null));
   }
@@ -967,7 +939,6 @@ class GameSessionImpl implements GameSession {
     const probe = this.probe;
     if (!probe) return;
     this.probe = null;
-    if (probe.retryTimer !== null) this.timers.clearTimeout(probe.retryTimer);
     for (const waiter of probe.waiters) {
       try {
         waiter(start);
@@ -1063,11 +1034,8 @@ class GameSessionImpl implements GameSession {
       game.connection.receive(name, payload);
       return;
     }
-    // No screen holds the game: still notice its end (presence, B11).
-    if (isFinalState(state)) {
-      this.emit('gameEnded', game.gameId);
-      this.onGameOver(game.gameId);
-    }
+    // No screen holds the game: still notice its end.
+    if (isFinalState(state)) this.onGameOver(game.gameId);
   }
 
   private routeGameMessage(name: GameScopedMessageName, payload: unknown): void {
@@ -1087,7 +1055,6 @@ class GameSessionImpl implements GameSession {
     const game = this.game;
     if (!game || game.gameId !== gameId || game.over) return;
     game.over = true;
-    this.lastGameEndedAt = this.timers.now();
     this.remember(gameId);
     if (game.connection.isClosed) {
       this.game = null;

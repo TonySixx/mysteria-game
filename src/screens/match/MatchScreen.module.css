@@ -1,0 +1,6 @@
+/* The screen adds nothing of its own: the HUD inside positions itself over the canvas. */
+.screen {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}

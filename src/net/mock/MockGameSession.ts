@@ -201,6 +201,13 @@ export class MockGameSession implements GameSession {
 
   private patch(partial: Partial<SessionStatus>): void {
     this.status$.set({ ...this.status$.get(), ...partial });
+    if (partial.activity) {
+      // Like the server's presence (PROTOCOL §3.2): the own row follows what the player does.
+      const kind = partial.activity.kind;
+      const status: OnlinePlayer['status'] = kind === 'searching' ? 'searching' : kind === 'inGame' && !partial.activity.over ? 'inGame' : 'online';
+      const players = this.onlinePlayers$.get();
+      if (players.some((p) => p.isSelf && p.status !== status)) this.onlinePlayers$.set(players.map((p) => (p.isSelf ? { ...p, status } : p)));
+    }
   }
 
   private set(fn: () => void, ms: number): unknown {

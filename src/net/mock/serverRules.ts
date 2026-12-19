@@ -5,8 +5,8 @@
  * contract, A8). The mock connection uses it so other teams get the same rejection codes and
  * targeting data as from the real server, without one.
  *
- * The target table mirrors TARGETING-PROPOSAL §1.1/§2 (v1). The server's table is the source of
- * truth; this one only has to be plausible for development.
+ * The target table mirrors the server's (`game/targeting.js`, server delivery 2: the same cards,
+ * classes, filters and "castable" conditions). The server's table is the source of truth.
  */
 import { isHiddenCard, type CardFace } from '../../domain/cards';
 import { BOARD_LIMIT } from '../../domain/constants';
@@ -25,6 +25,8 @@ export type TargetFilter = 'notFrozen' | 'noTaunt' | 'damaged';
 export interface TargetRule {
   class: TargetClass;
   filter?: TargetFilter;
+  /** A spell without power is not castable at all (NO_VALID_TARGET): needs own / any units. */
+  castable?: 'ownUnits' | 'anyUnits';
 }
 
 /** By card name (spells, battlecries) or hero ability name. */
@@ -37,8 +39,8 @@ export const DEFAULT_TARGET_TABLE: TargetTable = {
   'Holy Strike': { class: 'ENEMY_MINION' },
   'Lightning Bolt': { class: 'ENEMY_CHARACTER' },
   'Soothing Return': { class: 'ENEMY_MINION' },
-  'Source Healing': { class: 'FRIENDLY_CHARACTER', filter: 'damaged' },
-  'Unity Strike': { class: 'ENEMY_CHARACTER' },
+  'Source Healing': { class: 'FRIENDLY_CHARACTER', filter: 'damaged', castable: 'anyUnits' },
+  'Unity Strike': { class: 'ENEMY_CHARACTER', castable: 'ownUnits' },
   'Death Touch': { class: 'ENEMY_MINION' },
   'Healing Touch': { class: 'FRIENDLY_CHARACTER', filter: 'damaged' },
   Fireball: { class: 'ENEMY_CHARACTER' },
@@ -67,8 +69,13 @@ function passes(unit: UnitState, filter: TargetFilter | undefined): boolean {
   return true;
 }
 
+/** Spells and battlecries the server aims at random (mode `random`: no target is sent). */
+export const RANDOM_TARGET_CARDS: ReadonlySet<string> = new Set(['Magic Arrows', 'Mind Copy', 'Mind Theft', 'Chaos Imp', 'Chaos Lord', 'Mind Mimic', 'Spell Seeker', 'Arcane Scholar']);
+
 /** Legal targets of a rule for `side` (the caster). */
 export function legalTargets(s: GameSnapshot, rule: TargetRule, side: Side = 'self'): TargetRef[] {
+  if (rule.castable === 'ownUnits' && s.players[side].board.length === 0) return [];
+  if (rule.castable === 'anyUnits' && s.players.self.board.length + s.players.opponent.board.length === 0) return [];
   const units = (owner: Side) =>
     s.players[owner].board.filter((u) => passes(u, rule.filter)).map((u) => unitRef(owner, u.instanceId));
   const hero = (owner: Side): TargetRef[] => {
@@ -92,11 +99,15 @@ export function legalTargets(s: GameSnapshot, rule: TargetRule, side: Side = 'se
   }
 }
 
-/** Server-style targeting of a hand card or the hero power (`required`: spells and abilities). */
-export function targetingOf(s: GameSnapshot, name: string, required: boolean, table: TargetTable = DEFAULT_TARGET_TABLE): Targeting | undefined {
+/**
+ * Server-style targeting of a hand card or the hero power. `spellOrAbility`: always needs a
+ * target; a battlecry needs one only when there is one (otherwise it is skipped).
+ */
+export function targetingOf(s: GameSnapshot, name: string, spellOrAbility: boolean, table: TargetTable = DEFAULT_TARGET_TABLE): Targeting | undefined {
   const rule = table[name];
-  if (!rule) return undefined;
-  return { mode: 'chosen', required, validTargets: legalTargets(s, rule) };
+  if (!rule) return RANDOM_TARGET_CARDS.has(name) ? { mode: 'random', required: false, validTargets: [] } : undefined;
+  const validTargets = legalTargets(s, rule);
+  return { mode: 'chosen', required: spellOrAbility || validTargets.length > 0, validTargets };
 }
 
 const sameTarget = (a: TargetRef, b: TargetRef) => a.kind === b.kind && a.side === b.side && (a.kind === 'hero' || (b.kind === 'unit' && a.id === b.id));
