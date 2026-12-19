@@ -25,6 +25,11 @@ void main() {
   } else {
     col = vColor * mix(0.65, 1.25, band) + vec3(1.0) * pow(band, 6.0) * 0.4;
   }
-  gl_FragColor = vec4(col, 1.0);
+  bool art = vKind < 0.5;
+  #ifdef TONE_MAPPING
+  if (!art) col = toneMapping(col);
+  #endif
+  // Alpha 0 marks card art for the grade pass (scene/materials/artMaterial); everything else is opaque.
+  gl_FragColor = vec4(col, art ? 0.0 : 1.0);
   #include <colorspace_fragment>
 }

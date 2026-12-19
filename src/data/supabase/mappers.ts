@@ -16,10 +16,11 @@ import type {
   LegalAcceptanceStatus,
   MatchEndReason,
   MatchRecord,
+  PackOdds,
   PlayerChallenge,
   Profile,
 } from '../types';
-import { bool, num, numOrNull, obj, rows, str, strOrNull, type Row } from './raw';
+import { bool, num, numOrNull, obj, parseJson, rows, str, strOrNull, type Row } from './raw';
 
 export const DEFAULT_CARD_BACK_ID = 1;
 /** Every hero starts with 30 health (not a column). */
@@ -103,8 +104,39 @@ export function legalFromJson(value: unknown): LegalAcceptanceStatus | null {
   };
 }
 
+/** Cards per pack while `card_packs.card_count` does not exist (1.x: always 3). */
+export const DEFAULT_PACK_CARD_COUNT = 3;
+
+/**
+ * `card_packs.rarity_distribution` (`{"common": 60, "rare": 7, …}`, relative weights) as
+ * odds. `null` when missing or not that shape — never throws (the store then shows no odds).
+ */
+export function packOddsFromJson(value: unknown): PackOdds | null {
+  const source = typeof value === 'string' ? parseJson(value) : value;
+  if (!source || typeof source !== 'object' || Array.isArray(source)) return null;
+  const weights: Partial<Record<Rarity, number>> = {};
+  let total = 0;
+  for (const [key, weight] of Object.entries(source)) {
+    const rarity = rarityOf(key);
+    if (!rarity || typeof weight !== 'number' || !Number.isFinite(weight) || weight < 0) return null;
+    weights[rarity] = (weights[rarity] ?? 0) + weight;
+    total += weight;
+  }
+  return total > 0 ? { weights, total } : null;
+}
+
 export function packFromRow(r: Row): CardPack {
-  return { id: num(r.id), name: str(r.name), description: str(r.description), price: num(r.price), image: str(r.image) };
+  const count = numOrNull(r.card_count);
+  return {
+    id: num(r.id),
+    name: str(r.name),
+    description: str(r.description),
+    price: num(r.price),
+    image: str(r.image),
+    odds: packOddsFromJson(r.rarity_distribution),
+    cardCount: count !== null && Number.isInteger(count) && count > 0 ? count : DEFAULT_PACK_CARD_COUNT,
+    guaranteed: rarityOf(r.guaranteed_rarity),
+  };
 }
 
 function resetPeriod(v: unknown): ChallengeResetPeriod | null {

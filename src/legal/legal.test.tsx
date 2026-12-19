@@ -60,10 +60,14 @@ describe('legal copy', () => {
   });
 
   it('derives the gate state from the session', () => {
-    expect(legalStatus({ acceptedTermsVersion: null, privacyVersionSeen: null })).toEqual({ termsAccepted: false, promptVariant: 'introduction', privacyNoticeDue: false });
+    expect(legalStatus({ acceptedTermsVersion: null, privacyVersionSeen: null })).toEqual({ termsAccepted: false, promptVariant: 'introduction', privacyNoticeDue: false, termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION });
     expect(legalStatus({ acceptedTermsVersion: '0.9', privacyVersionSeen: PRIVACY_VERSION })).toMatchObject({ termsAccepted: false, promptVariant: 'update' });
     expect(legalStatus({ acceptedTermsVersion: TERMS_VERSION, privacyVersionSeen: '0.9' })).toMatchObject({ termsAccepted: true, privacyNoticeDue: true });
     expect(legalStatus({ acceptedTermsVersion: TERMS_VERSION, privacyVersionSeen: PRIVACY_VERSION })).toMatchObject({ termsAccepted: true, privacyNoticeDue: false });
+    // With the server record only the server's verdict and versions count (M3).
+    const server = { needsAcceptance: false, termsVersion: '2.0', privacyVersion: '2.1', acceptedBefore: true };
+    expect(legalStatus({ acceptedTermsVersion: null, privacyVersionSeen: '2.1', server })).toEqual({ termsAccepted: true, promptVariant: 'update', privacyNoticeDue: false, termsVersion: '2.0', privacyVersion: '2.1' });
+    expect(legalStatus({ acceptedTermsVersion: TERMS_VERSION, privacyVersionSeen: PRIVACY_VERSION, server: { ...server, needsAcceptance: true, acceptedBefore: false } })).toMatchObject({ termsAccepted: false, promptVariant: 'introduction' });
   });
 });
 
@@ -223,6 +227,35 @@ describe('LegalGate', () => {
       await user.tab();
       expect(dialog.contains(document.activeElement)).toBe(true);
     }
+  });
+
+  it('Tab from the last control wraps to the first one, Shift+Tab back to the last', async () => {
+    const user = userEvent.setup();
+    render(<LegalGateView session={{ acceptedTermsVersion: null, privacyVersionSeen: null }} {...handlers()} />);
+    const dialog = screen.getByRole('dialog');
+    const controls = [...dialog.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled])')];
+    const first = controls[0];
+    const last = controls[controls.length - 1];
+    last.focus();
+    await user.tab();
+    expect(document.activeElement).toBe(first);
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(last);
+  });
+
+  it('with the server record, the server decides and its versions are shown and accepted (M3)', async () => {
+    const user = userEvent.setup();
+    const h = handlers();
+    // The server considers 1.1 accepted while this build says 1.0: no prompt.
+    const { unmount } = render(<LegalGateView session={{ acceptedTermsVersion: '1.1', privacyVersionSeen: '1.0', server: { needsAcceptance: false, termsVersion: '1.1', privacyVersion: PRIVACY_VERSION, acceptedBefore: true } }} {...h} />);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    unmount();
+    // The server asks for 1.2: the prompt names 1.2 and accepts 1.2.
+    render(<LegalGateView session={{ acceptedTermsVersion: '1.1', privacyVersionSeen: '1.0', server: { needsAcceptance: true, termsVersion: '1.2', privacyVersion: '1.3', acceptedBefore: true } }} {...h} />);
+    expect(screen.getByRole('dialog')).toHaveTextContent(promptBodyUpdate('1.2'));
+    await user.click(screen.getByRole('checkbox'));
+    await user.click(screen.getByRole('button', { name: PROMPT_ACCEPT_LABEL }));
+    expect(h.onAccept).toHaveBeenCalledWith({ termsVersion: '1.2', privacyVersion: '1.3', ageConfirmed: true });
   });
 
   it('shows the menu with a one-time privacy notice when only the policy changed', async () => {
