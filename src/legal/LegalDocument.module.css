@@ -1,0 +1,103 @@
+/* In-app legal document (Arcane Sanctum: indigo glass, gold headings, teal links). */
+.document {
+  color: #ece6ff;
+  font-size: 1rem;
+  line-height: 1.6;
+  max-width: 880px;
+  margin: 0 auto;
+}
+
+.document h1,
+.document h2,
+.document h3,
+.document h4 {
+  color: #e8c46a;
+  font-family: Georgia, 'Times New Roman', serif;
+  line-height: 1.25;
+}
+
+.document h1 {
+  font-size: clamp(1.5rem, 3.5vw, 2.1rem);
+  margin: 0.2em 0 0.5em;
+}
+
+.document h2 {
+  font-size: 1.3rem;
+  margin: 1.6em 0 0.5em;
+  padding-top: 0.6em;
+  border-top: 1px solid rgb(232 196 106 / 22%);
+}
+
+.document a {
+  color: #5fe1d2;
+  text-underline-offset: 2px;
+}
+
+.document a:focus-visible,
+.table:focus-visible {
+  outline: 2px solid #e8c46a;
+  outline-offset: 2px;
+}
+
+.document strong {
+  color: #fff;
+}
+
+.document code {
+  font: 0.9em ui-monospace, SFMono-Regular, Consolas, monospace;
+  background: rgb(255 255 255 / 8%);
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+
+.document blockquote {
+  margin: 1em 0;
+  padding: 0.2em 1em;
+  border-left: 3px solid #5fe1d2;
+  color: #b9b0dc;
+}
+
+.table {
+  overflow-x: auto;
+  margin: 1em 0;
+}
+
+.table table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+
+.table th,
+.table td {
+  border: 1px solid rgb(185 176 220 / 25%);
+  padding: 0.55em 0.7em;
+  vertical-align: top;
+  text-align: left;
+}
+
+.table th {
+  background: rgb(232 196 106 / 12%);
+  color: #e8c46a;
+}
+
+.confirm {
+  background: #ffd166;
+  color: #1b1300;
+  padding: 0.05em 0.3em;
+  border-radius: 3px;
+  font-weight: 600;
+}
+
+.draft {
+  background: #5c1d2b;
+  border: 2px solid #ff8a98;
+  border-radius: 10px;
+  padding: 10px 14px;
+  color: #fff;
+}
+
+.draft strong {
+  letter-spacing: 0.12em;
+}

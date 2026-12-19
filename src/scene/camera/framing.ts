@@ -7,6 +7,11 @@
  * the 16:9 board size and show more environment at the sides. Narrower screens (16:10, 4:3,
  * square) pull the camera back along its axis until End Turn, the decks and a full row of 7 fit.
  *
+ * Pieces are not flat: token seals and hero medallions lean toward this camera (TOKEN.tiltDeg,
+ * HERO.tilt*Deg, `pieceTilt()`), so their faces read almost round (~0.9 high/wide) while the
+ * rune rings and the table stay foreshortened, as in the reference. Re-measure the tilts if the
+ * elevation changes.
+ *
  * Portrait phones get their own profile: steeper tilt and wider lens, both heroes anchored
  * between the opponent's hand (top) and the own hand (bottom 24 %), props moved inward
  * (`PROPS_PORTRAIT`), pulled back when a full row of 7 would not fit the width.

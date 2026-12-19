@@ -28,7 +28,7 @@ In this policy, "we" and "us" mean Antonín Fiala as the operator of Mysteria. W
 |---|---|---|
 | **Account** | E-mail address; password; username; internal account ID; when the account was created and when you last signed in | You, when you register and log in. Your password goes straight from your browser to our login provider (Supabase), which stores only a scrambled (hashed) version of it. We never see or store your password in readable form. |
 | **Record of acceptance** | Which version of the Terms of Service and this Privacy Policy you were shown, that you confirmed you are at least 15, and when | You, when you register (or, for older accounts, the first time you log in after these documents were introduced) |
-| **Profile and progress** | Chosen hero; rank points; numbers of games, wins and losses; gold balance; the cards you own and when you got them; your decks and which one is active; challenges you accepted, your progress and claimed rewards; the card backs you own and the one you selected; when your profile was last updated | Created by the game as you play |
+| **Profile and progress** | Chosen hero; rank points; numbers of games, wins, losses and draws; gold balance and a history of the gold you received and spent (amount, reason and time); the cards you own and when you got them; your decks and which one is active; challenges you accepted, your progress and claimed rewards; the card backs you own, the one you selected and your progress towards unlocking others; your previous usernames and when they were changed; when your profile was last updated | Created by the game as you play |
 | **Match data** | During a match: the game state (cards in hand, on the board and in your deck, your actions). After a match between two players: a match record with both players' account IDs, the winner, the date and time, the duration and the decks both players used | Created by the game server |
 | **Chat messages** | Messages you type in a match chat (up to 200 characters) | You. Passed on to your opponent in real time and **not stored** (see section 8) |
 | **Online status** | Whether you are online, searching for a match or in a match | Created by the game server while you are connected |
@@ -57,7 +57,7 @@ You are not legally obliged to give us any data. However, without an e-mail addr
 
 ## 4. What other players and the public can see
 
-- **Public profile.** Your username, rank points, numbers of games, wins and losses, chosen hero, account ID, account creation date and the time your profile was last updated are public. Players can see them in the game (for example on the leaderboard), and they can also be read through the game's public database interface without logging in.
+- **Public profile.** Your username, rank points, numbers of games, wins, losses and draws, chosen hero, selected card back, account ID, account creation date and the time your profile was last updated are public. Players can see them in the game (for example on the leaderboard), and they can also be read through the game's public database interface without logging in.
 - **Online players list.** While you are connected, all logged-in players see your username, rank points and whether you are online, searching for a match or in a match.
 - **During a match**, your opponent sees your username, hero, card back, the cards you play, your chat messages and the match log, which names you.
 - **Match records.** Both players in a match between two people can see its record: the date, the opponent's username, the result, the duration and the decks both players used.
@@ -87,13 +87,15 @@ Supabase, Render, Vercel and Google are companies based in the United States or 
 
 ## 7. Data stored in your browser
 
-Mysteria **does not use cookies**. It uses your browser's local storage only for things the game needs to work:
+Mysteria **does not use cookies**. It uses your browser's local storage (and, for one entry, session storage) only for things the game needs to work:
 
 | Name | What it stores | How long |
 |---|---|---|
 | `sb-…-auth-token` | Your login session (login token and basic account details such as your e-mail address and username) so you stay logged in | Until you log out |
 | `tutorial_completed_<your account ID>` | That you have finished or closed the tutorial, so it is not shown again | Until you clear your browser data |
-| [TO CONFIRM: final list of game settings keys in Mysteria 2.0, e.g. sound volume and graphics quality] | Your game settings | Until you clear your browser data |
+| `mysteria.settings.v1` | Your game settings: sound volumes and mute, graphics quality, reduced motion, colour-blind palette, animation speed and whether the combat log is shown | Until you clear your browser data |
+| `mysteria.v2` | That you have switched to the new version of the game while both versions are available | Until you clear your browser data |
+| `mysteria:preload-reload:<file name>` (session storage) | That the page was reloaded once because a game file failed to load after an update, so it is not reloaded again and again | Until you close the browser tab |
 
 Your browser may also cache the game's files (images, 3D models, sounds and music) so that the game loads faster. These files contain no information about you.
 
@@ -120,7 +122,7 @@ Vercel and Render also keep their own short-term security and request logs under
 
 ## 9. Games against the computer
 
-Opponents marked "(AI)" are computer programs that run entirely on our game server. When you chat with an AI opponent, the server only checks your message for keywords (for example "gg" or "hello") to pick a ready-made reply. Your message is not stored and is **not sent to any external AI service**. Winning against the AI earns gold, and these matches count towards some challenges, but they are not recorded in your match history and do not change your rank or your win/loss statistics.
+Opponents marked "(AI)" are computer programs that run entirely on our game server. When you chat with an AI opponent, the server only checks your message for keywords (for example "gg" or "hello") to pick a ready-made reply. Your message is not stored and is **not sent to any external AI service**. Winning against the AI earns gold, and these matches count towards some challenges, but they are not recorded in your match history and do not change your rank or your win/loss statistics. The game server keeps an internal record of each of these matches (when it was played, the result and the opponent's difficulty), which is used to give rewards, to count progress towards challenges and card backs, and to prevent abuse. Other players cannot see it, and it is deleted together with your account.
 
 ## 10. Your rights
 
