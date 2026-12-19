@@ -12,6 +12,8 @@ import { emailProblem, passwordProblem, usernameProblem, USERNAME_PROBLEM_MESSAG
 import type { AuthService } from '../services';
 import type { LegalConsent, Session, SessionEvent, UsernameCheck, UsernameProblem } from '../types';
 import { loadAccount } from './account';
+import { toDataError } from './errorMap';
+import { legalFromJson } from './mappers';
 import type { DataContext } from './context';
 import { bool, obj, rows, run, str, strOrNull } from './raw';
 
@@ -44,13 +46,16 @@ export function consentMetadata(consent: LegalConsent, source: 'registration' | 
   };
 }
 
+/** Where the reset e-mail's link leads (`redirectTo`; must be on the project's redirect allow-list). */
+export const PASSWORD_RESET_PATH = '/reset-password';
+
 const EVENTS: Partial<Record<AuthChangeEvent, SessionEvent>> = {
   INITIAL_SESSION: 'initial',
   SIGNED_IN: 'signedIn',
   SIGNED_OUT: 'signedOut',
   TOKEN_REFRESHED: 'tokenRefreshed',
   USER_UPDATED: 'userUpdated',
-  PASSWORD_RECOVERY: 'signedIn',
+  PASSWORD_RECOVERY: 'passwordRecovery',
   MFA_CHALLENGE_VERIFIED: 'signedIn',
 };
 
@@ -146,15 +151,12 @@ export function createAuthService(ctx: DataContext): AuthService {
     checkUsername,
 
     async acceptLegal(consent) {
-      const recorded = await ctx.caps.prefer(
+      const { recorded, legal } = await ctx.caps.prefer(
         'rpc.accept_terms',
         'function',
-        async () => {
-          // 2.0: the authoritative, server-stamped record (`legal_acceptances`).
-          await ctx.rpc('accept_terms', { p_terms_version: consent.termsVersion, p_privacy_version: consent.privacyVersion, p_age_confirmed: consent.ageConfirmed });
-          return true;
-        },
-        async () => false,
+        // 2.0: the authoritative, server-stamped record (`legal_acceptances`); answers the new status.
+        async () => ({ recorded: true, legal: legalFromJson(await ctx.rpc('accept_terms', { p_terms_version: consent.termsVersion, p_privacy_version: consent.privacyVersion, p_age_confirmed: consent.ageConfirmed })) }),
+        async () => ({ recorded: false, legal: null }),
       );
       try {
         // TRANSITIONAL record (and, with 2.0, a convenience copy the game server can read).
@@ -165,10 +167,35 @@ export function createAuthService(ctx: DataContext): AuthService {
       }
       try {
         const data = await run<{ session: SupabaseSession | null }>(db.auth.refreshSession());
-        return sessionFromSupabase(data.session);
+        return { legal, session: sessionFromSupabase(data.session) };
       } catch (error) {
         log.warn('data', 'token refresh after acceptance failed', error);
-        return currentSession();
+        return { legal, session: await currentSession().catch(() => null) };
+      }
+    },
+
+    async requestPasswordReset(email) {
+      if (emailProblem(email)) throw new DataError('invalidEmail', { details: { field: 'email' } });
+      const origin = globalThis.location?.origin;
+      try {
+        await run(db.auth.resetPasswordForEmail(email.trim(), origin ? { redirectTo: `${origin}${PASSWORD_RESET_PATH}` } : {}));
+      } catch (error) {
+        // Never reveal whether an account uses the address: only failures the player can act on surface.
+        const mapped = toDataError(error, 'signIn');
+        if (mapped.code === 'network' || mapped.code === 'server' || mapped.code === 'rateLimited' || mapped.code === 'invalidEmail') throw mapped;
+        log.warn('data', 'password reset request was not accepted', mapped.code);
+      }
+    },
+
+    async updatePassword(newPassword) {
+      const weak = passwordProblem(newPassword);
+      if (weak) throw new DataError('weakPassword', { message: weak, details: { field: 'password' } });
+      try {
+        await run(db.auth.updateUser({ password: newPassword }));
+      } catch (error) {
+        const mapped = toDataError(error, 'signIn');
+        if (mapped.code === 'unauthenticated') throw new DataError('unauthenticated', { message: 'This password-reset link has expired. Please request a new one.', cause: error });
+        throw mapped;
       }
     },
 

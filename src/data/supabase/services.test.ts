@@ -130,8 +130,9 @@ describe('auth', () => {
   });
 
   it('accepts the Terms (2.0): server record first, then the metadata copy and a fresh token', async () => {
-    const { s, fake } = setup({ 'rpc:accept_terms': { data: { accepted: true } } });
-    const session = await s.auth.acceptLegal({ termsVersion: '1.0', privacyVersion: '1.0', ageConfirmed: true });
+    const { s, fake } = setup({ 'rpc:accept_terms': { data: { accepted: true, termsVersion: '1.0', currentTermsVersion: '1.0', needsAcceptance: false } } });
+    const { session, legal } = await s.auth.acceptLegal({ termsVersion: '1.0', privacyVersion: '1.0', ageConfirmed: true });
+    expect(legal).toMatchObject({ accepted: true, termsVersion: '1.0', needsAcceptance: false });
     expect(fake.trace).toEqual(['rpc:accept_terms', 'auth:updateUser', 'auth:refresh']);
     expect(fake.callsTo('rpc:accept_terms')[0].args).toEqual({ p_terms_version: '1.0', p_privacy_version: '1.0', p_age_confirmed: true });
     expect(fake.callsTo('auth:updateUser')[0].args).toMatchObject({ data: { legal: { terms_version: '1.0', source: 'login_prompt' }, privacy_version_seen: '1.0' } });
@@ -147,11 +148,12 @@ describe('auth', () => {
     await expect(modern.s.auth.acceptLegal({ termsVersion: '1.0', privacyVersion: '1.0', ageConfirmed: true })).resolves.toBeTruthy();
   });
 
-  it('maps legal_version_mismatch to a reload hint', async () => {
+  it('maps legal_version_mismatch to "read the new version and accept again"', async () => {
     const { s } = setup({ 'rpc:accept_terms': raise('legal_version_mismatch') });
     const error = await rejection(s.auth.acceptLegal({ termsVersion: '0.9', privacyVersion: '1.0', ageConfirmed: true }));
     expect(error.code).toBe('conflict');
-    expect(error.message).toMatch(/reload/i);
+    expect(error.details.reason).toBe('legal_version_mismatch');
+    expect(error.message).toMatch(/accept it again/i);
   });
 
   it('signs out on this device, also when the logout request fails', async () => {
@@ -663,9 +665,9 @@ describe('leaderboard', () => {
 describe('cosmetics', () => {
   it('only the default back before a30; buying is not available', async () => {
     const { s } = setup();
-    expect(await s.cosmetics.getMyCardBacks()).toEqual({ equippedId: 1, backs: [expect.objectContaining({ id: 1, slug: 'sanctum-seal', owned: true })] });
+    expect(await s.cosmetics.getMyCardBacks()).toEqual({ equippedId: 1, backs: [expect.objectContaining({ id: 1, slug: 'sanctum-seal', owned: true })], available: false, canBuy: false, canEquip: false });
     await s.cosmetics.equipCardBack(1);
-    expect((await rejection(s.cosmetics.equipCardBack(2))).code).toBe('validation');
+    expect((await rejection(s.cosmetics.equipCardBack(2))).code).toBe('unavailable');
     expect((await rejection(s.cosmetics.buyCardBack(2))).code).toBe('unavailable');
   });
 

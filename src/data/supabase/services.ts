@@ -13,6 +13,7 @@ import { supabase } from './client';
 import { createContext, guard } from './context';
 import { createCosmeticsService } from './cosmetics';
 import { createDeckService } from './decks';
+import { createFeatureService } from './features';
 import { createLeaderboardService } from './leaderboard';
 import { createProfileService } from './profile';
 import { createStoreService } from './store';
@@ -25,8 +26,8 @@ export interface SupabaseServices extends Services {
 export function createSupabaseServices(db: SupabaseClient = supabase(), caps: Capabilities = new Capabilities()): SupabaseServices {
   const ctx = createContext(db, caps);
   return {
-    auth: guard(createAuthService(ctx), 'session', ['onSessionChange']),
-    profile: guard(createProfileService(ctx), 'profile'),
+    auth: guard(createAuthService(ctx), 'session', ['onSessionChange'], { signIn: 'signIn', signUp: 'signUp', checkUsername: 'username', acceptLegal: 'legal', requestPasswordReset: 'signIn', updatePassword: 'signIn' }),
+    profile: guard(createProfileService(ctx), 'profile', [], { setUsername: 'username', setHero: 'hero' }),
     catalog: guard(createCatalogService(ctx), 'read'),
     collection: guard(createCollectionService(ctx), 'read'),
     decks: guard(createDeckService(ctx), 'deck'),
@@ -34,6 +35,7 @@ export function createSupabaseServices(db: SupabaseClient = supabase(), caps: Ca
     challenges: guard(createChallengeService(ctx), 'challenge'),
     leaderboard: guard(createLeaderboardService(ctx), 'read'),
     cosmetics: guard(createCosmeticsService(ctx), 'cardBack'),
+    features: guard(createFeatureService(ctx), 'read', ['legalRecord']),
     capabilities: caps,
   };
 }
