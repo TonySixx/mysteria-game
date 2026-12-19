@@ -1,0 +1,100 @@
+/* Table messages: compact pills next to the piece they are about; they never take input. */
+.layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.anchor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  will-change: transform;
+}
+
+.anchor > .toast {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, calc(-50% + var(--stack, 0) * max(34px, calc(52 * var(--u)))));
+}
+
+/* No better place: the table's centre line, under each other. */
+.centre {
+  position: absolute;
+  left: 50%;
+  top: 47%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: max(6px, calc(8 * var(--u)));
+  transform: translateX(-50%);
+}
+
+.toast {
+  display: inline-flex;
+  align-items: center;
+  gap: max(6px, calc(10 * var(--u)));
+  width: max-content;
+  max-width: min(80vw, max(220px, calc(460 * var(--u))));
+  padding: max(6px, calc(9 * var(--u))) max(12px, calc(20 * var(--u)));
+  border: 2px solid color-mix(in srgb, var(--color-gilded-gold) 70%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-void-indigo) 88%, transparent);
+  box-shadow: 0 max(3px, calc(6 * var(--u))) max(10px, calc(24 * var(--u))) color-mix(in srgb, var(--color-void-indigo) 70%, transparent);
+  font: 700 max(13px, calc(21 * var(--u))) / 1.2 var(--font-body);
+  color: var(--color-white);
+  text-shadow: 0 1px 0 var(--color-text-outline);
+  animation:
+    toast-in calc(var(--motion-base) * var(--motion-scale)) var(--motion-spring) both,
+    toast-out calc(var(--motion-slow) * var(--motion-scale)) var(--motion-in-out) 2.3s forwards;
+}
+
+/* Refusals: ruby edge + alert icon (shape and colour, not colour alone). */
+.toast[data-tone='refused'] {
+  border-color: color-mix(in srgb, var(--color-heart-ruby) 85%, transparent);
+  color: var(--color-white);
+}
+
+.toast[data-tone='refused'] svg {
+  color: var(--color-heart-ruby);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    scale: 0.85;
+  }
+}
+
+@keyframes toast-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* What to aim at: a quiet line on the centre line (above the toasts there). */
+.prompt {
+  position: absolute;
+  left: 50%;
+  top: 47%;
+  margin: 0;
+  width: max-content;
+  max-width: min(80vw, max(240px, calc(620 * var(--u))));
+  padding: max(6px, calc(8 * var(--u))) max(14px, calc(24 * var(--u)));
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-void-indigo) 78%, transparent);
+  font: 800 max(13px, calc(22 * var(--u))) / 1.2 var(--font-body);
+  color: var(--color-halo-gold);
+  text-align: center;
+  translate: -50% -50%;
+  pointer-events: none;
+  animation: toast-in calc(var(--motion-base) * var(--motion-scale)) var(--motion-out) both;
+}
+
+html[data-motion='reduce'] .prompt,
+html[data-motion='reduce'] .toast {
+  animation: none;
+}

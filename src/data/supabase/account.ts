@@ -6,6 +6,7 @@
  * cards) and add the Starter Deck with the same card list as the server's `starter_deck_cards()`.
  */
 import { log } from '../../core/log';
+import { DataError } from '../errors';
 import { usernameProblem, USERNAME_MAX, validateDeck } from '../rules';
 import type { Account, CardDef, Deck, DeckCard } from '../types';
 import type { DataContext } from './context';
@@ -60,12 +61,19 @@ async function loadAccountTransitional(ctx: DataContext): Promise<Account> {
         const createdRows = rows(await ctx.rpc('create_profile', { user_id: user.id, user_username: username, initial_rank: INITIAL_RANK }));
         row = createdRows[0] ?? (await run<Row | null>(ctx.db.from('profiles').select('*').eq('id', user.id).maybeSingle()));
         usernameAdjusted = username !== requested;
+        created = true;
       } catch (error) {
-        if (!(error instanceof SupabaseFailure && error.raw.code === '23505') || attempt === 2) throw error;
+        if (!(error instanceof SupabaseFailure && error.raw.code === '23505')) throw error;
+        // Either the name is taken, or another load of this account created the profile
+        // meanwhile (review L3: sign-up and the menu at once) — then use that one.
+        row = await run<Row | null>(ctx.db.from('profiles').select('*').eq('id', user.id).maybeSingle());
+        if (row) break;
+        if (attempt === 2) throw error;
       }
     }
-    created = true;
-    await ensureActiveDeckTransitional(ctx, user.id);
+    if (!row) throw new DataError('server', { message: 'Your account could not be set up. Please try again in a moment.' });
+    // Only the call that created the profile adds the Starter Deck (no second copy).
+    if (created) await ensureActiveDeckTransitional(ctx, user.id);
   }
   const profile = profileFromRow(row ?? {});
   const wallet = await run<Row | null>(ctx.db.from('player_currency').select('gold_amount').eq('player_id', user.id).maybeSingle());

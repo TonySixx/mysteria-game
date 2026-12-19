@@ -3,7 +3,7 @@
  * (chat, notices, rejections) are shown as they arrive and are never parsed as markup.
  */
 import type { EmoteId } from '../domain/intents';
-import type { GameResult } from '../domain/snapshot';
+import type { GameResult, TargetClass } from '../domain/snapshot';
 import type { Side } from '../domain/types';
 import type { FinalBlow } from '../match/cues';
 import type { BlockReason } from '../match/interaction/machine';
@@ -63,9 +63,17 @@ export function notCountedText(reason: string | null | undefined): string {
   switch (reason) {
     case 'shortGame':
       return 'The game ended before turn 4, so it does not count for rewards.';
+    case 'leftEarly':
+    case 'left_early':
+      return 'You left before turn 4: it counts as a loss and pays no rewards.';
+    case 'opponentLeftEarly':
+    case 'opponent_left_early':
+      return 'Your opponent left before turn 4, so the game does not count for rewards.';
     case 'sameOpponentCap':
+    case 'same_opponent_cap':
       return 'You have played this opponent 5 times today. More games against them count again tomorrow.';
     case 'aiDailyCap':
+    case 'ai_daily_cap':
     case 'aiWinCap':
     case 'aiDailyWinCap':
       return 'You reached today\u2019s limit of 20 rewarded wins against the AI. AI games count again tomorrow.';
@@ -113,6 +121,9 @@ export const BLOCK_TEXT: Readonly<Partial<Record<BlockReason, string>>> = {
   noValidTarget: 'No valid target!',
   invalidTarget: 'That is not a valid target.',
   unplayable: 'You cannot play that now.',
+  pending: 'Wait a moment \u2014 your last move is still on its way.',
+  gameOver: 'The game is over.',
+  unavailable: 'Your hero power cannot be used now.',
 };
 
 export const CONNECTION_TEXT = {
@@ -137,4 +148,67 @@ export function aiLabel(difficulty: string | null | undefined): string {
   if (!difficulty) return 'AI';
   const map: Record<string, string> = { easy: 'Easy', normal: 'Medium', medium: 'Medium', hard: 'Hard' };
   return `AI \u00b7 ${map[difficulty] ?? difficulty.charAt(0).toUpperCase() + difficulty.slice(1)}`;
+}
+
+export const TURN_TEXT = {
+  self: 'Your turn',
+  opponent: (name: string) => `${name || 'Opponent'}\u2019s turn`,
+  first: (side: Side, opponent: string) => (side === 'self' ? 'You go first' : `${opponent || 'Your opponent'} goes first`),
+} as const;
+
+/** A countered spell, said at the caster (PARITY 69). */
+export const COUNTERED_TEXT: Readonly<Record<Side, string>> = {
+  self: 'Your spell was countered!',
+  opponent: 'Their spell was countered!',
+};
+
+const TARGET_CLASS_TEXT: Readonly<Record<TargetClass, string>> = {
+  enemyMinion: 'Choose an enemy minion',
+  enemyCharacter: 'Choose an enemy',
+  friendlyMinion: 'Choose one of your minions',
+  friendlyCharacter: 'Choose a friendly character',
+};
+
+/** The aiming line: what to pick (server `targetClass`) and whether it may be left out. */
+export function targetPromptText(what: 'card' | 'heroPower' | 'attack', targetClass: TargetClass | null, required: boolean): string {
+  if (what === 'attack') return 'Choose what to attack';
+  const pick = targetClass ? TARGET_CLASS_TEXT[targetClass] : 'Choose a target';
+  const subject = what === 'heroPower' ? `${pick} for your hero power` : pick;
+  return required ? subject : `${subject}, or play without a target`;
+}
+
+export const LOG_TEXT = {
+  title: 'Log',
+  empty: 'Nothing has happened yet.',
+} as const;
+
+export const CHAT_TEXT = {
+  title: 'Chat',
+  placeholder: 'Say something\u2026',
+  send: 'Send',
+  empty: 'No messages yet.',
+  mutedEmpty: 'Your opponent is muted.',
+  closed: 'The game is over.',
+  mute: 'Mute opponent',
+  tooFast: 'You are sending messages too fast. Wait a moment.',
+} as const;
+
+export const DRAWER_TEXT = {
+  title: 'Log and chat',
+  open: 'Open log and chat',
+  openUnread: (n: number) => `Open log and chat (${n} new ${n === 1 ? 'message' : 'messages'})`,
+  close: 'Close log and chat',
+} as const;
+
+export const EMOTE_TEXT = {
+  title: 'Emotes',
+  open: 'Emotes',
+  tooFast: 'Slow down a little.',
+} as const;
+
+/** Why a chat line or emote was refused (server code), in plain words. */
+export function socialRefusalText(code: string, message: string | null | undefined): string {
+  if (code === 'RATE_LIMITED') return 'Slow down a little.';
+  if (code === 'GAME_OVER') return 'The game is over.';
+  return message || 'That could not be sent.';
 }

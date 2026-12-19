@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { RouteTable, back, navigate, resolveRoute, setRouteTable, useLocation } from './router';
+import { renderHook } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { RouteTable, back, navigate, resolveRoute, setRouteTable, useLocation, useNavigationGuard } from './router';
 import type { RouteDef } from './routeTypes';
 
 const screen = () => Promise.resolve({ default: () => null });
@@ -45,5 +46,73 @@ describe('navigation', () => {
     useLocation.setState({ depth: 0 });
     back('decks');
     expect(window.location.pathname).toBe('/decks');
+  });
+});
+
+describe('navigation guard', () => {
+  afterEach(() => setRouteTable(null));
+  const start = () => {
+    setRouteTable(new RouteTable(defs));
+    window.history.replaceState({ mysteriaDepth: 0 }, '', '/decks');
+    useLocation.setState({ pathname: '/decks', search: '', depth: 0 });
+    navigate('decks.edit', { deckId: '7' });
+  };
+
+  it('holds navigate() and back() until the screen proceeds; force and when=false pass', () => {
+    start();
+    let pending: (() => void) | null = null;
+    const ask = vi.fn((proceed: () => void) => {
+      pending = proceed;
+    });
+    const { rerender, unmount } = renderHook(({ when }) => useNavigationGuard(when, ask), { initialProps: { when: true } });
+    navigate('decks');
+    expect(ask).toHaveBeenCalledOnce();
+    expect(window.location.pathname).toBe('/decks/7');
+    pending!();
+    expect(window.location.pathname).toBe('/decks');
+    navigate('decks.edit', { deckId: '8' }, { force: true });
+    expect(window.location.pathname).toBe('/decks/8');
+    rerender({ when: false });
+    navigate('decks.edit', { deckId: '9' });
+    expect(window.location.pathname).toBe('/decks/9');
+    expect(ask).toHaveBeenCalledOnce();
+    rerender({ when: true });
+    useLocation.setState({ depth: 0 });
+    back('menu.home');
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(window.location.pathname).toBe('/decks/9');
+    unmount();
+    back('menu.home');
+    expect(window.location.pathname).toBe('/');
+  });
+
+  it('puts the entry back when the browser goes back, and leaves once the screen proceeds', async () => {
+    start();
+    let pending: (() => void) | null = null;
+    const ask = vi.fn((proceed: () => void) => {
+      pending = proceed;
+    });
+    const { unmount } = renderHook(() => useNavigationGuard(true, ask));
+    window.history.back();
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledOnce());
+    expect(window.location.pathname).toBe('/decks/7');
+    expect(useLocation.getState().pathname).toBe('/decks/7');
+    pending!();
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/decks'));
+    expect(useLocation.getState().pathname).toBe('/decks');
+    expect(ask).toHaveBeenCalledOnce();
+    unmount();
+  });
+
+  it('asks the browser to confirm closing the tab while on', () => {
+    const { rerender, unmount } = renderHook(({ when }) => useNavigationGuard(when, () => undefined), { initialProps: { when: true } });
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    rerender({ when: false });
+    const calm = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(calm);
+    expect(calm.defaultPrevented).toBe(false);
+    unmount();
   });
 });
