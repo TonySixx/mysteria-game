@@ -3,11 +3,16 @@ import { useStore } from 'zustand';
 import { MatchController } from '../../match/MatchController';
 import { MatchContext } from '../../match/react/matchContext';
 import { MockGameConnection } from '../../net/MockGameConnection';
+import { MatchScene } from '../../scene/board/MatchScene';
 import { CanvasHost } from '../../scene/canvas/CanvasHost';
-import { PlaceholderMatchScene } from '../../scene/placeholder/PlaceholderMatchScene';
 import { prefersReducedMotion, useSettings } from '../../settings/settingsStore';
-import { SCRIPTS, findScript } from '../scripts';
+import { SCRIPTS as BASE_SCRIPTS } from '../scripts';
+import { BOARD_SCENARIOS } from './scenarios';
+import { initiallyOpenPanels, PANELS } from './panels';
 import styles from './PlaygroundScreen.module.css';
+
+const SCRIPTS = [...BASE_SCRIPTS, ...BOARD_SCENARIOS];
+const findScript = (id: string | null | undefined) => SCRIPTS.find((s) => s.id === id) ?? SCRIPTS[0];
 
 interface Session {
   connection: MockGameConnection;
@@ -32,7 +37,9 @@ export default function PlaygroundScreen() {
   const [delayScale, setDelayScale] = useState(1);
   const [session, setSession] = useState(() => createSession(scriptId, delayScale));
   const [paused, setPaused] = useState(false);
-  const [timeScale, setTimeScale] = useState(1);
+  const [timeScale, setTimeScale] = useState(() => Number(params.get('timeScale') ?? 1) || 1);
+  const [collapsed, setCollapsed] = useState(params.get('ui') === '0');
+  const [openPanels, setOpenPanels] = useState(() => initiallyOpenPanels(window.location.search));
   const reducedSetting = useSettings((s) => s.reducedMotion);
   const reducedMotion = prefersReducedMotion(reducedSetting);
   const status = useStore(session.controller.store, (s) => s.status);
@@ -67,12 +74,26 @@ export default function PlaygroundScreen() {
   return (
     <div className={styles.root}>
       <CanvasHost>
+        <MatchScene controller={session.controller} reducedMotion={reducedMotion} />
         <MatchContext.Provider value={session.controller}>
-          <PlaceholderMatchScene reducedMotion={reducedMotion} />
+          {PANELS.filter((p) => p.CanvasProbe && openPanels.has(p.id)).map((p) => {
+            const Probe = p.CanvasProbe!;
+            return <Probe key={p.id} controller={session.controller} />;
+          })}
         </MatchContext.Provider>
       </CanvasHost>
+      {collapsed ? (
+        <button type="button" className={styles.expand} onClick={() => setCollapsed(false)} aria-label="Show playground controls">
+          ☰
+        </button>
+      ) : (
       <aside className={styles.panel} aria-label="Playground controls">
-        <h1 className={styles.title}>Match playground</h1>
+        <h1 className={styles.title}>
+          Match playground{' '}
+          <button type="button" className={styles.collapse} onClick={() => setCollapsed(true)} aria-label="Hide playground controls">
+            ×
+          </button>
+        </h1>
         <label className={styles.row}>
           Script{' '}
           <select
@@ -156,7 +177,36 @@ export default function PlaygroundScreen() {
           <dt>desyncs</dt>
           <dd>{desyncs}</dd>
         </dl>
+        {PANELS.length > 0 && (
+          <div className={styles.panels}>
+            {PANELS.map((p) => {
+              const open = openPanels.has(p.id);
+              const Component = p.Component;
+              return (
+                <section key={p.id}>
+                  <label className={styles.row}>
+                    <input
+                      type="checkbox"
+                      checked={open}
+                      onChange={() =>
+                        setOpenPanels((prev) => {
+                          const next = new Set(prev);
+                          if (open) next.delete(p.id);
+                          else next.add(p.id);
+                          return next;
+                        })
+                      }
+                    />{' '}
+                    {p.title}
+                  </label>
+                  {open && <Component controller={session.controller} />}
+                </section>
+              );
+            })}
+          </div>
+        )}
       </aside>
+      )}
     </div>
   );
 }

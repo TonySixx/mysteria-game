@@ -1,7 +1,8 @@
 /**
  * Data shapes of the meta game (menus, profile, collection, decks, store, challenges,
  * leaderboard, cosmetics) as the 2.0 UI uses them: camelCase, no database column names.
- * Supabase row shapes stay inside `src/data/supabase/`.
+ * Supabase row shapes stay inside `src/data/supabase/`. Contract: mysteria-server
+ * `docs/BACKEND-DESIGN.md` §7.
  */
 import type { CardType, Rarity } from '../domain/types';
 
@@ -22,6 +23,7 @@ export interface HeroDef {
   id: number;
   name: string;
   image: string;
+  /** Not stored per hero today; every hero starts with 30. */
   health: number;
   abilityName: string;
   abilityDescription: string;
@@ -34,10 +36,36 @@ export interface Profile {
   rank: number;
   wins: number;
   losses: number;
+  /** 0 until the draw column exists (BACKEND-DESIGN a10). */
+  draws: number;
   totalGames: number;
   heroId: number | null;
-  /** 2.0 cosmetics; null until the card-back tables exist (SECURITY-AUDIT §4.7). */
-  cardBackId: number | null;
+  /** Equipped card back; the default back (1, `sanctum-seal`) until the card-back tables exist. */
+  cardBackId: number;
+  createdAt: string | null;
+}
+
+/** Server-side record of the Terms acceptance (`<legal>` of BACKEND-DESIGN §7.2). */
+export interface LegalAcceptanceStatus {
+  accepted: boolean;
+  termsVersion: string | null;
+  privacyVersion: string | null;
+  acceptedAt: string | null;
+  currentTermsVersion: string;
+  currentPrivacyVersion: string;
+  needsAcceptance: boolean;
+}
+
+/** Everything the menu needs right after sign-in (`ensure_my_profile`). */
+export interface Account {
+  profile: Profile;
+  gold: number;
+  /** `null` while the server has no acceptance table (TRANSITIONAL); use the session's metadata then. */
+  legal: LegalAcceptanceStatus | null;
+  /** The profile was created by this call (failed sign-up repaired, or first 2.0 sign-in). */
+  created: boolean;
+  /** The requested username was taken or broke the rules and was changed by the server. */
+  usernameAdjusted: boolean;
 }
 
 export interface OwnedCard {
@@ -55,15 +83,64 @@ export interface Deck {
   name: string;
   isActive: boolean;
   cards: DeckCard[];
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface DeckSaveInput {
+  /** `null` creates a deck. */
+  id: string | null;
+  name: string;
+  cards: DeckCard[];
+  /** Make it the active deck (a new deck also becomes active when the player has none). */
+  makeActive?: boolean;
+}
+
+export interface DeckSaveResult {
+  deckId: string;
+  isActive: boolean;
+}
+
+export interface DeckDeleteResult {
+  deletedId: string;
+  /** The active deck afterwards (the server picks one, or creates a Starter Deck). */
+  activeDeckId: string | null;
 }
 
 export interface CardPack {
   id: number;
   name: string;
+  /** Shown in the store; states the guaranteed rarity (ToS §5, LEGAL-NOTES G19). */
   description: string;
   price: number;
   image: string;
 }
+
+/** A card from a pack. */
+export interface PackCard extends CardDef {
+  /** The player did not own this card before the purchase. */
+  isNew: boolean;
+  /** Copies owned after the purchase. */
+  owned: number;
+}
+
+export interface CardBackRef {
+  id: number;
+  slug: string;
+  name: string;
+  rarity: CardBackRarity;
+}
+
+export interface PackPurchase {
+  packId: number;
+  cards: PackCard[];
+  /** Gold after the purchase; `null` if it could not be read (the gold resource is refreshed anyway). */
+  goldBalance: number | null;
+  /** An epic card back that dropped from this pack. */
+  cardBack: CardBackRef | null;
+}
+
+export type ChallengeResetPeriod = 'daily' | 'weekly';
 
 export interface Challenge {
   id: number;
@@ -72,7 +149,8 @@ export interface Challenge {
   rewardGold: number;
   conditionType: string;
   conditionValue: number;
-  resetPeriod: string | null;
+  /** `null` = unlimited (can be accepted again after claiming). */
+  resetPeriod: ChallengeResetPeriod | null;
 }
 
 export interface PlayerChallenge {
@@ -80,23 +158,70 @@ export interface PlayerChallenge {
   progress: number;
   completed: boolean;
   rewardClaimed: boolean;
+  lastReset: string | null;
+  /** When daily/weekly progress resets (ISO); `null` for unlimited challenges. */
+  resetsAt: string | null;
+}
+
+export interface ChallengeBoard {
+  /** Accepted challenges, sorted unlimited → daily → weekly. */
+  active: PlayerChallenge[];
+  /** Not accepted yet, same order. */
+  available: Challenge[];
+}
+
+export interface ChallengeClaim {
+  challengeId: number;
+  gold: number;
+  goldBalance: number | null;
+  unlockedCardBacks: CardBackRef[];
+}
+
+export type LeaderboardSort = 'rank' | 'wins' | 'losses' | 'totalGames' | 'winRate' | 'username';
+
+export interface LeaderboardQuery {
+  sort: LeaderboardSort;
+  direction?: 'asc' | 'desc';
 }
 
 export interface LeaderboardEntry {
+  /** 1-based place in this list. */
+  position: number;
   username: string;
   rank: number;
   wins: number;
   losses: number;
+  draws: number;
   totalGames: number;
+  /** 0–1. */
   winRate: number;
+  /** The signed-in player. */
+  isMe: boolean;
 }
+
+export interface LeaderboardPage {
+  entries: LeaderboardEntry[];
+  /** "Total Players: N". */
+  totalPlayers: number;
+  /** Win-rate sorting lists only players with at least this many games. */
+  minGamesForWinRate: number;
+}
+
+export type MatchResult = 'win' | 'loss' | 'draw';
+export type MatchEndReason = 'heroDefeated' | 'surrender' | 'disconnect';
 
 export interface MatchRecord {
   id: string;
   createdAt: string;
+  /** `null` for a deleted account. */
   opponentName: string | null;
+  result: MatchResult;
+  /** Same as `result === 'win'`. */
   won: boolean;
   durationSeconds: number | null;
+  /** `null` for 1.x records. */
+  endReason: MatchEndReason | null;
+  turns: number | null;
 }
 
 export interface Page<T> {
@@ -105,30 +230,77 @@ export interface Page<T> {
   hasMore: boolean;
 }
 
-export type CardBackUnlock = 'default' | 'gold' | 'achievement' | 'event';
+export type CardBackRarity = 'common' | 'rare' | 'epic' | 'legendary';
+export type CardBackUnlock = 'default' | 'gold' | 'challenge' | 'pack_drop' | 'milestone';
+export type CardBackSource = 'default' | 'purchase' | 'challenge' | 'pack_drop' | 'milestone' | 'grant';
 
-export interface CardBack {
-  id: number;
-  slug: string;
-  name: string;
-  rarity: 'common' | 'rare' | 'epic' | 'legendary';
-  unlock: CardBackUnlock;
+export interface CardBack extends CardBackRef {
+  unlockType: CardBackUnlock;
+  /** Only for `gold` backs. */
   priceGold: number | null;
-  /** Human-readable condition for achievement backs. */
-  requirement: string | null;
+  /** How to get it (server text). */
+  description: string;
+  owned: boolean;
+  unlockedAt: string | null;
+  source: CardBackSource | null;
+  /** Counter towards a challenge / milestone unlock. */
+  progress: { current: number; target: number } | null;
 }
 
-/** Registration consent record (remake-design/legal/registration-consent.md §5). */
+export interface CardBackCollection {
+  equippedId: number;
+  /** All active backs in catalogue order, owned or not. */
+  backs: CardBack[];
+}
+
+export interface CardBackPurchase {
+  cardBack: CardBackRef;
+  goldBalance: number | null;
+}
+
+/** Codes of BACKEND-DESIGN `username_problem` / `check_username`. */
+export type UsernameProblem = 'required' | 'too_short' | 'too_long' | 'invalid_characters' | 'reserved' | 'taken' | 'rename_too_soon';
+
+export interface UsernameCheck {
+  username: string;
+  available: boolean;
+  problem: UsernameProblem | null;
+}
+
+/** Registration consent record (registration-consent.md §5). Same shape as `LegalConsentRecord` in `src/legal`. */
 export interface LegalConsent {
   termsVersion: string;
   privacyVersion: string;
   ageConfirmed: true;
 }
 
+export interface SignUpInput {
+  email: string;
+  password: string;
+  username: string;
+  consent: LegalConsent;
+}
+
+export interface SignUpResult {
+  /** `null` when the project requires e-mail confirmation: tell the player to check their inbox. */
+  session: Session | null;
+  /** The username the account got (the server may adjust a taken or invalid one). */
+  username: string;
+  usernameAdjusted: boolean;
+}
+
 export interface Session {
   userId: string;
+  email: string | null;
+  /** From sign-up metadata; the profile's username is authoritative. */
+  username: string | null;
+  /** Bearer token for the game server (`net/session`). */
   accessToken: string;
+  /** Epoch seconds. */
+  expiresAt: number | null;
   /** `user_metadata.legal.terms_version` — compared with TERMS_VERSION by the login prompt. */
   acceptedTermsVersion: string | null;
   privacyVersionSeen: string | null;
 }
+
+export type SessionEvent = 'initial' | 'signedIn' | 'signedOut' | 'tokenRefreshed' | 'userUpdated';
