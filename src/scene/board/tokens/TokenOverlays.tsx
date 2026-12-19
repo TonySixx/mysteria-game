@@ -70,19 +70,17 @@ export function TauntWall({ on }: { on: boolean }) {
 }
 
 /** Golden hex bubble; pops (expands + flashes) when the shield breaks. */
-export function DivineShield({ on, hitAt }: { on: boolean; hitAt: number }) {
+/**
+ * Golden hex bubble. Its break is the VFX runtime's (`fx.effect keyword.divineShield.pop` from
+ * the director): when the keyword goes, the bubble only vanishes quickly under that burst.
+ */
+export function DivineShield({ on }: { on: boolean }) {
   const material = useMemo(() => createShieldMaterial(), []);
   const mesh = useRef<Mesh<BufferGeometry, OverlayMaterial>>(null);
   const onRef = useRef(on);
-  const pop = useRef(0);
   useEffect(() => {
-    if (onRef.current && !on) pop.current = 1;
     onRef.current = on;
   }, [on]);
-  useEffect(() => {
-    const m = mesh.current?.material;
-    if (hitAt > 0 && m) m.uniforms.uHit.value = 1;
-  }, [hitAt, material]);
   useEffect(() => () => material.dispose(), [material]);
   useFrame((state, dt) => {
     const m = mesh.current;
@@ -90,16 +88,9 @@ export function DivineShield({ on, hitAt }: { on: boolean; hitAt: number }) {
     const u = m.material.uniforms;
     u.uTime.value = state.clock.elapsedTime;
     u.uHit.value = damp(u.uHit.value, 0, 6, dt);
-    if (pop.current > 0) {
-      pop.current = Math.max(0, pop.current - dt * 3.2);
-      const k = 1 - pop.current;
-      m.scale.setScalar(1 + k * 0.45);
-      u.uAmount.value = pop.current * 1.6;
-      u.uHit.value = Math.max(u.uHit.value, pop.current);
-    } else {
-      u.uAmount.value = damp(u.uAmount.value, onRef.current ? 1 : 0, 8, dt);
-      m.scale.setScalar(0.9 + u.uAmount.value * 0.1);
-    }
+    // Rises in softly, disappears fast (the VFX pop covers the break).
+    u.uAmount.value = damp(u.uAmount.value, onRef.current ? 1 : 0, onRef.current ? 8 : 30, dt);
+    m.scale.setScalar(0.9 + u.uAmount.value * 0.1);
     m.visible = u.uAmount.value > 0.01;
   });
   return <mesh ref={mesh} geometry={shieldGeometry} material={material} position-y={-0.02} scale={[1, 0.72, 1]} renderOrder={40} visible={on} />;
