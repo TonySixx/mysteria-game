@@ -1,68 +1,151 @@
 /**
- * Responsive camera framing (ARCHITECTURE.md §6.4). Pure math so it is unit tested:
- * the board (plus side props in landscape) must be fully visible at any aspect ratio,
- * with a fixed tilt. Portrait uses its own profile: steeper tilt, props move to the HUD.
+ * Responsive camera framing (ARCHITECTURE.md §6.4). Pure math, unit tested.
+ *
+ * Landscape reproduces `references/C/battlefield.png`: fov 30°, tilt 50°, the opponent's unit
+ * row at 29 % of the screen height and the own row at 53.5 % (16:9). Those two anchors fix the
+ * camera independently of the width, so wider screens (21:9, 32:9, phone landscape) keep exactly
+ * the 16:9 board size and show more environment at the sides. Narrower screens (16:10, 4:3,
+ * square) pull the camera back along its axis until End Turn, the decks and a full row of 7 fit.
+ *
+ * Portrait phones get their own profile: steeper tilt and wider lens, both heroes anchored
+ * between the opponent's hand (top) and the own hand (bottom 24 %), props moved inward
+ * (`PROPS_PORTRAIT`), pulled back when a full row of 7 would not fit the width.
  */
-import { BOARD, HERO, PROPS, TOKEN } from '../layout/dimensions';
+import { BOARD, HERO, PROPS, PROPS_PORTRAIT, TOKEN } from '../layout/dimensions';
+import { slotX, type LayoutProfile } from '../layout/boardLayout';
 
-export type FramingProfile = 'landscape' | 'portrait';
+export type FramingProfile = LayoutProfile;
 
 export interface Framing {
   profile: FramingProfile;
   /** Vertical field of view, degrees. */
   fov: number;
+  /** Camera tilt above the table plane, degrees (90 = top-down). */
+  elevation: number;
+  /** Camera → target distance. */
+  distance: number;
   position: [number, number, number];
   target: [number, number, number];
 }
 
-interface ProfileSpec {
-  fov: number;
-  /** Camera elevation above the table plane, degrees (90 = top-down). */
-  elevation: number;
-  /** Half extents that must stay visible. */
-  halfWidth: number;
-  halfDepth: number;
-  /** Room at the bottom of the screen for the hand, as a fraction of the view height. */
-  handReserve: number;
-  targetZ: number;
+type Point = readonly [number, number, number];
+
+interface Anchor {
+  /** World point (x is ignored: anchors are on the centre line). */
+  z: number;
+  height: number;
+  /** Screen position from the top, 0..1. */
+  screenY: number;
 }
 
-const PROFILES: Record<FramingProfile, ProfileSpec> = {
+interface ProfileSpec {
+  fov: number;
+  elevation: number;
+  far: Anchor;
+  near: Anchor;
+  /** Points that must stay inside |ndc.x| ≤ xMargin (checked for +x and −x). */
+  width: readonly Point[];
+  xMargin: number;
+}
+
+/** Aspect below which the portrait profile is used. */
+export const PORTRAIT_BELOW = 0.9;
+/** Aspect the landscape composition is designed for. */
+export const DESIGN_ASPECT = 16 / 9;
+
+const ringR = TOKEN.ringDiameter / 2;
+const lastSlot = slotX(BOARD.maxUnits - 1, BOARD.maxUnits);
+const deckHalfW = 0.75 * PROPS.deckScale;
+const deckHalfD = 1.05 * PROPS.deckScale;
+
+function propPoints(p: typeof PROPS | typeof PROPS_PORTRAIT): Point[] {
+  const pts: Point[] = [];
+  for (const [x, z] of [
+    [p.deckX, p.deckZ],
+    [p.deckOpponentX, p.deckOpponentZ],
+  ] as const) {
+    for (const dz of [-deckHalfD, deckHalfD]) pts.push([Math.abs(x) + deckHalfW, 0.25, z + dz]);
+  }
+  pts.push([Math.abs(p.endTurnX) + PROPS.endTurnWidth / 2, 0.3, p.endTurnZ]);
+  return pts;
+}
+
+const rowPoints: Point[] = [
+  [lastSlot + ringR, 0.12, BOARD.rowZ],
+  [lastSlot + ringR, 0.12, -BOARD.rowZ],
+];
+
+export const PROFILES: Readonly<Record<FramingProfile, ProfileSpec>> = {
   landscape: {
-    fov: 34,
-    elevation: 55,
-    halfWidth: PROPS.endTurnX + 1.2,
-    halfDepth: HERO.z + HERO.diameter / 2 + 0.3,
-    handReserve: 0.16,
-    targetZ: 0.45,
+    fov: 30,
+    elevation: 50,
+    far: { z: -BOARD.rowZ, height: 0.12, screenY: 0.29 },
+    near: { z: BOARD.rowZ, height: 0.12, screenY: 0.535 },
+    width: [...rowPoints, ...propPoints(PROPS)],
+    xMargin: 0.995,
   },
   portrait: {
     fov: 50,
-    elevation: 66,
-    halfWidth: (BOARD.slotPitch * (BOARD.maxUnits - 1)) / 2 + TOKEN.diameter / 2 + 0.2,
-    halfDepth: HERO.z + HERO.diameter / 2 + 0.2,
-    handReserve: 0.22,
-    targetZ: 0.7,
+    elevation: 64,
+    far: { z: -(HERO.z + HERO.diameter / 2), height: 0.15, screenY: 0.075 },
+    near: { z: HERO.z + HERO.diameter / 2, height: 0.15, screenY: 0.755 },
+    width: [...rowPoints, ...propPoints(PROPS_PORTRAIT)],
+    xMargin: 0.97,
   },
 };
 
 const deg = (d: number) => (d * Math.PI) / 180;
 
+interface Lens {
+  t: number;
+  s: number;
+  c: number;
+}
+
+function lens(spec: ProfileSpec): Lens {
+  return { t: Math.tan(deg(spec.fov) / 2), s: Math.sin(deg(spec.elevation)), c: Math.cos(deg(spec.elevation)) };
+}
+
+/**
+ * Solves camera distance `d` and target z `k` so both anchors land on their screen rows.
+ * For a point (h, z): depth = d − h·s − (z − k)·c, ndcY = (h·c − (z − k)·s) / (depth·t);
+ * requiring ndcY = n for two anchors gives a 2×2 linear system in (d, k).
+ */
+function solveAnchors(spec: ProfileSpec, { t, s, c }: Lens): { d: number; k: number } {
+  const row = (a: Anchor) => {
+    const n = 1 - 2 * a.screenY;
+    return { a: n * t, b: n * t * c - s, r: a.height * c - s * a.z + n * t * a.height * s + n * t * c * a.z };
+  };
+  const p = row(spec.far);
+  const q = row(spec.near);
+  const det = p.a * q.b - p.b * q.a;
+  return { d: (p.r * q.b - p.b * q.r) / det, k: (p.a * q.r - p.r * q.a) / det };
+}
+
 /** Aspect = width / height of the canvas. */
 export function computeFraming(aspect: number): Framing {
-  const profile: FramingProfile = aspect < 0.9 ? 'portrait' : 'landscape';
-  const p = PROFILES[profile];
-  const halfV = deg(p.fov) / 2;
-  const halfH = Math.atan(Math.tan(halfV) * aspect);
-  const elev = deg(p.elevation);
-  // Width: the nearest board edge is closest to the camera, so fit the far edge conservatively
-  // by using the camera-to-target distance (slight extra margin at the near edge is fine).
-  const distW = p.halfWidth / Math.tan(halfH) + p.halfDepth * Math.cos(elev);
-  // Depth: the table depth foreshortened by the tilt, plus the hand reserve at the bottom.
-  const projectedDepth = p.halfDepth * Math.sin(elev);
-  const distD = (projectedDepth / Math.tan(halfV)) * (1 + p.handReserve) + p.halfDepth * Math.cos(elev) * 0.5;
-  const distance = Math.max(distW, distD);
-  const target: [number, number, number] = [0, 0, p.targetZ];
-  const position: [number, number, number] = [0, Math.sin(elev) * distance, p.targetZ + Math.cos(elev) * distance];
-  return { profile, fov: p.fov, position, target };
+  const profile: FramingProfile = aspect < PORTRAIT_BELOW ? 'portrait' : 'landscape';
+  const spec = PROFILES[profile];
+  const l = lens(spec);
+  const { d: anchored, k } = solveAnchors(spec, l);
+  // Pull back along the view axis (target fixed) until every width point fits:
+  // |x| ≤ m·t·A·(d − h·s − (z − k)·c)  ⇔  d ≥ |x| / (m·t·A) + h·s + (z − k)·c.
+  let distance = anchored;
+  for (const [x, h, z] of spec.width) {
+    distance = Math.max(distance, Math.abs(x) / (spec.xMargin * l.t * aspect) + h * l.s + (z - k) * l.c);
+  }
+  return {
+    profile,
+    fov: spec.fov,
+    elevation: spec.elevation,
+    distance,
+    target: [0, 0, k],
+    position: [0, l.s * distance, k + l.c * distance],
+  };
+}
+
+/** Visible width and height of the view at `distance` in front of the camera (hand plane). */
+export function viewSizeAt(framing: Pick<Framing, 'fov'>, aspect: number, distance: number): { width: number; height: number } {
+  const height = 2 * distance * Math.tan(deg(framing.fov) / 2);
+  return { width: height * aspect, height };
 }
