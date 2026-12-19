@@ -24,6 +24,8 @@ export interface FanSpec {
   rightLimit: number;
   /** Lifted (hovered / pressed) card height. */
   liftH: number;
+  /** A played card shown at the reveal spot (cue `card.play`): name and cost readable. */
+  revealH: number;
   /** Roll per card away from the centre (radians) and the most any card rolls. */
   rollStep: number;
   maxRoll: number;
@@ -39,6 +41,7 @@ export const FAN_LANDSCAPE: FanSpec = {
   leftLimit: 0.17,
   rightLimit: 0.63,
   liftH: 0.47,
+  revealH: 0.4,
   rollStep: 0.07,
   maxRoll: 0.2,
   arc: 0.011,
@@ -52,6 +55,7 @@ export const FAN_PHONE: FanSpec = {
   leftLimit: 0.1,
   rightLimit: 0.68,
   liftH: 0.6,
+  revealH: 0.56,
   rollStep: 0.07,
   maxRoll: 0.2,
   arc: 0.011,
@@ -65,6 +69,7 @@ export const FAN_PORTRAIT: FanSpec = {
   leftLimit: 0.03,
   rightLimit: 0.97,
   liftH: 0.34,
+  revealH: 0.3,
   rollStep: 0.06,
   maxRoll: 0.22,
   arc: 0.004,
@@ -113,10 +118,37 @@ interface Row {
 function row(count: number, aspect: number, spec: FanSpec): Row {
   const cardW = spec.cardH * CARD_ASPECT;
   const natural = cardW * 0.94;
-  const centre = (spec.centerX - 0.5) * aspect;
-  const half = Math.min(spec.centerX - spec.leftLimit, spec.rightLimit - spec.centerX) * aspect;
-  const pitch = count > 1 ? Math.max(0, Math.min(natural, (2 * half - cardW) / (count - 1))) : 0;
+  const left = (spec.leftLimit - 0.5) * aspect;
+  const right = (spec.rightLimit - 0.5) * aspect;
+  const pitch = count > 1 ? Math.max(0, Math.min(natural, (right - left - cardW) / (count - 1))) : 0;
+  // Centred at `centerX` while it fits; a long hand slides over so it fills [left, right].
+  const half = (cardW + Math.max(0, count - 1) * pitch) / 2;
+  const centre = Math.max(left + half, Math.min(right - half, (spec.centerX - 0.5) * aspect));
   return { pitch, centre, natural };
+}
+
+/**
+ * The resting fan stays left of the own mana bar (`barLeft`: its plate's left edge, fraction of the
+ * width), with room for the outer card's roll.
+ */
+export function fitFanToBar(spec: FanSpec, barLeft: number): FanSpec {
+  const limit = barLeft - 0.024;
+  return limit < spec.rightLimit ? { ...spec, rightLimit: limit } : spec;
+}
+
+/**
+ * Reveal spot of a played card (cue `card.play`): the opponent's at the left of the table, big
+ * enough to read; my own (played without a drag) above the hand. Faces the camera, in front.
+ */
+export function revealPose(aspect: number, side: 'self' | 'opponent', spec: FanSpec, out: CardPose = { x: 0, y: 0, roll: 0, h: 0, z: 0 }): CardPose {
+  const h = spec.revealH;
+  const halfW = (h * CARD_ASPECT) / 2;
+  out.x = side === 'opponent' ? -aspect / 2 + halfW + 0.03 : (spec.centerX - 0.5) * aspect;
+  out.y = side === 'opponent' ? 0.04 : -0.5 + (1 - spec.restTop) + h * 0.62;
+  out.roll = 0;
+  out.h = h;
+  out.z = 0.8;
+  return out;
 }
 
 /** Resting fan of `count` cards; `focus` lifts one card (full face, upright) and spreads its neighbours. */

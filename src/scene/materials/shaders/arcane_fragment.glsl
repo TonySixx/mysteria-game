@@ -89,12 +89,26 @@ vec3 outgoingLight = aAlbedo * ( aTint * uKeyColor + aFill );
 		float aCv = clamp( 0.6 * dot( aN, aCL ) + 0.4 * aFacing, 0.0, 1.0 );
 		vec2 aHq = abs( vArcaneObj.xz );
 		float aHex = max( aHq.y, aHq.x * 0.866 + aHq.y * 0.5 ) / 0.433;
-		float aBand = smoothstep( 0.7, 0.84, aHex );
+		// Thin band (outer ~14 % of the apothem) as the reference: the teal middle carries the label.
+		float aBand = smoothstep( 0.8, 0.9, aHex );
 		vec3 aDeep = aAlbedo * mix( 0.24, 0.38, aInner ) * mix( 0.9, 1.1, aCv );
 		vec3 aBevel = aAlbedo * mix( 0.7, 1.05, aCv );
 		aBody = mix( aDeep, aBevel, aBand );
 		aCrystalGlow = aBand * ( 0.45 + 0.55 * aCv ) + ( 1.0 - aBand ) * 0.06 * aInner;
 		aCrystalEdge = 0.45;
+	#endif
+	#ifdef ARCANE_CRYSTAL_MANA
+		// Mana bar crystal (camera space, facing the viewer; manaCrystalMaterial): steady facets (no
+		// shimmer in the HUD), deep teal → bright cyan from the painted upper-left light, a pale
+		// glint facet that stays under the bloom threshold, and a cyan core on the facets facing the
+		// camera that passes it a little: the bloom halo is cyan, never white, and the outer facets
+		// stay deep, so the cut still reads through the bloom.
+		float aMg = smoothstep( 0.9, 0.98, aXd );
+		float aMv = clamp( 0.75 * aXd + 0.25 * aFacing, 0.0, 1.0 );
+		aBody = mix( aAlbedo * ( 0.08 + 0.45 * aAlbedo ), aAlbedo, aMv );
+		aBody = mix( aBody, vec3( 0.7, 0.95, 0.95 ), aMg * 0.6 );
+		aCrystalGlow = pow( aFacing, 6.0 ) * ( 1.0 - aMg ) * 0.5;
+		aCrystalEdge = 0.35;
 	#endif
 	outgoingLight = aBody + aAlbedo * aFill;
 	outgoingLight += aEdgeCol * pow( aFres, 2.2 ) * aCrystalEdge;

@@ -178,6 +178,20 @@ describe('HomeScreen welcome', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('never shows the welcome over or instead of a game in progress (QA D1)', async () => {
+    install();
+    const session = createFakePlaySession();
+    session.setStatus({ connection: 'connected', activity: { kind: 'inGame', gameId: 'g1', isAIGame: false, attached: false, over: false } });
+    setGameSessionOverride(session);
+    render(<HomeScreen />);
+    expect(await screen.findByRole('dialog', { name: 'Game in progress' })).toBeInTheDocument();
+    await screen.findByRole('button', { name: /Gold/ });
+    expect(screen.queryByRole('dialog', { name: 'Welcome to Mysteria' })).toBeNull();
+    // The game ends: now the first-visit welcome may come.
+    act(() => session.setStatus({ activity: { kind: 'idle' } }));
+    expect(await screen.findByRole('dialog', { name: 'Welcome to Mysteria' })).toBeInTheDocument();
+  });
+
   it('mentions a username the server had to change', async () => {
     install();
     useWelcomeNote.getState().setNote({ userId: FAKE_USER_ID, username: 'Lumen', usernameAdjusted: true, requested: 'Lumen!' });
