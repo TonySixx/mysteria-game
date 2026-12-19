@@ -44,6 +44,7 @@ GOLD_EDGE = hex_rgb("#3E2A3A")
 ENAMEL = hex_rgb("#2B2557")
 GEM_VIOLET = hex_rgb("#B57BFF")
 SEAM_GROOVE = hex_rgb("#2C2258")
+SOCKET = hex_rgb("#7476A8")
 TINT_OPP = hex_rgb("#C9A6E8")  # magenta-violet bounce on the opponent half
 TINT_SELF = hex_rgb("#A9D2E8")  # teal-blue bounce on the own half
 GLOW_OPP = hex_rgb("#E83FCB")
@@ -53,6 +54,29 @@ OUTSIDE = hex_rgb("#4A4C80")
 
 LIGHT_DIR = np.array([-0.55, -0.83], np.float32)  # painted light comes from the back-left
 LIGHT_DIR /= np.linalg.norm(LIGHT_DIR)
+
+
+def sd_round_rect(X, Z, cx, cz, hx, hz, r):
+    qx = np.abs(X - cx) - hx + r
+    qz = np.abs(Z - cz) - hz + r
+    return np.sqrt(np.maximum(qx, 0) ** 2 + np.maximum(qz, 0) ** 2) + np.minimum(np.maximum(qx, qz), 0) - r
+
+
+def sd_hex(X, Z, cx, cz, r):
+    """Hexagon with points along x (End Turn crystal socket)."""
+    px = np.abs(X - cx)
+    pz = np.abs(Z - cz)
+    return np.maximum(pz - r * 0.8660254, px * 0.8660254 + pz * 0.5 - r * 0.8660254)
+
+
+def socket_sdfs(X, Z):
+    """Static prop sockets: two deck pads, the End Turn hexagon, the mana channel."""
+    out = []
+    for sz in (-1, 1):
+        out.append(sd_round_rect(X, Z, L.DECK_X, sz * L.DECK_Z, L.DECK_PAD[0], L.DECK_PAD[1], 0.16))
+    out.append(sd_hex(X, Z, L.END_X, L.END_Z, L.END_SOCKET_R))
+    out.append(sd_round_rect(X, Z, L.MANA_X, 0.0, L.MANA_PAD[0], L.MANA_PAD[1], 0.42))
+    return out
 
 
 def poisson_sites(rng: random.Random, inside, bounds, radius, tries=30):
@@ -405,6 +429,21 @@ def paint_floor(width: int = 2048, detail: np.ndarray | None = None, seed: int =
     col = col * (1 - joint_shadow[..., None])
     col = col * (1 - joint_a[..., None]) + JOINT * joint_a[..., None]
 
+    # ---- prop sockets: smooth recessed slabs with a lit inner wall -----------------------------------
+    sockets = socket_sdfs(X, Z)
+    for sd in sockets:
+        inside = line_alpha(sd, 0.0, px)
+        sgy, sgx = np.gradient(np.clip(sd, -0.3, 0.3))
+        sgl = np.sqrt(sgx * sgx + sgy * sgy) + 1e-6
+        wall = 1 - smoothstep(0.0, 0.09, -sd)
+        lit_w = -(sgx / sgl * LIGHT_DIR[0] + sgy / sgl * LIGHT_DIR[1])
+        fill = SOCKET * (1 + (mott * 0.1 + strokes * 0.05))[..., None]
+        fill = fill * (1 + (wall * lit_w * 0.28)[..., None]) * (1 - (wall * 0.12)[..., None])
+        col = col * (1 - inside[..., None]) + fill * inside[..., None]
+        # outer lip: a little light catch just outside the recess
+        lip = (1 - smoothstep(0.0, 0.05, sd)) * (sd > 0)
+        col = col * (1 + (lip * 0.1)[..., None])
+
     # ---- painted light -------------------------------------------------------------------------------
     rx = X / 9.5
     rz = (Z + 0.3) / 6.8
@@ -461,6 +500,9 @@ def paint_floor(width: int = 2048, detail: np.ndarray | None = None, seed: int =
     gold_line(s_self + 0.2, L.GOLD_WIDTH / 2 * 0.45, clip=inside_clip)
     gold_line(s_pow_opp, L.GOLD_WIDTH / 2 * 0.7, clip=inside_clip)
     gold_line(s_pow_self, L.GOLD_WIDTH / 2 * 0.7, clip=inside_clip)
+
+    for sd in sockets:
+        gold_line(sd - 0.06, L.GOLD_WIDTH / 2 * 0.62, clip=inside_clip)
 
     # zig-zag chevrons from the front corners of the inlay out to the rim (reference bottom corners)
     for sx in (-1, 1):

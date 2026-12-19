@@ -72,8 +72,23 @@ SLOTS_X = [slot_x(i, MAX_UNITS) for i in range(MAX_UNITS)]
 # Art layout (game units). Derived from the gameplay numbers so it scales with them.
 # --------------------------------------------------------------------------------------------
 
-#: Gold inlay = the play border. Its sides sit just outside the playable half width.
-GOLD_X = HALF_W + 0.15
+CARD = DIM.get("CARD", {"width": 1.5, "height": 2.1})
+
+#: Prop sockets carved into the floor (static positions from dimensions.ts): deck piles lie
+#: portrait (card height along z), the End Turn crystal sits in a hexagon, the mana column in a
+#: long channel along z.
+DECK_PAD = (CARD["width"] / 2 + 0.2, CARD["height"] / 2 + 0.2)
+END_SOCKET_R = 1.05
+MANA_PAD = (0.55, 2.45)
+
+#: Gold inlay = the play border. Its sides sit just outside the playable half width, but always
+#: inside the prop sockets (decks / End Turn / mana) so the props read as "outside the arena".
+GOLD_X = min(
+    HALF_W + 0.15,
+    DECK_X - DECK_PAD[0] - 0.28,
+    END_X - END_SOCKET_R - 0.25,
+    abs(MANA_X) - MANA_PAD[0] - 0.3,
+)
 GOLD_BACK = -(HERO_Z + HERO_R + 0.2)  # behind the opponent hero
 GOLD_FRONT = HERO_Z + 0.62  # runs past the own hero, which sits in a notch
 GOLD_CHAMFER_BACK = 1.55
@@ -92,9 +107,9 @@ FLOOR_FRONT = HERO_Z + 2.45
 FLOOR_CHAMFER_BACK = 2.1
 FLOOR_CHAMFER_FRONT = 1.5
 
-#: Ley seam (z = 0) from the mana column to the End Turn crystal.
-SEAM_X0 = MANA_X - 0.2
-SEAM_X1 = END_X + 0.1
+#: Ley seam (z = 0) from the mana channel to the End Turn socket (it feeds both).
+SEAM_X0 = MANA_X + MANA_PAD[0] - 0.02
+SEAM_X1 = END_X - END_SOCKET_R + 0.02
 SEAM_CORE_W = 0.055
 SEAM_HALO_W = 0.75
 
