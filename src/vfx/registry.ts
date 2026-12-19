@@ -9,6 +9,17 @@ import type { EffectDescriptor, EffectId, EffectLayer, EffectTiming } from './ty
 const registry = new Map<EffectId, EffectDescriptor>();
 
 /** Most layers one effect may have (the runtime tracks fired layers in a fixed table). */
+/**
+ * Flash readability limits (world units / seconds). Light (additive) flashes stay tight; inked
+ * comic shapes (starburst, rays, cross) carry scale: up to 2.2 token radii, and above the light
+ * limit only briefly and on a single target. The runtime clamps to these too.
+ */
+export const FLASH_LIMITS = {
+  lightRadius: 1.2,
+  inkedRadius: 1.76,
+  bigInkedDuration: 0.25,
+} as const;
+
 export const MAX_LAYERS = 64;
 
 /**
@@ -141,9 +152,15 @@ export function validateEffect(effect: EffectDescriptor, known?: ReadonlySet<Eff
         if (!(layer.count > 0)) issues.push(`${where}: count must be > 0`);
         if (layer.count > 400) issues.push(`${where}: count ${layer.count} is over the per-layer cap of 400`);
         break;
-      case 'flash':
-        if (layer.size !== undefined && layer.size > 1.2) issues.push(`${where}: flash size ${layer.size} is over the readability limit 1.2 (clamped)`);
+      case 'flash': {
+        const inked = layer.style === undefined || layer.style === 'starburst' || layer.style === 'cross' || layer.style === 'rays';
+        const max = inked ? FLASH_LIMITS.inkedRadius : FLASH_LIMITS.lightRadius;
+        const size = layer.size ?? 1;
+        if (size > max) issues.push(`${where}: ${layer.style ?? 'starburst'} flash size ${size} is over the readability limit ${max} (clamped)`);
+        else if (inked && size > FLASH_LIMITS.lightRadius && !(layer.duration !== undefined && layer.duration <= FLASH_LIMITS.bigInkedDuration))
+          issues.push(`${where}: an inked flash above ${FLASH_LIMITS.lightRadius} must set duration ≤ ${FLASH_LIMITS.bigInkedDuration} s (clamped)`);
         break;
+      }
       case 'shockwave':
         if (!(layer.radius > 0)) issues.push(`${where}: radius must be > 0`);
         break;

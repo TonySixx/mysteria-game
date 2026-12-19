@@ -210,10 +210,10 @@ def bake_stone_material():
     attr_k.attribute_name = "kind"
     ramp = nodes.new("ShaderNodeValToRGB")
     els = ramp.color_ramp.elements
-    els[0].color = (*hexc("#565E82"), 1)  # cool grey-blue slate (reference), tile-to-tile variation
-    els[1].color = (*hexc("#6C7292"), 1)
+    els[0].color = (*hexc("#625E88"), 1)  # grey-lilac slate (reference), block-to-block variation
+    els[1].color = (*hexc("#7A779C"), 1)
     e = els.new(0.5)
-    e.color = (*hexc("#606A8C"), 1)
+    e.color = (*hexc("#6C6A92"), 1)
     links.new(attr_t.outputs["Fac"], ramp.inputs["Fac"])
     base = mix(nodes, links, "MIX", attr_k.outputs["Fac"], ramp.outputs["Color"], hexc("#4C4A78"))  # rock: deeper violet
     # deeper stone sinks into violet shade toward the void (the dark underside of the island)
@@ -391,21 +391,24 @@ def build_body():
 
 
 def build_island_edge(rng: random.Random):
-    """Floating-island edge (reference): a low border band of irregular flat slabs around the
-    floor, blocky cliff faces stepping down and in under it, and broken pieces at the corners.
-    Everything stays low so the nebula shows all round and the hand reads over the front edge."""
+    """Floating-island edge (reference): a rim of big irregular blocks around the organic floor,
+    raised a little on the back and the sides (some with a gold edge on the inner top), low and
+    dark along the front so the hand reads over it; blocky cliff faces stepping down and in under
+    it, and broken pieces at the corners. The rim stays low so the nebula shows all round."""
     dst = bmesh.new()
     poly = L.floor_outline()
-    for (px, pz), (nx, nz), (tx, tz), seglen in G.outward_samples(poly, 1.05):
+    for (px, pz), (nx, nz), (tx, tz), seglen in G.outward_samples(poly, 1.3):
         yaw = -math.atan2(tz, tx) + rng.uniform(-0.05, 0.05)
         front = pz > L.FLOOR_FRONT - 0.5
-        if rng.random() < 0.1:
-            continue  # a slab broken out of the band
-        # border slabs: tops just above the floor, irregular widths and lengths, sometimes split in
-        # two, jagged outer edge (chips, yaw jitter); the front band is narrower, lower and darker
-        width = rng.uniform(0.45, 0.6) if front else rng.uniform(0.6, 1.1)
-        top = rng.uniform(-0.01, 0.03) if front else rng.uniform(0.0, 0.08)
-        thick = rng.uniform(0.3, 0.45)
+        back = pz < L.FLOOR_BACK + 0.5
+        if rng.random() < 0.08:
+            continue  # a block broken out of the rim
+        # rim blocks: irregular widths and lengths, sometimes split in two, jagged outer edge
+        # (chips, yaw jitter); raised on the back and sides, narrower, lower and darker in front
+        # (the back stays narrow: the camera sees it foreshortened against the void and the ruins)
+        width = rng.uniform(0.45, 0.6) if front else rng.uniform(0.45, 0.7) if back else rng.uniform(0.75, 1.15)
+        top = rng.uniform(-0.01, 0.03) if front else rng.uniform(0.06, 0.16) if back else rng.uniform(0.1, 0.24)
+        thick = rng.uniform(0.3, 0.45) + max(0.0, top)
         parts = 2 if rng.random() < 0.35 else 1
         for k in range(parts):
             length = seglen / parts * rng.uniform(0.8, 1.05)
@@ -415,8 +418,15 @@ def build_island_edge(rng: random.Random):
             cx = px + tx * along + nx * (w / 2 - 0.1)
             cz = pz + tz * along + nz * (w / 2 - 0.1)
             tilt = rng.uniform(-0.05, 0.05)
-            tint = rng.uniform(0.0, 0.45) if front else rng.random()
-            piece(dst, slab, G.game_matrix((cx, top - thick / 2, cz), (0.0, yaw + rng.uniform(-0.1, 0.1), 0.0)) @ G.game_matrix((0, 0, 0), (tilt, 0.0, tilt)), tint, kind=0.6 if front else 0.0)
+            tint = rng.uniform(0.0, 0.3) if front else rng.random()
+            slab_m = G.game_matrix((cx, top - thick / 2, cz), (0.0, yaw + rng.uniform(-0.1, 0.1), 0.0)) @ G.game_matrix((0, 0, 0), (tilt, 0.0, tilt))
+            piece(dst, slab, slab_m, tint, kind=0.85 if front else 0.0)
+            if not front and rng.random() < 0.45:
+                # gold edging along the block's inner top edge (reference: gilded rim blocks)
+                trim = G.chunky_block(rng, (length * rng.uniform(0.55, 0.85), 0.045, 0.07), bevel=0.012, segments=1, chips=0)
+                inner = 1.0 if (-tz * nx + tx * nz) < 0 else -1.0  # local +z points inward when it opposes the outward normal
+                local = G.game_matrix((0.0, thick / 2 + 0.012, inner * (w / 2 - 0.06)), (0.0, 0.0, 0.0))
+                piece(dst, trim, slab_m @ local, 0.5, mat_index=GOLD)
         # cliff block under the slab, its face a little in front of or behind the slab edge
         h = rng.uniform(0.75, 1.3)
         d = rng.uniform(0.45, 0.85)
@@ -703,6 +713,16 @@ def bake_vertex_light(obj, gold_index):
     gold = loop_mat == gold_index
     rgb[gold] = np.clip(lum[gold] * 2.4, 0.45, 1.0)[:, None]
     rgb[~gold] = rgb[~gold] / DETAIL_MEAN
+    # the front edge sits under the hand and the mana bar: keep it darker and cooler than the lit
+    # back and sides so the cards read on top of it (darkened smoothly over the front rim)
+    loop_vert = np.empty(len(obj.data.loops), np.int32)
+    obj.data.loops.foreach_get("vertex_index", loop_vert)
+    co = np.empty(len(obj.data.vertices) * 3, np.float32)
+    obj.data.vertices.foreach_get("co", co)
+    z_game = -co.reshape(-1, 3)[loop_vert, 1]
+    f = np.clip((z_game - (L.FLOOR_FRONT - 0.6)) / 1.0, 0.0, 1.0)
+    f = f * f * (3 - 2 * f) * (~gold)
+    rgb = rgb * (1.0 - 0.38 * f)[:, None] * (1.0 - f[:, None] * np.array([0.06, 0.05, 0.0], np.float32))
     c[:, :3] = np.clip(rgb, 0.0, 1.0)
     c[:, 3] = 1.0
     attr.data.foreach_set("color", c.ravel())
@@ -991,12 +1011,14 @@ def main():
         print(f"done (no export) in {time.time() - t0:.1f}s")
         return
 
-    # ---- lod1 copies: same node names, half-size floor texture, decimated rim ----
+    # ---- lod1 copies: same node names, half-size floor texture, decimated rim, smaller detail ----
     floor1_img = image_from_array("T_board_floor_lod1", resize_bilinear(painted["albedo"], painted["height"] // 2, painted["width"] // 2))
     floor1 = duplicate(floor, "floor.lod1")
     set_mats(floor1, [slot_material("M_Unlit.floorLod1", image=floor1_img)])
     ley1 = {k: duplicate(o, f"{k}.lod1") for k, o in ley.items()}
     rim1 = lod.decimate(duplicate(rim, "rim.lod1"), 0.4)
+    # low/medium: a 256 px detail tile (0.3 MB on the GPU instead of 1.3 MB with mipmaps)
+    set_mats(rim1, [slot_material("M_Unlit.ruinsLod1", image=rock_detail_image(detail, 256)), m_gold])
     spires1 = duplicate(spires, "spires.lod1")
     pools1 = duplicate(pools, "glow.lod1")
 

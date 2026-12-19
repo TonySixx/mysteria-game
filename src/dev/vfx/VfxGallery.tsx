@@ -12,6 +12,7 @@ import { useModel } from '../../scene/assets/useModel';
 import { cardArtCache } from '../../scene/textures/useCardArt';
 import { CameraRig } from '../../scene/camera/CameraRig';
 import { CanvasHost } from '../../scene/canvas/CanvasHost';
+import { OverlayShowcase } from './OverlayShowcase';
 import { heroPosition, unitPosition } from '../../scene/layout/boardLayout';
 import { HERO, TOKEN } from '../../scene/layout/dimensions';
 import { listEffects, registerEffects } from '../../vfx/registry';
@@ -75,6 +76,7 @@ export function VfxGallery() {
   const runtimeRef = useRef<VfxRuntime | null>(null);
   const entry = GALLERY_ENTRIES.find((e) => e.id === entryId) ?? GALLERY_ENTRIES[0];
   const timeline = useRef<Timeline>({ entry, t: 0, fired: 0, hidden: new Set() });
+  const overlayTime = useCallback(() => timeline.current.t, []);
   const [hidden, setHidden] = useState<readonly string[]>([]);
   const [shatterTemplate, setShatterTemplate] = useState<Object3D | null>(null);
   const pendingSeek = useRef<number | null>(params.has('t') ? Number(params.get('t')) : null);
@@ -199,6 +201,7 @@ export function VfxGallery() {
         <GalleryDriver onFrame={driver} />
         <CameraRig cues={cues} reducedMotion={reduced} />
         <GalleryStage hidden={hidden} />
+        {entry.overlays ? <OverlayShowcase time={overlayTime} /> : null}
         <Suspense fallback={null}>
           <ShatterTemplate onLoad={setShatterTemplate} />
         </Suspense>
