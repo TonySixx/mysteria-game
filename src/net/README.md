@@ -21,14 +21,16 @@ One instance per signed-in user. `src/app/gameSession.ts` owns it. It is created
 
 ```ts
 import { createGameSession } from '../net/session';
-const session = createGameSession(getServices().auth, {
-  getUsername: () => services.profile.getMyProfile().then((p) => p.username), // 1.x server only
-});
+const session = createGameSession(getServices().auth);
 ```
 
 The session reads only `auth.getSession()`, `auth.onSessionChange()` and `auth.refreshSession()`.
 It never signs in or out itself. It connects as soon as there is a session (`autoConnect`,
-default `true`).
+default `true`). The handshake carries only `{ token, clientVersion, protocolVersion: 2 }`
+(PROTOCOL §1.1): no user id or name ever leaves the client; the server takes both from the
+token. `clientVersion` is `package.json`'s `version`; the release server refuses anything below
+its `MIN_CLIENT_VERSION` (2.0.0, pinned by `session/version.test.ts`). The `getUsername` option
+is ignored (deprecated).
 
 | Member | What it does |
 |---|---|
@@ -40,7 +42,7 @@ default `true`).
 | `resumeGame()` | The match screen was closed mid-game (navigation). This returns a new `GameStart` for the running game: a fresh connection whose first message is a snapshot. It returns `null` when there is no running game. Use it as the fallback when no started game was handed over. |
 | `attemptReconnect()` | Asks the server for a running game, e.g. after a page reload. The session already does this after every (re)connect, and the answer also arrives through `onGameStart`. The session owns reconnect and resync: one `attemptReconnect { lastEventSeq }` per reconnect, and its answer is the game's resync. |
 | `surrender()` | Concedes the running game, also without a screen. While offline, it is sent on return. |
-| `onRewards((rewards, gameId) => …)` | Every `rewardEarned`, including one recorded late (`rewards.delayed`) after the screen closed. |
+| `onRewards((rewards, gameId) => …)` | Every `rewardEarned`. `rewards.recorded === false`: the result is not saved yet; a late one (`rewards.delayed`) follows when it is. A late one names its game: it reaches only that game's screen (never the next game's), and a recorded result is passed on once per game id. `blockedReason` (`leftEarly`, `opponentLeftEarly`, `sameOpponentCap`, `aiDailyCap`) with `countsForStats` / `countsForRewards` says why a game did not count. |
 | `connect()` | Reconnects after a terminal problem (see below), or retries early. |
 | `close()` | Idempotent. Releases the socket, every timer and all listeners. Pending requests resolve `{ ok: false, error: { code: 'closed' } }`. |
 
@@ -55,6 +57,7 @@ toast. Codes:
 | `alreadyInGame` | Use `resumeGame()` or `surrender()`. Also while the account's game waits 30 s for a reconnect (another tab, a reload). |
 | `cancelled` | The search was cancelled. |
 | `timeout` | The request took too long. |
+| `connectionLost` | Reserved; not produced at present (a lost connection is a `status$` problem). |
 | `serverError` | The server failed the request. |
 | `legalAcceptanceRequired` | Open the terms prompt. |
 | `profileMissing` | The account is not complete. |
@@ -73,7 +76,7 @@ No listener error and no server message can throw into React.
 | `sessionReplaced` | "Opened in another tab or device" | `connect()` takes the session back. It never reconnects by itself. |
 | `authFailed` | "Sign in again" | The token was refused even after a refresh. Sign in again. |
 | `accountRequired` | "Finish your account" | The account is incomplete. Complete it, then call `connect()`. |
-| `serverUnavailable` | Banner: "server waking up, wait about a minute" | None needed. The session keeps retrying. |
+| `serverUnavailable` | Banner: "server waking up, wait about a minute" | None needed. The session keeps retrying, and the banner stays until a connection succeeds. Also shown when the server's per-address connection limit refuses us (indistinguishable from the client). |
 | `offline` | Banner: "you are offline" | None needed. It recovers by itself. |
 | `noSession` | Sign-in screen | Sign in. |
 
@@ -89,8 +92,8 @@ Token rotation is automatic. A new token from `AuthService` goes to the server
 |---|---|
 | `snapshot` | A full board, start over. `join`: a game seen from its start, with its opening events as `intro`. `reconnect`: a game joined or rejoined mid-way (page reload, resume, another tab, a game that turns up mid-way), never with an intro. `resync`: the state after events that could not be fetched. |
 | `batch` | The events since the previous message plus the authoritative state after them. `accepted`: the `intentId`s this push answers with ok. It is present (maybe `[]`) once the server echoes request ids (protocol v2), so resolve a pending intent strictly by id; absent on a server without ids. `combatLog`: the server's log lines as data, `{ text, segments: [{ text, style }] }` with camelCased styles (`selfName`, `spellName`, `damage`…); never HTML. |
-| `rejected` | `{ intentId?, code, reason, message }`. `code` is the domain `RejectionCode` (PROTOCOL §2.2, e.g. `NOT_ENOUGH_MANA`, `TIMEOUT`). `reason` is the finer net cause (`offline`, `stale`, …). `message` is English text. Without `intentId` it answers no move in flight: show it, bounce nothing. |
-| `notice` | Information for this player, shown once (deduplicated by the server's id; never repeated by a reconnect, a reload or a resume). |
+| `rejected` | `{ intentId?, code, reason, message }`. `code` is the domain `RejectionCode` (PROTOCOL §2.2, e.g. `NOT_ENOUGH_MANA`, `TIMEOUT`). `reason` is the finer net cause: `offline` = not sent; `unconfirmed` = sent, then the link dropped before the answer (the reconnect's events show whether it happened); `stale`, `rateLimited`, …. `message` is English text. Without `intentId` it answers no move in flight (e.g. the server's flood guard refusing chat): show it, bounce nothing. |
+| `notice` | Information for this player, shown once (deduplicated by the server's id; never repeated by a reconnect, a reload or a resume). When the server has no game to return to, "The game ended while you were away." comes just before `connection: reconnectFailed`. |
 | `chat` | `{ sender, text, own }`. |
 | `emote` | `{ side, emote }`. |
 | `opponentConnection` | `disconnected` (with `secondsLeft`), `reconnected` or `abandoned`. |
@@ -111,8 +114,10 @@ Token rotation is automatic. A new token from `AuthService` goes to the server
 
 `send(intent)` checks locally (game over, not your turn, offline, stale ids) and answers
 `rejected` at once. Otherwise each intent goes out with a request id and is matched to the
-server's reply by it (`accepted` / `rejected{intentId}`). A silent server times out after 5 s
-with `TIMEOUT`, and the connection then resyncs by itself. `requestResync(lastSeq)` is for the
+server's reply by that id only, never by order (`accepted` / `rejected{intentId}`; emotes and
+surrenders too). A silent server times out after 5 s with `TIMEOUT`, and the connection then
+resyncs by itself; this also covers requests the server's flood guard drops without a reply
+(`RATE_LIMITED`, PROTOCOL §2.2). `requestResync(lastSeq)` is for the
 director's own gaps and pending timeouts only. It is idempotent: it is ignored while
 reconnecting, while a resync is under way (up to 3 s), and within 1 s of an answer. Don't call
 it on `connection: connected`, because the reconnect answer was the resync. `close()` ends the
@@ -129,16 +134,22 @@ screen's hold on the game. The session keeps the game for `resumeGame()`.
 
 ## Golden logs
 
-`protocol/__fixtures__/golden-*.json` are wire logs recorded from the real server code by
-`protocol/__fixtures__/record-golden.cjs`. The recorder runs in-process: no network, no
-database. `protocol/golden.test.ts` replays them through the session, the connection and
-`MatchController`, and requires zero desyncs. Each file's `meta.server` names the server commit
-it was recorded from (now: all six from server `remake-2.0` 8b620cc, protocol v2).
+`protocol/__fixtures__/golden-<scenario>.json` (18 scenarios, list and provenance in
+`golden.index.json`) are the server's own golden logs: generated by the server's
+`scripts/golden-logs.js` (seeded, in-process, no database or network) at server 8585d3a (on
+`remake-2.0` since 30ce5be), byte-identical copies of `remake-design/handover/golden-logs-srv/`.
+They cover all event types, AI easy/medium/hard, PvP with chat and emotes, surrender,
+disconnect, reconnect with `lastEventSeq`, a real draw, secrets, rare events and a protocol 1
+game. `protocol/golden.test.ts` replays every viewer through the session, the connection and
+`MatchController`, and sends every recorded intent again through the real connection. It
+requires zero desyncs, pure batches (hand costs included), the recorded wire payload of each
+intent, each reply on its own intent by request id, each notification shown once and the
+recorded result. It also injects a lost push and a page reload into three scenarios.
 
-Re-recording is one command; it needs a server checkout with `node_modules`:
+To regenerate (the same games for the same seed; only random ids differ):
 
 ```
-node src/net/protocol/__fixtures__/record-golden.cjs <mysteria-server checkout> src/net/protocol/__fixtures__
+node scripts/golden-logs.js <outDir> --seed 2026      # in the mysteria-server checkout
 ```
 
 ## Real-socket integration test

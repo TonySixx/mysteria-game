@@ -210,8 +210,8 @@ export class SocketGameConnection implements GameConnection {
     if (!this.latest) return this.reject(intent.intentId, 'stale');
     const translated = translateIntent(intent, this.latest);
     if (!translated.ok) return this.reject(intent.intentId, translated.code);
-    // Emotes are answered only by servers that echo ids (v2); legacy ones never answer them.
-    const answered = ANSWERED_INTENTS.has(intent.type) || (intent.type === 'emote' && this.echoSeen);
+    // Emotes and surrenders are answered only by servers that echo ids (v2, §2.3).
+    const answered = ANSWERED_INTENTS.has(intent.type) || ((intent.type === 'emote' || intent.type === 'surrender') && this.echoSeen);
     const requestId = ID_INTENTS.has(intent.type) ? nextRequestId() : null;
     const command = requestId === null ? translated.command : withRequestId(translated.command, requestId);
     if (!this.emitCommand(command)) return this.reject(intent.intentId, 'offline');
