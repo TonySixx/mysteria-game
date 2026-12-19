@@ -84,25 +84,26 @@ export function PackOffer({ pack, variant, contents, gold, busy, locked, progres
               </ul>
             </>
           ) : (
-            <p className={styles.muted}>The chances of the other cards are shown here once the store lists them.</p>
+            <p className={styles.muted}>The chances per rarity are not published for this pack yet.</p>
           )}
           {backDropHint && <p className={styles.backHint}>Every pack can also drop an epic card back you don&apos;t own yet.</p>}
           <p className={styles.muted}>Duplicates stay in your collection.</p>
         </div>
       </details>
 
-      <Segmented<Quantity>
-        className={styles.quantity}
-        label="Packs"
-        value={quantity}
-        onChange={setQuantity}
-        options={QUANTITIES.map((q) => ({ value: q, label: `×${q}`, disabled: locked }))}
-      />
-
-      <div className={styles.price} aria-describedby={statusId}>
-        <img src={coinUrl} alt="" className={styles.coin} draggable={false} />
-        <span className={cx(styles.amount, short && styles.short)}>{format.format(total)}</span>
-        <span className={styles.srOnly}>gold</span>
+      <div className={styles.buyRow}>
+        <Segmented<Quantity>
+          className={styles.quantity}
+          label={<span className="v2-visually-hidden">Packs</span>}
+          value={quantity}
+          onChange={setQuantity}
+          options={QUANTITIES.map((q) => ({ value: q, label: `×${q}`, disabled: locked }))}
+        />
+        <div className={styles.price} aria-describedby={statusId}>
+          <img src={coinUrl} alt="" className={styles.coin} draggable={false} />
+          <span className={cx(styles.amount, short && styles.short)}>{format.format(total)}</span>
+          <span className="v2-visually-hidden">gold</span>
+        </div>
       </div>
 
       <Button
@@ -116,7 +117,7 @@ export function PackOffer({ pack, variant, contents, gold, busy, locked, progres
         aria-describedby={statusId}
         onClick={() => onBuy(quantity)}
       >
-        {short ? 'Not enough gold' : quantity === 1 ? 'Buy & open' : `Buy ${quantity} & open`}
+        {quantity === 1 ? 'Buy & open' : `Buy ${quantity} & open`}
       </Button>
 
       <div id={statusId} className={styles.status} role="status" aria-live="polite">

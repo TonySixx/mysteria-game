@@ -105,7 +105,7 @@ export default function StoreDevTool() {
 
   return (
     <div className={styles.root}>
-      <BackdropHost kind={opening ? 'scene' : 'menu'} />
+      <BackdropHost kind="menu" />
       <div className={styles.screen}>{ready ? screen : null}</div>
       <ToastHost />
       {showBar && (

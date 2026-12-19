@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { navigate, useLocation } from '../../app/router';
+import { useSceneStore } from '../../app/sceneStore';
 import { getServices, setServices, type CardPack } from '../../data';
 import { installFakeStore } from '../store/__fixtures__/fakeStore';
 import { resetPurchaseLock } from '../store/purchase';
@@ -120,6 +121,21 @@ describe('PackOpeningScreen (no WebGL: the 2D path runs the same machine)', () =
     await waitFor(() => expect(useOpeningSession.getState().record).not.toBeNull());
     expect(phase()).toBe('summary');
     expect(await screen.findByRole('region', { name: /Premium Pack/ })).toBeInTheDocument();
+  });
+
+  it('WebGL unavailable after buying: the 2D reveal shows every card, nothing blocks it', async () => {
+    useSceneStore.setState({ status: 'unavailable', error: 'WebGL is not available' });
+    installFakeStore({ scenarios: ['legendary'] });
+    useOpeningSession.getState().start('user-1', await buy(premium));
+    render(<PackOpeningScreen />);
+    expect(screen.queryByText(/3D graphics are unavailable/)).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Open pack' }));
+    await act(async () => vi.advanceTimersByTimeAsync(800));
+    fireEvent.click(screen.getByRole('button', { name: 'Reveal all' }));
+    await act(async () => vi.advanceTimersByTimeAsync(2500));
+    expect(phase()).toBe('summary');
+    for (const name of ['Frost Giant, rare', 'Sacred Dragon, legendary', 'Arcane Wisp, common']) expect(screen.getByRole('button', { name })).toBeDisabled();
+    useSceneStore.setState({ status: 'idle', error: null });
   });
 
   it('a record of another account is never shown', async () => {

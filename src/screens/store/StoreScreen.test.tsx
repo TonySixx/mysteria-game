@@ -69,12 +69,13 @@ describe('StoreScreen (fake services)', () => {
   it('insufficient gold: the buy button says so and offers a way to earn', async () => {
     const { store } = mount({ gold: 120 });
     const premium = await offer('Premium Pack');
-    await waitFor(() => expect(within(premium).getByRole('button', { name: 'Not enough gold' })).toBeDisabled());
+    await waitFor(() => expect(within(premium).getByRole('button', { name: 'Buy & open' })).toBeDisabled());
     expect(within(premium).getByText(/You need 180 more gold/)).toBeInTheDocument();
     // basic is affordable once, not five times
     const basic = await offer('Basic Pack');
     fireEvent.click(within(basic).getByRole('radio', { name: '×5' }));
-    expect(within(basic).getByRole('button', { name: 'Not enough gold' })).toBeDisabled();
+    expect(within(basic).getByRole('button', { name: 'Buy 5 & open' })).toBeDisabled();
+    expect(within(basic).getByText(/You need 380 more gold/)).toBeInTheDocument();
     expect(store.attempts()).toBe(0);
   });
 

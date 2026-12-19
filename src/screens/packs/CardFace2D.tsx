@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { getCardArtUrl } from '../../lib/cardAssets';
+import { getCardArtUrlOrPlaceholder } from '../../lib/cardAssets';
 import { RarityGem } from '../../ui/components/RarityGem';
 import { StatGem } from '../../ui/components/StatGem';
 import { cx } from '../../ui/cx';
@@ -18,10 +18,12 @@ export interface CardFace2DProps {
 
 /** The face of a pack card in 2D (no-WebGL opening and the summary list): frame by rarity, art, gems, name. */
 export function CardFace2D({ card, width, marker = true, className }: CardFace2DProps) {
-  const art = getCardArtUrl(card.art);
+  const art = getCardArtUrlOrPlaceholder(card.art, 512);
   return (
     <div className={cx(styles.card, styles[card.rarity], className)} style={width ? ({ '--w': width } as CSSProperties) : undefined}>
-      <div className={styles.artWindow}>{art ? <img src={art} alt="" draggable={false} loading="lazy" /> : <span className={styles.noArt} />}</div>
+      <div className={styles.artWindow}>
+        <img src={art} alt="" draggable={false} loading="lazy" />
+      </div>
       <StatGem kind="mana" value={card.manaCost} className={styles.mana} size="26%" />
       <div className={styles.ribbon}>
         <span className={styles.name}>{card.name}</span>

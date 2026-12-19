@@ -1,6 +1,5 @@
-import basicArt from '../../assets/images/basic_pack.png';
-import premiumArt from '../../assets/images/premium_pack.png';
 import type { CardPack } from '../../data';
+import { getPackImageUrl, type CardArtSize } from '../../lib/cardAssets';
 
 /** Which 3D tome (`pack.basic` / `pack.premium`) and which 2D art a pack uses. */
 export type PackVariant = 'basic' | 'premium';
@@ -21,7 +20,7 @@ export function packVariant(pack: PackKey, all: readonly Pick<CardPack, 'price'>
   return pack.price > cheapest ? 'premium' : 'basic';
 }
 
-/** The painted pack art (the tome of the reference) for DOM use: store, the "x3" pill. */
-export function packArtUrl(variant: PackVariant): string {
-  return variant === 'premium' ? premiumArt : basicArt;
+/** The painted pack art (the tome of the reference) for DOM use: store shelf (512), the "x3" pill (256). */
+export function packArtUrl(variant: PackVariant, size: CardArtSize = 512): string {
+  return getPackImageUrl(variant, size) ?? '';
 }

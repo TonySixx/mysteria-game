@@ -5,7 +5,7 @@
   flex-direction: column;
   align-items: center;
   gap: max(6px, calc(12 * var(--u)));
-  width: min(100%, max(300px, calc(500 * var(--u))));
+  width: min(100%, max(300px, calc(540 * var(--u))));
   text-align: center;
 }
 .basic {
@@ -18,11 +18,9 @@
 /* Pack art floating over a lit plinth. */
 .stage {
   position: relative;
-  display: grid;
-  place-items: center;
   width: 100%;
-  height: max(120px, calc(300 * var(--u)));
-  margin-top: calc(-4 * var(--u));
+  height: max(120px, calc(270 * var(--u)));
+  flex: none;
 }
 .halo {
   position: absolute;
@@ -33,9 +31,11 @@
   animation: pulse calc(3.2s / var(--anim-speed)) ease-in-out infinite;
 }
 .art {
-  position: relative;
-  height: 92%;
-  aspect-ratio: 1;
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
   filter: drop-shadow(0 calc(14 * var(--u)) calc(16 * var(--u)) color-mix(in srgb, var(--color-void-indigo) 85%, transparent)) drop-shadow(0 0 calc(10 * var(--u)) color-mix(in srgb, var(--glow) 45%, transparent));
   animation: float calc(4.2s / var(--anim-speed)) ease-in-out infinite;
@@ -43,7 +43,8 @@
 }
 .plinth {
   position: absolute;
-  bottom: 2%;
+  left: 19%;
+  bottom: 0;
   width: 62%;
   height: 12%;
   border-radius: 50%;
@@ -101,7 +102,7 @@
   flex-direction: column;
   gap: calc(4 * var(--u));
   margin: 0;
-  max-width: 34ch;
+  max-width: 42ch;
 }
 .count {
   font-family: var(--font-label);
@@ -198,12 +199,32 @@
   color: var(--color-text-muted);
 }
 
-.quantity {
+.buyRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: max(10px, calc(20 * var(--u)));
   width: 100%;
+}
+.quantity {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.quantity > legend {
+  margin: 0;
+  padding: 0;
+}
+/* Three short choices always fit one row here (the kit's minimum is for long labels). */
+.quantity > div {
+  flex-wrap: nowrap;
+}
+.quantity label {
+  min-width: max(48px, calc(72 * var(--u)));
 }
 
 .price {
   display: flex;
+  flex: none;
   align-items: center;
   gap: calc(10 * var(--u));
 }
@@ -244,21 +265,63 @@
   font-weight: 700;
 }
 
-.srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
-/* Phones (landscape): art beside the text would not fit; keep the column, shrink the stage. */
+/* Phones in landscape: art beside the name, everything else below, two offers side by side. */
 @media (max-height: 640px) {
-  .stage {
-    height: max(96px, calc(220 * var(--u)));
-  }
   .offer {
-    gap: 6px;
+    display: grid;
+    grid-template-columns: 30% 1fr;
+    grid-template-areas:
+      'stage name'
+      'stage lead'
+      'odds odds'
+      'row row'
+      'buy buy'
+      'status status';
+    align-items: center;
+    gap: 6px 10px;
+    width: min(100%, 340px);
+    text-align: left;
+  }
+  .stage {
+    grid-area: stage;
+    height: 92px;
+  }
+  .name {
+    grid-area: name;
+    align-self: end;
+    font-size: 20px;
+  }
+  .lead {
+    grid-area: lead;
+    align-self: start;
+    gap: 2px;
+  }
+  .description {
+    font-size: 12px;
+    line-height: 1.25;
+  }
+  .odds {
+    grid-area: odds;
+  }
+  .oddsToggle {
+    min-height: 32px;
+  }
+  .buyRow {
+    grid-area: row;
+  }
+  .buy {
+    grid-area: buy;
+    justify-self: center;
+  }
+  .status {
+    grid-area: status;
+    text-align: center;
+    font-size: 12px;
+  }
+  .coin {
+    height: 24px;
+  }
+  .amount {
+    font-size: 22px;
   }
 }
