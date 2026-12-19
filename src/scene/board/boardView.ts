@@ -1,6 +1,7 @@
-import { entityKey } from '../../domain/entities';
 import { fullInteraction, type InteractionState } from '../../match/interaction/machine';
+import { entityKey, sameEntity, type EntityRef } from '../../domain/entities';
 import type { Side } from '../../domain/types';
+import type { MatchState } from '../../match/store/matchStore';
 import type { Highlights } from '../../match/selectors';
 import type { TargetMark } from './aim/TargetRing';
 
@@ -51,4 +52,15 @@ export function friendlyRing(view: TargetView, side: Side): boolean {
 export function markOf(view: TargetView, key: string): TargetMark {
   if (!view.valid.has(key)) return 'none';
   return view.hot === key ? 'hot' : 'valid';
+}
+
+/**
+ * Did this feedback (new in the store) refuse an action ON this piece? Blocked (`pending`,
+ * `cannotAttack`, `notYourTurn`…) and invalid-target releases shake the piece with a red flash.
+ */
+export function refusedOn(feedback: MatchState['feedback'], prev: MatchState['feedback'], ref: EntityRef): boolean {
+  if (!feedback || feedback === prev) return false;
+  if (feedback.kind !== 'blocked' && feedback.kind !== 'invalidTarget') return false;
+  const on = feedback.on;
+  return !!on && on.kind !== 'hand' && sameEntity(on, ref);
 }

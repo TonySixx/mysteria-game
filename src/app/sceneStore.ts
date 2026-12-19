@@ -6,7 +6,10 @@ import { create } from 'zustand';
  * State shared between the DOM shell and the ONE canvas (lazy 3D chunk):
  * - `content`: 3D content a screen renders into the shared canvas (`useShellScene`);
  * - `status`: whether WebGL works here ('unavailable' after context creation failed);
- * - `progress`: three's loading manager progress while models/textures load.
+ * - `progress`: load progress of the content being readied (0..1, never goes back), null when
+ *   nothing is being readied;
+ * - `readyOwner`: the owner whose content has rendered its first complete frame (everything it
+ *   asked for loaded and compiled, `ReadyGate`); `whenSceneReady(owner)` waits for it.
  */
 export type SceneStatus = 'idle' | 'loading' | 'ready' | 'unavailable';
 
@@ -14,12 +17,29 @@ interface SceneState {
   content: ReactNode | null;
   owner: string | null;
   status: SceneStatus;
-  /** 0..1, null when nothing is loading. */
+  /** 0..1 (monotonic per content), null when nothing is being readied. */
   progress: number | null;
+  /** Owner (or 'backdrop') whose content is ready: first frame rendered with all its assets. */
+  readyOwner: string | null;
   error: string | null;
 }
 
-export const useSceneStore = create<SceneState>()(() => ({ content: null, owner: null, status: 'idle', progress: null, error: null }));
+export const useSceneStore = create<SceneState>()(() => ({ content: null, owner: null, status: 'idle', progress: null, readyOwner: null, error: null }));
+
+/**
+ * Resolves once `owner`'s content in the shell canvas has rendered its first complete frame
+ * (e.g. the match controller holds the opening until `whenSceneReady('match.game')`).
+ */
+export function whenSceneReady(owner: string): Promise<void> {
+  if (useSceneStore.getState().readyOwner === owner) return Promise.resolve();
+  return new Promise((resolve) => {
+    const off = useSceneStore.subscribe((s) => {
+      if (s.readyOwner !== owner) return;
+      off();
+      resolve();
+    });
+  });
+}
 
 /**
  * Renders `content` inside the app's single canvas while the calling screen is mounted

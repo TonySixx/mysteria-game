@@ -1,9 +1,10 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
-import { Mesh, Vector3, type Group, type Object3D } from 'three';
+import { Euler, Mesh, Quaternion, Vector3, type Group, type Object3D, type PerspectiveCamera } from 'three';
 import { GameText } from '../../text/GameText';
 import { gemGeometry } from './geometry';
 import { gemMaterial, type GemKind } from './materials';
+import { isSmallScreen, minTextScale, pxPerWorldUnit } from './minText';
 import { stepSpring, spring } from './springs';
 
 export type StatTone = 'normal' | 'buffed' | 'damaged' | 'cheaper' | 'taxed';
@@ -63,34 +64,64 @@ export function StatGem({ kind, value, tone = 'normal', radius, position = [0, 0
     pop.current.v = 0;
   }, [value, animate]);
 
-  useFrame((_, dt) => {
+  const rotation: [number, number, number] = facing === 'up' ? [0, 0, 0] : [Math.PI / 2, 0, 0];
+  const digits = String(value).length;
+  const fontSize = radius * (digits > 1 ? 1.32 : 1.5);
+  const textY = gem ? height + 0.012 : 0.012;
+  const textRef = useRef<Group>(null);
+
+  useFrame(({ camera, size }, dt) => {
     const g = group.current;
     if (!g) return;
     const s = stepSpring(pop.current, 1, 14, Math.min(dt, 0.1));
     g.scale.setScalar(s);
     if (gemNode) popAround(gemNode, s);
+    const t = textRef.current;
+    if (t) fitDigits(t, camera as PerspectiveCamera, size.width, size.height, fontSize, textY);
   });
-
-  const rotation: [number, number, number] = facing === 'up' ? [0, 0, 0] : [Math.PI / 2, 0, 0];
-  const digits = String(value).length;
-  const fontSize = radius * (digits > 1 ? 1.32 : 1.5);
   return (
     <group position={position} rotation={rotation}>
       <group ref={group}>
         {gem && <mesh geometry={geometry} material={material} renderOrder={renderOrder} />}
-        <GameText
-          position={[0, gem ? height + 0.012 : 0.012, 0]}
-          rotation={[-Math.PI / 2, 0, 0]}
-          fontSize={fontSize}
-          color={TONE_COLORS[tone]}
-          outlineWidth="11%"
-          renderOrder={renderOrder !== undefined ? renderOrder + 1 : undefined}
-        >
-          {String(value)}
-        </GameText>
+        <group ref={textRef} position={[0, textY, 0]} rotation={FLAT}>
+          <GameText fontSize={fontSize} color={TONE_COLORS[tone]} outlineWidth="11%" renderOrder={renderOrder !== undefined ? renderOrder + 1 : undefined}>
+            {String(value)}
+          </GameText>
+        </group>
       </group>
     </group>
   );
+}
+
+const FLAT: [number, number, number] = [-Math.PI / 2, 0, 0];
+const flatQuat = new Quaternion().setFromEuler(new Euler(...FLAT));
+const fit = { world: new Vector3(), scale: new Vector3(), parentQuat: new Quaternion(), toCamera: new Vector3() };
+
+/**
+ * Minimum on-screen size of stat digits (owner decision): the number is scaled up until its cap
+ * height reaches MIN_DIGIT_PX at its depth, and on small screens it turns to face the camera
+ * (lying flat it would be foreshortened), standing a little toward the camera so the seal it
+ * overhangs does not clip it. The dark outline keeps it readable over the art.
+ */
+function fitDigits(t: Group, camera: PerspectiveCamera, width: number, height: number, fontSize: number, textY: number): void {
+  const parent = t.parent;
+  if (!parent || !camera.isPerspectiveCamera) return;
+  t.position.set(0, textY, 0);
+  t.quaternion.copy(flatQuat);
+  t.scale.setScalar(1);
+  t.updateMatrixWorld();
+  t.getWorldPosition(fit.world);
+  parent.getWorldScale(fit.scale);
+  const k = minTextScale(fontSize * fit.scale.x, pxPerWorldUnit(camera, height, fit.world));
+  t.scale.setScalar(k);
+  if (!isSmallScreen(width, height)) return;
+  // Face the camera: undo the parent's world rotation, then take the camera's.
+  parent.getWorldQuaternion(fit.parentQuat);
+  t.quaternion.copy(fit.parentQuat.invert()).multiply(camera.quaternion);
+  // Stand half a digit toward the camera (local units of the parent).
+  fit.toCamera.copy(camera.position).sub(fit.world).normalize().multiplyScalar((fontSize * k * 0.5) / Math.max(1e-3, fit.scale.x));
+  fit.toCamera.applyQuaternion(fit.parentQuat);
+  t.position.add(fit.toCamera);
 }
 
 /** Scales a model's gem node about the gem's centre (the node's origin is the model's). */
