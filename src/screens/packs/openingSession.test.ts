@@ -6,6 +6,7 @@ import {
   nextUnseen,
   OPENING_STORAGE_KEY,
   packsLeft,
+  packsWaiting,
   parseOpeningRecord,
   useOpeningSession,
   type BoughtPack,
@@ -66,10 +67,13 @@ describe('opening session', () => {
     const s = useOpeningSession.getState();
     s.start('user-1', bought(3));
     expect(packsLeft(useOpeningSession.getState().record)).toBe(3);
+    expect(packsWaiting(useOpeningSession.getState().record)).toBe(2);
     s.dispatch({ type: 'skip' });
     expect(packsLeft(useOpeningSession.getState().record)).toBe(2);
+    expect(packsWaiting(useOpeningSession.getState().record)).toBe(2);
     expect(useOpeningSession.getState().next()).toBe(true);
     expect(useOpeningSession.getState().record?.index).toBe(1);
+    expect(packsWaiting(useOpeningSession.getState().record)).toBe(1);
     s.dispatch({ type: 'skip' });
     expect(useOpeningSession.getState().next()).toBe(true);
     expect(window.sessionStorage.getItem(OPENING_STORAGE_KEY)).not.toBeNull();

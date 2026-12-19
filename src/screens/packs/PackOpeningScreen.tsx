@@ -18,7 +18,7 @@ import { buyPacks, purchaseInFlight } from '../store/purchase';
 import { FlatReveal } from './FlatReveal';
 import { canSkip } from './openingMachine';
 import { rarityOf, screenOrder, slotOrder } from './openingCards';
-import { currentPack, nextUnseen, packsLeft, useOpeningSession, type OpeningPack, type OpeningSessionRecord } from './openingSession';
+import { currentPack, nextUnseen, packsWaiting, useOpeningSession, type OpeningPack, type OpeningSessionRecord } from './openingSession';
 import { OpeningOverlay, type Banner } from './OpeningOverlay';
 import styles from './PackOpeningScreen.module.css';
 
@@ -228,7 +228,7 @@ function Opening({ record, pack }: { record: OpeningSessionRecord; pack: Opening
   useShellScene('packs.open', sceneElement);
 
   const hasNext = nextUnseen(record) >= 0;
-  const left = packsLeft(record);
+  const waiting = packsWaiting(record);
 
   async function buyAnother() {
     if (pack.price === null || purchaseInFlight()) return;
@@ -334,7 +334,7 @@ function Opening({ record, pack }: { record: OpeningSessionRecord; pack: Opening
         cards={cards}
         phase={state.phase}
         allRevealed={state.revealed.every(Boolean)}
-        packsLeft={left}
+        packsWaiting={waiting}
         hasNext={hasNext}
         banner={banner}
         announce={announce}
