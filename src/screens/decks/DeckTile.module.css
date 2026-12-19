@@ -1,0 +1,231 @@
+.tile {
+  --pad: max(8px, calc(14 * var(--u)));
+  --r: max(10px, calc(16 * var(--u)));
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: max(6px, calc(10 * var(--u)));
+  padding: var(--pad);
+  border: max(2px, calc(2.5 * var(--u))) solid transparent;
+  border-radius: var(--r);
+  background:
+    radial-gradient(120% 70% at 50% 0%, color-mix(in srgb, var(--color-astral-violet) 45%, transparent), transparent 65%) padding-box,
+    linear-gradient(180deg, color-mix(in srgb, var(--color-deep-violet) 94%, transparent), color-mix(in srgb, var(--color-void-indigo) 96%, transparent)) padding-box,
+    linear-gradient(165deg, var(--color-halo-gold), var(--color-gilded-gold) 30%, var(--color-old-bronze) 70%, var(--color-gilded-gold)) border-box;
+  box-shadow:
+    inset 0 0 0 max(1px, calc(1 * var(--u))) color-mix(in srgb, var(--color-arcane-teal) 45%, transparent),
+    0 calc(10 * var(--u)) calc(26 * var(--u)) color-mix(in srgb, var(--color-void-indigo) 70%, transparent);
+  transition: transform calc(var(--motion-scale) * 200ms) var(--motion-out), box-shadow calc(var(--motion-scale) * 200ms) linear;
+}
+.tile:hover { transform: translateY(calc(-5 * var(--u))); }
+.active {
+  box-shadow:
+    inset 0 0 0 max(1px, calc(1.5 * var(--u))) var(--color-arcane-teal),
+    0 0 0 max(2px, calc(3 * var(--u))) color-mix(in srgb, var(--color-arcane-teal) 75%, transparent),
+    0 0 calc(34 * var(--u)) color-mix(in srgb, var(--color-arcane-teal) 55%, transparent),
+    0 calc(10 * var(--u)) calc(26 * var(--u)) color-mix(in srgb, var(--color-void-indigo) 70%, transparent);
+}
+
+.select {
+  position: relative;
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: calc(var(--r) * 0.7);
+}
+.select:disabled { cursor: progress; }
+.active .select { cursor: default; }
+
+.cover {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: calc(var(--r) * 0.7);
+  background: var(--color-void-indigo);
+  box-shadow: 0 0 0 max(1px, calc(2 * var(--u))) var(--color-old-bronze);
+}
+.cover > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 28%;
+  transform: scale(1.02);
+  transition: transform calc(var(--motion-scale) * 400ms) var(--motion-out), filter calc(var(--motion-scale) * 200ms) linear;
+}
+.tile:hover .cover > img { transform: scale(1.08); }
+.invalid .cover > img { filter: saturate(0.45) brightness(0.7); }
+.cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, transparent 38%, color-mix(in srgb, var(--color-void-indigo) 92%, transparent) 100%),
+    radial-gradient(90% 70% at 50% 35%, transparent 55%, color-mix(in srgb, var(--color-void-indigo) 55%, transparent));
+  box-shadow: inset 0 0 0 max(1px, calc(1.5 * var(--u))) color-mix(in srgb, var(--color-halo-gold) 55%, transparent);
+  border-radius: inherit;
+}
+.coverEmpty {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  font-size: max(36px, calc(64 * var(--u)));
+  color: color-mix(in srgb, var(--color-gilded-gold) 55%, transparent);
+}
+
+.plaque {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  padding: 0 max(8px, calc(14 * var(--u))) max(6px, calc(10 * var(--u)));
+}
+.name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font: 800 max(15px, calc(25 * var(--u))) / 1.12 var(--font-body);
+  color: var(--color-white);
+  text-shadow: 0 2px 0 var(--color-text-outline), 0 0 3px var(--color-text-outline), 0 0 10px var(--color-void-indigo);
+}
+
+.activeTag,
+.hint {
+  position: absolute;
+  top: max(6px, calc(10 * var(--u)));
+  left: max(6px, calc(10 * var(--u)));
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  height: max(24px, calc(34 * var(--u)));
+  padding: 0 0.8em;
+  border-radius: 999px;
+  font: 800 max(11px, calc(16 * var(--u))) / 1 var(--font-label);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.activeTag {
+  color: var(--color-white);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-arcane-teal) 90%, var(--color-white)), var(--color-tide-teal) 70%, var(--color-outline-teal));
+  box-shadow: inset 0 0 0 max(1px, calc(2 * var(--u))) var(--color-halo-gold), 0 0 calc(16 * var(--u)) color-mix(in srgb, var(--color-arcane-teal) 70%, transparent);
+  text-shadow: 0 1px 0 var(--color-outline-teal);
+}
+.activeTag > svg { color: var(--color-halo-gold); filter: drop-shadow(0 1px 0 var(--color-outline-gold)); }
+.hint {
+  color: var(--color-text-body);
+  background: color-mix(in srgb, var(--color-void-indigo) 82%, transparent);
+  box-shadow: inset 0 0 0 max(1px, calc(1.5 * var(--u))) color-mix(in srgb, var(--color-moonstone) 45%, transparent);
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity calc(var(--motion-scale) * 160ms) linear, transform calc(var(--motion-scale) * 160ms) var(--motion-out);
+}
+.select:hover .hint,
+.select:focus-visible .hint { opacity: 1; transform: none; }
+.invalid .hint {
+  opacity: 1;
+  transform: none;
+  color: var(--color-white);
+  background: color-mix(in srgb, var(--color-plum) 80%, var(--color-void-indigo));
+  box-shadow: inset 0 0 0 max(1px, calc(1.5 * var(--u))) var(--color-heart-ruby);
+}
+
+.info {
+  display: flex;
+  align-items: center;
+  gap: max(8px, calc(14 * var(--u)));
+}
+.count {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  flex: none;
+  height: max(26px, calc(38 * var(--u)));
+  padding: 0 0.7em 0 0.55em;
+  border-radius: 999px;
+  font-size: max(14px, calc(21 * var(--u)));
+  background: color-mix(in srgb, var(--color-void-indigo) 85%, transparent);
+  box-shadow: inset 0 0 0 max(1px, calc(1.5 * var(--u))) var(--color-old-bronze);
+}
+.countNum {
+  font: 400 1em / 1 var(--font-numbers);
+  color: var(--color-white);
+  text-shadow: 0 1px 0 var(--color-text-outline);
+}
+.ok > svg { color: var(--color-arcane-teal); }
+.bad > svg { color: var(--color-heart-ruby); }
+.bad .countNum { color: var(--color-halo-gold); }
+.spark { flex: 1; min-width: 0; }
+
+.meta {
+  margin: 0;
+  min-height: 1.3em;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 600 max(12px, calc(17 * var(--u))) / 1.3 var(--font-body);
+  color: var(--color-text-muted);
+}
+.metaBad { color: var(--color-halo-gold); }
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: max(6px, calc(10 * var(--u)));
+  margin-top: auto;
+}
+.editSlot { flex: 1; min-width: 0; }
+.glyph { width: 100%; height: 100%; color: var(--color-gilded-gold); }
+
+.busy {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--color-void-indigo) 55%, transparent);
+}
+
+.bubble {
+  position: absolute;
+  top: 30%;
+  left: 50%;
+  z-index: 5;
+  width: max-content;
+  max-width: 88%;
+  padding: 0.55em 0.9em;
+  border-radius: max(8px, calc(12 * var(--u)));
+  font: 700 max(13px, calc(18 * var(--u))) / 1.3 var(--font-body);
+  color: var(--color-white);
+  text-align: center;
+  background: color-mix(in srgb, var(--color-void-indigo) 94%, transparent);
+  box-shadow: inset 0 0 0 max(1px, calc(2 * var(--u))) var(--color-heart-ruby), 0 calc(8 * var(--u)) calc(20 * var(--u)) color-mix(in srgb, var(--color-void-indigo) 80%, transparent);
+  transform: translateX(-50%);
+  animation: pop calc(var(--motion-scale) * 220ms) var(--motion-spring);
+  pointer-events: none;
+}
+@keyframes pop {
+  from { transform: translateX(-50%) scale(0.7); opacity: 0; }
+  to { transform: translateX(-50%) scale(1); opacity: 1; }
+}
+
+:global(html[data-motion='reduce']) .tile:hover,
+:global(html[data-motion='reduce']) .tile:hover .cover > img { transform: none; }
+
+/* phone landscape: shorter cover so a whole tile fits under the header */
+@media (max-height: 520px) {
+  .cover { aspect-ratio: 21 / 9; }
+  .name { font-size: 15px; }
+  .meta { display: none; }
+}
