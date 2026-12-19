@@ -6,9 +6,9 @@
  *   VITE_DEFAULT_APP=v2 at build time flips the default (the launch switch)
  *
  * Until the flip, `?v2=1` works only where 2.0 may be previewed: the dev server and builds
- * made with VITE_V2_PREVIEW=true (preview deployments). A production build ignores it and
- * clears a remembered choice, so real players can never land on a half-built 2.0 that writes
- * real data (architecture review F2).
+ * made with VITE_V2_OPT_IN=true (`__MYSTERIA_V2_OPT_IN__`, preview/staging). A normal
+ * production build ignores it and clears a remembered choice, so real players can never land
+ * on a half-built 2.0 that writes real data (architecture review F2).
  *
  * Plain TS without React so `src/index.jsx` can import it without pulling 2.0 code.
  */
@@ -30,7 +30,7 @@ export function resolveAppVersion(
   search: string,
   getStorage: () => FlagStorage | null = () => window.localStorage,
   envDefault: string | undefined = import.meta.env.VITE_DEFAULT_APP,
-  previewAllowed: boolean = v2PreviewAllowed(),
+  previewAllowed: boolean = __MYSTERIA_V2_OPT_IN__,
 ): AppVersion {
   const storage = safeStorage(getStorage);
   if (envDefault !== 'v2' && !previewAllowed) {
@@ -56,12 +56,6 @@ export function resolveAppVersion(
     // ignore storage errors, fall through to the build default
   }
   return envDefault === 'v2' ? 'v2' : 'legacy';
-}
-
-/** Dev server, or a build made with VITE_V2_PREVIEW=true. */
-export function v2PreviewAllowed(): boolean {
-  const env = import.meta.env as Record<string, unknown>;
-  return env.DEV === true || env.VITE_V2_PREVIEW === 'true';
 }
 
 /**

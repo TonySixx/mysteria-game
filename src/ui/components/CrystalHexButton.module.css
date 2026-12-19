@@ -10,9 +10,6 @@
   border: 0;
   background: url('../art/crystal-hex-teal.webp') center / contain no-repeat;
   color: #fff;
-  font: 900 calc(var(--w) * 0.118) / 1.02 var(--font-title);
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
   text-align: center;
   cursor: pointer;
   filter: drop-shadow(0 calc(5 * var(--u)) calc(7 * var(--u)) rgb(5 3 20 / 0.6));
@@ -23,8 +20,12 @@
 .label {
   position: relative;
   z-index: 1;
-  color: #1b2a4a;
-  text-shadow: 0 1px 0 rgb(255 255 255 / 0.65);
+  /* on the label: the global button reset sets font: inherit on <button> */
+  font: 900 calc(var(--w) * 0.118) / 1.02 var(--font-title);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #14213f;
+  text-shadow: 0 1px 0 rgb(255 255 255 / 0.55), 0 0 0.3em rgb(220 255 252 / 0.6);
 }
 .violet .label { color: #fff; text-shadow: 0 1px 0 rgb(20 8 50 / 0.95), 0 0 6px rgb(20 8 50 / 0.7); }
 .glow {
