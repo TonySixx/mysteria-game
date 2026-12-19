@@ -1,13 +1,14 @@
 /**
- * Board material set, built once through WP-RENDER's factories (`createToonMaterial`,
- * `createOutlineMaterial`) so the toon ramp and owner rim stay consistent with every other 3D
- * package. One instance per (look, side) — shared by all tokens/heroes/props. Per-object
- * materials (art planes, dimming) are created by the components themselves.
+ * Board material set for code-made pieces (props, overlays), from WP-RENDER: slot materials
+ * (`materialForSlot`: gold, frame with owner rim, stat gems) so they match the GLB pieces, and
+ * the Arcane toon / outline factories for the rest. One instance per (look, side), shared;
+ * never mutate a slot material. Per-object materials are created by the components themselves.
  */
 import { AdditiveBlending, Color, DoubleSide, MeshBasicMaterial, type Material, type MeshToonMaterial, type ShaderMaterial } from 'three';
 import type { Side } from '../../../domain/types';
 import { COLOR_BLIND } from '../../../ui/tokens';
 import { SIDE_COLORS } from '../../../vfx/themes';
+import { materialForSlot } from '../../materials/slotMaterials';
 import { createOutlineMaterial, createToonMaterial } from '../../materials/toon';
 import { glowTexture, ringGlowTexture } from './textures';
 
@@ -45,14 +46,13 @@ function get<T extends Material>(key: string, build: () => T): T {
   return m;
 }
 
-/** Gilded frame with the owner rim (tokens, hero medallions, power bezels). */
-export function goldMaterial(side: Side | null, colorBlind = false): MeshToonMaterial {
-  const rim = side ? sideColor(side, colorBlind) : PALETTE.goldHalo;
-  // Toon gold until WP-RENDER's Arcane metal is verified with the final tone mapping (A10):
-  // today it renders near-white under ACES.
-  return get(`gold:${side}:${colorBlind}`, () =>
-    createToonMaterial({ color: '#F0B847', emissive: '#5A3208', emissiveIntensity: 0.3, rim, rimStrength: side ? 0.7 : 0.4 }),
-  );
+/**
+ * Gilded metal (slot family 'metal'): `M_Frame` with the owner rim when the piece has an owner,
+ * plain `M_Gold` otherwise. The owner colour follows the stage's side palette (colour-blind
+ * switch included).
+ */
+export function goldMaterial(side: Side | null): Material {
+  return side ? materialForSlot('M_Frame', { side }) : materialForSlot('M_Gold');
 }
 
 /** Darker bronze (bezels, inner rims, sockets). */
@@ -71,20 +71,18 @@ export function outlineMaterial(kind: 'gold' | 'teal' | 'magenta' | 'default' = 
 
 export type GemKind = 'attack' | 'health' | 'mana' | 'manaDim';
 
-/** Faceted gem with emissive core (style bible §1.2). */
-export function gemMaterial(kind: GemKind): MeshToonMaterial {
-  return get(`gem:${kind}`, () => {
-    switch (kind) {
-      case 'attack':
-        return createToonMaterial({ color: '#FFB338', emissive: '#E06A00', emissiveIntensity: 0.55, rim: '#FFF1C2', rimStrength: 0.7 });
-      case 'health':
-        return createToonMaterial({ color: '#F0384F', emissive: '#A0102A', emissiveIntensity: 0.6, rim: '#FFB0BC', rimStrength: 0.6 });
-      case 'mana':
-        return createToonMaterial({ color: '#6CDCFF', emissive: '#1D7FD8', emissiveIntensity: 0.75, rim: '#E6FAFF', rimStrength: 0.7 });
-      case 'manaDim':
-        return createToonMaterial({ color: '#2A2F5A', emissive: '#0A0B20', emissiveIntensity: 0.4, rim: '#5A6192', rimStrength: 0.4 });
-    }
-  });
+/** Faceted stat gem (slot family 'gem', style bible §1.2); spent mana is dark enamel. */
+export function gemMaterial(kind: GemKind): Material {
+  switch (kind) {
+    case 'attack':
+      return materialForSlot('M_Gem_Attack');
+    case 'health':
+      return materialForSlot('M_Gem_Health');
+    case 'mana':
+      return materialForSlot('M_Gem_Mana');
+    case 'manaDim':
+      return materialForSlot('M_Enamel');
+  }
 }
 
 /** Coloured crystal (hero power, End Turn, secrets): toon + emissive core + rim in its own colour. */

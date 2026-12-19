@@ -1,8 +1,8 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import { AdditiveBlending, BoxGeometry, Color, MeshBasicMaterial, type BufferGeometry, type Group, type Mesh, type MeshToonMaterial } from 'three';
-import { isMyTurn } from '../../../domain/rules/targets';
 import { useMatch, useMatchState } from '../../../match/react/matchContext';
+import { selectHasPlayableAction, selectInputLocked, selectIsMyTurn } from '../../../match/selectors';
 import { useAnchor } from '../../anchors/anchors';
 import { endTurnPosition } from '../../layout/boardLayout';
 import { PROPS } from '../../layout/dimensions';
@@ -12,7 +12,6 @@ import { useBoardUiState, useLayoutProfile, useProxies } from '../hooks';
 import { useProxyRef } from '../input/proxies';
 import { flatQuadGeometry, hexCrystalGeometry, hexFrameGeometry } from '../shared/geometry';
 import { goldMaterial, outlineMaterial, shadowMaterial } from '../shared/materials';
-import { hasPlayableAction } from '../shared/actions';
 import { damp, spring, stepSpring } from '../shared/springs';
 import { glowTexture } from '../shared/textures';
 
@@ -25,11 +24,8 @@ const plinthGeometry = new BoxGeometry(1.2, 0.18, 0.5);
 const proxyGeometry = new BoxGeometry(RADIUS * 2.1, RADIUS * 2 * SQUASH * 1.1, 0.6);
 /** Faces the camera (upright crystal leaning back with the view). */
 const FACE_TILT = -0.78;
-/**
- * The crystal stands up toward the camera, so its face centre is drawn lower and nearer than
- * the footprint centre to land where the reference badge sits on screen.
- */
-const FACE_OFFSET: [number, number, number] = [-0.25, RADIUS * SQUASH * 0.72, 0.3];
+/** The standing crystal's face centre: over the footprint (PROPS.endTurnX/Z solved against the reference). */
+const FACE_OFFSET: [number, number, number] = [0, RADIUS * SQUASH * 0.72, 0];
 
 const TEAL = new Color('#2EE6D6');
 const TEAL_CORE = new Color('#0E8C99');
@@ -46,10 +42,10 @@ export function EndTurnCrystal() {
   const registry = useProxies();
   const anchorRef = useAnchor('prop:endTurn');
   const proxyRef = useProxyRef(registry, { kind: 'endTurn' });
-  const myTurn = useMatchState((s) => isMyTurn(s.presented));
-  const locked = useMatchState((s) => s.status.inputLocked);
+  const myTurn = useMatchState(selectIsMyTurn);
+  const locked = useMatchState(selectInputLocked);
   const pending = useMatchState((s) => s.interaction.mode === 'pending');
-  const nothingLeft = useMatchState((s) => isMyTurn(s.presented) && !hasPlayableAction(s.presented));
+  const nothingLeft = useMatchState((s) => selectIsMyTurn(s) && !selectHasPlayableAction(s));
   const pressed = useBoardUiState((s) => s.endTurnPressed);
   const profile = useLayoutProfile();
   const hovered = useBoardUiState((s) => s.hoveredKey === 'endTurn');

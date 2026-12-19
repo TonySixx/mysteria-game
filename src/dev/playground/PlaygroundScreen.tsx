@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useStore } from 'zustand';
-import { MatchController } from '../../match/MatchController';
+import type { MatchController } from '../../match/MatchController';
+import { createMatchController } from '../../match/react/createMatch';
 import { MatchContext } from '../../match/react/matchContext';
 import { MockGameConnection } from '../../net/MockGameConnection';
 import { MatchScene } from '../../scene/board/MatchScene';
@@ -22,7 +23,8 @@ interface Session {
 function createSession(scriptId: string | null, delayScale: number): Session {
   const script = (scriptId && findScript(scriptId)) || SCRIPTS[0];
   const connection = new MockGameConnection(script, { loop: true, delayScale });
-  const controller = new MatchController({ connection });
+  // Effect timings injected (WP-MATCH createMatchController).
+  const controller = createMatchController({ connection });
   return { connection, controller };
 }
 
