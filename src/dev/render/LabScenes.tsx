@@ -18,10 +18,11 @@ import {
   TorusGeometry,
   type BufferGeometry,
   type Material,
+  type Object3D,
 } from 'three';
 import type { Rarity, Side } from '../../domain/types';
 import { useModel } from '../../scene/assets/useModel';
-import { deckPosition, endTurnPosition, heroPosition, heroPowerPosition, pieceTilt, unitPosition } from '../../scene/layout/boardLayout';
+import { deckPosition, endTurnPosition, heroPosition, heroPowerPosition, pieceTilt, rowScale, unitPosition } from '../../scene/layout/boardLayout';
 import { BOARD, CARD, HERO, PROPS, TOKEN } from '../../scene/layout/dimensions';
 import { createArtMaterial, setArtFocus, setArtTexture, type ArtMaterial } from '../../scene/materials/artMaterial';
 import { getCardArtFocus } from '../../lib/cardArtFocus';
@@ -216,7 +217,7 @@ function Token({ side, index, count, art, rarity }: { side: Side; index: number;
   const frame = materialForSlot('M_Frame', { side, rarity });
   const tilt = pieceTilt('token', side);
   return (
-    <group position={[x, 0, z]}>
+    <group position={[x, 0, z]} scale={rowScale(count)}>
       <Part
         geometry={tokenGeo.rune}
         material={materialForSlot(side === 'self' ? 'M_Emissive_Self' : 'M_Emissive_Opponent', { extras: { intensity: 1.8 } })}
@@ -376,7 +377,7 @@ function ModelToken({ side, index, count, art, rarity }: { side: Side; index: nu
   }, [model, texture, art]);
   const tilt = pieceTilt('token', side);
   return (
-    <group position={[x, 0, z]}>
+    <group position={[x, 0, z]} scale={rowScale(count)}>
       <Part
         geometry={tokenGeo.rune}
         material={materialForSlot(side === 'self' ? 'M_Emissive_Self' : 'M_Emissive_Opponent', { extras: { intensity: 1.8 } })}
@@ -405,7 +406,8 @@ function ModelHero({ side, art }: { side: Side; art: string }) {
   const tilt = pieceTilt('hero', side);
   return (
     <>
-      <group position={[x, tilt.lift, z]} rotation-x={tilt.angle}>
+      {/* shown at the layout size whatever size the GLB was built at */}
+      <group position={[x, tilt.lift, z]} rotation-x={tilt.angle} scale={HERO.diameter / builtDiameter(model.scene)}>
         <primitive object={model.scene} />
       </group>
       <group position={[px, 0, pz]}>
@@ -415,20 +417,44 @@ function ModelHero({ side, art }: { side: Side; art: string }) {
   );
 }
 
-/** The reference composition with the real token / hero / hero-power GLBs. */
+/** Diameter the hero GLB's medallion frame was built at (the layout size may differ). */
+function builtDiameter(root: Object3D): number {
+  const frame = root.getObjectByName('hero__frame');
+  if (!(frame instanceof Mesh)) return HERO.diameter;
+  frame.geometry.computeBoundingBox();
+  const bb = frame.geometry.boundingBox;
+  return bb ? (bb.max.x - bb.min.x) * frame.scale.x : HERO.diameter;
+}
+
+const OPP_ART = ['blood-knight', 'earth-golem', 'frost-giant', 'shadow-assassin', 'water-elemental', 'ancient-colossus', 'chaos-lord'];
+const SELF_ART = ['fire-dragon', 'angel-guardian', 'phoenix', 'freezing-dragon', 'light-champion', 'battle-mage', 'crystal-guardian'];
+const RARITIES = ['epic', 'common', 'rare', 'legendary', 'uncommon'] as const;
+
+function rowCount(name: string, fallback: number): number {
+  const raw = new URLSearchParams(window.location.search).get(name);
+  const n = raw === null ? NaN : Number(raw);
+  return Number.isInteger(n) && n >= 0 && n <= BOARD.maxUnits ? n : fallback;
+}
+
+/**
+ * The reference composition with the real token / hero / hero-power GLBs. `&self=N&opp=N` sets
+ * the row sizes (default 4 / 5 as in battlefield.png; 7 / 7 for the crowded layout).
+ */
 export function GameModels() {
   const stone = materialForSlot('M_Stone');
+  const oppCount = rowCount('opp', 5);
+  const selfCount = rowCount('self', 4);
   return (
     <group>
       <Part geometry={slab} material={stone} position={[0, -0.2, 0]} />
       <Part geometry={seam} material={materialForSlot('M_Ley_Opponent')} position={[0, 0.006, -0.05]} rotation={[-Math.PI / 2, 0, 0]} />
       <Part geometry={seam} material={materialForSlot('M_Ley_Self')} position={[0, 0.006, 0.05]} rotation={[-Math.PI / 2, 0, 0]} />
       <Suspense fallback={null}>
-        {['blood-knight', 'earth-golem', 'frost-giant', 'shadow-assassin', 'water-elemental'].map((art, i) => (
-          <ModelToken key={art} side="opponent" index={i} count={5} art={art} rarity={(['epic', 'common', 'rare', 'legendary', 'uncommon'] as const)[i]} />
+        {OPP_ART.slice(0, oppCount).map((art, i) => (
+          <ModelToken key={art} side="opponent" index={i} count={oppCount} art={art} rarity={RARITIES[i % RARITIES.length]} />
         ))}
-        {['fire-dragon', 'angel-guardian', 'phoenix', 'freezing-dragon'].map((art, i) => (
-          <ModelToken key={art} side="self" index={i} count={4} art={art} rarity={(['legendary', 'rare', 'epic', 'common'] as const)[i]} />
+        {SELF_ART.slice(0, selfCount).map((art, i) => (
+          <ModelToken key={art} side="self" index={i} count={selfCount} art={art} rarity={RARITIES[(i + 3) % RARITIES.length]} />
         ))}
         <ModelHero side="self" art="fire-mage-hero" />
         <ModelHero side="opponent" art="seer-hero" />

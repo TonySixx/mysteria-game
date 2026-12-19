@@ -36,7 +36,9 @@
   justify-content: center;
   padding: 4px max(10px, calc(30 * var(--u))) max(6px, calc(12 * var(--u)));
   font-size: max(12px, calc(16 * var(--u)));
-  color: var(--color-text-muted);
+  /* a dark strip under the legal links, so they keep 4.5:1 over any backdrop */
+  background: linear-gradient(0deg, rgb(8 6 26 / 0.9), rgb(8 6 26 / 0.85) 70%, transparent);
+  color: #c9cfe8;
 }
 @media (max-height: 480px) {
   .header { padding-top: 6px; }

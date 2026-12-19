@@ -14,7 +14,7 @@ import { RevealFx } from '../backdrops/pack/RevealFx';
 import { GameText } from '../text/GameText';
 import { allEventKeys, dueEvents, emptyLog, scriptedLog, stagePose, stampFlips, type ChoreoLog, type PoseInput, type StagePose } from './choreography';
 import { pinnedSceneTime } from './clock';
-import { pillarMaterial, placeAt, poseCard, setCursor, setPush, setSparkles, setStrength, setVisible, sparkleGeometry, sparkleMaterial, yawOf } from './stageRuntime';
+import { FAN, fanPosition, pillarMaterial, placeAt, poseCard, setCursor, slotRoll, setPush, setSparkles, setStrength, setVisible, sparkleGeometry, sparkleMaterial, yawOf } from './stageRuntime';
 import type { PackOpeningSceneProps, SceneCard } from './types';
 
 /** The drag across the seal that opens the pack (share of the canvas width). */
@@ -191,8 +191,13 @@ function Choreography(props: ChoreographyProps) {
 
   const pack = anchors.pack;
   const emit = anchors.cardEmit;
-  const centre = anchors.slots[0]?.position;
-  const sides = useMemo(() => anchors.slots.slice(1, 3).map((s) => s.position), [anchors]);
+  // the stage's slot anchors, laid out as the fan of pack-opening.png
+  const slots = useMemo(() => {
+    const cx = anchors.slots[0]?.position.x ?? 0;
+    return anchors.slots.map((s, i) => ({ position: fanPosition(s.position, cx, i), quaternion: s.quaternion }));
+  }, [anchors]);
+  const centre = slots[0]?.position;
+  const sides = useMemo(() => slots.slice(1, 3).map((s) => s.position), [slots]);
   const poseAt = useCallback(() => api.pose().pack, [api]);
   if (!pack || !emit || !centre) return null;
 
@@ -218,7 +223,8 @@ function Choreography(props: ChoreographyProps) {
           key={i}
           index={i}
           card={card}
-          slot={anchors.slots[i]}
+          slot={slots[i]}
+          centreX={centre.x}
           emit={emit}
           api={api}
           uniforms={uniforms}
@@ -231,7 +237,12 @@ function Choreography(props: ChoreographyProps) {
           onHover={(on) => setHover((h) => (on ? i : h === i ? null : h))}
         />
       ))}
-      {drop && anchors.slots[3] && <DropCard slug={drop.slug} slot={anchors.slots[3]} emit={emit} show={anchors.backDrop ?? new Vector3(...BACK_DROP.position)} api={api} uniforms={uniforms} reduced={reducedMotion} sparkles={tier.ambientFx} />}
+      {[3, 4].map((slot, k) =>
+        slots[slot] ? (
+          <DecorBack key={slot} k={k} slot={slots[slot]} centreX={centre.x} emit={emit} api={api} cardBackSlug={cardBackSlug} reduced={reducedMotion} yieldToDrop={slot === 3 && drop !== null} />
+        ) : null,
+      )}
+      {drop && slots[3] && <DropCard slug={drop.slug} slot={slots[3]} centreX={centre.x} emit={emit} show={anchors.backDrop ?? new Vector3(...BACK_DROP.position)} api={api} uniforms={uniforms} reduced={reducedMotion} sparkles={tier.ambientFx} />}
       <RevealFx
         uniforms={uniforms}
         motion={reducedMotion ? 0 : 1}
@@ -252,6 +263,7 @@ interface StageCardProps {
   index: number;
   card: SceneCard;
   slot: StageAnchors['slots'][number] | undefined;
+  centreX: number;
   emit: Vector3;
   api: Clock;
   uniforms: BackdropUniforms;
@@ -265,7 +277,7 @@ interface StageCardProps {
 }
 
 /** One card: flight, flip, its rarity light (halo, pillar, sparkles) and the NEW / ×n badge. */
-function StageCard({ index, card, slot, emit, api, uniforms, cardBackSlug, hot, reduced, artSize, sparkles, onClick, onHover }: StageCardProps) {
+function StageCard({ index, card, slot, centreX, emit, api, uniforms, cardBackSlug, hot, reduced, artSize, sparkles, onClick, onHover }: StageCardProps) {
   const group = useRef<Group>(null);
   const halo = useRef<Mesh>(null);
   const pillar = useRef<Mesh>(null);
@@ -299,6 +311,7 @@ function StageCard({ index, card, slot, emit, api, uniforms, cardBackSlug, hot, 
   );
   const withSparkles = sparkles && !reduced && (card.rarity === 'epic' || card.rarity === 'legendary');
   const yaw = slot ? yawOf(slot.quaternion) : 0;
+  const roll = slot ? slotRoll(slot.position.x, centreX, index) : 0;
 
   useFrame(() => {
     const g = group.current;
@@ -309,14 +322,16 @@ function StageCard({ index, card, slot, emit, api, uniforms, cardBackSlug, hot, 
     const t = api.now();
     const target = hot && !pose.faceUp && pose.travel >= 1 ? 1 : 0;
     hotLevel.current += (target - hotLevel.current) * 0.18;
-    const bob = reduced || pose.travel < 1 ? 0 : Math.sin(t * 1.1 + index) * 0.05;
+    // a slow hover once in the slot, each card on its own phase
+    const bob = reduced || pose.travel < 1 ? 0 : Math.sin(t * 0.9 + index * 2.1) * 0.07;
     poseCard(g, emit, slot.position, {
       travel: pose.travel,
       arc: pose.arc,
       lift: pose.lift + hotLevel.current * 0.25,
       bob,
-      scale: SLOT_SCALE[index] * pose.scale * (1 + hotLevel.current * 0.04),
+      scale: SLOT_SCALE[index] * FAN.size[index] * pose.scale * (1 + hotLevel.current * 0.04),
       yaw,
+      roll,
       flip: pose.flip,
       tremble: pose.tremble,
       time: t,
@@ -329,7 +344,7 @@ function StageCard({ index, card, slot, emit, api, uniforms, cardBackSlug, hot, 
     setVisible(lights.current, pose.shown && light > 0.01);
     if (halo.current) {
       setStrength(mats.halo, glowBase, 0.9 * light);
-      const size = SLOT_SCALE[index] * (2.2 + 1.4 * light + pose.anticipation);
+      const size = SLOT_SCALE[index] * FAN.size[index] * (2.2 + 1.4 * light + pose.anticipation);
       placeAt(halo.current, 0, 0, 0, size, size * 1.2);
     }
     if (pillar.current && mats.pillar && pillarBase) {
@@ -376,10 +391,8 @@ function StageCard({ index, card, slot, emit, api, uniforms, cardBackSlug, hot, 
         onPointerOut={() => onHover(false)}
       >
         <BackdropCard face={face} cardBack={cardBackSlug} backSize={1024} artSize={artSize} />
-        <group ref={badge} visible={false} position={[0, -1.34, 0.06]}>
-          <GameText fontSize={0.2} renderOrder={20} color={card.isNew ? '#E9FFFB' : '#FFE9A8'} outlineColor={card.isNew ? '#0B4F5A' : '#5B3A10'} outlineWidth="14%">
-            {card.isNew ? 'NEW' : `×${card.owned}`}
-          </GameText>
+        <group ref={badge} visible={false} position={[0, -1.4, 0.06]}>
+          <ComicLabel text={card.isNew ? 'NEW' : `×${card.owned}`} gold={card.isNew} />
         </group>
       </group>
     </>
@@ -389,6 +402,7 @@ function StageCard({ index, card, slot, emit, api, uniforms, cardBackSlug, hot, 
 interface DropCardProps {
   slug: string;
   slot: StageAnchors['slots'][number];
+  centreX: number;
   emit: Vector3;
   show: Vector3;
   api: Clock;
@@ -398,7 +412,7 @@ interface DropCardProps {
 }
 
 /** A dropped card back: rises to the front, turning, under an amethyst pillar; then rests at slot 3. */
-function DropCard({ slug, slot, emit, show, api, uniforms, reduced, sparkles }: DropCardProps) {
+function DropCard({ slug, slot, centreX, emit, show, api, uniforms, reduced, sparkles }: DropCardProps) {
   const group = useRef<Group>(null);
   const lights = useRef<Group>(null);
   const halo = useRef<Mesh>(null);
@@ -414,6 +428,7 @@ function DropCard({ slug, slot, emit, show, api, uniforms, reduced, sparkles }: 
     [mats, geo],
   );
   const slotYaw = yawOf(slot.quaternion);
+  const slotLean = slotRoll(slot.position.x, centreX, 3);
   const mid = useMemo(() => new Vector3(), []);
   useFrame(() => {
     const g = group.current;
@@ -427,7 +442,7 @@ function DropCard({ slug, slot, emit, show, api, uniforms, reduced, sparkles }: 
     const scale = (reduced ? 1 : 0.4 + 0.6 * b.rise) * (BACK_DROP.scale + (SLOT_SCALE[3] - BACK_DROP.scale) * b.settle);
     const spin = reduced ? 0 : (1 - b.rise) * Math.PI * 2;
     // the back faces the camera: the card model turned by π
-    poseCard(g, mid, mid, { travel: 1, arc: 0, lift: 0, bob: reduced ? 0 : Math.sin(t * 1.2) * 0.05, scale, yaw: slotYaw * b.settle + spin, flip: 0, tremble: 0, time: t, squash: false });
+    poseCard(g, mid, mid, { travel: 1, arc: 0, lift: 0, bob: reduced ? 0 : Math.sin(t * 1.2) * 0.05, scale, yaw: slotYaw * b.settle + spin, roll: slotLean * b.settle, flip: 0, tremble: 0, time: t, squash: false });
     if (lights.current) lights.current.position.set(mid.x, mid.y, mid.z - 0.6);
     if (halo.current) {
       setStrength(mats.halo, haloBase, b.light);
@@ -454,5 +469,57 @@ function DropCard({ slug, slot, emit, show, api, uniforms, reduced, sparkles }: 
         <BackdropCard face={BACK_FACE} cardBack={slug} backSize={1024} />
       </group>
     </>
+  );
+}
+
+/** Gold comic lettering with an ink outline and a hard ink drop (NEW); parchment for copies (×n). */
+function ComicLabel({ text, gold }: { text: string; gold: boolean }) {
+  return (
+    <group rotation={[0, 0, 0.05]}>
+      <GameText position={[0.018, -0.026, -0.004]} fontSize={0.27} letterSpacing={0.03} renderOrder={19} color="#1A0C03" outlineColor="#1A0C03" outlineWidth="18%">
+        {text}
+      </GameText>
+      <GameText fontSize={0.27} letterSpacing={0.03} renderOrder={20} color={gold ? '#FFC93C' : '#F4E7C6'} outlineColor="#2A1406" outlineWidth="12%" strokeColor={gold ? '#FFF1B0' : '#FFFFFF'} strokeWidth="1.5%">
+        {text}
+      </GameText>
+    </group>
+  );
+}
+
+interface DecorBackProps {
+  /** 0 = left (slot 3), 1 = right (slot 4). */
+  k: number;
+  slot: StageAnchors['slots'][number];
+  centreX: number;
+  emit: Vector3;
+  api: Clock;
+  cardBackSlug: string;
+  reduced: boolean;
+  /** Slot 3 makes room for a dropped card back as it settles there. */
+  yieldToDrop: boolean;
+}
+
+/** A face-down back in the player's design flanking the trio (pack-opening.png); decoration only. */
+function DecorBack({ k, slot, centreX, emit, api, cardBackSlug, reduced, yieldToDrop }: DecorBackProps) {
+  const group = useRef<Group>(null);
+  const roll = slotRoll(slot.position.x, centreX, 3 + k);
+  // turned toward the centre for perspective (the back faces the camera: model turned by π)
+  const yaw = yawOf(slot.quaternion) - Math.sign(slot.position.x - centreX) * FAN.decorYaw;
+  useFrame(() => {
+    const g = group.current;
+    if (!g) return;
+    const pose = api.pose();
+    const d = pose.decor[k];
+    const room = yieldToDrop ? 1 - pose.back.settle : 1;
+    g.visible = !!d && d.shown && room > 0.02;
+    if (!g.visible || !d) return;
+    const t = api.now();
+    const bob = reduced || d.travel < 1 ? 0 : Math.sin(t * 0.8 + 1.3 + k * 2.4) * 0.08;
+    poseCard(g, emit, slot.position, { travel: d.travel, arc: d.arc, lift: 0, bob, scale: SLOT_SCALE[3 + k] * d.scale * room, yaw, roll, flip: 0, tremble: 0, time: t, squash: reduced });
+  });
+  return (
+    <group ref={group} visible={false}>
+      <BackdropCard face={BACK_FACE} cardBack={cardBackSlug} backSize={1024} />
+    </group>
   );
 }

@@ -111,8 +111,9 @@ export function copiesAddable(cardId: number, cardRarity: Rarity | null, cards: 
 // ---------------------------------------------------------------------------------------------
 // Usernames (BACKEND-DESIGN §8, SQL `username_problem`)
 
+/** Compared after removing digits, `_` and `-` (Admin1, Mod_2, Nyx-the-Seer), as the server's `username_problem()`. */
 const RESERVED_EXACT =
-  /^(admin|administrator|mod|moderator|mysteria|system|support|operator|staff|server|official|root|null|undefined|deleted|unknown|ai|bot|computer|ignis|maren|sister_?maren|nyx|nyx_?the_?seer|borin|borin_?stonewall|ragna|ragna_?ironfist|eira|eira_?frost)$/;
+  /^(admin|administrator|mod|moderator|mysteria|system|support|operator|staff|server|official|root|null|undefined|deleted|unknown|ai|bot|computer|ignis|maren|sistermaren|nyx|nyxtheseer|borin|borinstonewall|ragna|ragnaironfist|eira|eirafrost)$/;
 const RESERVED_PREFIX = /^(admin|moderator|mysteria)[_-]/;
 const RESERVED_AI = /(^ai[_-])|([_-]ai$)/;
 
@@ -124,7 +125,7 @@ export function usernameProblem(username: string): Exclude<UsernameProblem, 'tak
   if (length > USERNAME_MAX) return 'too_long';
   if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(username)) return 'invalid_characters';
   const lower = username.toLowerCase();
-  if (RESERVED_EXACT.test(lower) || RESERVED_PREFIX.test(lower) || RESERVED_AI.test(lower)) return 'reserved';
+  if (RESERVED_EXACT.test(lower.replace(/[0-9_-]/g, '')) || RESERVED_PREFIX.test(lower) || RESERVED_AI.test(lower)) return 'reserved';
   return null;
 }
 

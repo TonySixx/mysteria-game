@@ -21,7 +21,10 @@ export type DraftAction =
   | { type: 'remove'; cardId: number; count?: number }
   | { type: 'rename'; name: string }
   | { type: 'reset'; name: string; cards: readonly DeckCard[] }
-  | { type: 'serverIssues'; issues: DeckIssue[] }
+  /** The server stored `sent`: only the baseline moves; edits made while saving stay unsaved. */
+  | { type: 'saved'; sent: { name: string; cards: readonly DeckCard[] } }
+  /** The server refused `sent`; ignored when the deck changed since (the issues may not apply). */
+  | { type: 'serverIssues'; issues: DeckIssue[]; sent?: { name: string; cards: readonly DeckCard[] } }
   | { type: 'clear' };
 
 export function createDraft(name: string, cards: readonly DeckCard[]): DeckDraft {
@@ -51,7 +54,10 @@ export function draftReducer(state: DeckDraft, action: DraftAction): DeckDraft {
       return action.name === state.name ? state : { ...state, name: action.name, serverIssues: [] };
     case 'reset':
       return createDraft(action.name, action.cards);
+    case 'saved':
+      return { ...state, baseline: { name: action.sent.name, cards: normalizeDeckCards(action.sent.cards) }, serverIssues: [] };
     case 'serverIssues':
+      if (action.sent && signature(action.sent.name, action.sent.cards) !== signature(state.name, state.cards)) return state;
       return { ...state, serverIssues: action.issues };
     case 'clear':
       return state.cards.length ? { ...state, cards: [], serverIssues: [] } : state;

@@ -10,8 +10,8 @@ import { StatGem, type StatTone } from '../shared/StatGem';
 import { spring, stepSpring } from '../shared/springs';
 import { artOf, useModelArt } from './modelArt';
 
-/** Number size on the model's stat gems (girdle radius the text is sized from). */
-const GEM_TEXT_RADIUS = 0.185;
+/** Number size on the model's stat gems (girdle radius the text is sized from): fits the gem table (≈0.26 wide). */
+const GEM_TEXT_RADIUS = 0.15;
 
 type Vec3 = [number, number, number];
 const at = (o: { position: { x: number; y: number; z: number } } | undefined, fallback: Vec3): Vec3 => (o ? [o.position.x, o.position.y, o.position.z] : fallback);
@@ -45,8 +45,8 @@ export function TokenSeal({ unit, side, artRef, attackTone, healthTone }: TokenS
   return (
     <>
       <primitive object={model.scene} />
-      <StatGem kind="attack" value={unit.attack} tone={attackTone} radius={GEM_TEXT_RADIUS} gem={false} gemNode={model.nodes.token__gemAttack} position={at(model.anchors.attackGem, [-0.47, 0.29, 0.52])} />
-      <StatGem kind="health" value={unit.health} tone={healthTone} radius={GEM_TEXT_RADIUS} gem={false} gemNode={model.nodes.token__gemHealth} position={at(model.anchors.healthGem, [0.47, 0.29, 0.52])} />
+      <StatGem kind="attack" value={unit.attack} tone={attackTone} radius={GEM_TEXT_RADIUS} gem={false} gemNode={model.nodes.token__gemAttack} position={at(model.anchors.attackGem, [-0.48, 0.28, 0.5])} />
+      <StatGem kind="health" value={unit.health} tone={healthTone} radius={GEM_TEXT_RADIUS} gem={false} gemNode={model.nodes.token__gemHealth} position={at(model.anchors.healthGem, [0.48, 0.28, 0.5])} />
       <TauntShield on={unit.taunt} side={side} />
     </>
   );

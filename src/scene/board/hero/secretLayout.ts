@@ -1,12 +1,17 @@
 import type { Side } from '../../../domain/types';
 import { heroPosition } from '../../layout/boardLayout';
-import { HERO } from '../../layout/dimensions';
 
-/** Where secret `i` of `side` floats: an arc beside the hero (reference: violet diamonds). */
+/**
+ * Secrets flank their hero at medallion mid-height, clear of the wings (span ±2.12) and the
+ * hero power socket (review H4; reference: two eye diamonds left, one right). Further secrets
+ * alternate outward.
+ */
+const SLOTS_X = [-2.6, -3.3, 2.75, 3.45, -4.0] as const;
+
 export function secretPosition(side: Side, index: number): [number, number, number] {
   const [hx, , hz] = heroPosition(side);
-  const r = HERO.diameter / 2 + 0.55;
-  // Left of the hero, fanning upward: first one closest to the portrait.
-  const angle = Math.PI * (0.92 + index * 0.17);
-  return [hx + Math.cos(angle) * r * 1.05, 0.5, hz - Math.sin(angle) * r * 0.55 * (side === 'self' ? 1 : -1)];
+  const dx = SLOTS_X[index % SLOTS_X.length] + Math.floor(index / SLOTS_X.length) * -0.7;
+  // A small stagger so neighbours read as separate pieces.
+  const dz = (index % 2 === 0 ? 0 : 0.18) * (side === 'self' ? -1 : 1);
+  return [hx + dx, 0.32, hz + dz];
 }

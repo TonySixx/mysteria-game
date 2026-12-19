@@ -196,6 +196,12 @@ export function packsLeft(record: Pick<OpeningSessionRecord, 'packs' | 'index'> 
   return record.packs.filter((p, i) => i >= record.index && (p.state.phase === 'sealed' || p.state.phase === 'tearing')).length;
 }
 
+/** Packs bought together that still wait after the one on the stage (the "×n" counter). */
+export function packsWaiting(record: Pick<OpeningSessionRecord, 'packs' | 'index'> | null): number {
+  if (!record) return 0;
+  return record.packs.filter((p, i) => i > record.index && p.state.phase !== 'summary').length;
+}
+
 /** An unfinished opening (the store offers "continue opening"). */
 export function hasUnfinished(record: OpeningSessionRecord | null): boolean {
   return !!record && record.packs.some((p) => p.state.phase !== 'summary');

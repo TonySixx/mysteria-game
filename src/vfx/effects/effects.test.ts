@@ -4,7 +4,7 @@ import { ELEMENTS } from '../../domain/types';
 import { DIRECTOR_EFFECTS } from '../../match/cues';
 import { TIMINGS } from '../../match/presenters/timings';
 import { getEffect, listEffects, registryIssues, validateEffect } from '../registry';
-import { DESCRIPTOR_SOUND } from './kit';
+import { DESCRIPTOR_SOUND, TRAVEL_SOUND } from './kit';
 import type { EffectDescriptor, EffectLayer } from '../types';
 
 const ids = new Set(listEffects().map((e) => e.id));
@@ -51,7 +51,17 @@ describe('vfx content: descriptors are sound', () => {
         // Semantic ids (card.*, unit.shield.*, unit.freeze, hero.power.*, secret.*, …) belong to audio/match.
         expect(DESCRIPTOR_SOUND.test(id), `${effect.id}: ${id} is owned by audio/match`).toBe(true);
       }
+      const travel = effect.sound?.travel;
+      if (travel) {
+        expect(sounds.has(travel), `${effect.id}: ${travel} not in SOUND_IDS`).toBe(true);
+        expect(TRAVEL_SOUND.test(travel), `${effect.id}: ${travel} is not a travel loop`).toBe(true);
+      }
     }
+  });
+
+  it('every effect with a flying projectile (non-physical) has a travel loop', () => {
+    const missing = all.filter((e) => e.element !== 'physical' && e.layers.some((l) => l.kind === 'projectile') && !e.sound?.travel).map((e) => e.id);
+    expect(missing).toEqual([]);
   });
 
   it('every spell, hero power and aimed effect sounds on cast and (unless physical) on impact', () => {

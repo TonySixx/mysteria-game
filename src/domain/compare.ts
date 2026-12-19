@@ -3,12 +3,10 @@ import type { GameSnapshot, PlayerState } from './snapshot';
 
 /**
  * Differences in exactly the fields the server's replay guarantee covers (PROTOCOL.md §5.5):
- * hero health, mana/maxMana, pending overload and bonus mana, hand order +
+ * hero health, the hero power's used flag, mana/maxMana, pending overload and bonus mana, hand order +
  * instanceIds (+ names of visible cards), deck sizes, boards (order, id, attack, health,
  * maxHealth, taunt, divine shield, frozen), secret ids, plus active side and result.
- * (`isCursed`/`isBlind` never change on the board and are adopted, not compared. The hero's
- * "ability used" flag is applied by the reducer but not compared yet: WP-NET's protocol fixture
- * still carries a value the §5.5 replay would clear — re-enable when it is fixed.)
+ * (`isCursed`/`isBlind` never change on the board and are adopted, not compared.)
  * After the event queue drains the director adopts the authoritative snapshot anyway; a
  * non-empty diff here means the client model and the stream disagree (reported as a desync).
  * Snapshot-only fields (hand costs, attack readiness) are adopted silently and NOT compared.
@@ -26,6 +24,7 @@ export function diffSnapshots(a: GameSnapshot, b: GameSnapshot): string[] {
 function diffPlayer(side: string, a: PlayerState, b: PlayerState, out: string[]): void {
   const p = (field: string) => `${side}.${field}`;
   if (a.hero.health !== b.hero.health) out.push(`${p('hero.health')} ${a.hero.health} != ${b.hero.health}`);
+  if (a.hero.ability.usedThisTurn !== b.hero.ability.usedThisTurn) out.push(`${p('hero.ability.usedThisTurn')} ${a.hero.ability.usedThisTurn} != ${b.hero.ability.usedThisTurn}`);
   if (a.mana !== b.mana || a.maxMana !== b.maxMana) out.push(`${p('mana')} ${a.mana}/${a.maxMana} != ${b.mana}/${b.maxMana}`);
   if (a.deckSize !== b.deckSize) out.push(`${p('deckSize')} ${a.deckSize} != ${b.deckSize}`);
   if (a.pendingOverload !== b.pendingOverload) out.push(`${p('pendingOverload')} ${a.pendingOverload} != ${b.pendingOverload}`);
