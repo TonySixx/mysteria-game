@@ -25,6 +25,8 @@ export interface ProjectileLanding {
   target: EntityRef | null;
   point: Vector3;
   direction: Vector3;
+  /** Nesting depth of the effect that launched it (its impact plays one deeper). */
+  depth: number;
 }
 
 interface Projectile {
@@ -71,6 +73,13 @@ export class Projectiles {
   private readonly nrm = new Vector3();
   private readonly bin = new Vector3();
   private readonly color = new Color();
+  /** Reused override for shed particles (no per-frame literals). */
+  private readonly shed = { life: 0.45, size: 0.15 };
+
+  private shedTuning(rec: Projectile): { life: number; size: number } {
+    this.shed.size = (rec.sparkPreset === 'smoke' ? 0.38 : 0.15) * rec.scale;
+    return this.shed;
+  }
 
   constructor(
     private readonly quads: QuadPool,
@@ -107,7 +116,7 @@ export class Projectiles {
         trailWidth: 0.34,
         sparkPreset: 'sparks',
         sparkRate: 40,
-        landing: { impact: undefined, element: ELEMENT_THEMES.arcane, elementName: 'arcane', rate: 1, source: null, target: null, point: new Vector3(), direction: new Vector3() },
+        landing: { impact: undefined, element: ELEMENT_THEMES.arcane, elementName: 'arcane', rate: 1, source: null, target: null, point: new Vector3(), direction: new Vector3(), depth: 0 },
         spin: 0,
       });
     }
@@ -122,15 +131,9 @@ export class Projectiles {
     elementName: string,
     seed: number,
     refs: { source: EntityRef | null; target: EntityRef | null },
+    depth = 0,
   ): boolean {
-    let rec: Projectile | null = null;
-    for (const r of this.recs) {
-      if (!r.active) {
-        rec = r;
-        break;
-      }
-    }
-    if (!rec) return false;
+    const rec = this.freeRecord();
     const theme = ctx.theme;
     rec.active = true;
     rec.age = 0;
@@ -166,6 +169,7 @@ export class Projectiles {
     rec.landing.rate = ctx.rate;
     rec.landing.source = refs.source;
     rec.landing.target = refs.target;
+    rec.landing.depth = depth;
 
     // Head.
     const intensity = 1.6;
@@ -250,6 +254,47 @@ export class Projectiles {
     return true;
   }
 
+  /**
+   * A record for a new flight. Pool full: reuse one whose trail is only catching up, else land
+   * the flight closest to its target now (its impact plays a little early, never not at all).
+   */
+  private freeRecord(): Projectile {
+    let after: Projectile | null = null;
+    let closest: Projectile | null = null;
+    let closestK = -1;
+    for (let i = 0; i < this.recs.length; i += 1) {
+      const r = this.recs[i];
+      if (!r.active) return r;
+      if (r.arrived) {
+        if (!after || r.afterAge > after.afterAge) after = r;
+      } else {
+        const k = r.age / r.travel;
+        if (k > closestK) {
+          closestK = k;
+          closest = r;
+        }
+      }
+    }
+    if (after) {
+      this.finish(after);
+      return after;
+    }
+    const r = closest as Projectile;
+    this.pathPoint(r, 1, this.p);
+    r.arrived = true;
+    r.landing.point.copy(r.to);
+    r.landing.direction.copy(this.tan);
+    this.finish(r);
+    this.forced += 1;
+    // Reserved while its impact plays: that impact may launch flights of its own.
+    r.active = true;
+    this.onLand(r.landing);
+    return r;
+  }
+
+  /** Flights landed early because the pool was full (diagnostics). */
+  forced = 0;
+
   private headFor(model: ProjectileLayer['model']): QuadItem | null {
     if (model === 'orb') return this.quads.acquire('orb', 'billboard', 51);
     if (model === 'bolt') return this.quads.acquire('orb', 'billboard', 51);
@@ -315,7 +360,7 @@ export class Projectiles {
             -this.tan.y * 1.2 + r.range(-0.4, 1.0),
             -this.tan.z * 1.2 + r.range(-0.8, 0.8),
             rec.ctx,
-            { life: 0.45, size: (rec.sparkPreset === 'smoke' ? 0.38 : 0.15) * rec.scale },
+            this.shedTuning(rec),
           );
         }
         if (k >= 1) {

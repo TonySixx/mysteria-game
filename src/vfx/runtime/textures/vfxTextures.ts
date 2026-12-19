@@ -1,3 +1,4 @@
+import { log } from '../../../core/log';
 import {
   LinearFilter,
   LinearMipmapLinearFilter,
@@ -30,10 +31,13 @@ let shared: VfxTextures | null = null;
 let sharedLow = false;
 
 /** Lazily loads the textures. `low` picks the half-resolution atlas (low tier). */
+/** Load error handler: VFX would render empty without a word otherwise. */
+const failed = (name: string) => (error: unknown) => log.warn('vfx', `texture ${name} failed to load`, error);
+
 export function vfxTextures(low = false): VfxTextures {
   if (shared && sharedLow === low) return shared;
   const loader = new TextureLoader();
-  const sprites = loader.load(low ? spritesLowUrl : spritesUrl);
+  const sprites = loader.load(low ? spritesLowUrl : spritesUrl, undefined, undefined, failed('sprites'));
   sprites.colorSpace = NoColorSpace;
   sprites.minFilter = LinearMipmapLinearFilter;
   sprites.magFilter = LinearFilter;
@@ -44,12 +48,12 @@ export function vfxTextures(low = false): VfxTextures {
     sharedLow = low;
     return shared;
   }
-  const noise = loader.load(noiseUrl);
+  const noise = loader.load(noiseUrl, undefined, undefined, failed('noise'));
   noise.colorSpace = NoColorSpace;
   noise.wrapS = RepeatWrapping;
   noise.wrapT = RepeatWrapping;
   noise.minFilter = LinearMipmapLinearFilter;
-  const ramps = loader.load(rampsUrl);
+  const ramps = loader.load(rampsUrl, undefined, undefined, failed('ramps'));
   ramps.colorSpace = SRGBColorSpace;
   ramps.minFilter = LinearFilter;
   ramps.magFilter = LinearFilter;

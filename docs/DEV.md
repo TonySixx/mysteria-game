@@ -53,6 +53,16 @@ npm ci
 
 All four must pass before every delivery (`npm run gates`).
 
+**Test timeouts under load.** Many worktrees run their gates at once, so `vite.config.ts` sets
+`testTimeout` and `hookTimeout` to 20 s (Vitest's defaults: 5 s / 10 s) and runs at most a quarter
+of the cores as workers (`maxWorkers: '25%'`; `npx vitest run --maxWorkers=N` overrides; half the
+cores still starved forks past Vitest's fixed 60 s worker start timeout). A loaded
+machine should make the gates slower, never red. The timeout is only a guard, not a budget: a
+test that needs more than about a second on an idle machine is still a defect to fix (split it,
+mock the slow part, or warm shared setup once in `beforeAll`). A per-test value
+(`it(name, fn, 30_000)`) or per-hook value still overrides the project default, so keep one only
+where the work really is slow (for example `tools/eslint/layers.test.mjs`).
+
 **Release gate** — `npm run release:check` = `gates` + `legal:check` + `assets:check`. It must
 pass before the owner flips or deploys 2.0, not for everyday deliveries: `legal:check` fails
 while the legal documents still contain `[TO CONFIRM` items or their versions differ from
