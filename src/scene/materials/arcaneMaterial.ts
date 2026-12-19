@@ -134,8 +134,10 @@ export function createArcaneMaterial(opts: ArcaneOptions = {}): MeshToonMaterial
     opacity: opts.opacity ?? 1,
     side: opts.doubleSided ? DoubleSide : FrontSide,
     alphaTest: opts.alphaTest ?? 0,
-    flatShading: opts.flatShading ?? (family === 'gem' || family === 'crystal'),
   });
+  // MeshToonMaterial has no typed `flatShading`, but WebGLPrograms honours it on any material
+  // (FLAT_SHADED → normal_fragment_begin uses screen-space derivatives): faceted gems.
+  (material as MeshToonMaterial & { flatShading?: boolean }).flatShading = opts.flatShading ?? (family === 'gem' || family === 'crystal');
   if (opts.depthWrite !== undefined) material.depthWrite = opts.depthWrite;
   else if (family === 'glass') material.depthWrite = false;
 
