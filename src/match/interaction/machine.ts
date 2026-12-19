@@ -250,10 +250,14 @@ export function interact(stored: InteractionState, input: InteractionInput, ctx:
       // Always allowed (mid-animation and on the opponent's turn); the confirmation is the HUD's job.
       if (s.result) return { state };
       return { state: IDLE, intent: { type: 'surrender', intentId: nextIntentId() } };
-    case 'endTurn':
+    case 'endTurn': {
       if (state.mode === 'pending') return { state, feedback: { kind: 'blocked', reason: 'pending' } };
-      // From any other mode: drop what is held and end the turn.
-      return endTurn(ctx);
+      // From any other mode, as one transition: drop what is held (the card goes back to the hand,
+      // the arrow disappears) and end the turn. Locked → queued; not our turn → blocked.
+      const result = endTurn(ctx);
+      if (state.mode !== 'idle' && result.intent) return { ...result, feedback: { kind: 'cancelled' } };
+      return result;
+    }
     default:
       break;
   }

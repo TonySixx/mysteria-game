@@ -53,6 +53,10 @@ describe('dev playground scripts', () => {
       expect(silent).toEqual([]);
       // Cue names follow the vocabulary's dotted naming.
       for (const c of cues) expect(c.name).toMatch(/^[a-z]+(\.[a-zA-Z]+)+$/);
+      // Every effect names one outcome per target (the VFX runtime picks per-target variants).
+      for (const c of cues) {
+        if (c.name === 'fx.effect' && c.params.targets.length > 0) expect(c.params.outcomes?.length, c.params.effectId).toBe(c.params.targets.length);
+      }
       const kinds = new Set(beats.map((b) => b.kind));
       for (const kind of EXPECTED_KINDS[script.id] ?? []) expect(kinds).toContain(kind);
     });

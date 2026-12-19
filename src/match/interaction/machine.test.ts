@@ -141,11 +141,42 @@ describe('interaction machine', () => {
     expect(run([{ type: 'pressUnit', id: mine.instanceId, side: 'self' }], ctx({ snapshot: s })).last.feedback).toMatchObject({ kind: 'blocked', reason: 'cannotAttack' });
   });
 
-  it('End Turn works from every mode and drops what is held', () => {
-    for (const inputs of [[press(recruit.instanceId)], [press(fireball.instanceId)], [{ type: 'pressUnit', id: mine.instanceId, side: 'self' } as InteractionInput], []]) {
-      const r = run([...inputs, { type: 'endTurn' }]);
-      expect(r.last.intent).toMatchObject({ type: 'endTurn' });
-    }
+  describe('End Turn from every mode', () => {
+    const heroPowerAiming = snapshot({ hints: { heroPowerTargeting: chosen([heroRef('opponent')]) } });
+    const modes: Array<[string, InteractionInput[], GameSnapshot?]> = [
+      ['idle', []],
+      ['holding a unit card', [press(recruit.instanceId)]],
+      ['tap-armed spell', [press(bolt.instanceId), { type: 'release', overBoard: false, slot: null, over: null, dragged: false }]],
+      ['aiming a spell', [press(fireball.instanceId)]],
+      ['aiming a placed battlecry', [press(healer.instanceId), releaseOn(null, true, 0)]],
+      ['attack armed', [{ type: 'pressUnit', id: mine.instanceId, side: 'self' }]],
+      ['aiming the hero power', [{ type: 'pressHeroPower' }], heroPowerAiming],
+    ];
+
+    it.each(modes)('%s: drops what is held and ends the turn in one transition', (name, inputs, s) => {
+      const context = ctx(s ? { snapshot: s } : {});
+      const before = run(inputs, context);
+      if (name !== 'idle') expect(before.state.mode).not.toBe('idle');
+      const r = interact(before.state, { type: 'endTurn' }, context);
+      expect(r.intent).toMatchObject({ type: 'endTurn' });
+      expect(r.state).toMatchObject({ mode: 'pending', queued: false });
+      if (name === 'idle') expect(r.feedback).toBeUndefined();
+      else expect(r.feedback).toEqual({ kind: 'cancelled' });
+    });
+
+    it.each(modes)('%s while locked: queued, nothing sent yet', (_name, inputs, s) => {
+      const before = run(inputs, ctx(s ? { snapshot: s } : {}));
+      const r = interact(before.state, { type: 'endTurn' }, ctx({ locked: true, ...(s ? { snapshot: s } : {}) }));
+      expect(r.intent).toBeUndefined();
+      expect(r.state).toMatchObject({ mode: 'pending', queued: true, intent: { type: 'endTurn' } });
+      expect(r.feedback).toEqual({ kind: 'queued', intent: 'endTurn' });
+    });
+
+    it('on the opponent turn or after the game: blocked with the reason', () => {
+      const held = run([press(recruit.instanceId)]).state;
+      expect(interact(held, { type: 'endTurn' }, ctx({ snapshot: snapshot({ activeSide: 'opponent' }) }))).toMatchObject({ state: IDLE, feedback: { kind: 'blocked', reason: 'notYourTurn' } });
+      expect(interact(IDLE, { type: 'endTurn' }, ctx({ snapshot: snapshot({ result: { winner: 'self', reason: 'surrender' } }) })).feedback).toMatchObject({ reason: 'gameOver' });
+    });
   });
 
   it('while locked, a completed action is queued instead of sent', () => {
