@@ -43,6 +43,8 @@ def shade(s):
     return (s, s * 0.97, s * 0.93)
 
 
+
+
 # --------------------------------------------------------------------------------------------
 # Deck pile
 # --------------------------------------------------------------------------------------------
@@ -57,7 +59,6 @@ def build_deck():
     w, h, t, cr = card["width"] * k, card["height"] * k, card["thickness"] * k, card["cornerRadius"] * k
     rng = random.Random(42)
     stack = L.MeshBuilder("deck__stack")
-    L.slot("M_Metal", color="#1E1A2E")
     L.slot(GOLD)
     outline = L.rounded_rect(w, h, cr, 3)
     top_z = DECK_CARDS * t
@@ -74,18 +75,18 @@ def build_deck():
             top_off = (ox, oy)
         chamfer = L.polygon_offset(pts, -0.006)
         gap = L.polygon_offset(pts, -0.005)
-        # each card edge: a thin dark seam at the bottom, then the gilded edge (battlefield.png:
-        # layered gold card edges with dark separations, readable on the stone-beige default back)
+        # each card edge (battlefield.png): a broad dark gold-brown gap (M_Gold × COLOR_0 ~0.3, so
+        # it follows the gold retunes), then a thin bright gilded edge line
         loops = [
             [(x, y, z0 + 0.001) for x, y in gap],
-            [(x, y, z0 + t * 0.3) for x, y in pts],
-            [(x, y, z1 - 0.006) for x, y in pts],
+            [(x, y, z0 + t * 0.58) for x, y in pts],
+            [(x, y, z1 - 0.005) for x, y in pts],
             [(x, y, z1) for x, y in chamfer],
         ]
         s = 0.62 + 0.22 * (i % 2)
-        vl = L.loft(stack, loops, ["M_Metal", GOLD, GOLD], cols=[shade(0.35), shade(s * 0.8), shade(s), shade(1.0)], smooth=False)
+        vl = L.loft(stack, loops, [GOLD, GOLD, GOLD], cols=[shade(0.26), shade(0.32), shade(s), shade(1.0)], smooth=False)
         if i == 0:
-            L.cap(stack, vl[0], "M_Metal", col=shade(0.4))
+            L.cap(stack, vl[0], GOLD, col=shade(0.25))
     back = L.MeshBuilder("deck__back", colors=False)
     L.slot("M_CardBack")
     inner = L.polygon_offset([(x + top_off[0], y + top_off[1]) for x, y in outline], -0.006)
