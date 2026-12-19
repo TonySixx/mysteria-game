@@ -48,6 +48,11 @@ export function createHowlerBackend(): AudioBackend {
   Howler.autoSuspend = false; // a suspended context delays the first sound after 30 s of quiet
   Howler.autoUnlock = true;
   Howler.volume(1); // creates the AudioContext now, so its state can be watched
+  // Howler replaces its AudioContext the first time it arms its unlock handlers when the device
+  // does not run at 44.1 kHz (most desktops run 48 kHz): it closes the context and makes a new
+  // one. Left to the first Howl, that happens after the backend (and the dev meter) took hold of
+  // the old context. Arm it now, while nothing is loaded, so the context is final from here on.
+  (Howler as unknown as { _unlockAudio?: () => void })._unlockAudio?.();
 
   const sources = new Map<string, Source>();
   const playing = new Map<number, Playing>();
@@ -55,6 +60,8 @@ export function createHowlerBackend(): AudioBackend {
   const pausedStreams = new Set<number>();
   let unlocked = isRunning();
   let suspended = false;
+  /** Dev metering is on once someone asked for a meter reading (the dev panel). */
+  let metering = false;
   let analyser: AnalyserNode | null = null;
   let analyserData: Float32Array<ArrayBuffer> | null = null;
 
@@ -66,6 +73,7 @@ export function createHowlerBackend(): AudioBackend {
 
   const gestureEvents = ['pointerdown', 'touchend', 'click', 'keydown'] as const;
   const onGesture = () => {
+    watchContext();
     const ctx = Howler.ctx as AudioContext | undefined;
     if (ctx && ctx.state !== 'running' && !suspended) {
       ctx.resume().then(checkUnlocked, () => undefined);
@@ -82,8 +90,16 @@ export function createHowlerBackend(): AudioBackend {
   if (typeof window !== 'undefined') {
     for (const name of gestureEvents) window.addEventListener(name, onGesture, { capture: true, passive: true });
   }
-  const ctx = Howler.ctx as AudioContext | undefined;
-  ctx?.addEventListener?.('statechange', checkUnlocked);
+  // Follow the context's state (also if Howler ever replaces the context).
+  let watched: AudioContext | null = null;
+  const watchContext = () => {
+    const ctx = (Howler.ctx as AudioContext | undefined) ?? null;
+    if (ctx === watched) return;
+    watched?.removeEventListener?.('statechange', checkUnlocked);
+    ctx?.addEventListener?.('statechange', checkUnlocked);
+    watched = ctx;
+  };
+  watchContext();
 
   // --- Loading -----------------------------------------------------------------------------------
 
@@ -153,11 +169,11 @@ export function createHowlerBackend(): AudioBackend {
 
   const busAnalysers = new Map<Bus, { node: AnalyserNode; data: Float32Array<ArrayBuffer> }>();
   const tap = (handle: number, voice: Playing) => {
-    if (!analyser || voice.stream || !voice.bus) return;
+    if (!metering || voice.stream || !voice.bus) return;
     const ctxNow = Howler.ctx as AudioContext | undefined;
     if (!ctxNow) return;
     let bus = busAnalysers.get(voice.bus);
-    if (!bus) {
+    if (!bus || bus.node.context !== ctxNow) {
       const node = ctxNow.createAnalyser();
       node.fftSize = 512;
       bus = { node, data: new Float32Array(node.fftSize) };
@@ -292,7 +308,8 @@ export function createHowlerBackend(): AudioBackend {
     meter() {
       const ctxNow = Howler.ctx as AudioContext | undefined;
       if (!ctxNow || !Howler.masterGain) return null;
-      if (!analyser) {
+      metering = true;
+      if (!analyser || analyser.context !== ctxNow) {
         analyser = ctxNow.createAnalyser();
         analyser.fftSize = 1024;
         analyserData = new Float32Array(analyser.fftSize);
@@ -300,7 +317,7 @@ export function createHowlerBackend(): AudioBackend {
       }
       const buses: Partial<Record<Bus, number>> = {};
       for (const [bus, a] of busAnalysers) buses[bus] = peak(a.node, a.data);
-      return { master: analyserData ? peak(analyser, analyserData) : 0, buses };
+      return { master: analyser && analyserData ? peak(analyser, analyserData) : 0, buses };
     },
   } satisfies AudioBackend & { meter(): unknown };
 }

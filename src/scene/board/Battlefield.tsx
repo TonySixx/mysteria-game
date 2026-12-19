@@ -1,7 +1,7 @@
-import { canUnitAttack, canUseHeroPower, isMyTurn } from '../../domain/rules/targets';
 import type { GameSnapshot } from '../../domain/snapshot';
 import { SIDES, type Side } from '../../domain/types';
 import { useMatchState } from '../../match/react/matchContext';
+import { selectHeroPowerUsable, selectHighlights, selectReadyAttackers } from '../../match/selectors';
 import { useSettings } from '../../settings/settingsStore';
 import { rowWithGap } from '../layout/boardLayout';
 import { markOf, ownRowGap, targetView, type TargetView } from './boardView';
@@ -14,6 +14,8 @@ import { DeckPile } from './props/DeckPile';
 import { EndTurnCrystal } from './props/EndTurnCrystal';
 import { Token } from './tokens/Token';
 
+const NONE: readonly string[] = [];
+
 /**
  * The persistent battlefield: both rows of tokens (with the drag gap), heroes, hero powers,
  * secrets, ley-lines and the side props, all derived from the PRESENTED snapshot plus the
@@ -22,12 +24,14 @@ import { Token } from './tokens/Token';
 export function Battlefield() {
   const presented = useMatchState((s) => s.presented);
   const interaction = useMatchState((s) => s.interaction);
-  const locked = useMatchState((s) => s.status.inputLocked);
+  const highlights = useMatchState(selectHighlights);
+  const ready = useMatchState(selectReadyAttackers);
+  const powerUsable = useMatchState(selectHeroPowerUsable);
   const hoveredKey = useBoardUiState((s) => s.hoveredKey);
   const reservedGap = useBoardUiState((s) => s.reservedGap);
   const colorBlind = useSettings((s) => s.colorBlind);
-  const view = targetView(interaction);
-  const myTurn = isMyTurn(presented) && !locked;
+  const view = targetView(highlights, interaction);
+  // Readiness comes from the AUTHORITATIVE snapshot (selectors); glows show while nothing else is held.
   const idleish = interaction.mode === 'idle' || interaction.mode === 'attack';
 
   return (
@@ -40,7 +44,7 @@ export function Battlefield() {
           gap={side === 'self' ? ownRowGap(interaction, reservedGap) : null}
           view={view}
           attackerId={interaction.mode === 'attack' ? interaction.attackerId : null}
-          canAct={myTurn && idleish}
+          ready={idleish ? ready : NONE}
           hoveredKey={hoveredKey}
           colorBlind={colorBlind}
         />
@@ -61,7 +65,7 @@ export function Battlefield() {
             <HeroPowerButton
               side={side}
               hero={player.hero}
-              usable={side === 'self' && myTurn && (interaction.mode === 'idle' || interaction.mode === 'heroPower') && canUseHeroPower(presented)}
+              usable={side === 'self' && powerUsable && (interaction.mode === 'idle' || interaction.mode === 'heroPower')}
               active={side === 'self' && interaction.mode === 'heroPower'}
               hovered={hoveredKey === `heroPower:${side}`}
               colorBlind={colorBlind}
@@ -83,7 +87,7 @@ function SideRow({
   gap,
   view,
   attackerId,
-  canAct,
+  ready,
   hoveredKey,
   colorBlind,
 }: {
@@ -92,7 +96,7 @@ function SideRow({
   gap: number | null;
   view: TargetView;
   attackerId: string | null;
-  canAct: boolean;
+  ready: readonly string[];
   hoveredKey: string | null;
   colorBlind: boolean;
 }) {
@@ -112,7 +116,7 @@ function SideRow({
             z={z}
             mark={markOf(view, key)}
             dimmed={view.aiming && !view.valid.has(key) && unit.instanceId !== attackerId}
-            canAttack={side === 'self' && canAct && canUnitAttack(unit, snapshot)}
+            canAttack={side === 'self' && ready.includes(unit.instanceId)}
             selected={unit.instanceId === attackerId}
             hovered={hoveredKey === `unit:${side}:${unit.instanceId}`}
             colorBlind={colorBlind}
