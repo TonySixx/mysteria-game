@@ -1,9 +1,12 @@
-"""Builds the Arcane Sanctum battlefield (WP-ASSET-BATTLEFIELD): board.glb (lod0) and
-board-lod1.glb, from scratch, deterministically.
+"""Builds the Arcane Sanctum battlefield (WP-ASSET-BATTLEFIELD) from scratch, deterministically:
+board.glb / board-lod1.glb (the play floor and its ley seam) and board-ruins.glb /
+board-ruins-lod1.glb (rim, ruins, crystal spires). Two assets because each asset may use one
+material per slot and both the floor and the ruins are painted `M_Unlit` surfaces.
 
-    "C:/Program Files/Blender Foundation/Blender 5.2/blender.exe" -b --factory-startup \\
-        -P tools/blender/board/make_board.py -- [--out src/assets/models/board] [--samples 64]
-        [--gpu] [--preview out.png] [--no-export]
+    npm run assets:build -- board [--only make_board]
+    "C:/Program Files/Blender Foundation/Blender 5.2/blender.exe" -b --factory-startup --python-exit-code 1 \\
+        -P tools/blender/board/make_board.py -- [--samples 64] [--gpu] [--preview out.png]
+        [--no-export] [--dump dir]
 
 Only STATIC decoration lives here (architecture review A9): the slab pattern, the gold inlay
 border, the central ley seam, sockets for the props/heroes at their fixed positions, rim
@@ -12,27 +15,30 @@ rendered at runtime by WP-BOARD.
 
 Parts (game coordinates, ARCHITECTURE.md §6.1; layout in board_layout.py):
 - `board__floor`   flat floor with the painted flagstone texture (paint_floor.py), `M_Unlit`.
-- `board__rim`     rim blocks, back wall and terrace, crystal plinths, ruined arches and
+- `board-ruins__rim` rim blocks, back wall and terrace, crystal plinths, ruined arches and
                    pillars, rubble, the rocky underside and the platform body. Painted light is
                    baked by Cycles into one atlas (`M_Unlit`); gold bands use `M_Gold`.
-- `board__spires`  the two big teal crystal spires and their small crystals (`M_Crystal_Teal`).
+- `board-ruins__spires` the two big teal crystal spires and their small crystals (`M_Crystal_Teal`).
 - `board__leySelf` / `board__leyOpponent` the ley seam halves and their side cracks (UV0.u = 0
                    at the outer end, flowing toward the centre; side cracks flow away from it).
-- `board__leyGlow` soft additive halo strips along the seam (`M_Glow`, magenta / teal).
-- anchors `anchor__spireLeft`, `anchor__spireRight` (glow sprites), `anchor__seamCentre`.
+- `board__leyGlow` soft additive halo strips along the seam (`M_Glow`; the texture's left
+                   half is magenta, the right half teal; UV0.u picks the half, v the falloff).
+- anchors: board `anchor__seamCentre`; board-ruins `anchor__spireLeft`, `anchor__spireRight`
+  (glow sprites at the spire tips).
 """
 
 from __future__ import annotations
 
-import argparse
 import math
 import os
 import random
 import sys
 import time
 
+sys.dont_write_bytecode = True  # no __pycache__ next to the scripts
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.dirname(HERE))  # tools/blender (the shared _lib)
 
 import bmesh  # noqa: E402
 import bpy  # noqa: E402
@@ -41,26 +47,22 @@ from mathutils import Vector  # noqa: E402
 
 import board_geo as G  # noqa: E402
 import board_layout as L  # noqa: E402
+from _lib import Asset, begin, lod, materials, mesh  # noqa: E402
 from paint_floor import paint_floor  # noqa: E402
 from paint_lib import blur, from_blender_pixels, resize_bilinear, to_blender_pixels  # noqa: E402
 
-SRC_DIR = os.path.join(HERE, "src")
-DEFAULT_OUT = os.path.join(L.REPO, "src", "assets", "models", "board")
+TEX_DIR = os.path.join(HERE, "textures")
 STONE, GOLD, ROCK = 0, 1, 2  # material indices of the rim mesh
 
 
-def parse_args():
-    argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
-    p = argparse.ArgumentParser()
-    p.add_argument("--out", default=DEFAULT_OUT)
+def extra_args(p):
     p.add_argument("--samples", type=int, default=64)
-    p.add_argument("--gpu", action="store_true", help="bake on the GPU (faster, not bit-reproducible)")
+    p.add_argument("--gpu", action="store_true", help="bake on the GPU (faster, NOT bit-reproducible: never for commits)")
     p.add_argument("--preview", default=None, help="also render a preview PNG from the game camera")
     p.add_argument("--no-export", action="store_true")
     p.add_argument("--floor-size", type=int, default=2048)
     p.add_argument("--atlas-size", type=int, default=2048)
     p.add_argument("--dump", default=None, help="write the floor/atlas PNGs to this folder for review")
-    return p.parse_args(argv)
 
 
 # --------------------------------------------------------------------------------------------
@@ -113,10 +115,6 @@ def load_rgb(path):
 # --------------------------------------------------------------------------------------------
 # scene / materials
 # --------------------------------------------------------------------------------------------
-
-
-def reset():
-    bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
 def collection(name):
@@ -208,10 +206,10 @@ def bake_stone_material():
     attr_k.attribute_name = "kind"
     ramp = nodes.new("ShaderNodeValToRGB")
     els = ramp.color_ramp.elements
-    els[0].color = (*hexc("#7377A8"), 1)
-    els[1].color = (*hexc("#8C88B8"), 1)
+    els[0].color = (*hexc("#5A5F94"), 1)
+    els[1].color = (*hexc("#6E6AA0"), 1)
     e = els.new(0.5)
-    e.color = (*hexc("#7D86B4"), 1)
+    e.color = (*hexc("#6269A0"), 1)
     links.new(attr_t.outputs["Fac"], ramp.inputs["Fac"])
     base = mix(nodes, links, "MIX", attr_k.outputs["Fac"], ramp.outputs["Color"], hexc("#4F4878"))
     noise = nodes.new("ShaderNodeTexNoise")
@@ -232,7 +230,7 @@ def bake_stone_material():
     edge.inputs["From Min"].default_value = 0.53
     edge.inputs["From Max"].default_value = 0.62
     edge.inputs["To Min"].default_value = 0.0
-    edge.inputs["To Max"].default_value = 0.25
+    edge.inputs["To Max"].default_value = 0.18
     links.new(geo.outputs["Pointiness"], edge.inputs["Value"])
     worn = mix(nodes, links, "SCREEN", edge.outputs["Result"], mottled, hexc("#D8DCF4"))
     # thin cracks
@@ -270,7 +268,7 @@ def setup_bake_lights():
         world.use_nodes = True
     bg = next(n for n in world.node_tree.nodes if n.type == "BACKGROUND")
     bg.inputs["Color"].default_value = (*hexc("#3A2E7A"), 1)
-    bg.inputs["Strength"].default_value = 1.0
+    bg.inputs["Strength"].default_value = 0.5
 
     def add_light(name, kind, energy, color, loc_game, target_game=(0, 0, 0), size=None, angle=None):
         ld = bpy.data.lights.new(name, kind)
@@ -288,10 +286,10 @@ def setup_bake_lights():
         return ob
 
     # key: soft warm light from above, a little from behind and the left (tops lit, fronts in half shade)
-    add_light("Key", "SUN", 3.4, hexc("#FFF0DA"), (-4.0, 20.0, -7.0), angle=math.radians(14))
+    add_light("Key", "SUN", 4.2, hexc("#FFF0DA"), (-4.0, 20.0, -7.0), angle=math.radians(14))
     # teal fill from the player's side and magenta rim from the opponent's side (style bible §1.3)
-    add_light("FillTeal", "AREA", 2400.0, hexc("#5FD8E8"), (0.0, 7.0, 18.0), size=14.0)
-    add_light("RimMagenta", "AREA", 2000.0, hexc("#E06CD8"), (0.0, 9.0, -18.0), size=14.0)
+    add_light("FillTeal", "AREA", 1300.0, hexc("#5FD8E8"), (0.0, 7.0, 18.0), size=14.0)
+    add_light("RimMagenta", "AREA", 1100.0, hexc("#E06CD8"), (0.0, 9.0, -18.0), size=14.0)
 
 
 def cycles_setup(samples, gpu):
@@ -633,10 +631,12 @@ def split_seam(points):
 
 
 def build_ley(coll):
+    """Seam core strips (one per side colour) and the soft halo (one M_Glow mesh; UV0.u = 0.25
+    samples the magenta half of the glow texture, 0.75 the teal half)."""
     seam = L.seam_path()
     halves = split_seam(seam.points)
     objs = {}
-    for name, side in (("board__leyOpponent", -1), ("board__leySelf", 1)):
+    for name, side in (("leyOpponent", -1), ("leySelf", 1)):
         bm = bmesh.new()
         for half in halves:
             G.merge_into(bm, ribbon(half, L.SEAM_CORE_W / 2, side, 0.008))
@@ -644,14 +644,17 @@ def build_ley(coll):
             going = 1 if br.points[-1][1] > 0 else -1
             if going == side:
                 G.merge_into(bm, ribbon(br.points, br.width / 2, 0, 0.007))
-        objs[name] = G.obj_from_bm(name, bm, coll)
+        objs[name] = G.obj_from_bm(f"board__{name}", bm, coll)
     glow = bmesh.new()
-    for side, idx in ((-1, 0), (1, 1)):
+    for side, u in ((-1, 0.25), (1, 0.75)):
         for half in halves:
             b = ribbon(half, L.SEAM_HALO_W / 2, side, 0.005)
-            G.set_material_index(b, idx)
+            uv = b.loops.layers.uv.active
+            for f in b.faces:
+                for loop in f.loops:
+                    loop[uv].uv = (u, loop[uv].uv[1])
             G.merge_into(glow, b)
-    objs["board__leyGlow"] = G.obj_from_bm("board__leyGlow", glow, coll)
+    objs["leyGlow"] = G.obj_from_bm("board__leyGlow", glow, coll)
     return objs
 
 
@@ -699,71 +702,45 @@ def grade_rim(lin):
 
 
 def glow_strip_image():
-    """Alpha profile across the halo strip (v = 0 at the seam, 1 at the outer edge)."""
-    w, h = 8, 64
+    """M_Glow texture: left half magenta, right half teal; alpha = falloff across the strip
+    (v = 0 at the seam, 1 at the outer edge). Colour × alpha is what the additive card adds."""
+    w, h = 16, 64
     v = (np.arange(h, dtype=np.float32) + 0.5) / h
     a = np.exp(-((v / 0.42) ** 2)) * np.sqrt(np.clip(1 - v, 0, 1))
-    alpha = np.repeat(a[::-1, None], w, axis=1)  # top row = v 1
-    return image_from_array("T_board_leyGlow", np.ones((h, w, 3), np.float32), alpha)
+    alpha = np.repeat(a[::-1, None], w, axis=1)  # numpy row 0 = top of the image = v 1
+    rgb = np.zeros((h, w, 3), np.float32)
+    rgb[:, : w // 2] = np.array([0xE8, 0x3F, 0xCB], np.float32) / 255.0
+    rgb[:, w // 2 :] = np.array([0x2E, 0xE6, 0xD6], np.float32) / 255.0
+    return image_from_array("T_board_leyGlow", rgb, alpha)
 
 
-# --------------------------------------------------------------------------------------------
-# export
-# --------------------------------------------------------------------------------------------
+def slot_material(name, color="#FFFFFF", image=None, alpha_image=False, extras=None):
+    """A pipeline slot material (`M_Unlit.floor`, ...) with an optional base texture; with
+    `alpha_image` the texture's alpha drives the material alpha (M_Glow shape)."""
+    mat = materials.slot(name, color, roughness=1.0, extras=extras)
+    if image is not None:
+        materials.set_base_texture(mat, image)
+        if alpha_image:
+            tex = next(n for n in mat.node_tree.nodes if n.type == "TEX_IMAGE")
+            mat.node_tree.links.new(tex.outputs["Alpha"], principled(mat).inputs["Alpha"])
+            try:
+                mat.surface_render_method = "BLENDED"
+            except (AttributeError, TypeError):
+                pass
+    return mat
 
 
-def export_glb(path, objs):
-    for o in bpy.context.view_layer.objects:
-        o.select_set(o in objs)
-    bpy.context.view_layer.objects.active = next(o for o in objs if o.type == "MESH")
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    bpy.ops.export_scene.gltf(
-        filepath=path,
-        export_format="GLB",
-        use_selection=True,
-        export_apply=True,
-        export_yup=True,
-        export_texcoords=True,
-        export_normals=True,
-        export_materials="EXPORT",
-        export_image_format="WEBP",
-        export_image_quality=88,
-        export_extras=True,
-        export_attributes=False,
-        export_animations=False,
-    )
-    print("exported", path, os.path.getsize(path), "bytes")
-
-
-def tri_count(objs):
-    n = 0
-    for o in objs:
-        if o.type == "MESH":
-            o.data.calc_loop_triangles()
-            n += len(o.data.loop_triangles)
-    return n
-
-
-def make_anchor(name, loc_game, coll):
-    e = bpy.data.objects.new(name, None)
-    e.empty_display_size = 0.2
-    e.location = Vector(L.to_blender(*loc_game))
-    coll.objects.link(e)
-    return e
-
-
-def decimate_copy(obj, ratio, name):
+def duplicate(obj, name):
     c = obj.copy()
     c.data = obj.data.copy()
     c.name = name
-    obj.users_collection[0].objects.link(c)
-    mod = c.modifiers.new("dec", "DECIMATE")
-    mod.decimate_type = "COLLAPSE"
-    mod.ratio = ratio
-    mod.use_collapse_triangulate = True
-    with bpy.context.temp_override(object=c, active_object=c):
-        bpy.ops.object.modifier_apply(modifier=mod.name)
+    bpy.context.scene.collection.objects.link(c)
     return c
+
+
+def gpos(x, y, z):
+    """Game coordinates -> Blender location tuple (anchors)."""
+    return tuple(L.to_blender(x, y, z))
 
 
 # --------------------------------------------------------------------------------------------
@@ -794,15 +771,29 @@ def preview_material_from(mat):
         nt.nodes.remove(n)
     out = nt.nodes.new("ShaderNodeOutputMaterial")
     em = nt.nodes.new("ShaderNodeEmission")
-    nt.links.new(em.outputs[0], out.inputs[0])
-    if img is not None and not mat.name.startswith("M_Glow"):
+    base = mat.name.split(".")[0]
+    if img is not None:
         tex = nt.nodes.new("ShaderNodeTexImage")
         tex.image = img
         nt.links.new(tex.outputs["Color"], em.inputs["Color"])
     else:
         em.inputs["Color"].default_value = principled(mat).inputs["Base Color"].default_value
-        if mat.name.startswith(("M_Crystal", "M_Ley")):
+        if base.startswith(("M_Crystal", "M_Ley")):
             em.inputs["Strength"].default_value = 2.0
+    if base == "M_Glow":  # additive: emission over a transparent surface, scaled by the alpha
+        add = nt.nodes.new("ShaderNodeAddShader")
+        tr = nt.nodes.new("ShaderNodeBsdfTransparent")
+        em.inputs["Strength"].default_value = 0.0
+        strength = nt.nodes.new("ShaderNodeMath")
+        strength.operation = "MULTIPLY"
+        strength.inputs[1].default_value = 1.4
+        nt.links.new(tex.outputs["Alpha"], strength.inputs[0])
+        nt.links.new(strength.outputs[0], em.inputs["Strength"])
+        nt.links.new(em.outputs[0], add.inputs[0])
+        nt.links.new(tr.outputs[0], add.inputs[1])
+        nt.links.new(add.outputs[0], out.inputs[0])
+    else:
+        nt.links.new(em.outputs[0], out.inputs[0])
     return pm
 
 
@@ -839,14 +830,13 @@ def render_preview(path, objs, size=(1672, 941)):
 
 
 def main():
-    args = parse_args()
+    args = begin(__file__, extra_args)
     t0 = time.time()
-    reset()
-    coll = collection("board")
+    coll = collection("build")
     rng = random.Random(20261219)
 
-    detail_path = os.path.join(SRC_DIR, "stone_detail.png")
-    detail = load_rgb(detail_path) if os.path.exists(detail_path) else None
+    detail_path = os.path.join(TEX_DIR, "stone_detail.png")
+    detail = load_rgb(detail_path)
     painted = paint_floor(args.floor_size, detail)
     floor_img = image_from_array("T_board_floor", painted["albedo"])
     print(f"floor painted {painted['width']}x{painted['height']} ({time.time() - t0:.1f}s)")
@@ -868,13 +858,13 @@ def main():
     G.set_attr(body, "kind", 0.7)
     G.set_material_index(body, ROCK)
     G.merge_into(rim_bm, body)
-    rim = G.obj_from_bm("board__rim", rim_bm, coll)
+    rim = G.obj_from_bm("ruins_rim", rim_bm, coll)
 
     spires_bm = bmesh.new()
     crng = random.Random(77)
     for (x, z, h, lx, lz, yaw) in L.CRYSTAL_SPIRES:
         G.merge_into(spires_bm, build_spire_crystals(crng, x, z, h, lx, lz, yaw))
-    spires = G.obj_from_bm("board__spires", spires_bm, coll)
+    spires = G.obj_from_bm("ruins_spires", spires_bm, coll)
     for f in spires.data.polygons:
         f.use_smooth = False
     ley = build_ley(coll)
@@ -888,81 +878,104 @@ def main():
     floor.data.materials.append(new_material("BAKE_Floor", image=floor_img))
     spires.data.materials.append(emissive_material("BAKE_Crystal", hexc("#2EE6D6"), 14.0))
     seam_bake = emissive_material("BAKE_Seam", hexc("#C070E0"), 10.0)
-    for name in ("board__leyOpponent", "board__leySelf"):
+    for name in ("leyOpponent", "leySelf"):
         ley[name].data.materials.append(seam_bake)
-    ley["board__leyGlow"].hide_render = True
+    ley["leyGlow"].hide_render = True
     setup_bake_lights()
     cycles_setup(args.samples, args.gpu)
     lin = bake_atlas(rim, args.atlas_size)
     atlas = grade_rim(lin)
-    atlas_img = image_from_array("T_board_rim", atlas)
-    ley["board__leyGlow"].hide_render = False
+    atlas_img = image_from_array("T_board_ruins", atlas)
+    ley["leyGlow"].hide_render = False
     if args.dump:
         os.makedirs(args.dump, exist_ok=True)
         save_png(os.path.join(args.dump, "board_floor.png"), painted["albedo"])
-        save_png(os.path.join(args.dump, "board_rim_atlas.png"), atlas)
-
-    # ---- export materials (slot names from src/scene/materials/slots.ts) ----
-    m_floor = new_material("M_Unlit", image=floor_img)
-    m_rim = new_material("M_Unlit.001", image=atlas_img)
-    m_gold = new_material("M_Gold", color=hexc("#F2C14E"))
-    m_crystal = new_material("M_Crystal_Teal", color=hexc("#2EE6D6"), extras={"intensity": 1.4})
-    m_ley_o = new_material("M_Ley_Opponent", color=hexc("#E83FCB"), extras={"intensity": 1.6, "speed": 0.6})
-    m_ley_s = new_material("M_Ley_Self", color=hexc("#2EE6D6"), extras={"intensity": 1.6, "speed": 0.6})
-    glow_img = glow_strip_image()
-    m_glow_o = new_material("M_Glow", color=hexc("#E83FCB"), image=glow_img, alpha_blend=True, extras={"intensity": 0.55})
-    m_glow_s = new_material("M_Glow.001", color=hexc("#2EE6D6"), image=glow_img, alpha_blend=True, extras={"intensity": 0.55})
-
-    def assign(obj, mats):
-        obj.data.materials.clear()
-        for m in mats:
-            obj.data.materials.append(m)
-
-    assign(floor, [m_floor])
-    assign(rim, [m_rim, m_gold, m_rim])
-    assign(spires, [m_crystal])
-    assign(ley["board__leyOpponent"], [m_ley_o])
-    assign(ley["board__leySelf"], [m_ley_s])
-    assign(ley["board__leyGlow"], [m_glow_o, m_glow_s])
+        save_png(os.path.join(args.dump, "board_ruins_atlas.png"), atlas)
+    # rock faces share the stone atlas: one primitive for the painted surface
+    for p in rim.data.polygons:
+        if p.material_index == ROCK:
+            p.material_index = STONE
     for a in ("tint", "kind"):
         if a in rim.data.attributes:
             rim.data.attributes.remove(rim.data.attributes[a])
 
-    anchors = [
-        make_anchor("anchor__spireLeft", (L.CRYSTAL_SPIRES[0][0], 2.6, L.CRYSTAL_SPIRES[0][1]), coll),
-        make_anchor("anchor__spireRight", (L.CRYSTAL_SPIRES[1][0], 2.5, L.CRYSTAL_SPIRES[1][1]), coll),
-        make_anchor("anchor__seamCentre", (0.0, 0.0, 0.0), coll),
-    ]
-    lod0 = [floor, rim, spires, *ley.values()]
-    print("lod0 triangles:", tri_count(lod0), {o.name: tri_count([o]) for o in lod0})
+    # ---- export materials (slots from src/scene/materials/slots.ts) ----
+    glow_img = glow_strip_image()
+    m_floor = slot_material("M_Unlit.floor", image=floor_img)
+    m_ruins = slot_material("M_Unlit.ruins", image=atlas_img)
+    m_gold = slot_material("M_Gold", "#F2C14E", extras={"shine": 0.6})
+    m_crystal = slot_material("M_Crystal_Teal", "#2EE6D6", extras={"intensity": 1.4, "pulse": 0.25})
+    m_ley_o = slot_material("M_Ley_Opponent", "#E83FCB", extras={"intensity": 1.6, "speed": 0.6})
+    m_ley_s = slot_material("M_Ley_Self", "#2EE6D6", extras={"intensity": 1.6, "speed": 0.6})
+    m_glow = slot_material("M_Glow", "#FFFFFF", image=glow_img, alpha_image=True, extras={"intensity": 0.55, "pulse": 0.3})
 
-    if not args.no_export:
-        export_glb(os.path.join(args.out, "board.glb"), lod0 + anchors)
-        floor1_img = image_from_array("T_board_floor_lod1", resize_bilinear(painted["albedo"], painted["height"] // 2, painted["width"] // 2))
-        atlas1_img = image_from_array("T_board_rim_lod1", resize_bilinear(atlas, args.atlas_size // 2, args.atlas_size // 2))
-        rim1 = decimate_copy(rim, 0.3, "board__rim.lod1")
-        floor1 = floor.copy()
-        floor1.data = floor.data.copy()
-        coll.objects.link(floor1)
-        assign(floor1, [new_material("M_Unlit.002", image=floor1_img)])
-        m_rim1 = new_material("M_Unlit.003", image=atlas1_img)
-        assign(rim1, [m_rim1, m_gold, m_rim1])
-        floor.name, rim.name = "board__floor.lod0", "board__rim.lod0"
-        floor1.name, rim1.name = "board__floor", "board__rim"
-        lod1 = [floor1, rim1, spires, *ley.values()]
-        print("lod1 triangles:", tri_count(lod1))
-        export_glb(os.path.join(args.out, "board-lod1.glb"), lod1 + anchors)
-        floor1.name, rim1.name = "board__floor.lod1", "board__rim.lod1"
-        floor.name, rim.name = "board__floor", "board__rim"
+    def set_mats(obj, mats):
+        obj.data.materials.clear()
+        for m in mats:
+            obj.data.materials.append(m)
+
+    set_mats(floor, [m_floor])
+    set_mats(rim, [m_ruins, m_gold])
+    set_mats(spires, [m_crystal])
+    set_mats(ley["leyOpponent"], [m_ley_o])
+    set_mats(ley["leySelf"], [m_ley_s])
+    set_mats(ley["leyGlow"], [m_glow])
+    spire_tips = [gpos(s[0], 1.0 + s[2] * 0.75, s[1]) for s in L.CRYSTAL_SPIRES]
 
     if args.preview:
         pv = {}
-        for o in lod0:
+        objs = [floor, rim, spires, *ley.values()]
+        saved = {o.name: list(o.data.materials) for o in objs}
+        for o in objs:
             for i, m in enumerate(o.data.materials):
                 if m.name not in pv:
                     pv[m.name] = preview_material_from(m)
                 o.data.materials[i] = pv[m.name]
-        render_preview(args.preview, lod0)
+        render_preview(args.preview, objs)
+        for o in objs:
+            set_mats(o, saved[o.name])
+
+    if args.no_export:
+        print(f"done (no export) in {time.time() - t0:.1f}s")
+        return
+
+    # ---- lod1 copies: same node names, half-size textures, decimated ruins ----
+    floor1_img = image_from_array("T_board_floor_lod1", resize_bilinear(painted["albedo"], painted["height"] // 2, painted["width"] // 2))
+    atlas1_img = image_from_array("T_board_ruins_lod1", resize_bilinear(atlas, args.atlas_size // 2, args.atlas_size // 2))
+    floor1 = duplicate(floor, "floor.lod1")
+    set_mats(floor1, [slot_material("M_Unlit.floorLod1", image=floor1_img)])
+    ley1 = {k: duplicate(o, f"{k}.lod1") for k, o in ley.items()}
+    rim1 = lod.decimate(duplicate(rim, "rim.lod1"), 0.3)
+    set_mats(rim1, [slot_material("M_Unlit.ruinsLod1", image=atlas1_img), m_gold])
+    spires1 = duplicate(spires, "spires.lod1")
+
+    board = Asset("board", category="board")
+    board.add("floor", floor)
+    for k in ("leyOpponent", "leySelf", "leyGlow"):
+        board.add(k, ley[k])
+    board.anchor("seamCentre", gpos(0.0, 0.0, 0.0))
+    board.export(args, image_format="WEBP")
+
+    board1 = Asset("board-lod1", category="board-lod1")
+    board1.add("floor", floor1)
+    for k in ("leyOpponent", "leySelf", "leyGlow"):
+        board1.add(k, ley1[k])
+    board1.anchor("seamCentre", gpos(0.0, 0.0, 0.0))
+    board1.export(args, image_format="WEBP")
+
+    ruins = Asset("board-ruins", category="env-piece")
+    ruins.add("rim", rim)
+    ruins.add("spires", spires)
+    ruins.anchor("spireLeft", spire_tips[0])
+    ruins.anchor("spireRight", spire_tips[1])
+    ruins.export(args, image_format="WEBP")
+
+    ruins1 = Asset("board-ruins-lod1", category="env-piece")
+    ruins1.add("rim", rim1)
+    ruins1.add("spires", spires1)
+    ruins1.anchor("spireLeft", spire_tips[0])
+    ruins1.anchor("spireRight", spire_tips[1])
+    ruins1.export(args, image_format="WEBP")
     print(f"done in {time.time() - t0:.1f}s")
 
 

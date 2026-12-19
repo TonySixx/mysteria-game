@@ -35,7 +35,7 @@ STONE_B = hex_rgb("#9690C0")  # violet moonstone
 STONE_C = hex_rgb("#8A97C0")  # cool moonstone
 BAND_A = hex_rgb("#7C7FAE")  # border curb stones, a touch darker
 BAND_B = hex_rgb("#8580B0")
-JOINT = hex_rgb("#3B3A6A")
+JOINT = hex_rgb("#4A4878")
 CRACK = hex_rgb("#4E4C80")
 GOLD_DARK = hex_rgb("#8A5A1C")
 GOLD_MID = hex_rgb("#E8B54A")
@@ -419,7 +419,7 @@ def paint_floor(width: int = 2048, detail: np.ndarray | None = None, seed: int =
     gl = np.sqrt(gx * gx + gy * gy) + 1e-6
     nx, nz = -gx / gl, -gy / gl  # bevel faces outward, toward the joint
     lit = nx * LIGHT_DIR[0] + nz * LIGHT_DIR[1]
-    jw = 0.021
+    jw = 0.016
     bev = 0.07
     bevel_prof = 1 - smoothstep(jw, jw + bev, edge_n)
     col = col * (1 + (lit * bevel_prof * 0.30)[..., None])
