@@ -47,7 +47,7 @@ from mathutils import Vector  # noqa: E402
 
 import board_geo as G  # noqa: E402
 import board_layout as L  # noqa: E402
-from _lib import Asset, begin, lod, materials, mesh  # noqa: E402
+from _lib import Asset, begin, colors, lod, materials, mesh  # noqa: E402
 from paint_floor import paint_floor  # noqa: E402
 from paint_lib import blur, from_blender_pixels, resize_bilinear, to_blender_pixels  # noqa: E402
 
@@ -206,12 +206,26 @@ def bake_stone_material():
     attr_k.attribute_name = "kind"
     ramp = nodes.new("ShaderNodeValToRGB")
     els = ramp.color_ramp.elements
-    els[0].color = (*hexc("#464C98"), 1)
-    els[1].color = (*hexc("#5A56A2"), 1)
+    els[0].color = (*hexc("#3F45A6"), 1)
+    els[1].color = (*hexc("#5550AE"), 1)
     e = els.new(0.5)
-    e.color = (*hexc("#4E56A0"), 1)
+    e.color = (*hexc("#4850AC"), 1)
     links.new(attr_t.outputs["Fac"], ramp.inputs["Fac"])
-    base = mix(nodes, links, "MIX", attr_k.outputs["Fac"], ramp.outputs["Color"], hexc("#4F4878"))
+    base = mix(nodes, links, "MIX", attr_k.outputs["Fac"], ramp.outputs["Color"], hexc("#463E82"))
+    # deeper stone sinks into violet shade toward the void (reads as depth below the rim)
+    pos = nodes.new("ShaderNodeNewGeometry")
+    sep = nodes.new("ShaderNodeSeparateXYZ")
+    links.new(pos.outputs["Position"], sep.inputs["Vector"])
+    depth = nodes.new("ShaderNodeMapRange")
+    depth.inputs["From Min"].default_value = -2.0
+    depth.inputs["From Max"].default_value = 0.1
+    depth.inputs["To Min"].default_value = 0.38
+    depth.inputs["To Max"].default_value = 1.0
+    links.new(sep.outputs["Z"], depth.inputs["Value"])
+    comb0 = nodes.new("ShaderNodeCombineColor")
+    for i in range(3):
+        links.new(depth.outputs["Result"], comb0.inputs[i])
+    base = mix(nodes, links, "MULTIPLY", 1.0, base, comb0.outputs["Color"])
     noise = nodes.new("ShaderNodeTexNoise")
     noise.inputs["Scale"].default_value = 2.4
     noise.inputs["Detail"].default_value = 4.0
@@ -396,7 +410,7 @@ def build_rim(rng: random.Random):
     poly = L.floor_outline()
     spires = [(s[0], s[1]) for s in L.CRYSTAL_SPIRES]
     for (px, pz), (nx, nz), (tx, tz), seglen in G.outward_samples(poly, 1.35):
-        if any(math.hypot(px - sx, pz - sz) < 1.55 for sx, sz in spires):
+        if any(math.hypot(px - sx, pz - sz) < 1.2 for sx, sz in spires):
             continue
         back = pz < L.FLOOR_BACK + 0.4
         front = pz > L.FLOOR_FRONT - 0.4
@@ -411,7 +425,8 @@ def build_rim(rng: random.Random):
             top = rng.uniform(0.03, 0.12)
         else:
             top = rng.uniform(0.08, 0.3)
-        bottom = -1.4 if front else -0.95
+        corner = front and abs(px) > 3.6
+        bottom = -0.75 if corner else -1.4 if front else -0.95
         fallen = r > 0.93
         if fallen:
             top -= 0.25
@@ -423,7 +438,7 @@ def build_rim(rng: random.Random):
         bm = G.chunky_block(rng, (length, height, depth), bevel=0.045, segments=1, chips=rng.randint(0, 2))
         m = G.game_matrix((cx, bottom + height / 2, cz), (0.0, yaw, 0.0)) @ G.game_matrix((0, 0, 0), (lean, 0.0, 0.0))
         piece(dst, bm, m, rng.random())
-        if front and rng.random() < 0.85:
+        if front and abs(px) < 3.2 and rng.random() < 0.85:
             l2 = seglen * rng.uniform(0.7, 1.1)
             h2 = rng.uniform(0.7, 1.0)
             d2 = rng.uniform(0.7, 1.0)
@@ -447,19 +462,23 @@ def build_rim(rng: random.Random):
     return dst
 
 
+PLINTH_TOP = 0.5
+
+
 def build_plinth(dst, rng, x, z):
-    """Octagonal crystal plinth with gold bands and a crown of broken stones."""
-    for (r, y0, h, rot) in ((1.05, -1.2, 1.85, 0.0), (0.88, 0.62, 0.36, 0.2)):
+    """Low octagonal crystal plinth with gold bands and a crown of broken stones; its top sits at
+    PLINTH_TOP so the whole crystal stays in view at the top of the 16:9 frame (reference)."""
+    for (r, y0, h, rot) in ((0.82, -1.2, 1.45, 0.0), (0.7, 0.25, PLINTH_TOP - 0.25, 0.2)):
         bm = G.prism(8, r, h, top_radius=r * 0.97, y0=y0, rot=rot)
-        bmesh.ops.bevel(bm, geom=list(bm.edges), offset=0.05, segments=2, affect="EDGES", clamp_overlap=True)
+        bmesh.ops.bevel(bm, geom=list(bm.edges), offset=0.04, segments=1, affect="EDGES", clamp_overlap=True)
         piece(dst, bm, G.game_matrix((x, 0.0, z)), rng.random())
-    piece(dst, G.prism(8, 1.07, 0.09, y0=0.5, rot=0.0), G.game_matrix((x, 0.0, z)), 0.5, mat_index=GOLD)
-    piece(dst, G.prism(8, 0.9, 0.06, y0=0.95, rot=0.2), G.game_matrix((x, 0.0, z)), 0.5, mat_index=GOLD)
-    for k in range(7):
-        a = k * 2 * math.pi / 7 + rng.uniform(-0.2, 0.2)
-        h = rng.uniform(0.35, 0.7)
-        bm = G.chunky_block(rng, (rng.uniform(0.38, 0.55), h, rng.uniform(0.3, 0.45)), bevel=0.05, segments=1, chips=1)
-        m = G.game_matrix((x + math.cos(a) * 0.72, 0.98 + h / 2 - 0.08, z + math.sin(a) * 0.72), (0.0, -a, 0.0)) @ G.game_matrix(
+    piece(dst, G.prism(8, 0.84, 0.08, y0=0.1, rot=0.0), G.game_matrix((x, 0.0, z)), 0.5, mat_index=GOLD)
+    piece(dst, G.prism(8, 0.72, 0.05, y0=PLINTH_TOP - 0.06, rot=0.2), G.game_matrix((x, 0.0, z)), 0.5, mat_index=GOLD)
+    for k in range(6):
+        a = k * 2 * math.pi / 6 + rng.uniform(-0.2, 0.2)
+        h = rng.uniform(0.22, 0.45)
+        bm = G.chunky_block(rng, (rng.uniform(0.3, 0.42), h, rng.uniform(0.24, 0.34)), bevel=0.04, segments=1, chips=1)
+        m = G.game_matrix((x + math.cos(a) * 0.56, PLINTH_TOP + h / 2 - 0.06, z + math.sin(a) * 0.56), (0.0, -a, 0.0)) @ G.game_matrix(
             (0, 0, 0), (0.0, 0.0, rng.uniform(0.05, 0.25))
         )
         piece(dst, bm, m, rng.random())
@@ -468,14 +487,14 @@ def build_plinth(dst, rng, x, z):
 def build_spire_crystals(rng, x, z, height, lean_x, lean_z, yaw):
     out = bmesh.new()
     main = G.crystal(rng, height, 0.34, sides=6)
-    G.transform_bm(main, G.game_matrix((x, 1.0, z), (-lean_z, yaw, lean_x)))
+    G.transform_bm(main, G.game_matrix((x, PLINTH_TOP - 0.05, z), (-lean_z, yaw, lean_x)))
     G.merge_into(out, main)
     for k in range(4):
         a = yaw + k * 2 * math.pi / 4 + rng.uniform(-0.4, 0.4)
         h = rng.uniform(0.7, 1.5) * (1.25 if k == 0 else 1.0)
         c = G.crystal(rng, h, rng.uniform(0.15, 0.24), sides=5)
         tilt = rng.uniform(0.35, 0.6)
-        G.transform_bm(c, G.game_matrix((x + math.cos(a) * 0.42, 0.98, z + math.sin(a) * 0.42), (math.sin(a) * tilt, rng.uniform(0, 6), -math.cos(a) * tilt)))
+        G.transform_bm(c, G.game_matrix((x + math.cos(a) * 0.36, PLINTH_TOP - 0.04, z + math.sin(a) * 0.36), (math.sin(a) * tilt, rng.uniform(0, 6), -math.cos(a) * tilt)))
         G.merge_into(out, c)
     return out
 
@@ -570,14 +589,14 @@ def build_rubble(dst, rng):
         m = G.game_matrix((px + nx * off, y + s / 2, pz + nz * off), (rng.uniform(-0.4, 0.4), rng.uniform(0, 6), rng.uniform(-0.4, 0.4)))
         piece(dst, bm, m, rng.random())
     for sx in (-1, 1):
-        for k in range(3):
-            w = rng.uniform(1.0, 1.6)
-            h = rng.uniform(0.9, 1.5)
-            d = rng.uniform(0.8, 1.2)
-            bm = G.chunky_block(rng, (w, h, d), bevel=0.08, segments=2, chips=2)
-            cx = sx * (abs(L.FLOOR_LEFT if sx < 0 else L.FLOOR_RIGHT) + 0.6 + k * 0.55 + rng.uniform(-0.2, 0.2))
-            cz = L.FLOOR_FRONT - 1.6 + k * 0.95
-            m = G.game_matrix((cx, -0.75 - k * 0.45, cz), (rng.uniform(-0.25, 0.25), rng.uniform(-0.5, 0.5), sx * rng.uniform(0.1, 0.35)))
+        for k in range(2):
+            w = rng.uniform(0.8, 1.2)
+            h = rng.uniform(0.6, 0.9)
+            d = rng.uniform(0.6, 0.9)
+            bm = G.chunky_block(rng, (w, h, d), bevel=0.06, segments=1, chips=2)
+            cx = sx * (abs(L.FLOOR_LEFT if sx < 0 else L.FLOOR_RIGHT) + 0.9 + k * 0.8 + rng.uniform(-0.2, 0.2))
+            cz = L.FLOOR_FRONT - 2.0 + k * 1.1
+            m = G.game_matrix((cx, -1.3 - k * 0.9, cz), (rng.uniform(-0.25, 0.25), rng.uniform(-0.5, 0.5), sx * rng.uniform(0.1, 0.35)))
             piece(dst, bm, m, rng.random())
 
 
@@ -658,6 +677,26 @@ def build_ley(coll):
     return objs
 
 
+def cull_hidden_faces(bm, max_down=-0.66):
+    """Deletes faces the match camera can never see: anything facing down more steeply than
+    `max_down` (Blender normal.z) is hidden from every camera above the table (landscape tilt
+    50°, portrait 64°). Saves triangles and atlas space."""
+    bm.normal_update()
+    dead = [f for f in bm.faces if f.normal.z < max_down]
+    bmesh.ops.delete(bm, geom=dead, context="FACES")
+
+
+def paint_cliffs(obj):
+    """COLOR_0 of the rock under the platform: lit crowns, deep violet toward the void."""
+    colors.paint(obj, lambda co, n, p: _cliff_color(co.z, n.z))
+
+
+def _cliff_color(z, nz):
+    t = max(0.0, min(1.0, (z + 3.2) / 3.0))
+    k = 0.35 + 0.55 * t + 0.25 * max(0.0, nz)
+    return (min(1.0, k * 0.95), min(1.0, k * 0.92), min(1.0, k * 1.05), 1.0)
+
+
 # --------------------------------------------------------------------------------------------
 # bake
 # --------------------------------------------------------------------------------------------
@@ -695,7 +734,7 @@ def bake_atlas(obj, size):
 
 def grade_rim(lin):
     """Linear bake → painted sRGB: light denoise, gentle shoulder (lit tops stay below bloom)."""
-    lin = blur(lin, 0.8)
+    lin = blur(lin, 0.45)
     x = lin * 1.05
     x = x / (1.0 + x * 0.55)
     return np.clip(linear_to_srgb(x), 0, 1)
@@ -851,22 +890,25 @@ def main():
 
     floor = build_floor(coll)
     rim_bm = build_rim(rng)
+    cliff_bm = bmesh.new()  # rock under/around the platform: vertex-coloured M_Rock, not baked
     for (x, z, *_r) in L.CRYSTAL_SPIRES:
         build_plinth(rim_bm, rng, x, z)
     for (x, z, w, h, yaw, broken) in L.ARCHES:
         build_arch(rim_bm, rng, x, z, w, h, yaw, broken)
     for (x, z, h, broken) in L.PILLARS:
         base = G.rock(rng, 1.0, squash=(1.2, 1.1, 1.0), detail=1)
-        piece(rim_bm, base, G.game_matrix((x, -0.7, z), (0.0, rng.uniform(0, 6), 0.0)), 0.3, kind=1.0, mat_index=ROCK)
+        piece(cliff_bm, base, G.game_matrix((x, -0.7, z), (0.0, rng.uniform(0, 6), 0.0)), 0.3, kind=1.0, mat_index=0)
         build_column(rim_bm, rng, x, z, h, broken=broken, base_y=0.05, capital=not broken)
     build_rubble(rim_bm, rng)
-    build_underside(rim_bm, rng)
+    build_underside(cliff_bm, rng)
     body = build_body()
     G.set_attr(body, "tint", 0.2)
     G.set_attr(body, "kind", 0.7)
-    G.set_material_index(body, ROCK)
-    G.merge_into(rim_bm, body)
+    G.merge_into(cliff_bm, body)
+    G.set_material_index(cliff_bm, 0)
+    cull_hidden_faces(rim_bm)
     rim = G.obj_from_bm("ruins_rim", rim_bm, coll)
+    cliffs = G.obj_from_bm("ruins_cliffs", cliff_bm, coll)
 
     spires_bm = bmesh.new()
     crng = random.Random(77)
@@ -884,7 +926,8 @@ def main():
     for m in (stone_bake, gold_bake, stone_bake):
         rim.data.materials.append(m)
     floor.data.materials.append(new_material("BAKE_Floor", image=floor_img))
-    spires.data.materials.append(emissive_material("BAKE_Crystal", hexc("#2EE6D6"), 14.0))
+    spires.data.materials.append(emissive_material("BAKE_Crystal", hexc("#2EE6D6"), 3.0))
+    cliffs.data.materials.append(new_material("BAKE_Cliff", color=hexc("#3A3468")))
     seam_bake = emissive_material("BAKE_Seam", hexc("#C070E0"), 10.0)
     for name in ("leyOpponent", "leySelf"):
         ley[name].data.materials.append(seam_bake)
@@ -913,8 +956,8 @@ def main():
     m_ruins = slot_material("M_Unlit.ruins", image=atlas_img)
     m_gold = slot_material("M_Gold", "#F2C14E", extras={"shine": 0.6})
     m_crystal = slot_material("M_Crystal_Teal", "#2EE6D6", extras={"intensity": 1.4, "pulse": 0.25})
-    m_ley_o = slot_material("M_Ley_Opponent", "#E83FCB", extras={"intensity": 1.6, "speed": 0.6})
-    m_ley_s = slot_material("M_Ley_Self", "#2EE6D6", extras={"intensity": 1.6, "speed": 0.6})
+    m_ley_o = slot_material("M_Ley_Opponent", "#E83FCB", extras={"intensity": 0.8, "speed": 0.6})
+    m_ley_s = slot_material("M_Ley_Self", "#2EE6D6", extras={"intensity": 0.8, "speed": 0.6})
     m_glow = slot_material("M_Glow", "#FFFFFF", image=glow_img, alpha_image=True, extras={"intensity": 0.4, "pulse": 0.3})
 
     def set_mats(obj, mats):
@@ -925,14 +968,17 @@ def main():
     set_mats(floor, [m_floor])
     set_mats(rim, [m_ruins, m_gold])
     set_mats(spires, [m_crystal])
+    m_rock = slot_material("M_Rock", "#4C4684")
+    set_mats(cliffs, [m_rock])
+    paint_cliffs(cliffs)
     set_mats(ley["leyOpponent"], [m_ley_o])
     set_mats(ley["leySelf"], [m_ley_s])
     set_mats(ley["leyGlow"], [m_glow])
-    spire_tips = [gpos(s[0], 1.0 + s[2] * 0.75, s[1]) for s in L.CRYSTAL_SPIRES]
+    spire_tips = [gpos(s[0], PLINTH_TOP + s[2] * 0.55, s[1]) for s in L.CRYSTAL_SPIRES]
 
     if args.preview:
         pv = {}
-        objs = [floor, rim, spires, *ley.values()]
+        objs = [floor, rim, spires, cliffs, *ley.values()]
         saved = {o.name: list(o.data.materials) for o in objs}
         for o in objs:
             for i, m in enumerate(o.data.materials):
@@ -956,6 +1002,7 @@ def main():
     rim1 = lod.decimate(duplicate(rim, "rim.lod1"), 0.3)
     set_mats(rim1, [slot_material("M_Unlit.ruinsLod1", image=atlas1_img), m_gold])
     spires1 = duplicate(spires, "spires.lod1")
+    cliffs1 = lod.decimate(duplicate(cliffs, "cliffs.lod1"), 0.5)
 
     board = Asset("board", category="board")
     board.add("floor", floor)
@@ -974,6 +1021,7 @@ def main():
     ruins = Asset("board-ruins", category="env-piece")
     ruins.add("rim", rim)
     ruins.add("spires", spires)
+    ruins.add("cliffs", cliffs)
     ruins.anchor("spireLeft", spire_tips[0])
     ruins.anchor("spireRight", spire_tips[1])
     ruins.export(args, image_format="WEBP")
@@ -981,6 +1029,7 @@ def main():
     ruins1 = Asset("board-ruins-lod1", category="env-piece")
     ruins1.add("rim", rim1)
     ruins1.add("spires", spires1)
+    ruins1.add("cliffs", cliffs1)
     ruins1.anchor("spireLeft", spire_tips[0])
     ruins1.anchor("spireRight", spire_tips[1])
     ruins1.export(args, image_format="WEBP")

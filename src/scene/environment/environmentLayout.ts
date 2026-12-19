@@ -49,6 +49,18 @@ export const CRYSTAL_VARIANTS = 3;
  * back ruins, never over the play floor. The first entries are the most visible ones, so a
  * lower tier keeps the composition and only drops the extras.
  */
+/**
+ * Framed shards first: the void the 16:9 match camera shows past the platform's front corners
+ * and beside it, where the reference composition floats broken rock and a violet crystal.
+ */
+const FRAMED: readonly { kind: ShardKind; variant: number; position: [number, number, number]; scale: number }[] = [
+  { kind: 'rock', variant: 1, position: [-floorSide + 0.3, -3.4, floorDepth - 0.2], scale: 1.5 },
+  { kind: 'crystal', variant: 2, position: [-floorSide + 1.9, -2.6, floorDepth + 0.6], scale: 0.85 },
+  { kind: 'rock', variant: 3, position: [floorSide + 2.3, -3.3, floorDepth + 0.1], scale: 1.4 },
+  { kind: 'rock', variant: 0, position: [-floorSide - 1.3, -2.4, 0.2], scale: 1.2 },
+  { kind: 'crystal', variant: 1, position: [floorSide + 1.4, -2.2, floorDepth + 0.9], scale: 0.7 },
+];
+
 export function shardPlacements(count: number, seed = 0x5eed): ShardPlacement[] {
   const rng = createRng(seed);
   const cx = (PLATFORM.left + PLATFORM.right) / 2;
@@ -57,6 +69,19 @@ export function shardPlacements(count: number, seed = 0x5eed): ShardPlacement[] 
   const rz = (PLATFORM.front - PLATFORM.back) / 2;
   const out: ShardPlacement[] = [];
   for (let i = 0; i < count; i++) {
+    const framed = FRAMED[i];
+    if (framed) {
+      out.push({
+        ...framed,
+        position: [...framed.position],
+        rotation: [rng.range(-0.5, 0.5), rng.range(0, Math.PI * 2), rng.range(-0.5, 0.5)],
+        bob: rng.range(0.08, 0.16),
+        bobSpeed: rng.range(0.35, 0.6),
+        spin: rng.range(-0.08, 0.08),
+        phase: rng.range(0, Math.PI * 2),
+      });
+      continue;
+    }
     // golden-angle spread around the ellipse, alternating near/far rings
     const a = i * 2.399963 + rng.range(-0.25, 0.25);
     const ring = i % 3 === 0 ? rng.range(1.12, 1.3) : rng.range(1.32, 1.85);

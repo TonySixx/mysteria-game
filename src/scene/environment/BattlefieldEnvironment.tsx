@@ -2,17 +2,18 @@ import { useFrame } from '@react-three/fiber';
 import { Suspense, useEffect, useMemo, useRef } from 'react';
 import { AdditiveBlending, Color, SpriteMaterial, Vector3, type Sprite } from 'three';
 import { useQuality } from '../../quality/qualityStore';
+import { prefersReducedMotion, useSettings } from '../../settings/settingsStore';
 import { BOARD_MODELS } from '../assets/sets/board';
 import { useModel } from '../assets/useModel';
 import { AmbientMotes } from './AmbientMotes';
-import { applyEnvironmentMaterials, createEnvironmentClock, type EnvironmentClock } from './environmentMaterials';
+import { createEnvironmentClock, type EnvironmentClock } from './environmentClock';
 import { MOTE_COUNTS, SHARD_COUNTS, WISP_COUNTS } from './environmentLayout';
 import { getGlowSprite } from './environmentTextures';
 import { FloatingShards } from './FloatingShards';
 import { VoidBackdrop } from './VoidBackdrop';
 
 export interface BattlefieldEnvironmentProps {
-  /** Calm everything that moves (settings → reduced motion). */
+  /** Calm everything that moves. Default: the player's reduced-motion setting. */
   reducedMotion?: boolean;
 }
 
@@ -21,15 +22,21 @@ export interface BattlefieldEnvironmentProps {
  * with its ruins, crystal spires and ley seam, floating shards and ambient motes. Static
  * decoration only: rune circles under units and hero→unit ley links belong to WP-BOARD.
  *
+ * Materials are WP-RENDER's slot materials (`useModel`): baked stone as `M_Unlit`, gold inlay
+ * `M_Gold`, rock `M_Rock` (COLOR_0), crystals `M_Crystal_*`, the seam `M_Ley_*` + `M_Glow`. No
+ * lights of its own: the stage lighting comes from the match scene.
+ *
  * Quality: `environmentLod` picks lod0/lod1 models; `ambientFx` (off on low) enables motes and
- * shard motion; low also gets fewer shards and wisps. Mount it once inside the match scene
- * instead of the placeholder table; it suspends while its GLBs load (own Suspense boundaries).
+ * shard motion; low also gets fewer shards and wisps. Mounted by WP-BOARD's MatchScene (lazy,
+ * at world origin, under the match lights); it has its own Suspense boundaries per GLB.
  */
-export function BattlefieldEnvironment({ reducedMotion = false }: BattlefieldEnvironmentProps) {
+export function BattlefieldEnvironment({ reducedMotion }: BattlefieldEnvironmentProps) {
+  const reducedSetting = useSettings((s) => s.reducedMotion);
+  const calm = reducedMotion ?? prefersReducedMotion(reducedSetting);
   const tier = useQuality((s) => s.tier);
   const settings = useQuality((s) => s.settings);
   const clock = useMemo(() => createEnvironmentClock(), []);
-  const animate = !reducedMotion;
+  const animate = !calm;
   const ambient = animate && settings.ambientFx;
 
   useFrame((_, dt) => {
@@ -48,29 +55,25 @@ export function BattlefieldEnvironment({ reducedMotion = false }: BattlefieldEnv
         <EnvironmentModel id={BOARD_MODELS.ruins[settings.environmentLod]} clock={clock} glows />
       </Suspense>
       <Suspense fallback={null}>
-        <FloatingShards count={SHARD_COUNTS[tier]} clock={clock} animate={ambient} />
+        <FloatingShards count={SHARD_COUNTS[tier]} animate={ambient} />
       </Suspense>
       {ambient && MOTE_COUNTS[tier] > 0 && <AmbientMotes count={MOTE_COUNTS[tier]} />}
     </group>
   );
 }
 
-/** One environment GLB with its runtime materials (a clone: the cached GLTF stays untouched). */
+/** One environment GLB with its slot materials (useModel: this use's own prepared copy). */
 function EnvironmentModel({ id, clock, glows = false }: { id: string; clock: EnvironmentClock; glows?: boolean }) {
-  const gltf = useModel(id);
-  const { root, dispose, anchors } = useMemo(() => {
-    const r = gltf.scene.clone(true);
-    const found: Vector3[] = [];
-    r.updateMatrixWorld(true);
-    r.traverse((o) => {
-      if (o.name.startsWith('anchor__spire')) found.push(o.getWorldPosition(new Vector3()));
-    });
-    return { root: r, dispose: applyEnvironmentMaterials(r, clock), anchors: found };
-  }, [gltf, clock]);
-  useEffect(() => dispose, [dispose]);
+  const model = useModel(id, { outlines: false });
+  const anchors = useMemo(() => {
+    model.scene.updateMatrixWorld(true);
+    return Object.entries(model.anchors)
+      .filter(([name]) => name.startsWith('spire'))
+      .map(([, node]) => node.getWorldPosition(new Vector3()));
+  }, [model]);
   return (
     <>
-      <primitive object={root} />
+      <primitive object={model.scene} />
       {glows && anchors.map((p, i) => <SpireGlow key={i} position={p} clock={clock} phase={i * 1.9} />)}
     </>
   );

@@ -1,7 +1,7 @@
-import { AdditiveBlending, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, ShaderMaterial, Texture } from 'three';
 import { describe, expect, it } from 'vitest';
 import { BOARD } from '../layout/dimensions';
-import { applyEnvironmentMaterials, createEnvironmentClock, environmentMaterial, slotOf } from './environmentMaterials';
+import { slotOf } from '../materials/slots';
+import { createEnvironmentClock } from './environmentClock';
 import { PLATFORM, SHARD_COUNTS, shardPlacements, wispPlacements } from './environmentLayout';
 
 describe('environment layout', () => {
@@ -34,46 +34,18 @@ describe('environment layout', () => {
   });
 });
 
-describe('environment materials', () => {
-  it('strips variant and duplicate suffixes from slot names', () => {
-    expect(slotOf('M_Unlit.floor')).toBe('M_Unlit');
-    expect(slotOf('M_Stone.001')).toBe('M_Stone');
-    expect(slotOf('M_Glow')).toBe('M_Glow');
+describe('environment slots', () => {
+  it('uses only slots the renderer knows', () => {
+    // Material names in board.glb, board-ruins.glb and board-shards.glb (variants export bare).
+    for (const name of ['M_Unlit', 'M_Rock', 'M_Crystal_Teal', 'M_Crystal_Violet', 'M_Ley_Self', 'M_Ley_Opponent', 'M_Glow']) {
+      expect(slotOf(name), name).not.toBeNull();
+    }
   });
 
-  it('maps the environment slots', () => {
+  it('keeps a monotonic environment clock', () => {
     const clock = createEnvironmentClock();
-    const named = (name: string, map?: Texture) => {
-      const m = new MeshStandardMaterial({ map: map ?? null });
-      m.name = name;
-      return m;
-    };
-    const tex = new Texture();
-    const unlit = environmentMaterial(named('M_Unlit.floor', tex), clock) as MeshBasicMaterial;
-    expect(unlit).toBeInstanceOf(MeshBasicMaterial);
-    expect(unlit.map).toBe(tex);
-    expect(unlit.toneMapped).toBe(false);
-    const ley = environmentMaterial(named('M_Ley_Self'), clock) as ShaderMaterial;
-    expect(ley.blending).toBe(AdditiveBlending);
-    expect(ley.uniforms.time).toBe(clock.time);
-    expect(environmentMaterial(named('M_Crystal_Teal'), clock)).toBeInstanceOf(MeshStandardMaterial);
-    const other = named('M_Frame');
-    expect(environmentMaterial(other, clock)).toBe(other);
-  });
-
-  it('swaps materials on a clone and draws additive strips after the floor', () => {
-    const clock = createEnvironmentClock();
-    const root = new Object3D();
-    const floorMat = new MeshStandardMaterial();
-    floorMat.name = 'M_Unlit.floor';
-    const leyMat = new MeshStandardMaterial();
-    leyMat.name = 'M_Ley_Opponent';
-    const floor = new Mesh(new PlaneGeometry(), floorMat);
-    const ley = new Mesh(new PlaneGeometry(), leyMat);
-    root.add(floor, ley);
-    const dispose = applyEnvironmentMaterials(root, clock);
-    expect(floor.material).toBeInstanceOf(MeshBasicMaterial);
-    expect(ley.renderOrder).toBe(10);
-    dispose();
+    clock.advance(0.5);
+    clock.advance(0.25);
+    expect(clock.time.value).toBeCloseTo(0.75);
   });
 });

@@ -111,6 +111,9 @@ FLOOR_BACK = -(HERO_Z + HERO_RING_R + 0.25)
 FLOOR_FRONT = HERO_Z + HERO_RING_R + 0.25
 FLOOR_CHAMFER_BACK = 2.4
 FLOOR_CHAMFER_FRONT = 1.8
+# the front-left corner falls away further so the void shows in the bottom-left of the frame
+# (reference); the front-right one carries the player's deck
+FLOOR_CHAMFER_FRONT_LEFT = 2.5
 #: The ledge starts behind the opponent deck; the right back chamfer runs from the back edge
 #: straight to the ledge corner so the deck stands on stone.
 LEDGE_Z0 = DECK_OPP_Z - DECK_HALF[1] - 0.25
@@ -163,7 +166,7 @@ def chamfer_rect(x0: float, x1: float, z0: float, z1: float, cb: float, cf: floa
 
 def floor_outline() -> list[tuple[float, float]]:
     """Floor edge: chamfered octagon, right-hand prop ledge, small diamond nub on the left."""
-    cb, cf = FLOOR_CHAMFER_BACK, FLOOR_CHAMFER_FRONT
+    cb, cf, cfl = FLOOR_CHAMFER_BACK, FLOOR_CHAMFER_FRONT, FLOOR_CHAMFER_FRONT_LEFT
     side = FLOOR_SIDE
     pts = [(FLOOR_LEFT + cb, FLOOR_BACK), (side - cb, FLOOR_BACK)]
     if FLOOR_RIGHT > side + 0.05:
@@ -173,8 +176,8 @@ def floor_outline() -> list[tuple[float, float]]:
     pts += [
         (side, FLOOR_FRONT - cf),
         (side - cf, FLOOR_FRONT),
-        (FLOOR_LEFT + cf, FLOOR_FRONT),
-        (FLOOR_LEFT, FLOOR_FRONT - cf),
+        (FLOOR_LEFT + cfl, FLOOR_FRONT),
+        (FLOOR_LEFT, FLOOR_FRONT - cfl),
         (FLOOR_LEFT, 0.8),
         (FLOOR_LEFT - LEFT_NUB, 0.42),
         (FLOOR_LEFT - LEFT_NUB, -0.42),
@@ -261,10 +264,11 @@ def seam_branches(seed: int = 11) -> list[Crack]:
 # --------------------------------------------------------------------------------------------
 
 CRYSTAL_SPIRES = [
-    # (x, z, height, lean_x, lean_z, yaw) — big teal spires on plinths at the back corners
-    # on the back chamfers of the rim, pushed out past the floor edge
-    (FLOOR_LEFT + FLOOR_CHAMFER_BACK * 0.5 - 0.45, FLOOR_BACK + FLOOR_CHAMFER_BACK * 0.5 - 0.45, 2.1, -0.10, -0.06, 0.35),
-    (FLOOR_RIGHT - 0.95, FLOOR_BACK + 0.45, 1.95, 0.09, -0.05, -0.25),
+    # (x, z, crystal height, lean_x, lean_z, yaw) — teal spires on low plinths at the back
+    # corners, placed so the whole crystal shows at the top of the 16:9 frame like the reference;
+    # the right one stays behind the opponent deck.
+    (-(FLOOR_SIDE - 0.35), FLOOR_BACK + FLOOR_CHAMFER_BACK * 0.65, 1.75, -0.08, -0.05, 0.35),
+    (FLOOR_SIDE + 0.15, DECK_OPP_Z - DECK_HALF[1] - 0.85, 1.6, 0.08, -0.05, -0.25),
 ]
 
 ARCHES = [
