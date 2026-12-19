@@ -253,6 +253,23 @@ describe('SocketGameConnection: intents', () => {
     expect(t.clock.pending).toBe(0);
   });
 
+  it('emotes and the end of the game: no toast for one in flight, GAME_OVER for one sent after', () => {
+    const t = ready({}, true);
+    t.conn.send({ type: 'emote', intentId: 'm1', emote: 'wow' });
+    const emoteId = (t.link.last('emote') as { requestId: number }).requestId;
+    const over = state(3, [wev(3, 'gameOver', { winner: 'self', reason: 'heroDefeated' })], { gameOver: true, winner: 0, gameOverReason: 'heroDefeated' });
+    t.conn.receive('gameState', over);
+    // The end settles every move in flight silently; the server's later GAME_OVER refusal of the
+    // emote (v2, PROTOCOL §2.4: emotes are not relayed after the end) then answers nothing.
+    t.conn.receive('gameState', { ...over, events: [], replies: [{ requestId: emoteId, ok: false, code: 'GAME_OVER', text: 'The game is over.' }], replyTo: emoteId, notification: { id: 9, code: 'GAME_OVER', text: 'The game is over.' } });
+    expect(t.messages.filter((m) => m.type === 'rejected' || m.type === 'notice')).toEqual([]);
+    // After the end an emote is refused locally (code GAME_OVER) and never sent.
+    t.conn.send({ type: 'emote', intentId: 'm2', emote: 'wow' });
+    expect(t.link.names().filter((n) => n === 'emote')).toHaveLength(1);
+    expect(t.messages.at(-1)).toMatchObject({ type: 'rejected', intentId: 'm2', reason: 'gameOver' });
+    expect(t.clock.pending).toBe(0);
+  });
+
   it('releases the timers of moves in flight on close', () => {
     const t = ready({}, true);
     t.conn.send(play('p1'));

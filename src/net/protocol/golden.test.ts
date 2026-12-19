@@ -504,6 +504,39 @@ describe('golden logs (real server, scripts/golden-logs.js)', () => {
     expect(winner.result).toMatchObject({ winner: 'self', reason: 'surrender', surrenderedBy: 'opponent' });
   });
 
+  it.each([['coverage-1'], ['coverage-2'], ['secrets']])(
+    '%s: a chosen battlecry target (Mirror Entity) arrives as triggered onPlay with its target',
+    { timeout: 120_000 },
+    async (name) => {
+      for (const v of load(name).viewers) {
+        const wire = v.messages
+          .flatMap((m) => ('event' in m && m.event === 'gameState' ? (((m.data as WireStateLike).events ?? []) as Payload[]) : []))
+          .filter((e) => e.type === 'triggered' && e.targetMode === 'chosen');
+        const result = await replay(load(name), v.viewer);
+        expectClean(result);
+        const shown = result.clients
+          .flatMap((c) => c.boards)
+          .flatMap((b) => (b.type === 'batch' ? b.events : []))
+          .flatMap((e) => (e.type === 'triggered' && e.targetMode === 'chosen' ? [e] : []));
+        expect(shown.map((e) => [e.name, e.trigger, e.target?.kind])).toEqual(wire.map((e) => [e.name, e.trigger, (e.target as Payload).kind]));
+        expect(shown.some((e) => e.name === 'Mirror Entity' && e.trigger === 'onPlay' && e.target?.kind === 'unit')).toBe(true);
+      }
+    },
+  );
+
+  it('every reward names its game, and reaches the game it names', { timeout: 120_000 }, async () => {
+    for (const name of ['ai-easy', 'pvp', 'pvp-legacy']) {
+      for (const v of load(name).viewers) {
+        const rewards = v.messages.flatMap((m) => ('event' in m && m.event === 'rewardEarned' ? [m.data as Payload] : []));
+        const games = new Set(v.messages.flatMap((m) => ('event' in m && m.event === 'gameState' ? [(m.data as WireStateLike).gameId] : [])));
+        expect(rewards.length).toBeGreaterThan(0);
+        for (const r of rewards) expect(games.has(r.gameId as string)).toBe(true);
+        const result = await replay(load(name), v.viewer);
+        expect(result.clients.flatMap((c) => c.messages).filter((m) => m.type === 'rewards').length).toBe(rewards.length);
+      }
+    }
+  });
+
   it('pvp: emotes with their wire names and chat, both ways', { timeout: 120_000 }, async () => {
     for (const viewer of [0, 1]) {
       const result = await replay(load('pvp'), viewer);

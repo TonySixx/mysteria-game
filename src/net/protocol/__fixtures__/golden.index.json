@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-19T13:05:09.835Z",
+ "generatedAt": "2026-12-19T15:11:55.998Z",
  "seed": 2026,
  "protocol": "docs/PROTOCOL.md",
  "scenarios": [
@@ -288,6 +288,6 @@
   "unitTransformed"
  ],
  "missingEventTypes": [],
- "server": "8585d3a (wp/srv-game; on remake-2.0 since 30ce5be)",
+ "server": "42d2db3 (server remake-2.0; scripts/golden-logs.js --seed 2026)",
  "vendoredFrom": "remake-design/handover/golden-logs-srv (scripts/golden-logs.js in the server repo)"
 }

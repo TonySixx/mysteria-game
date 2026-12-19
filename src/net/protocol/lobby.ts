@@ -121,6 +121,8 @@ export type HandshakeRefusal =
   | { kind: 'token' }
   | { kind: 'account' }
   | { kind: 'unavailable' }
+  /** `SERVER_BUSY` (flooded: only players with a running game get in) or `RATE_LIMITED`. */
+  | { kind: 'busy' }
   | { kind: 'unknown'; message: string };
 
 export function readConnectError(err: unknown): HandshakeRefusal {
@@ -139,6 +141,9 @@ export function readConnectError(err: unknown): HandshakeRefusal {
       return { kind: 'account' };
     case 'AUTH_UNAVAILABLE':
       return { kind: 'unavailable' };
+    case 'SERVER_BUSY':
+    case 'RATE_LIMITED':
+      return { kind: 'busy' };
   }
   const message = typeof e.message === 'string' ? e.message : '';
   // b2c036a: plain (Czech) texts; a version gate without codes says "version" / "reload".

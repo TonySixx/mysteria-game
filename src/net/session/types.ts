@@ -34,7 +34,10 @@ export type SessionProblem =
   | 'versionRejected'
   /** The game was opened in another tab or device; `connect()` takes it back here. */
   | 'sessionReplaced'
-  /** Several connection attempts failed (server asleep or unreachable): "wait about a minute". */
+  /**
+   * The server is busy (`SERVER_BUSY`, rate limit) or several attempts failed (asleep,
+   * unreachable). Temporary: the session keeps retrying; a banner, never a blocking screen.
+   */
   | 'serverUnavailable'
   /** The browser reports no network. */
   | 'offline';
@@ -60,7 +63,7 @@ export const SESSION_PROBLEM_MESSAGES: Readonly<Record<SessionProblem, string>> 
   accountRequired: 'Your account is not ready yet. Please finish setting it up.',
   versionRejected: 'A new version of the game is available. Please reload the page to update.',
   sessionReplaced: 'The game was opened in another tab or device.',
-  serverUnavailable: 'The game server is not reachable. It may be waking up — please wait about a minute.',
+  serverUnavailable: 'Server busy or waking up — retrying…',
   offline: 'You are offline. Check your connection.',
 };
 

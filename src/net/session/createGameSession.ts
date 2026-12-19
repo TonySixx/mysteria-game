@@ -258,7 +258,7 @@ class GameSessionImpl implements GameSession {
   private rewarded: string[] = [];
   /** Consecutive `auth:refresh` refusals (a second one waits for the server's `auth:expired`). */
   private refreshRefusals = 0;
-  /** Backoff for AUTH_UNAVAILABLE refusals (the server cannot verify tokens right now). */
+  /** Backoff for AUTH_UNAVAILABLE / SERVER_BUSY / RATE_LIMITED refusals of the handshake. */
   private unavailableRetries = 0;
   /** The `auth:refresh` in flight (one per token), settled by its ack, `auth:refreshed` or a timeout. */
   private tokenPush: { token: string; done: Promise<boolean>; finish: (reply: unknown) => void; carried: () => void } | null = null;
@@ -566,11 +566,16 @@ class GameSessionImpl implements GameSession {
       case 'account': // AUTH_ACCOUNT_REQUIRED: the app completes the account, then connect()
         this.giveUp('accountRequired');
         return;
-      case 'unavailable': {
-        // AUTH_UNAVAILABLE: the server cannot check tokens right now; ours is fine. Back off.
+      case 'unavailable':
+      case 'busy': {
+        // AUTH_UNAVAILABLE: the server cannot check tokens right now; ours is fine. SERVER_BUSY /
+        // RATE_LIMITED: try again later (shown at once). Never an auth failure: back off, with
+        // jitter so a crowd refused together does not come back together.
         this.unavailableRetries += 1;
-        this.patch({ attempts, connection, problem: this.unavailableRetries >= UNAVAILABLE_AFTER_ATTEMPTS ? 'serverUnavailable' : null });
-        this.scheduleRetry(Math.min(UNAVAILABLE_BACKOFF_MAX_MS, 1000 * 2 ** (this.unavailableRetries - 1)));
+        const shown = refusal.kind === 'busy' || this.unavailableRetries >= UNAVAILABLE_AFTER_ATTEMPTS;
+        this.patch({ attempts, connection, problem: shown ? 'serverUnavailable' : null });
+        const base = Math.min(UNAVAILABLE_BACKOFF_MAX_MS, 1000 * 2 ** (this.unavailableRetries - 1));
+        this.scheduleRetry(refusal.kind === 'busy' ? base + Math.floor(this.random() * base) : base);
         return;
       }
       case 'token':
