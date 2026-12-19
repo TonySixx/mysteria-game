@@ -20,13 +20,34 @@ import { createGameSession, type GameSession, type GameSessionOptions, type Game
  */
 export type GameSessionFactory = (auth: ReturnType<typeof getServices>['auth'], options?: GameSessionOptions) => GameSession;
 
+/**
+ * The server returned this account to a game nobody on this page asked for: the app was
+ * (re)opened while the game ran (30 s reconnect window), or it ended moments ago (`over`, the
+ * server still holds it for 5 s). The shell takes the player into it (`GameRejoin`).
+ */
+export interface RejoinSignal {
+  gameId: string;
+  over: boolean;
+}
+
 interface HolderState {
   session: GameSession | null;
   userId: string | null;
+  /**
+   * The server has been asked once whether it holds a game for this account (or it cannot be
+   * asked: connection closed or failing). Until then home keeps first-visit dialogs back.
+   */
+  gameChecked: boolean;
+  rejoin: RejoinSignal | null;
 }
 
+const NO_SESSION: HolderState = { session: null, userId: null, gameChecked: true, rejoin: null };
+
+/** Problems after which the session cannot ask the server soon: stop waiting for the game check. */
+const CHECK_BLOCKERS = new Set(['authFailed', 'accountRequired', 'versionRejected', 'sessionReplaced', 'serverUnavailable', 'offline', 'noSession']);
+
 export class GameSessionHolder {
-  private state: HolderState = { session: null, userId: null };
+  private state: HolderState = NO_SESSION;
   private pending: GameStart | null = null;
   private readonly listeners = new Set<() => void>();
   private detach: Unsubscribe[] = [];
@@ -66,6 +87,21 @@ export class GameSessionHolder {
     return start;
   }
 
+  /** Lets go of the unclaimed start of this game (one that ended while the player was away). */
+  discardStartedGame(gameId: string): void {
+    const start = this.pending;
+    if (!start || start.info.gameId !== gameId) return;
+    this.pending = null;
+    start.connection.close();
+  }
+
+  /** The shell has acted on the rejoin signal (taken the player into the game, or told them it ended). */
+  clearRejoin(): void {
+    if (!this.state.rejoin) return;
+    this.state = { ...this.state, rejoin: null };
+    this.emit();
+  }
+
   /** Swaps the factory (dev `?mock=1`) and re-creates the current session with it. */
   useFactory(factory: GameSessionFactory): void {
     this.factory = factory;
@@ -97,19 +133,55 @@ export class GameSessionHolder {
       return;
     }
     let pending = false;
+    // A search or AI start ran when the game started: that screen takes the player in itself.
+    let requested = false;
+    let asked = false;
+    const checked = () => {
+      if (this.state.session !== session || this.state.gameChecked) return;
+      this.state = { ...this.state, gameChecked: true };
+      this.emit();
+    };
+    const check = (status: SessionStatus) => {
+      if (asked || this.state.session !== session || this.state.gameChecked) return;
+      if (status.connection === 'closed' || (status.problem && CHECK_BLOCKERS.has(status.problem))) {
+        checked();
+        return;
+      }
+      if (status.connection !== 'connected') return;
+      asked = true;
+      if (status.activity.kind === 'inGame') {
+        checked();
+        return;
+      }
+      // After its own handshake the session asks the server for a running game; this joins that
+      // one question (no second `attemptReconnect` goes out) and learns when it is answered.
+      queueMicrotask(() => {
+        if (this.state.session !== session) return;
+        session.attemptReconnect().then(checked, checked);
+      });
+    };
     this.detach.push(
-      session.status$.subscribe(({ activity }) => {
+      session.status$.subscribe((status) => {
+        const { activity } = status;
         const now = activity.kind === 'searching' || activity.kind === 'startingAI';
         if (now && !pending) this.onMatchPending();
         pending = now;
+        if (activity.kind !== 'inGame') requested = now;
+        check(status);
       }),
       session.onGameStart((connection, snapshot, info) => {
         const stale = this.pending;
         if (stale && stale.connection !== connection) stale.connection.close();
         this.pending = { connection, snapshot, info };
+        if (info.reason === 'reconnect' && !requested && this.state.session === session) {
+          this.state = { ...this.state, gameChecked: true, rejoin: { gameId: info.gameId, over: snapshot.result != null } };
+          this.emit();
+        }
       }),
     );
-    this.state = { session, userId };
+    this.state = { session, userId, gameChecked: false, rejoin: null };
+    const status = session.status$.get();
+    if (status) check(status);
   }
 
   private closeCurrent(): void {
@@ -124,7 +196,7 @@ export class GameSessionHolder {
         log.warn('session', 'closing the game session failed', error);
       }
     }
-    this.state = { session: null, userId: null };
+    this.state = NO_SESSION;
   }
 
   private emit(): void {
@@ -202,6 +274,29 @@ export function closeGameSession(): void {
 
 export function useGameSession(): GameSession | null {
   return useSyncExternalStore(holder.subscribe, () => holder.get().session);
+}
+
+/**
+ * Whether the server has answered if this account has a game in progress (true without a
+ * session). Home holds the first-visit welcome back until then, so it never covers a rejoin.
+ */
+export function useGameChecked(): boolean {
+  return useSyncExternalStore(holder.subscribe, () => holder.get().gameChecked);
+}
+
+/** The game the server returned this account to on (re)connect, until the shell has acted on it. */
+export function useRejoinSignal(): RejoinSignal | null {
+  return useSyncExternalStore(holder.subscribe, () => holder.get().rejoin);
+}
+
+/** The shell took the player into the game (or told them it ended). */
+export function clearRejoin(): void {
+  holder.clearRejoin();
+}
+
+/** Closes the unclaimed start of a game that already ended (the session forgets it). */
+export function discardStartedGame(gameId: string): void {
+  holder.discardStartedGame(gameId);
 }
 
 const NO_STATUS = { get: (): SessionStatus | null => null, subscribe: () => () => undefined };
