@@ -15,6 +15,25 @@ export function endReasonText(reason: MatchEndReason | null | undefined, result:
   return null;
 }
 
+/** Games that do not count for this player at all: no win, no loss, no rank change (BACKEND-DESIGN §9). */
+const UNCOUNTED: ReadonlySet<string> = new Set(['opponent_left_early', 'same_opponent_cap']);
+
+export interface ResultView {
+  label: string;
+  /** Neutral styling: the result is not part of the player's record. */
+  neutral: boolean;
+}
+
+/**
+ * The result badge of a history row. A game that did not count must not read as a victory
+ * (review M1): an opponent who left early gives "Opponent left", other uncounted games keep
+ * their word in the neutral style.
+ */
+export function resultView(result: MatchResult, reason: RewardBlockedReason | null | undefined, countsForStats?: boolean): ResultView {
+  const neutral = countsForStats === false || (reason != null && UNCOUNTED.has(reason));
+  return { label: reason === 'opponent_left_early' ? 'Opponent left' : RESULT_LABELS[result], neutral };
+}
+
 export interface NotCountedText {
   /** Short chip label. */
   label: string;

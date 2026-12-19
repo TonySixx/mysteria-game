@@ -140,6 +140,14 @@ export function wantsMockSession(search: string = typeof location === 'undefined
   return import.meta.env.DEV && new URLSearchParams(search).get('mock') === '1';
 }
 
+/**
+ * The player the shell treats as signed in: none while the session only exists to set a new
+ * password (`recovery`, a password-reset link) — no game session, legal gate or session problems.
+ */
+export function signedInPlayer(state: { session: Session | null; recovery?: boolean }): Session | null {
+  return state.recovery ? null : state.session;
+}
+
 /** Starts following sign-in/sign-out (idempotent; the app shell calls it once). */
 export function startGameSessionSync(): Unsubscribe {
   if (!following) {
@@ -149,8 +157,8 @@ export function startGameSessionSync(): Unsubscribe {
       if (stopped) return;
       const store = getSessionStore();
       const apply = () => {
-        const { ready, session } = store.get();
-        if (ready) holder.sync(session);
+        const state = store.get();
+        if (state.ready) holder.sync(signedInPlayer(state));
       };
       off = store.subscribe(apply);
       apply();

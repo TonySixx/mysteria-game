@@ -44,6 +44,8 @@ export interface ArtMaterialOptions {
   vignette?: number;
   /** Inner bevel shadow at the window edge 0..1 (default 0.35). */
   bevel?: number;
+  /** Thin dark ink line just inside the window edge, where the art meets its frame 0..1 (default 0.85). */
+  ink?: number;
   /** Colour shown until the art arrives. */
   placeholder?: ColorRepresentation;
   /** UV convention of the geometry (default `'three'`; GLB art parts: `'gltf'`). */
@@ -60,6 +62,8 @@ export interface ArtUniforms {
   uFocus: { value: Vector3 };
   uVignette: { value: number };
   uBevel: { value: number };
+  /** Thin dark ink line just inside the window edge (0 = off). */
+  uInk: { value: number };
   /** rgb = flash colour, a = amount. */
   uFlash: { value: Vector4 };
   uDesaturate: { value: number };
@@ -90,6 +94,7 @@ uniform float uCorner;
 uniform vec3 uFocus;
 uniform float uVignette;
 uniform float uBevel;
+uniform float uInk;
 uniform vec4 uFlash;
 uniform float uDesaturate;
 uniform vec3 uPlaceholder;
@@ -120,6 +125,10 @@ float artGrey = dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
 diffuseColor.rgb = mix( diffuseColor.rgb, vec3( artGrey ), uDesaturate );
 diffuseColor.rgb *= 1.0 - uVignette * smoothstep( 0.45, 1.0, artEdge );
 diffuseColor.rgb *= 1.0 - uBevel * smoothstep( 0.86, 1.0, artEdge );
+// Ink rim where the art meets its frame: ~1.5 px at any size, anti-aliased.
+float artPx = max( fwidth( artEdge ), 1e-4 );
+float artInkW = max( 1.6 * artPx, 0.012 );
+diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.07, 0.04, 0.03 ), uInk * smoothstep( 1.0 - artInkW - artPx, 1.0 - artInkW, artEdge ) );
 diffuseColor.rgb = mix( diffuseColor.rgb, uFlash.rgb, uFlash.a );
 diffuseColor.rgb = min( diffuseColor.rgb, vec3( 1.0 ) );`;
 
@@ -135,6 +144,7 @@ export function createArtMaterial(opts: ArtMaterialOptions = {}): ArtMaterial {
     uFocus: { value: new Vector3(focus.x, focus.y, focus.scale) },
     uVignette: { value: opts.vignette ?? 0.28 },
     uBevel: { value: opts.bevel ?? 0.35 },
+    uInk: { value: opts.ink ?? 0.85 },
     uFlash: { value: new Vector4(1, 1, 1, 0) },
     uDesaturate: { value: 0 },
     uPlaceholder: { value: new Color(opts.placeholder ?? '#24184F') },
@@ -149,7 +159,7 @@ export function createArtMaterial(opts: ArtMaterialOptions = {}): ArtMaterial {
       .replace('#include <map_fragment>', BODY)
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n#ifdef OPAQUE\ngl_FragColor.a = 0.0;\n#endif');
   };
-  material.customProgramCacheKey = () => 'arcane-art-v3';
+  material.customProgramCacheKey = () => 'arcane-art-v4';
   return material;
 }
 

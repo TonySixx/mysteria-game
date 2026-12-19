@@ -7,6 +7,8 @@ export interface RouteLinkProps extends Omit<AnchorHTMLAttributes<HTMLAnchorElem
   to: string;
   params?: Record<string, string | number>;
   replace?: boolean;
+  /** Query string for the target (without '?'), e.g. `next=%2Fplay%2Fonline`. */
+  query?: string;
   children: ReactNode;
 }
 
@@ -14,8 +16,9 @@ export interface RouteLinkProps extends Omit<AnchorHTMLAttributes<HTMLAnchorElem
  * In-app link: a real `<a href>` (middle click, copy link, screen readers) whose plain left
  * click navigates without a page load. Works for routes that are not registered yet.
  */
-export function RouteLink({ to, params, replace, onClick, children, ...rest }: RouteLinkProps) {
-  const url = linkTo(to, params);
+export function RouteLink({ to, params, replace, query, onClick, children, ...rest }: RouteLinkProps) {
+  const base = linkTo(to, params);
+  const url = base && query ? `${base}${base.includes('?') ? '&' : '?'}${query}` : base;
   return (
     <a
       {...rest}
@@ -26,7 +29,7 @@ export function RouteLink({ to, params, replace, onClick, children, ...rest }: R
         if (url && (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) return;
         event.preventDefault();
         playUiSound(UI_SOUNDS.click);
-        go(to, params, { replace });
+        go(to, params, { replace, query });
       }}
     >
       {children}

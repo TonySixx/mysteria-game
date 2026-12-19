@@ -6,6 +6,7 @@ import { Panel } from '../../ui/components/Panel';
 import { ScreenFrame } from '../../ui/components/ScreenFrame';
 import { Tabs } from '../../ui/components/Tabs';
 import { ROUTES } from '../menu/nav';
+import { keptNext } from './next';
 import styles from './Auth.module.css';
 
 type AuthTab = 'login' | 'register';
@@ -46,7 +47,7 @@ export function AuthLayout({ title, tab, children }: AuthLayoutProps) {
               label="Account"
               idPrefix={panelId}
               className={styles.tabs}
-              onChange={(next) => navigate(next === 'login' ? ROUTES.login : ROUTES.register, undefined, { replace: true })}
+              onChange={(tab) => navigate(tab === 'login' ? ROUTES.login : ROUTES.register, undefined, { replace: true, query: keptNext() })}
             />
           )}
           <div id={tab ? `${panelId}-${tab}` : undefined} role={tab ? 'tabpanel' : undefined} aria-labelledby={tab ? `${panelId}-tab-${tab}` : undefined} className={styles.content}>

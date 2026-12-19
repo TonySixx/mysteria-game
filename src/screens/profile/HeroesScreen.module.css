@@ -25,6 +25,14 @@
 .arrow { z-index: 2; }
 
 /* ---- spotlight ------------------------------------------------------------------------- */
+/* Ornate kit frame around the stage; the frame's ornaments overhang into the arrows' gap. */
+.spotlightFrame {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+
 .spotlight {
   position: relative;
   display: grid;
@@ -34,7 +42,7 @@
   min-height: 0;
   height: 100%;
   padding: max(8px, calc(24 * var(--u))) max(10px, calc(40 * var(--u)));
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   isolation: isolate;
   overflow: hidden;
   background:
@@ -42,10 +50,7 @@
     linear-gradient(180deg, color-mix(in srgb, var(--color-deep-violet) 86%, transparent), color-mix(in srgb, var(--color-void-indigo) 92%, transparent));
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--color-gilded-gold) 45%, transparent),
-    inset 0 0 calc(80 * var(--u)) color-mix(in srgb, var(--accent) 16%, transparent),
-    0 calc(10 * var(--u)) calc(34 * var(--u)) color-mix(in srgb, var(--color-void-indigo) 70%, transparent);
+  box-shadow: inset 0 0 calc(80 * var(--u)) color-mix(in srgb, var(--accent) 16%, transparent);
   transition: background calc(var(--motion-slow) * var(--motion-scale)) ease;
 }
 
@@ -262,7 +267,7 @@
   filter: saturate(0.7) brightness(0.85);
 }
 .medallion:hover { filter: none; color: var(--color-text-body); transform: translateY(calc(-4 * var(--u))); }
-.medallion:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.medallion:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .selected {
   filter: none;
   color: var(--color-halo-gold);
