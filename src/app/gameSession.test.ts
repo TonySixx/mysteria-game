@@ -1,0 +1,78 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { GameSession, GameStartListener } from '../net/session';
+import { GameSessionHolder } from './gameSession';
+
+function fakeSession() {
+  let listener: GameStartListener | null = null;
+  const session = {
+    close: vi.fn(),
+    onGameStart: vi.fn((l: GameStartListener) => {
+      listener = l;
+      return () => {
+        listener = null;
+      };
+    }),
+  };
+  const fire = (gameId: string) => {
+    const connection = { close: vi.fn() };
+    listener?.(connection as never, { gameId } as never, { gameId, isAIGame: true, reason: 'ai' });
+    return connection;
+  };
+  return { session: session as unknown as GameSession, raw: session, fire };
+}
+
+const services = () => ({ auth: {}, profile: { getMyProfile: () => Promise.resolve({ username: 'x' }) } }) as never;
+const session = (userId: string) => ({ userId, accessToken: 't', acceptedTermsVersion: null, privacyVersionSeen: null }) as never;
+
+describe('game session holder', () => {
+  it('creates on sign-in, closes on sign-out and on account switch', () => {
+    const made: ReturnType<typeof fakeSession>[] = [];
+    const holder = new GameSessionHolder(() => {
+      const s = fakeSession();
+      made.push(s);
+      return s.session;
+    }, services);
+    holder.sync(null);
+    expect(made).toHaveLength(0);
+    holder.sync(session('a'));
+    holder.sync(session('a'));
+    expect(made).toHaveLength(1);
+    holder.sync(session('b'));
+    expect(made[0].raw.close).toHaveBeenCalledOnce();
+    expect(made).toHaveLength(2);
+    holder.sync(null);
+    expect(made[1].raw.close).toHaveBeenCalledOnce();
+    expect(holder.get().session).toBeNull();
+  });
+
+  it('keeps a game start until it is claimed, once', () => {
+    let current: ReturnType<typeof fakeSession> | null = null;
+    const holder = new GameSessionHolder(() => {
+      current = fakeSession();
+      return current.session;
+    }, services);
+    holder.sync(session('a'));
+    const first = current!.fire('g1');
+    const second = current!.fire('g2');
+    expect(first.close).toHaveBeenCalledOnce();
+    expect(holder.takeStartedGame()?.info.gameId).toBe('g2');
+    expect(holder.takeStartedGame()).toBeNull();
+    expect(second.close).not.toHaveBeenCalled();
+  });
+
+  it('closes an unclaimed game connection on sign-out and notifies subscribers', () => {
+    let current: ReturnType<typeof fakeSession> | null = null;
+    const holder = new GameSessionHolder(() => {
+      current = fakeSession();
+      return current.session;
+    }, services);
+    const seen = vi.fn();
+    holder.subscribe(seen);
+    holder.sync(session('a'));
+    const conn = current!.fire('g1');
+    holder.sync(null);
+    expect(conn.close).toHaveBeenCalledOnce();
+    expect(holder.takeStartedGame()).toBeNull();
+    expect(seen).toHaveBeenCalledTimes(2);
+  });
+});
