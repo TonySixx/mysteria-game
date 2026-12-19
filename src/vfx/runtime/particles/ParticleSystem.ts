@@ -175,6 +175,9 @@ export class ParticleSystem {
     const next = Math.max(64, Math.floor(capacity));
     if (next === this.capacity) return;
     this.capacity = next;
+    // Frees the old GL buffer (three only deletes buffers on geometry dispose); the geometry
+    // itself is re-uploaded with the new attributes on the next render.
+    this.mesh.geometry.dispose();
     this.data = new Float32Array(next * PARTICLE_STRIDE);
     this.buffer = new InstancedInterleavedBuffer(this.data, PARTICLE_STRIDE, 1);
     this.buffer.setUsage(DynamicDrawUsage);
@@ -186,6 +189,14 @@ export class ParticleSystem {
     this.spawnedThisFrame = 0;
     this.lastDeath = 0;
     this.mesh.visible = false;
+  }
+
+  /**
+   * Particles that may still be spawned this frame: a frame never writes more than the ring
+   * holds (more would only overwrite its own particles) — a safety limit for bad content.
+   */
+  get frameRoom(): number {
+    return Math.max(0, this.capacity - this.spawnedThisFrame);
   }
 
   /** Current particle clock (seconds); spawns are stamped with it. */
