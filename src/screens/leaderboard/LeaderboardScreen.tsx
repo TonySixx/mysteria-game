@@ -2,11 +2,10 @@ import { useState, type CSSProperties } from 'react';
 import { back } from '../../app/router';
 import type { RouteComponentProps } from '../../app/routeTypes';
 import { useAudioScene } from '../../audio/react';
-import type { HeroDef, LeaderboardSort } from '../../data';
+import type { HeroDef, LeaderboardEntry, LeaderboardSort } from '../../data';
 import { useHeroes, useLeaderboard, useMyProfile } from '../../data/react/hooks';
 import { CardBackPreview } from '../../scene/cardBacks/preview/CardBackPreview';
 import { Button, cx, EmptyState, Icon, IconButton, Panel, ProgressBar, ScreenFrame, Skeleton, Tabs } from '../../ui';
-import type { LeaderboardEntryView, LeaderboardPageView } from '../profile/shared/dataExtras';
 import { formatNumber, formatRate, plural } from '../profile/shared/format';
 import { HeaderGold } from '../profile/shared/HeaderGold';
 import { HeroPortrait } from '../profile/shared/HeroPortrait';
@@ -47,7 +46,7 @@ const SORT_NAMES: Readonly<Record<LeaderboardSort, string>> = {
 /** Natural first direction of a column: names A→Z, numbers high → low. */
 const defaultDirection = (sort: LeaderboardSort): Direction => (sort === 'username' ? 'asc' : 'desc');
 
-function metric(entry: LeaderboardEntryView, sort: LeaderboardSort): string {
+function metric(entry: LeaderboardEntry, sort: LeaderboardSort): string {
   switch (sort) {
     case 'wins':
       return plural(entry.wins, 'win');
@@ -76,7 +75,7 @@ function Medal({ position }: { position: number }) {
   );
 }
 
-function PlayerCell({ entry, heroes }: { entry: LeaderboardEntryView; heroes: readonly HeroDef[] }) {
+function PlayerCell({ entry, heroes }: { entry: LeaderboardEntry; heroes: readonly HeroDef[] }) {
   const hero = heroOf(heroes, entry.heroId);
   return (
     <span className={styles.player}>
@@ -90,7 +89,7 @@ function PlayerCell({ entry, heroes }: { entry: LeaderboardEntryView; heroes: re
   );
 }
 
-function Row({ entry, heroes, sort, pinned = false }: { entry: LeaderboardEntryView; heroes: readonly HeroDef[]; sort: LeaderboardSort; pinned?: boolean }) {
+function Row({ entry, heroes, sort, pinned = false }: { entry: LeaderboardEntry; heroes: readonly HeroDef[]; sort: LeaderboardSort; pinned?: boolean }) {
   const cell = (s: LeaderboardSort, content: string) => (
     <span role="cell" className={cx(styles.num, s === sort && styles.active, !COLUMNS.find((c) => c.sort === s)?.essential && styles.optional)}>
       {content}
@@ -130,7 +129,7 @@ function SortHeader({ column, sort, direction, onSort }: { column: { sort: Leade
   );
 }
 
-function Podium({ entries, heroes, sort }: { entries: LeaderboardEntryView[]; heroes: readonly HeroDef[]; sort: LeaderboardSort }) {
+function Podium({ entries, heroes, sort }: { entries: LeaderboardEntry[]; heroes: readonly HeroDef[]; sort: LeaderboardSort }) {
   const byPlace = [2, 1, 3].map((p) => entries.find((e) => e.position === p) ?? null);
   return (
     <ol className={styles.podium} aria-label="Top three">
@@ -205,7 +204,7 @@ export default function LeaderboardScreen({ query }: Partial<RouteComponentProps
   const heroes = useHeroes();
   const profile = useMyProfile();
   const heroList = heroes.data ?? [];
-  const data = board.data as LeaderboardPageView | undefined;
+  const data = board.data;
 
   const choose = (next: LeaderboardSort) => {
     if (next === sort) setDirection((d) => (d === 'asc' ? 'desc' : 'asc'));
@@ -218,7 +217,7 @@ export default function LeaderboardScreen({ query }: Partial<RouteComponentProps
   const podium = data && direction === 'desc' && (sort === 'rank' || sort === 'wins' || sort === 'winRate') && data.entries.length > 0;
   const listedMe = data?.entries.find((e) => e.isMe) ?? null;
   const meListed = listedMe !== null;
-  const pinned = data && !meListed ? (data.me ?? null) : null;
+  const pinned = data && !meListed ? data.me : null;
   const mine = listedMe ?? pinned;
   const myGames = profile.data?.totalGames ?? null;
   const min = data?.minGamesForWinRate ?? 10;

@@ -1,0 +1,289 @@
+/* Log + chat drawer on the left rim, under the flag. Closed by default. */
+.opener {
+  position: absolute;
+  top: calc(var(--safe-top) + max(76px, calc(128 * var(--u))));
+  left: calc(var(--safe-left) + calc(32 * var(--u)) + max(0px, calc(10 * var(--u))));
+  pointer-events: none;
+}
+
+.openerButton {
+  --s: max(44px, calc(64 * var(--u)));
+  pointer-events: auto;
+}
+
+.drawer {
+  position: absolute;
+  top: calc(var(--safe-top) + max(128px, calc(210 * var(--u))));
+  bottom: calc(var(--safe-bottom, 0px) + max(12px, calc(24 * var(--u))));
+  left: calc(var(--safe-left) + max(8px, calc(24 * var(--u))));
+  display: flex;
+  flex-direction: column;
+  width: min(42vw, max(260px, calc(400 * var(--u))));
+  border: 2px solid color-mix(in srgb, var(--color-gilded-gold) 60%, transparent);
+  border-radius: max(10px, calc(18 * var(--u)));
+  background: color-mix(in srgb, var(--color-void-indigo) 90%, transparent);
+  box-shadow: 0 max(6px, calc(12 * var(--u))) max(18px, calc(40 * var(--u))) color-mix(in srgb, var(--color-void-indigo) 70%, transparent);
+  pointer-events: auto;
+  overflow: hidden;
+  animation: slide-in calc(var(--motion-base) * var(--motion-scale)) var(--motion-out);
+}
+
+/* Phone landscape: the drawer starts beside the buttons and uses the full height. */
+@media (max-height: 520px) {
+  .drawer {
+    top: calc(var(--safe-top) + 8px);
+    left: calc(var(--safe-left) + 68px);
+    bottom: 8px;
+  }
+}
+
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: max(4px, calc(8 * var(--u)));
+  padding: max(6px, calc(10 * var(--u)));
+  border-bottom: 1px solid color-mix(in srgb, var(--color-gilded-gold) 35%, transparent);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 max(10px, calc(16 * var(--u)));
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  font: 800 max(13px, calc(20 * var(--u))) / 1 var(--font-label);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.tab[aria-selected='true'] {
+  background: color-mix(in srgb, var(--color-astral-violet) 60%, transparent);
+  color: var(--color-halo-gold);
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--color-arcane-teal);
+  outline-offset: 2px;
+}
+
+.tabs > :last-child {
+  margin-left: auto;
+  --s: 44px;
+}
+
+.tabBadge {
+  min-width: 1.4em;
+  padding: 0 0.35em;
+  border-radius: var(--radius-pill);
+  background: var(--color-heart-ruby);
+  font: 700 0.8em / 1.4 var(--font-numbers);
+  color: var(--color-white);
+  text-align: center;
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: max(8px, calc(14 * var(--u)));
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font: 600 max(13px, calc(19 * var(--u))) / 1.4 var(--font-body);
+  color: var(--color-text-body);
+}
+
+.empty {
+  margin: auto;
+  padding: max(12px, calc(24 * var(--u)));
+  font: 600 max(13px, calc(19 * var(--u))) / 1.4 var(--font-body);
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+/* Log lines: a side accent (shape + colour), styled pieces from data. */
+.logLine {
+  padding: max(3px, calc(5 * var(--u))) 0 max(3px, calc(5 * var(--u))) max(8px, calc(12 * var(--u)));
+  border-left: 3px solid transparent;
+}
+
+.logLine + .logLine {
+  margin-top: max(2px, calc(4 * var(--u)));
+}
+
+.logLine[data-side='self'] {
+  border-left-color: var(--cb-self, var(--color-arcane-teal));
+}
+
+.logLine[data-side='opponent'] {
+  border-left-color: var(--cb-opponent, var(--color-hex-magenta));
+  border-left-style: dashed;
+}
+
+.logLine[data-icon='turn'] {
+  margin-top: max(8px, calc(12 * var(--u)));
+  font-family: var(--font-label);
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* Segment styles (never colour alone: names bold, numbers in the numbers font). */
+[data-style='selfName'] {
+  font-weight: 800;
+  color: var(--cb-self, var(--color-arcane-teal));
+}
+
+[data-style='opponentName'] {
+  font-weight: 800;
+  color: var(--cb-opponent, var(--color-hex-magenta));
+}
+
+[data-style='spellName'] {
+  font-weight: 800;
+  font-style: italic;
+  color: color-mix(in srgb, var(--color-epic) 60%, var(--color-white));
+}
+
+[data-style='cardName'] {
+  font-weight: 800;
+  color: var(--color-halo-gold);
+}
+
+[data-style='damage'],
+[data-style='attack'] {
+  font-family: var(--font-numbers);
+  color: var(--color-heart-ruby);
+}
+
+[data-style='heal'],
+[data-style='health'] {
+  font-family: var(--font-numbers);
+  color: var(--color-life-green);
+}
+
+[data-style='buff'] {
+  font-weight: 800;
+  color: var(--color-gilded-gold);
+}
+
+[data-style='mana'],
+[data-style='freeze'],
+[data-style='draw'] {
+  font-weight: 800;
+  color: var(--color-mana-cyan);
+}
+
+.cardLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+.cardLink:focus-visible {
+  outline: 2px solid var(--color-arcane-teal);
+  outline-offset: 1px;
+}
+
+/* Chat */
+.chat {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.chatBar {
+  padding: max(6px, calc(10 * var(--u))) max(10px, calc(14 * var(--u))) 0;
+}
+
+.chatLine {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: 88%;
+}
+
+.chatLine + .chatLine {
+  margin-top: max(6px, calc(10 * var(--u)));
+}
+
+.chatLine[data-own] {
+  margin-left: auto;
+  align-items: flex-end;
+}
+
+.sender {
+  font-size: 0.8em;
+}
+
+.message {
+  padding: max(5px, calc(8 * var(--u))) max(10px, calc(14 * var(--u)));
+  border-radius: max(10px, calc(16 * var(--u)));
+  background: color-mix(in srgb, var(--color-deep-violet) 90%, transparent);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.chatLine[data-own] .message {
+  background: color-mix(in srgb, var(--color-tide-teal) 55%, transparent);
+}
+
+.compose {
+  display: flex;
+  gap: max(6px, calc(10 * var(--u)));
+  padding: max(8px, calc(12 * var(--u))) max(8px, calc(14 * var(--u))) 0;
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 max(10px, calc(14 * var(--u)));
+  border: 2px solid color-mix(in srgb, var(--color-moonstone) 45%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-void-indigo) 80%, transparent);
+  font: 600 max(14px, calc(19 * var(--u))) / 1 var(--font-body);
+  color: var(--color-white);
+}
+
+.input:focus-visible {
+  outline: none;
+  border-color: var(--color-arcane-teal);
+}
+
+.note {
+  min-height: 1.4em;
+  margin: 0;
+  padding: max(4px, calc(6 * var(--u))) max(12px, calc(18 * var(--u))) max(8px, calc(12 * var(--u)));
+  font: 600 max(12px, calc(16 * var(--u))) / 1.3 var(--font-body);
+  color: var(--color-text-muted);
+  text-align: right;
+}
+
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}
+
+html[data-motion='reduce'] .drawer {
+  animation: none;
+}

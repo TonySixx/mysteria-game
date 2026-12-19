@@ -36,6 +36,8 @@ export interface GalleryEntry {
   dies?: string[];
   /** The frame to judge (readability check: the effect's impact peak). */
   peak?: number;
+  /** Shows the persistent overlay materials on the stand-in tokens (grow, hit, pop). */
+  overlays?: boolean;
 }
 
 /**
@@ -318,6 +320,7 @@ export const GALLERY_ENTRIES: GalleryEntry[] = [
     (r, i): GalleryEntry => ({ id: `summon-${r}`, group: 'Showcase', label: `Summon ${r}`, length: 2.2 + i * 0.4, actions: [fx(0.1, `gallery.summon.${r}`, null, [S(i)])] }),
   ),
   { id: 'attack', group: 'Showcase', label: 'Attack impact', length: 1.4, actions: [fx(0.2, 'gallery.attack', S(1), [O(1)]), { at: 0.25, kind: 'number', target: O(1), value: -5, numberKind: 'damage' }] },
+  { id: 'overlays', group: 'Showcase', label: 'Overlays (shield, frost, stealth, silence, auras)', length: 3.8, actions: [], overlays: true },
   { id: 'shield', group: 'Showcase', label: 'Shield gain / hit / pop', length: 2.6, actions: [fx(0.1, 'gallery.shield', null, [S(2)])] },
   {
     id: 'death',
@@ -399,6 +402,12 @@ export const GALLERY_ENTRIES: GalleryEntry[] = [
     { kind: 'flash', at: 0, on: { world: [-1.5, 0.6, 1.8] }, style: 'glow', size: 1.2 },
     { kind: 'flash', at: 0, on: { world: [1.5, 0.6, 1.8] }, style: 'cross', size: 1.2 },
     { kind: 'flash', at: 0, on: { world: [4.5, 0.6, 1.8] }, style: 'ring', size: 1.2 },
+  ], [], 'fire'),
+  prim('inked', 'Inked impacts at full scale (starburst + ray fan, 2.2 token radii, 0.25 s)', 1.2, [
+    { kind: 'flash', at: 0, on: { world: [-2.4, 0.6, 1.5] }, style: 'starburst', size: 1.76, duration: 0.25 },
+    { kind: 'flash', at: 0, on: { world: [2.4, 0.6, 1.5] }, style: 'rays', size: 1.76, duration: 0.25, rays: 16 },
+    { kind: 'flash', at: 0, on: { world: [0, 0.6, -1.5] }, style: 'rays', size: 1.4, duration: 0.25, color: '#FFB347' },
+    { kind: 'flash', at: 0, on: { world: [0, 0.6, -1.5] }, style: 'starburst', size: 1.0, duration: 0.25 },
   ], [], 'fire'),
   prim('decals', 'Decals (scorch, frost, rune, crack, holy glyph, light pool)', 2.6, [
     { kind: 'decal', at: 0, on: { world: [-5, 0, 0] }, decal: 'scorch', fadeAfter: 1.6 },
