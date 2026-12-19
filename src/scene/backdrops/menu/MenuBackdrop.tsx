@@ -8,6 +8,7 @@ import { useModel } from '../../assets/useModel';
 import skyMenuUrl from '../../../assets/models/menu/sky-menu.webp';
 import skyMenuLowUrl from '../../../assets/models/menu/sky-menu-low.webp';
 import { BackdropCamera } from '../shared/BackdropCamera';
+import { setPosition, setRotation, setSpun, tickUniforms } from '../shared/backdropRuntime';
 import {
   applyBackdropMaterials,
   type BackdropGrade,
@@ -17,22 +18,13 @@ import {
   emissiveMaterial,
   type BackdropUniforms,
 } from '../shared/backdropMaterials';
-import type { ShotSpec } from '../shared/framing';
 import { arcRibbonGeometry, bandGlowMaterial, glowMaterial, streakMaterial } from '../shared/glow';
 import { Motes } from '../shared/Motes';
 import { SkyPlate } from '../shared/SkyPlate';
 import { Vignette } from '../shared/Vignette';
 import { crystalMaterial } from './crystalMaterial';
 import { FloatingCards } from './FloatingCards';
-import { CRYSTAL, MENU_CAMERA, MENU_CARDS, MENU_COLORS, MENU_GRADE, MENU_NODES, RING } from './menuSceneSpec';
-
-export const MENU_SHOT: ShotSpec = {
-  fov: MENU_CAMERA.fov,
-  shift: MENU_CAMERA.shift,
-  referenceAspect: MENU_CAMERA.referenceAspect,
-  minHalfWidth: 10,
-  focusDistance: MENU_CAMERA.position[2] - MENU_CAMERA.target[2],
-};
+import { CRYSTAL, MENU_CAMERA, MENU_CARDS, MENU_COLORS, MENU_GRADE, MENU_NODES, MENU_SHOT, RING } from './menuSceneSpec';
 
 /** Plate UV kept fixed when cover-fitting the sky: the dais / horizon point of menu.png. */
 const SKY_ANCHOR = [0.6, 1 - 0.563] as const;
@@ -88,13 +80,12 @@ function SanctumModel({ uniforms, lod, motion, onReady }: { uniforms: BackdropUn
     onReady?.();
   }, [onReady]);
 
-  const spin = useMemo(() => new Quaternion(), []);
   const up = useMemo(() => new Vector3(0, 1, 0), []);
   useFrame(() => {
     const t = uniforms.uTime.value * motion;
-    if (crystal) crystal.position.y = CRYSTAL.center[1] + Math.sin((t * 2 * Math.PI) / CRYSTAL.bobPeriod) * CRYSTAL.bob;
-    spin.setFromAxisAngle(up, (t * 2 * Math.PI) / RING.period);
-    for (const r of ring) r.node.quaternion.copy(r.base).multiply(spin);
+    if (crystal) setPosition(crystal, CRYSTAL.center[0], CRYSTAL.center[1] + Math.sin((t * 2 * Math.PI) / CRYSTAL.bobPeriod) * CRYSTAL.bob, CRYSTAL.center[2]);
+    const spinQ = new Quaternion().setFromAxisAngle(up, (t * 2 * Math.PI) / RING.period);
+    for (const r of ring) setSpun(r.node, r.base, spinQ);
   });
 
   return <primitive object={scene} />;
@@ -136,7 +127,7 @@ function CrystalLight({ uniforms, motion, streaks }: { uniforms: BackdropUniform
     const t = uniforms.uTime.value * motion;
     arcs.forEach((a, i) => {
       const g = spinners.current[i];
-      if (g) g.rotation.z = t * a.speed;
+      if (g) setRotation(g, 0, 0, t * a.speed);
     });
   });
   const c = CRYSTAL.center;
@@ -184,8 +175,7 @@ export function MenuBackdrop({ onReady, still, showCards = true, grade }: MenuBa
   const skyOffset = useRef<[number, number]>([0, 0]);
 
   useFrame((state) => {
-    uniforms.uTime.value = still ?? state.clock.elapsedTime;
-    uniforms.uMotion.value = motion;
+    tickUniforms(uniforms, still ?? state.clock.elapsedTime, motion);
   });
 
   return (

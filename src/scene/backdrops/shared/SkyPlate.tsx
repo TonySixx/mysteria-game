@@ -1,6 +1,7 @@
 import { useFrame, useLoader, useThree } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
-import { ShaderMaterial, SRGBColorSpace, TextureLoader, Vector2 } from 'three';
+import { ShaderMaterial, TextureLoader, Vector2 } from 'three';
+import { markSrgb, setUniform, setVec2Uniform } from './backdropRuntime';
 import { coverScale } from './framing';
 
 const VERT = /* glsl */ `
@@ -57,12 +58,11 @@ export function SkyPlate({ url, plateAspect, anchor, parallax, fov = 40, animate
   const texture = useLoader(TextureLoader, url);
   const size = useThree((s) => s.size);
   const material = useMemo(() => {
-    texture.colorSpace = SRGBColorSpace;
     return new ShaderMaterial({
       vertexShader: VERT,
       fragmentShader: FRAG,
       uniforms: {
-        uMap: { value: texture },
+        uMap: { value: markSrgb(texture) },
         uScale: { value: new Vector2(1, 1) },
         uAnchor: { value: new Vector2(anchor[0], anchor[1]) },
         uOffset: { value: new Vector2() },
@@ -80,16 +80,16 @@ export function SkyPlate({ url, plateAspect, anchor, parallax, fov = 40, animate
   useEffect(() => {
     const [sx, sy] = coverScale(plateAspect, size.width / Math.max(1, size.height));
     // 3 % overscan so pointer parallax never reaches the mirrored edge
-    material.uniforms.uScale.value.set(sx * 0.97, sy * 0.97);
+    setVec2Uniform(material.uniforms.uScale, sx * 0.97, sy * 0.97);
   }, [material, plateAspect, size.width, size.height]);
 
   useFrame((state) => {
-    material.uniforms.uTime.value = animate ? state.clock.elapsedTime : 0;
+    setUniform(material.uniforms.uTime, animate ? state.clock.elapsedTime : 0);
     if (parallax) {
       // a look offset of tan(a) turns the sky by a: in plate units that is a / (2·tan(fov/2))
       const span = 2 * Math.tan(((fov * Math.PI) / 180) / 2);
       const aspect = state.size.width / Math.max(1, state.size.height);
-      material.uniforms.uOffset.value.set(parallax.current[0] / (span * aspect), parallax.current[1] / span);
+      setVec2Uniform(material.uniforms.uOffset, parallax.current[0] / (span * aspect), parallax.current[1] / span);
     }
   });
 

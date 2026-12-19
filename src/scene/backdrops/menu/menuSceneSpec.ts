@@ -5,6 +5,9 @@
  * frame is `remake-design/references/C/menu.png` (1672 × 941).
  */
 
+import type { BackdropCardFace } from '../shared/BackdropCard';
+import type { ShotSpec } from '../shared/framing';
+
 export const MENU_SANCTUM_PREFIX = 'menu-sanctum';
 
 /** GLB node names (`<prefix>__<part>`) the runtime animates or re-materials. */
@@ -35,6 +38,15 @@ export const MENU_CAMERA = {
   far: 400,
 } as const;
 
+/** The reference shot for `frameShot` (responsive framing). */
+export const MENU_SHOT: ShotSpec = {
+  fov: MENU_CAMERA.fov,
+  shift: MENU_CAMERA.shift,
+  referenceAspect: MENU_CAMERA.referenceAspect,
+  minHalfWidth: 10,
+  focusDistance: MENU_CAMERA.position[2] - MENU_CAMERA.target[2],
+};
+
 export const CRYSTAL = {
   center: [0, 6.57, 0] as Vec3,
   height: 8.6,
@@ -53,14 +65,14 @@ export const RING = {
 
 /** Floating cards around the crystal (pieces.card convention: pivot centre, front +Z, top +Y). */
 export interface FloatingCardSpec {
-  /** Card art key (`card.image`), or null for a card back. */
-  art: string | null;
+  /** Face of the shared 3D card, or null for a card shown from its back. */
+  face: BackdropCardFace | null;
   position: Vec3;
   /** Euler angles in degrees, applied Y (yaw) → X (pitch) → Z (roll). */
   yaw: number;
   pitch: number;
   roll: number;
-  /** Uniform scale of the 1.5 × 2.1 card. */
+  /** Uniform scale of the card model (1 = 1.5 × 2.1 m body). */
   scale: number;
   /** Bob amplitude (m), period (s), phase (rad). */
   bob: number;
@@ -70,10 +82,40 @@ export interface FloatingCardSpec {
 
 /** Same four slots as `anchor__card0..3` in the GLB (sacred dragon, warrior, chaos lord, card back as in menu.png). */
 export const MENU_CARDS: readonly FloatingCardSpec[] = [
-  { art: 'sacred-dragon', position: [1.5, 3.85, 14], yaw: -42, pitch: -5, roll: -7, scale: 1.4, bob: 0.08, period: 6.2, phase: 0 },
-  { art: 'balanced-warrior', position: [-3.2, 4.6, 9.5], yaw: 38, pitch: -2, roll: -4, scale: 1.32, bob: 0.12, period: 5.4, phase: 1.7 },
-  { art: 'chaos-lord', position: [-2.35, 9.6, -4.5], yaw: 12, pitch: 4, roll: 3, scale: 1.58, bob: 0.2, period: 7.1, phase: 3.1 },
-  { art: null, position: [7.4, 4.9, 3.5], yaw: -45, pitch: 6, roll: -17, scale: 1.4, bob: 0.14, period: 6.6, phase: 4.4 },
+  {
+    face: { rarity: 'legendary', type: 'unit', art: 'sacred-dragon', name: 'Sacred Dragon', mana: 7, attack: 7, health: 7 },
+    position: [1.5, 3.85, 14],
+    yaw: -42,
+    pitch: -5,
+    roll: -7,
+    scale: 1.2,
+    bob: 0.08,
+    period: 6.2,
+    phase: 0,
+  },
+  {
+    face: { rarity: 'rare', type: 'unit', art: 'balanced-warrior', name: 'Balanced Warrior', mana: 3, attack: 3, health: 3 },
+    position: [-3.2, 4.6, 9.5],
+    yaw: 38,
+    pitch: -2,
+    roll: -4,
+    scale: 1.12,
+    bob: 0.12,
+    period: 5.4,
+    phase: 1.7,
+  },
+  {
+    face: { rarity: 'epic', type: 'unit', art: 'chaos-lord', name: 'Chaos Lord', mana: 6, attack: 6, health: 5 },
+    position: [-2.35, 9.6, -4.5],
+    yaw: 12,
+    pitch: 4,
+    roll: 3,
+    scale: 1.34,
+    bob: 0.2,
+    period: 7.1,
+    phase: 3.1,
+  },
+  { face: null, position: [7.4, 4.9, 3.5], yaw: -45, pitch: 6, roll: -17, scale: 1.2, bob: 0.14, period: 6.6, phase: 4.4 },
 ];
 
 /** Grade of the baked sanctum (runtime, see backdropMaterials.ts): contrast, stone detail, violet distance haze. */

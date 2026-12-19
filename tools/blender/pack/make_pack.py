@@ -16,8 +16,8 @@ src/scene/backdrops/pack/packSpec.ts):
 
     back        back board + spine (static body)                                   M_Leather
     pages       page block (where the cards come out)                              M_Parchment
-    coverL      left cover half; pivot = spine hinge (x -0.95, z 0.46); opens about local Y (game: rotation.z < 0 lifts it)
-    coverR      right cover half; pivot = right edge (x +0.95, z 0.46); opens about local Y (mirror of coverL)
+    coverL      left cover half; pivot = spine hinge (x -0.95, z 0.32); opens about local Y (game: rotation.z > 0 lifts it)
+    coverR      right cover half; pivot = right edge (x +0.95, z 0.32); opens about local Y (game: rotation.z < 0)
     seal        rune seal; pivot = its centre on the seam                          M_Crystal_Blue / M_Emissive_Amber
     ribbon0..3  rune ribbons / straps across the seam; pivot = ribbon centre       M_Emissive_Teal / M_Leather
     glow        inner light slab between pages and cover (fade in when it cracks)  M_Glow
@@ -45,7 +45,7 @@ ARGS = begin(__file__)
 
 W, H = 1.9, 2.6             # cover size (x, y)
 BACK_T = 0.08               # board thickness
-PAGES_T = 0.34
+PAGES_T = 0.2                # page block (thinner than a real tome: reads like pack-opening.png)
 Z_COVER = BACK_T + PAGES_T  # cover underside
 COVER_T = 0.08
 HINGE_Z = Z_COVER + COVER_T / 2

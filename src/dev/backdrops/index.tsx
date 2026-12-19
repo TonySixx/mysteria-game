@@ -5,10 +5,15 @@ import { CanvasHost } from '../../scene/canvas/CanvasHost';
 import { MenuBackdrop } from '../../scene/backdrops/menu/MenuBackdrop';
 import type { BackdropGrade } from '../../scene/backdrops/shared/backdropMaterials';
 import styles from './BackdropViewer.module.css';
+import { PackOpenDemo } from './PackOpenDemo';
 
-type SceneId = 'menu';
+type SceneId = 'menu' | 'pack' | 'pack-basic';
 
-const SCENES: { id: SceneId; label: string }[] = [{ id: 'menu', label: 'Menu sanctum' }];
+const SCENES: { id: SceneId; label: string }[] = [
+  { id: 'menu', label: 'Menu sanctum' },
+  { id: 'pack', label: 'Pack (premium)' },
+  { id: 'pack-basic', label: 'Pack (basic)' },
+];
 
 function parseGrade(value: string | null): Partial<BackdropGrade> | undefined {
   if (!value) return undefined;
@@ -28,6 +33,9 @@ function readParams() {
     still: still === null ? undefined : Number(still) || 0,
     ui: p.get('ui') !== '0',
     cards: p.get('cards') !== '0',
+    // pack demo: t=<s> pins one frame of the opening (5.4 = the reveal of pack-opening.png)
+    t: p.get('t') === null ? null : Number(p.get('t')) || 0,
+    back: p.get('back') === '1',
     // grade=gamma,gain,detail,hazeStart,hazeSpan,hazeMax (tuning aid)
     grade: parseGrade(p.get('grade')),
   };
@@ -35,8 +43,10 @@ function readParams() {
 
 /**
  * Backdrop viewer (`?v2=1&dev=backdrops`, sandbox builds only; WP-ASSET-MENU-PACK).
- * Params: `scene=menu`, `tier=low|medium|high`, `still=<seconds>` (frozen frame for
- * screenshots and the static fallback), `cards=0`, `ui=0` (hide this panel).
+ * Params: `scene=menu|pack|pack-basic`, `tier=low|medium|high`, `still=<seconds>` (frozen
+ * frame for screenshots and the static fallback), `cards=0` (menu), `t=<seconds>` (pack demo:
+ * pin one frame of the opening loop; 5.4 = the reveal of pack-opening.png), `back=1` (demo
+ * pack also drops a card back), `ui=0`.
  */
 export default function BackdropViewer() {
   const [params] = useState(readParams);
@@ -50,8 +60,12 @@ export default function BackdropViewer() {
     if (tier) useQuality.setState({ tier, settings: TIER_SETTINGS[tier] });
   }, [tier]);
 
-  let content: ReactNode = null;
-  if (scene === 'menu') content = <MenuBackdrop still={still} showCards={params.cards} grade={params.grade} onReady={() => setReady(true)} />;
+  const content: ReactNode =
+    scene === 'menu' ? (
+      <MenuBackdrop still={still} showCards={params.cards} grade={params.grade} onReady={() => setReady(true)} />
+    ) : (
+      <PackOpenDemo key={scene} variant={scene === 'pack' ? 'premium' : 'basic'} backDrop={params.back} time={params.t} still={still} grade={params.grade} onReady={() => setReady(true)} />
+    );
 
   return (
     <div className={styles.root} data-ready={ready ? 'true' : 'false'}>

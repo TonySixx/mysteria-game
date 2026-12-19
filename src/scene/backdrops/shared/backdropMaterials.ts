@@ -170,6 +170,41 @@ export function bakedMetalMaterial(uniforms: BackdropUniforms, look: SlotLook = 
   return mat;
 }
 
+/**
+ * Painted prop surface without baked light (pack tome leather, pages, cloth): texture / colour ×
+ * a soft key light from the upper left, not tone-mapped (the painted colours stay as authored).
+ */
+export function paintedMaterial(
+  uniforms: BackdropUniforms,
+  map: Texture | null,
+  look: { color?: string; vertexColors?: boolean; doubleSided?: boolean; ambient?: number } = {},
+): MeshBasicMaterial {
+  const mat = new MeshBasicMaterial({
+    color: new Color(look.color ?? '#ffffff'),
+    map,
+    vertexColors: !!look.vertexColors,
+    side: look.doubleSided ? DoubleSide : FrontSide,
+    toneMapped: false,
+  });
+  const ambient = (look.ambient ?? 0.55).toFixed(3);
+  withWorldPos(
+    mat,
+    uniforms,
+    (fs) =>
+      fs.replace(
+        '#include <opaque_fragment>',
+        `{
+          vec3 N = normalize(vWorldNormal) * (gl_FrontFacing ? 1.0 : -1.0);
+          vec3 L = normalize(vec3(-0.35, 0.75, 0.55));
+          outgoingLight *= ${ambient} + (1.0 - ${ambient}) * 1.25 * max(dot(N, L), 0.0);
+        }
+        #include <opaque_fragment>`,
+      ),
+    `backdrop-painted-${ambient}`,
+  );
+  return mat;
+}
+
 /** Emissive slot: palette colour × intensity (HDR), pulsing; `additive` for alpha-masked glyph decals. */
 export function emissiveMaterial(uniforms: BackdropUniforms, map: Texture | null, look: SlotLook): MeshBasicMaterial {
   const mat = new MeshBasicMaterial({
