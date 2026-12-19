@@ -1,0 +1,379 @@
+/*
+ * Button: painted crystal-in-bezel slices (src/ui/art) under live text.
+ * Sizes are in design pixels (--u = 1px at 1920×1080) with touch-target floors.
+ */
+.button {
+  --h: max(46px, calc(83 * var(--u)));
+  --fs: max(16px, calc(31 * var(--u)));
+  --minw: calc(385 * var(--u));
+  --glow: rgb(46 230 214 / 0.75);
+  --dur: calc(220ms * var(--motion-scale));
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  height: var(--h);
+  min-width: var(--minw);
+  max-width: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  isolation: isolate;
+  outline: none;
+  vertical-align: middle;
+}
+
+.button:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.fullWidth {
+  width: 100%;
+  min-width: 0;
+}
+
+.body {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 55%;
+  transition: transform var(--dur) var(--motion-spring, cubic-bezier(0.34, 1.56, 0.64, 1)),
+    filter var(--dur) ease-out;
+}
+
+/* ---- slices ---------------------------------------------------------------------------- */
+.art {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  pointer-events: none;
+  transition: filter var(--dur) ease-out;
+  filter: drop-shadow(0 calc(4 * var(--u)) calc(6 * var(--u)) rgb(5 3 20 / 0.55));
+}
+
+.art > span {
+  display: block;
+  height: 100%;
+  flex: none;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+}
+
+.art > .m,
+.art > .s {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0 -1px; /* hide hairline seams between slices */
+}
+
+/* menu: crystal cap | stretch | chevron cap */
+.menu .l { aspect-ratio: 263 / 240; }
+.menu .r { aspect-ratio: 113 / 240; }
+.menu.violet .l { aspect-ratio: 277 / 240; }
+.menu.violet .r { aspect-ratio: 119 / 240; }
+.menu.teal .l { background-image: url('../art/btn-menu-teal-l.webp'); }
+.menu.teal .m { background-image: url('../art/btn-menu-teal-m.webp'); }
+.menu.teal .r { background-image: url('../art/btn-menu-teal-r.webp'); }
+.menu.violet .l { background-image: url('../art/btn-menu-violet-l.webp'); }
+.menu.violet .m { background-image: url('../art/btn-menu-violet-m.webp'); }
+.menu.violet .r { background-image: url('../art/btn-menu-violet-r.webp'); }
+.menu.ruby .l { background-image: url('../art/btn-menu-ruby-l.webp'); }
+.menu.ruby .m { background-image: url('../art/btn-menu-ruby-m.webp'); }
+.menu.ruby .r { background-image: url('../art/btn-menu-ruby-r.webp'); }
+/* sapphire has no menu art: fall back to teal */
+.menu.sapphire .l { background-image: url('../art/btn-menu-teal-l.webp'); }
+.menu.sapphire .m { background-image: url('../art/btn-menu-teal-m.webp'); }
+.menu.sapphire .r { background-image: url('../art/btn-menu-teal-r.webp'); }
+
+/* cta: cap | stretch | crest | stretch | cap */
+.cta .l,
+.cta .r { aspect-ratio: 108 / 220; }
+.cta .c { aspect-ratio: 53 / 220; }
+.cta.teal .l { background-image: url('../art/btn-hex-teal-l.webp'); }
+.cta.teal .s { background-image: url('../art/btn-hex-teal-s.webp'); }
+.cta.teal .c { background-image: url('../art/btn-hex-teal-c.webp'); }
+.cta.teal .r { background-image: url('../art/btn-hex-teal-r.webp'); }
+.cta.violet .l { background-image: url('../art/btn-hex-violet-l.webp'); }
+.cta.violet .s { background-image: url('../art/btn-hex-violet-s.webp'); }
+.cta.violet .c { background-image: url('../art/btn-hex-violet-c.webp'); }
+.cta.violet .r { background-image: url('../art/btn-hex-violet-r.webp'); }
+.cta.sapphire .l { background-image: url('../art/btn-hex-sapphire-l.webp'); }
+.cta.sapphire .s { background-image: url('../art/btn-hex-sapphire-s.webp'); }
+.cta.sapphire .c { background-image: url('../art/btn-hex-sapphire-c.webp'); }
+.cta.sapphire .r { background-image: url('../art/btn-hex-sapphire-r.webp'); }
+.cta.ruby .l { background-image: url('../art/btn-hex-ruby-l.webp'); }
+.cta.ruby .s { background-image: url('../art/btn-hex-ruby-s.webp'); }
+.cta.ruby .c { background-image: url('../art/btn-hex-ruby-c.webp'); }
+.cta.ruby .r { background-image: url('../art/btn-hex-ruby-r.webp'); }
+
+.violet { --glow: rgb(178 107 255 / 0.75); }
+.sapphire { --glow: rgb(80 150 255 / 0.8); }
+.ruby { --glow: rgb(255 80 110 / 0.7); }
+
+/* ---- label ----------------------------------------------------------------------------- */
+.label {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35em;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  font-size: var(--fs);
+  line-height: 1;
+  white-space: nowrap;
+  color: #fbf9ff;
+  text-shadow:
+    0 calc(0.07em) 0 rgb(12 8 34 / 0.95),
+    0 0 calc(0.06em) rgb(12 8 34 / 0.95),
+    0 0 calc(0.3em) rgb(8 6 26 / 0.55);
+}
+
+.text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0.12em 0; /* keep accents inside the clip */
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
+
+.icon > svg {
+  width: 100%;
+  height: 100%;
+}
+
+.menu .label {
+  /* text sits on the bar, right of the crystal: crystal cap ≈ 1.1 h wide, chevron ≈ 0.47 h */
+  padding: 0 calc(var(--h) * 0.42) 0 calc(var(--h) * 1.0);
+  font-family: var(--font-label);
+  font-weight: 900;
+  letter-spacing: 0.012em;
+  text-transform: uppercase;
+}
+
+.cta .label {
+  padding: 0 calc(var(--h) * 0.5);
+  font-family: var(--font-title);
+  font-weight: 900;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  color: #fff7e2;
+}
+
+/* ---- sizes ----------------------------------------------------------------------------- */
+.menu.lg {
+  --h: max(54px, calc(111 * var(--u)));
+  --fs: max(20px, calc(45 * var(--u)));
+  --minw: calc(488 * var(--u));
+}
+.menu.md {
+  --h: max(46px, calc(83 * var(--u)));
+  --fs: max(16px, calc(32 * var(--u)));
+  --minw: calc(385 * var(--u));
+}
+.menu.sm {
+  --h: max(44px, calc(62 * var(--u)));
+  --fs: max(14px, calc(24 * var(--u)));
+  --minw: calc(290 * var(--u));
+}
+.cta.lg {
+  --h: max(56px, calc(132 * var(--u)));
+  --fs: max(20px, calc(46 * var(--u)));
+  --minw: calc(517 * var(--u));
+}
+.cta.md {
+  --h: max(48px, calc(96 * var(--u)));
+  --fs: max(16px, calc(33 * var(--u)));
+  --minw: calc(340 * var(--u));
+}
+.cta.sm {
+  --h: max(44px, calc(70 * var(--u)));
+  --fs: max(14px, calc(24 * var(--u)));
+  --minw: calc(220 * var(--u));
+}
+
+/* ---- plain (text) ---------------------------------------------------------------------- */
+.plain {
+  --h: max(44px, calc(56 * var(--u)));
+  --fs: max(15px, calc(24 * var(--u)));
+  min-width: 0;
+}
+.plain .label {
+  padding: 0 0.4em;
+  font-family: var(--font-label);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: var(--color-gilded-gold);
+  text-shadow: 0 1px 0 rgb(12 8 34 / 0.9);
+}
+.plain .text {
+  border-bottom: 2px solid transparent;
+  transition: border-color var(--dur) ease-out, color var(--dur) ease-out;
+}
+.plain.sm { --fs: max(14px, calc(20 * var(--u))); }
+.plain.lg { --fs: max(17px, calc(30 * var(--u))); }
+
+/* ---- sweep + sparkles (hover) ---------------------------------------------------------- */
+.sweep {
+  position: absolute;
+  z-index: 1;
+  top: 16%;
+  bottom: 16%;
+  left: calc(var(--h) * 0.9);
+  right: calc(var(--h) * 0.3);
+  overflow: hidden;
+  pointer-events: none;
+  clip-path: polygon(0 0, calc(100% - var(--h) * 0.3) 0, 100% 50%, calc(100% - var(--h) * 0.3) 100%, 0 100%);
+}
+.cta .sweep {
+  left: calc(var(--h) * 0.3);
+  right: calc(var(--h) * 0.3);
+  top: 20%;
+  bottom: 20%;
+  clip-path: polygon(calc(var(--h) * 0.3) 0, calc(100% - var(--h) * 0.3) 0, 100% 50%, calc(100% - var(--h) * 0.3) 100%, calc(var(--h) * 0.3) 100%, 0 50%);
+}
+.sweep::before {
+  content: '';
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  left: 0;
+  width: 35%;
+  background: linear-gradient(100deg, transparent 0%, rgb(255 255 255 / 0.05) 25%, rgb(255 255 255 / 0.45) 50%, rgb(255 255 255 / 0.05) 75%, transparent 100%);
+  transform: translateX(-120%) skewX(-18deg);
+  opacity: 0;
+}
+
+.sparkles {
+  position: absolute;
+  inset: -18% -4% -18% 6%;
+  z-index: 3;
+  pointer-events: none;
+}
+.sparkles > i {
+  position: absolute;
+  width: calc(var(--h) * 0.16);
+  height: calc(var(--h) * 0.16);
+  background: radial-gradient(circle, #fff 0%, #d9fffb 30%, var(--glow) 60%, transparent 75%);
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+  opacity: 0;
+  transform: scale(0.2);
+}
+.sparkles > i:nth-child(1) { left: 2%; top: 8%; }
+.sparkles > i:nth-child(2) { left: 30%; top: 0; width: calc(var(--h) * 0.1); height: calc(var(--h) * 0.1); }
+.sparkles > i:nth-child(3) { left: 62%; top: 4%; }
+.sparkles > i:nth-child(4) { right: 0; top: 36%; width: calc(var(--h) * 0.2); height: calc(var(--h) * 0.2); }
+.sparkles > i:nth-child(5) { left: 44%; bottom: 0; width: calc(var(--h) * 0.11); height: calc(var(--h) * 0.11); }
+.sparkles > i:nth-child(6) { left: 12%; bottom: 6%; width: calc(var(--h) * 0.12); height: calc(var(--h) * 0.12); }
+
+/* ---- states ---------------------------------------------------------------------------- */
+@media (hover: hover) {
+  .button:not(:disabled):not(.loading):hover .body {
+    transform: scale(1.04);
+  }
+  .button:not(:disabled):not(.loading):hover .art {
+    filter: brightness(1.14) saturate(1.08) drop-shadow(0 0 calc(5 * var(--u)) var(--glow)) drop-shadow(0 0 calc(18 * var(--u)) var(--glow));
+  }
+  .button:not(:disabled):not(.loading):hover .sweep::before {
+    animation: sweep calc(900ms * var(--motion-scale)) var(--motion-out, ease-out) 1 both;
+  }
+  .button:not(:disabled):not(.loading):hover .sparkles > i {
+    animation: twinkle 1600ms ease-in-out infinite;
+  }
+  .plain:not(:disabled):hover .label { color: var(--color-halo-gold); }
+  .plain:not(:disabled):hover .text { border-bottom-color: currentColor; }
+}
+
+.force-hover .body { transform: scale(1.04); }
+.force-hover .art {
+  filter: brightness(1.14) saturate(1.08) drop-shadow(0 0 calc(5 * var(--u)) var(--glow)) drop-shadow(0 0 calc(18 * var(--u)) var(--glow));
+}
+.force-hover .sparkles > i { animation: twinkle 1600ms ease-in-out infinite; }
+.force-hover .sweep::before { animation: sweep 2.4s var(--motion-out, ease-out) infinite; }
+
+.button:not(:disabled):not(.loading):active .body,
+.force-active .body {
+  transform: translateY(2px) scale(0.985);
+  transition-duration: calc(60ms * var(--motion-scale));
+}
+.button:not(:disabled):not(.loading):active .art,
+.force-active .art {
+  filter: brightness(0.94) drop-shadow(0 calc(2 * var(--u)) calc(3 * var(--u)) rgb(5 3 20 / 0.6));
+}
+
+/* keyboard focus follows the painted silhouette: white rim + gold aura */
+.button:focus-visible .art,
+.force-focus .art {
+  filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1px #fff)
+    drop-shadow(0 0 calc(10 * var(--u) + 4px) rgb(255 233 168 / 0.95));
+}
+.plain:focus-visible .label,
+.plain.force-focus .label {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+  border-radius: 6px;
+  box-shadow: 0 0 0 7px rgb(46 230 214 / 0.7);
+}
+
+.button:disabled {
+  cursor: not-allowed;
+}
+.button:disabled .art {
+  filter: grayscale(0.85) brightness(0.62) contrast(0.9);
+}
+.button:disabled .label {
+  color: #b9b6cc;
+  text-shadow: 0 0.06em 0 rgb(12 8 34 / 0.9);
+}
+.plain:disabled .label { color: #8d8aa6; }
+
+.loading { cursor: progress; }
+.loading .label { visibility: hidden; }
+.spinner {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  padding-left: calc(var(--h) * 0.5);
+}
+.cta .spinner, .plain .spinner { padding-left: 0; }
+
+@keyframes sweep {
+  0% { transform: translateX(-120%) skewX(-18deg); opacity: 0; }
+  15% { opacity: 1; }
+  100% { transform: translateX(320%) skewX(-18deg); opacity: 0; }
+}
+
+@keyframes twinkle {
+  0%, 100% { opacity: 0; transform: scale(0.2) rotate(0deg); }
+  35% { opacity: 1; transform: scale(1) rotate(25deg); }
+  60% { opacity: 0.5; transform: scale(0.6) rotate(45deg); }
+}
+
+.sparkles > i:nth-child(2) { animation-delay: 0.3s !important; }
+.sparkles > i:nth-child(3) { animation-delay: 0.65s !important; }
+.sparkles > i:nth-child(4) { animation-delay: 0.15s !important; }
+.sparkles > i:nth-child(5) { animation-delay: 0.9s !important; }
+.sparkles > i:nth-child(6) { animation-delay: 0.5s !important; }
+
+html[data-motion='reduce'] .sparkles,
+html[data-motion='reduce'] .sweep {
+  display: none;
+}
