@@ -1,10 +1,12 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
+import type { EmoteId } from '../../domain/intents';
 import type { GameSnapshot } from '../../domain/snapshot';
 import type { Side } from '../../domain/types';
-import type { EmoteId } from '../../domain/intents';
 import type { MatchRewards } from '../../net/GameConnection';
+import type { FinalBlow } from '../cues';
 import type { DirectorStatus } from '../director/Director';
-import { IDLE, type Feedback, type InteractionState } from '../interaction/machine';
+import { IDLE, type Feedback, type InspectTarget, type InteractionState } from '../interaction/machine';
+import type { LogEntry } from '../log/combatLog';
 
 export interface Notice {
   id: number;
@@ -22,18 +24,28 @@ export interface ChatLine {
 }
 
 /**
- * Per-match UI state. Written ONLY by MatchController; read by the scene (presented snapshot,
- * interaction) and the HUD (status, notices, chat). The PRESENTED snapshot is what the
- * player sees — never the authoritative one, which may be ahead while animations play.
+ * Per-match UI state. Written ONLY by MatchController; read by the scene and the HUD.
+ *
+ * - `presented`: what the board SHOWS now (advances with the animations). Render from it.
+ * - `authoritative`: the latest server state (may be ahead while animations play). What the
+ *   player may DO is decided from it — use the selectors in `src/match/selectors.ts` for glows,
+ *   valid targets and the End Turn hint; they cannot go stale during beat tails.
  */
 export interface MatchState {
   presented: GameSnapshot;
+  authoritative: GameSnapshot;
   status: DirectorStatus;
   interaction: InteractionState;
-  /** Last interaction feedback (bump `at` to retrigger the same animation). */
+  /** Last interaction feedback (`at` changes to retrigger the same animation). */
   feedback: (Feedback & { at: number }) | null;
+  /** Large card / tooltip shown by the HUD (hover, long-press, right click). */
+  inspect: InspectTarget | null;
   notices: Notice[];
   chat: ChatLine[];
+  /** Combat log lines, oldest first (structured, see src/match/log/combatLog.ts). */
+  log: LogEntry[];
+  /** What dealt the lethal blow, once it has been shown (game-over screen, B15). */
+  finalBlow: FinalBlow | null;
   emote: { side: Side; emote: EmoteId; at: number } | null;
   rewards: MatchRewards | null;
   opponentConnection: { status: 'disconnected' | 'reconnected' | 'abandoned'; secondsLeft?: number; at: number } | null;
@@ -50,11 +62,15 @@ export const MAX_CHAT = 100;
 export function createMatchStore(initial: GameSnapshot, status: DirectorStatus): MatchStore {
   return createStore<MatchState>(() => ({
     presented: initial,
+    authoritative: initial,
     status,
     interaction: IDLE,
     feedback: null,
+    inspect: null,
     notices: [],
     chat: [],
+    log: [],
+    finalBlow: null,
     emote: null,
     rewards: null,
     opponentConnection: null,

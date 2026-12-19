@@ -1,0 +1,22 @@
+.gallery { position: fixed; inset: 0; overflow: hidden; color: var(--color-text-body); font-family: var(--font-body); }
+.painted { background: url('../art/backdrop-menu.webp') center / cover no-repeat, #120f2e; }
+.plain {
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 0%, rgb(74 47 143 / 0.55), transparent 70%),
+    radial-gradient(ellipse 60% 50% at 85% 100%, rgb(14 140 153 / 0.25), transparent 70%),
+    linear-gradient(180deg, #1b1446, #0d0a26);
+}
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: 20px; align-items: start; }
+.wide { grid-column: 1 / -1; }
+.grid > section { display: flex; flex-direction: column; gap: 16px; }
+.h2 { margin: 0; font: 800 max(17px, calc(26 * var(--u))) / 1.2 var(--font-title); color: var(--color-halo-gold); letter-spacing: 0.05em; text-transform: uppercase; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.column { display: flex; flex-direction: column; gap: 12px; flex: 1; min-width: 240px; }
+.list { display: flex; flex-direction: column; gap: 8px; }
+.ornate { flex: 1; min-width: 280px; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.specimenTitle { margin: 0; font: 800 30px/1.2 var(--font-title); color: #fff3d0; }
+.specimenLabel { margin: 0; font: 900 28px/1.2 var(--font-label); text-transform: uppercase; color: #fff; }
+.specimenNumbers { margin: 0; font: 400 30px/1.2 var(--font-numbers); color: #fff; }
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.swatch { width: 34px; height: 34px; border-radius: 6px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.25); }
+.icons { display: flex; flex-wrap: wrap; gap: 10px; }
