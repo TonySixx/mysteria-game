@@ -9,7 +9,7 @@ import { createSnapshot } from '../domain/snapshot';
 import type { GameConnection, MatchMessage } from '../net/GameConnection';
 import type { EffectLookup } from './director/effectLookup';
 import { CueBus, cue, type Cue, type CueMeta } from './cues';
-import { Director, type DirectorOptions } from './director/Director';
+import { Director, MAX_INTRO_EVENTS, type DirectorOptions } from './director/Director';
 import type { BeatRule, OwnActionHint } from './director/planner';
 import type { PlaybackPolicy } from './director/policy';
 import { bounceOf, interact, PENDING_TIMEOUT_MS, QUEUED_TIMEOUT_MS, revalidate, type InspectTarget, type InteractionInput, type InteractionResult } from './interaction/machine';
@@ -41,7 +41,15 @@ export interface MatchControllerOptions {
    * `createMatchController` passes the document's; subscribed once the match runs.
    */
   visibility?: VisibilitySource;
+  /**
+   * Whether the scene can show the match yet (presentation gate, see `setSceneReady`). Default
+   * true; the match screen passes false and calls `setSceneReady(true)` from the scene's ready
+   * signal, so the opening is not played under a loader.
+   */
+  sceneReady?: boolean;
 }
+
+type BoardMessage = Extract<MatchMessage, { type: 'snapshot' | 'batch' }>;
 
 /** Tells whether the page is visible now and whenever that changes. */
 export interface VisibilitySource {
@@ -134,6 +142,9 @@ export class MatchController {
   private serverLog = false;
   /** Server log lines waiting for the board to present their push (`untilSeq`). */
   private serverLines: Array<{ untilSeq: number; lines: Array<{ text: string; segments?: LogSegment[] }> }> = [];
+  /** Presentation gate: while false the clock stands still and board pushes wait in `held`. */
+  private sceneReady: boolean;
+  private held: BoardMessage[] = [];
   private noticeId = 0;
   private chatId = 0;
   private logId = 0;
@@ -150,6 +161,7 @@ export class MatchController {
     this.opts = opts;
     this.connection = opts.connection;
     this.now = opts.now ?? (() => performance.now());
+    this.sceneReady = opts.sceneReady ?? true;
     const initial = opts.initial ?? createSnapshot({ gameId: 'pending' });
     this.director = new Director({
       rules: opts.rules ?? DEFAULT_BEAT_RULES,
@@ -210,6 +222,23 @@ export class MatchController {
       this.releaseTimer = null;
       this.dispose();
     }, 0);
+  }
+
+  /**
+   * The scene can (true) or cannot (false) show the match. While not ready the game clock stands
+   * still, nothing is presented or emitted, and board pushes wait in order. On ready they are
+   * played from the start (the opening first); when more than an intro's worth of events piled
+   * up (> MAX_INTRO_EVENTS), the latest state is adopted like a join and only its last action is
+   * shown (review L8), so the player never starts minutes behind.
+   */
+  setSceneReady(ready: boolean): void {
+    if (this.disposed || ready === this.sceneReady) return;
+    this.sceneReady = ready;
+    if (!ready) return;
+    const held = this.held;
+    this.held = [];
+    this.releaseHeld(held);
+    this.flushLog();
   }
 
   /** Called once per rendered frame with real seconds (the canvas FrameDriver). */
@@ -330,6 +359,40 @@ export class MatchController {
     if (result.state !== interaction) this.apply(result);
   }
 
+  /** The server's log lines of a push, kept until the board shows that push. */
+  private recordServerLog(message: Extract<MatchMessage, { type: 'batch' }>): void {
+    const lines = serverLogLines((message as { combatLog?: unknown }).combatLog);
+    if (!lines) return;
+    this.serverLog = true;
+    const untilSeq = message.events.length > 0 ? message.events[message.events.length - 1].seq : message.snapshot.seq;
+    if (lines.length > 0) this.serverLines.push({ untilSeq, lines });
+  }
+
+  /** Board pushes that waited for the scene: replayed in order, or collapsed when too many. */
+  private releaseHeld(held: readonly BoardMessage[]): void {
+    let resetAt = -1;
+    held.forEach((m, i) => {
+      if (m.type === 'snapshot') resetAt = i;
+    });
+    const reset = resetAt >= 0 ? (held[resetAt] as Extract<BoardMessage, { type: 'snapshot' }>) : null;
+    const batches = held.slice(resetAt + 1) as Array<Extract<BoardMessage, { type: 'batch' }>>;
+    const base = reset ? reset.snapshot.seq : this.director.authoritative.seq;
+    const bySeq = new Map<number, GameEvent>();
+    for (const e of reset?.reason === 'join' ? (reset.intro ?? []) : []) bySeq.set(e.seq, e);
+    for (const b of batches) for (const e of b.events) if (e.seq > base) bySeq.set(e.seq, e);
+    if (bySeq.size <= MAX_INTRO_EVENTS) {
+      for (const m of held) this.handle(m);
+      return;
+    }
+    // Too much to replay: start from the newest state, like a join with a long intro (L8).
+    let latest = reset?.snapshot ?? this.director.authoritative;
+    for (const b of batches) if (b.snapshot.seq >= latest.seq) latest = b.snapshot;
+    const events = [...bySeq.values()].filter((e) => e.seq <= latest.seq).sort((a, b) => a.seq - b.seq);
+    this.handle({ type: 'snapshot', snapshot: latest, reason: reset?.reason ?? 'resync', ...(reset?.reason === 'join' ? { intro: events } : {}) });
+    for (const b of batches) this.recordServerLog(b);
+    this.releaseServerLog(this.director.presented.seq);
+  }
+
   /** Server log lines whose push the board now shows. */
   private releaseServerLog(presentedSeq: number): void {
     while (this.serverLines.length > 0 && this.serverLines[0].untilSeq <= presentedSeq) {
@@ -341,6 +404,7 @@ export class MatchController {
   }
 
   private advance(realDt: number): void {
+    if (!this.sceneReady) return;
     this.director.tick(this.clock.advance(realDt));
     this.flushLog();
     this.servePending();
@@ -435,6 +499,10 @@ export class MatchController {
   private onMessage(message: MatchMessage): void {
     if (this.disposed) return;
     this.ensureRunning();
+    if (!this.sceneReady && (message.type === 'snapshot' || message.type === 'batch')) {
+      this.held.push(message);
+      return;
+    }
     this.handle(message);
     this.flushLog();
   }
@@ -461,12 +529,7 @@ export class MatchController {
       }
       case 'batch': {
         const pending = this.store.getState().interaction;
-        const lines = serverLogLines((message as { combatLog?: unknown }).combatLog);
-        if (lines) {
-          this.serverLog = true;
-          const untilSeq = message.events.length > 0 ? message.events[message.events.length - 1].seq : message.snapshot.seq;
-          if (lines.length > 0) this.serverLines.push({ untilSeq, lines });
-        }
+        this.recordServerLog(message);
         this.director.ingest(message.events, message.snapshot);
         this.releaseServerLog(this.director.presented.seq);
         // Leave the optimistic pose when this push answers our intent: by id when the server
@@ -508,7 +571,7 @@ export class MatchController {
         if (message.side === 'opponent' && this.opponentMuted) break;
         const heroImage = this.director.presented.players[message.side].hero.image;
         this.store.setState({ emote: { side: message.side, emote: message.emote, at: this.now() } });
-        this.cues.emit(cue('emote.show', { side: message.side, emote: message.emote, heroImage }), { beatId: 0, rate: 1, reducedMotion: false, catchUp: false });
+        if (this.sceneReady) this.cues.emit(cue('emote.show', { side: message.side, emote: message.emote, heroImage }), { beatId: 0, rate: 1, reducedMotion: false, catchUp: false });
         break;
       }
       case 'opponentConnection':

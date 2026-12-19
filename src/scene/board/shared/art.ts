@@ -11,3 +11,7 @@ export function tintArt(material: ArtMaterial | null, color: Color, amount: numb
   setArtFlash(material, amount, color);
   setArtDesaturate(material, desaturate);
 }
+
+/** Non-targets while aiming: about 75 % brightness, slightly desaturated; the art stays readable. */
+export const DIM_AMOUNT = 0.32;
+export const DIM_DESAT = 0.3;
