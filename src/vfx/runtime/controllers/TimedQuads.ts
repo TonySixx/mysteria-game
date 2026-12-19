@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import type { EntityRef } from '../../../domain/entities';
 import type { AnchorResolver } from '../core/anchors';
 import { GROUND_Y } from '../core/anchors';
-import type { QuadItem, QuadPool } from '../systems/QuadPool';
+import type { QuadItem, QuadOwner, QuadPool } from '../systems/QuadPool';
 
 interface TimedQuad {
   item: QuadItem | null;
@@ -35,7 +35,7 @@ export interface TimedQuadOptions {
  * flashes, shockwaves, sigils, decals, light pools, god-rays. CPU per frame: a few uniforms
  * and an optional anchor lookup for quads that follow a moving token.
  */
-export class TimedQuads {
+export class TimedQuads implements QuadOwner {
   private readonly recs: TimedQuad[] = [];
   private readonly tmp = new Vector3();
 
@@ -63,6 +63,7 @@ export class TimedQuads {
       return;
     }
     rec.item = item;
+    item.owner = this;
     rec.age = 0;
     rec.duration = Math.max(0.01, duration);
     rec.rate = rate;
@@ -105,6 +106,16 @@ export class TimedQuads {
           if (rec.ground) this.tmp.y = GROUND_Y;
           item.u.uCenter.value.copy(this.tmp).add(rec.offset);
         }
+      }
+    }
+  }
+
+  /** The pool took `item` for a more important layer (its tail is dropped). */
+  stolen(item: QuadItem): void {
+    for (let i = 0; i < this.recs.length; i += 1) {
+      if (this.recs[i].item === item) {
+        this.recs[i].item = null;
+        return;
       }
     }
   }
