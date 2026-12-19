@@ -58,6 +58,14 @@ export function markOf(view: TargetView, key: string): TargetMark {
  * Did this feedback (new in the store) refuse an action ON this piece? Blocked (`pending`,
  * `cannotAttack`, `notYourTurn`…) and invalid-target releases shake the piece with a red flash.
  */
+/** Same for a hand card: a press on an unplayable card (`notEnoughMana`, `boardFull`, `notYourTurn`…). */
+export function handRefused(feedback: MatchState['feedback'], prev: MatchState['feedback'], id: string): boolean {
+  if (!feedback || feedback === prev) return false;
+  if (feedback.kind !== 'blocked' && feedback.kind !== 'invalidTarget') return false;
+  const on = feedback.on;
+  return !!on && on.kind === 'hand' && on.id === id;
+}
+
 export function refusedOn(feedback: MatchState['feedback'], prev: MatchState['feedback'], ref: EntityRef): boolean {
   if (!feedback || feedback === prev) return false;
   if (feedback.kind !== 'blocked' && feedback.kind !== 'invalidTarget') return false;

@@ -59,6 +59,10 @@ function referenceBoard(): MatchScript {
   });
   initial = withBoard(initial, 'self', self);
   initial = withBoard(initial, 'opponent', opponent);
+  // Frostbolt and Lightning Bolt aim at an enemy character (server hint), so the hand's aim path shows.
+  const enemies = [...opponent.map((u) => unitRef('opponent', u.instanceId)), heroRef('opponent')];
+  const aimed = { mode: 'chosen', required: true, validTargets: enemies, targetClass: 'enemyCharacter' } as const;
+  initial = { ...initial, hints: { targeting: { [hand[0].instanceId as string]: aimed, [hand[2].instanceId as string]: aimed } } };
   const dragon = unitRef('self', self[0].instanceId);
   const golem = unitRef('opponent', opponent[1].instanceId);
   return new ScriptBuilder(initial)
@@ -87,12 +91,18 @@ function fullBoard(): MatchScript {
   const units = names.map(([name, image], i) =>
     devUnit(name, image, 2 + (i % 6), 3 + ((i * 3) % 7), { rarity: rarities[i % 4], cost: 2 + (i % 7), taunt: i % 5 === 0, divineShield: i % 4 === 1 }),
   );
+  // A full own hand (10) for the with-hand draw-call budget.
+  const hand: HandCard[] = names.slice(0, 10).map(([name, image], i) =>
+    i % 3 === 1
+      ? devCard(`${name} Spell`, image, { type: 'spell', rarity: rarities[i % 4], cost: 1 + (i % 9), effect: 'Deal 3 damage to a minion.' })
+      : devUnit(`${name} II`, image, 1 + (i % 7), 2 + (i % 6), { rarity: rarities[i % 4], cost: 1 + (i % 9) }),
+  );
   let initial: GameSnapshot = createSnapshot({
     gameId: 'board-full',
     turn: 20,
     activeSide: 'self',
     players: {
-      self: createPlayer('self', { username: 'Ignis', hero: createHero({ heroId: 6, image: 'frostmage', health: 18 }), mana: 10, maxMana: 10, deckSize: 4, secrets: secrets('self', 2) }),
+      self: createPlayer('self', { username: 'Ignis', hero: createHero({ heroId: 6, image: 'frostmage', health: 18 }), mana: 10, maxMana: 10, deckSize: 4, hand, secrets: secrets('self', 2) }),
       opponent: createPlayer('opponent', { username: 'Brakk', hero: createHero({ heroId: 5, image: 'warrior', health: 21 }), mana: 0, maxMana: 10, deckSize: 6, hand: hidden('full-opp', 9), secrets: secrets('opponent', 4) }),
     },
   });
