@@ -208,13 +208,19 @@ describe('deck builder (PARITY 95, 96, 98, 99)', () => {
 
   it('keeps edits made while a save is pending (review H1)', async () => {
     await openEditor('d-frost');
-    backend.options.latency = 150;
+    // hold the save open until the test releases it (no timing)
+    let release!: () => void;
+    backend.options.holdWrites = new Promise<void>((resolve) => (release = resolve));
     const name = screen.getByLabelText('Deck name');
     fireEvent.change(name, { target: { value: 'Frost Tempo II' } });
     await userEvent.click(screen.getAllByRole('button', { name: 'Save deck' })[0]);
+    await waitFor(() => expect(backend.calls).toContain('saveDeck'));
     expect(await screen.findByText('Saving…')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Undo all changes' })).toBeNull();
     fireEvent.change(name, { target: { value: 'Frost Tempo III' } });
+    expect(backend.decks.find((d) => d.id === 'd-frost')?.name).toBe('Frost Tempo'); // still held
+    backend.options.holdWrites = null;
+    await act(async () => release());
     await waitFor(() => expect(toasts()).toContain('“Frost Tempo II” saved.'));
     expect(name).toHaveValue('Frost Tempo III');
     expect(screen.getByText('Unsaved changes.')).toBeInTheDocument();
