@@ -37,6 +37,8 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
  * hover lifts 1.04 with an overshoot, a light sweep and sparkles, pressed sinks 2 px.
  * The frame is painted art (src/ui/art, 3/5-slice), the label is always live text.
  */
+const SPARKLES = Array.from({ length: 12 }, (_, i) => i);
+
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   {
     variant = 'menu',
@@ -117,12 +119,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
         )}
         {variant !== 'plain' && (
           <span className={styles.sparkles} aria-hidden="true">
-            <i />
-            <i />
-            <i />
-            <i />
-            <i />
-            <i />
+            {SPARKLES.map((i) => (
+              <i key={i} />
+            ))}
           </span>
         )}
         <span className={styles.label}>
