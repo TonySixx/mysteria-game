@@ -3,7 +3,7 @@ import { useMatch, useMatchState } from '../../match/react/matchContext';
 import { Icon } from '../../ui';
 import { useAnchored } from '../hudContext';
 import type { Tracked } from '../projection/tracker';
-import { BLOCK_TEXT, COUNTERED_TEXT } from '../text';
+import { BLOCK_TEXT, COUNTERED_TEXT, NET_TEXT } from '../text';
 import { placementFor, type Placement } from './placement';
 import styles from './TableToasts.module.css';
 
@@ -105,8 +105,11 @@ export function TableToasts() {
   const centre: ReactNode[] = [];
   const anchored: ReactNode[] = [];
   for (const n of notices) {
+    // The connection scrim says the game is gone; a move caught by a dropped link is not refused.
+    if (n.text === NET_TEXT.gameGone) continue;
     const spec = placementFor(n.code);
-    const node = <NoticeToast key={`n-${n.id}`} id={n.id} spec={spec} text={n.text} tone={n.kind === 'rejected' ? 'refused' : 'info'} index={spec ? nextIndex(spec) : 0} />;
+    const tone = n.kind === 'rejected' && n.text !== NET_TEXT.unconfirmed ? 'refused' : 'info';
+    const node = <NoticeToast key={`n-${n.id}`} id={n.id} spec={spec} text={n.text} tone={tone} index={spec ? nextIndex(spec) : 0} />;
     (spec ? anchored : centre).push(node);
   }
   for (const t of local) {

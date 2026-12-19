@@ -60,11 +60,33 @@ describe('ProfileScreen (PARITY 90)', () => {
     expect(within(list).getAllByText('−25').length).toBeGreaterThan(0);
     expect(screen.getByText('156 games')).toBeInTheDocument();
 
+    // A game that did not count reads neutral, never VICTORY with "±0 pts" (review M1, L4).
+    const rowOf = (text: RegExp) => within(list).getByText(text).closest('li') as HTMLElement;
+    const left = rowOf(/opponent left before turn 4/);
+    expect(within(left).getByText('Opponent left')).toBeInTheDocument();
+    expect(within(left).queryByText('Victory')).not.toBeInTheDocument();
+    expect(within(left).queryByText(/pts/)).not.toBeInTheDocument();
+    expect(within(rowOf(/More than 5 rewarded games/)).queryByText(/pts/)).not.toBeInTheDocument();
+    expect(within(rowOf(/Unlocked Crown of the Sanctum/)).queryByText(/pts/)).not.toBeInTheDocument();
+
     const newer = screen.getByRole('button', { name: /newer/i });
     expect(newer).toBeDisabled();
     await user.click(screen.getByRole('button', { name: /older/i }));
     expect(await screen.findByRole('list', { name: 'Matches, page 2 of 16' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /newer/i })).toBeEnabled();
+  });
+
+  it('keeps a full page of placeholder rows and the pager in place while a page loads (review M5)', async () => {
+    const user = userEvent.setup();
+    installFakes(SCENARIOS.veteran.input, { latency: { 'profile.getMatchHistory': 400 } });
+    await renderProfile();
+    await screen.findByRole('list', { name: 'Matches, page 1 of 16' });
+    await user.click(screen.getByRole('button', { name: /older/i }));
+    const history = screen.getByRole('region', { name: 'Match history' });
+    const placeholders = history.querySelector('ul[aria-hidden="true"]') as HTMLElement;
+    expect(placeholders.children).toHaveLength(10);
+    expect(within(history).getByRole('button', { name: /older/i })).toBeInTheDocument();
+    expect(await screen.findByRole('list', { name: 'Matches, page 2 of 16' })).toBeInTheDocument();
   });
 
   it('a new player sees an empty history with a next step and no win rate yet', async () => {
@@ -125,6 +147,8 @@ describe('ProfileScreen (PARITY 90)', () => {
     const input = within(dialog).getByLabelText('New name');
     const save = within(dialog).getByRole('button', { name: 'Save name' });
     expect(save).toBeDisabled();
+    // The one-rename-per-30-days rule is stated before saving (review M3).
+    expect(input).toHaveAccessibleDescription(/You can change it once every 30 days\./);
 
     await user.clear(input);
     await user.type(input, 'ab');

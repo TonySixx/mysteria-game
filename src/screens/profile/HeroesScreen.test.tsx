@@ -74,6 +74,31 @@ describe('HeroesScreen (PARITY 91, 92)', () => {
     expect(await screen.findByText('Your hero')).toBeInTheDocument();
   });
 
+  it('a double-click on "Choose" chooses once and stays on the picker (review M2)', async () => {
+    const user = userEvent.setup();
+    const fake = installFakes(SCENARIOS.veteran.input);
+    window.history.replaceState(null, '', '/profile/heroes');
+    await renderHeroes();
+    await user.click(screen.getByRole('radio', { name: 'Defender' }));
+    await user.dblClick(screen.getByRole('button', { name: 'Choose Defender' }));
+    await waitFor(() => expect(fake.world.profile.heroId).toBe(4));
+    expect(screen.getByRole('button', { name: 'Chosen' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Done' })).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/profile/heroes');
+    expect(fake.calls.filter((c) => c === 'profile.setHero')).toHaveLength(1);
+  });
+
+  it('while a choice saves, choosing another hero is visibly unavailable (review L2)', async () => {
+    const user = userEvent.setup();
+    installFakes(SCENARIOS.veteran.input, { latency: { 'profile.setHero': 400 } });
+    await renderHeroes();
+    await user.click(screen.getByRole('radio', { name: 'Defender' }));
+    await user.click(screen.getByRole('button', { name: 'Choose Defender' }));
+    await user.click(screen.getByRole('radio', { name: 'Priest' }));
+    expect(screen.getByRole('button', { name: 'Choose Priest' })).toBeDisabled();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Choose Priest' })).toBeEnabled());
+  });
+
   it('Esc goes back to the profile', async () => {
     const user = userEvent.setup();
     installFakes(SCENARIOS.veteran.input);
