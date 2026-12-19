@@ -220,10 +220,16 @@ The other scripts fail with Node's "Cannot find module" until their tool is deli
 - Each file belongs to the layer with the longest matching path (`src/match/react` before
   `src/match`). It may import its own top-level module (except what `mayNot` lists, e.g.
   `src/match` must not reach into `src/match/react`), `src/assets`, and the prefixes in `may`.
-- Lower layers have closed lists, for example `domain` → `core`; `match` → `domain`, `net`
-  (not `net/protocol`), `vfx/types`, `vfx/catalog`, `core`; `quality` and `settings` → `core`
-  only; `audio` → `settings`, `core` (+ `audio/match` → `match/cues`, `match/store`, `domain`,
-  `vfx/registry|catalog|types`, `scene/layout/dimensions`).
+- Lower layers have closed lists (amendment 1 of the table), for example `domain` → `core`;
+  `match` → `domain`, `net` (not `net/protocol`), `core`, and **types only** from `vfx/types`
+  (never `vfx/registry` or another `import.meta.glob` module; `match/react` may wire
+  `vfx/registry` into the director's `effectTiming` option); `vfx/runtime` → `scene/anchors`,
+  `scene/materials`, `scene/layout`, `quality`, `match/react`, types from `match/cues`;
+  `settings` → `core` only, `quality` → `core`, `settings`; `legal` → `ui`, `data` (not
+  `data/supabase`, not `net`); `net/session` → types from `data/services` / `data/types`
+  (AuthService, rule 2); `hud` → no `audio` (match sounds are `audio/match`'s, UI clicks go
+  through `ui/sound`); `audio` → `settings`, `core` (+ `audio/match` → types from `match/cues`
+  and `match/store`, `domain`, `vfx/registry|catalog|types`, `scene/layout/dimensions`).
 - Framework bans: no React/three in `core`, `domain`, `net`, `match` (React only in
   `match/react`), `data` (React only in `data/react`), `vfx` data, `audio` (React only in
   `audio/react.ts` and `audio/dev/`). No three in `ui`, `hud` (type imports allowed), `screens`.
