@@ -3,15 +3,32 @@
  * tools/blender/board/prepare_textures.py; the small sprites (soft glow, mote) are drawn once
  * on a canvas at runtime, so nothing is fetched from outside the bundle.
  */
-import { CanvasTexture, SRGBColorSpace, type Texture } from 'three';
+import { CanvasTexture, LinearFilter, SRGBColorSpace, type Texture } from 'three';
 import voidPlateUrl from '../../assets/textures/board/void-plate.webp';
+import voidPlateHiUrl from '../../assets/textures/board/void-plate-hi.webp';
 import nebulaWispsUrl from '../../assets/textures/board/nebula-wisps.webp';
 
+/** The void plate: 1280×720 on low/medium (3.7 MB on the GPU), 2048×1152 on high (9.4 MB). */
 export const VOID_PLATE_URL = voidPlateUrl;
-/** 2×2 sheet: magenta, violet / teal, mixed wisps on black (additive). */
+export const VOID_PLATE_HI_URL = voidPlateHiUrl;
+/** 2×2 sheet (512²): magenta, violet / teal, mixed wisps on black (additive). */
 export const NEBULA_WISPS_URL = nebulaWispsUrl;
 /** Width / height of the plate painting. */
 export const VOID_PLATE_ASPECT = 16 / 9;
+
+/**
+ * For a texture that is only ever magnified or drawn near 1:1 (void plate, wisps, the painted
+ * floor): no mipmap chain, a third less GPU memory. Idempotent; flags a re-upload only when it
+ * changes something.
+ */
+export function withoutMipmaps(texture: Texture): Texture {
+  if (texture.generateMipmaps || texture.minFilter !== LinearFilter) {
+    texture.generateMipmaps = false;
+    texture.minFilter = LinearFilter;
+    texture.needsUpdate = true;
+  }
+  return texture;
+}
 
 let glowSprite: Texture | null = null;
 

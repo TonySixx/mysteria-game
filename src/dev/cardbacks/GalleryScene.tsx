@@ -1,9 +1,7 @@
 import { PerspectiveCamera } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Bloom, EffectComposer, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing';
-import { ToneMappingMode } from 'postprocessing';
 import { Suspense, useEffect, useMemo, useRef, type ReactNode } from 'react';
-import { Color, HalfFloatType, Mesh, MeshBasicMaterial, Vector3, type Group, type Material, type Object3D } from 'three';
+import { Color, Mesh, MeshBasicMaterial, Vector3, type Group, type Material, type Object3D } from 'three';
 import { getModel } from '../../scene/assets/modelRegistry';
 import { useModel } from '../../scene/assets/useModel';
 import { computeFraming } from '../../scene/camera/framing';
@@ -52,13 +50,13 @@ interface CardProps {
 const CARD_MODEL = 'pieces.card';
 const hasCardModel = () => getModel(CARD_MODEL) !== undefined;
 
-/** Puts `material` on the back face (node `card__back`, slot `M_CardBack`) of a prepared clone. */
+/** Puts `material` on the back face (node `card__back` / `deck__back`, slot `M_CardBack`) of a prepared clone. */
 function setBackMaterial(root: Object3D, material: Material): number {
   let found = 0;
   root.traverse((obj) => {
     if (!(obj instanceof Mesh) || obj.userData.outlineHull === true) return;
     const slot = (Array.isArray(obj.material) ? obj.material[0] : obj.material)?.userData.gltfName;
-    if (obj.name === 'card__back' || slot === 'M_CardBack') {
+    if (obj.name === 'card__back' || obj.name === 'deck__back' || slot === 'M_CardBack') {
       obj.material = material;
       found += 1;
     }
@@ -265,10 +263,33 @@ function OpponentHand({ opts, count = 6 }: { opts: GalleryOptions; count?: numbe
   );
 }
 
-function DeckPile({ opts, side }: { opts: GalleryOptions; side: 1 | -1 }) {
+const DECK_MODEL = 'pieces.deck';
+
+/** `pieces.deck` (WP-ASSET-PIECES) with the back on `deck__back`; the aura sits at `anchor__top`. */
+function DeckModel({ back, slug }: { back: Material; slug: CardBackSlug }) {
+  const gltf = useModel(DECK_MODEL);
+  const [root, top] = useMemo(() => {
+    const r = prepareModel(gltf.scene, { mode: 'toon', art: null, outlineWidthPx: 2 });
+    if (setBackMaterial(r, back) === 0) console.warn('[cardbacks] pieces.deck has no deck__back / M_CardBack mesh');
+    const anchor = r.getObjectByName('anchor__top');
+    return [r, anchor ? anchor.position.toArray() : ([0, 0.29, 0] as [number, number, number])] as const;
+  }, [gltf.scene, back]);
+  useEffect(() => () => disposePrepared(root), [root]);
+  return (
+    <>
+      <primitive object={root} />
+      <group position={top}>
+        <CardBackAura slug={slug} facing="+y" renderOrder={1} />
+      </group>
+    </>
+  );
+}
+
+/** Stand-in stack of card slabs while `pieces.deck` loads or if it is absent. */
+function StandInDeck({ opts }: { opts: GalleryOptions }) {
   const cards = 14;
   return (
-    <group position={[PROPS.deckX, 0, PROPS.deckZ * side]}>
+    <>
       {Array.from({ length: cards }, (_, i) => (
         <group key={i} position={[Math.sin(i * 2.1) * 0.012, CARD.thickness * (i + 0.5), Math.cos(i * 1.7) * 0.012]} rotation={[-Math.PI / 2, 0, 0]}>
           <group rotation={[0, Math.PI, Math.sin(i * 3.3) * 0.012]}>
@@ -276,6 +297,23 @@ function DeckPile({ opts, side }: { opts: GalleryOptions; side: 1 | -1 }) {
           </group>
         </group>
       ))}
+    </>
+  );
+}
+
+function DeckPile({ opts, side }: { opts: GalleryOptions; side: 1 | -1 }) {
+  const back = useCardBackMaterial(opts.slug, { size: 512, still: opts.still });
+  const standIn = <StandInDeck opts={opts} />;
+  // The top card's head points away from its owner: the opponent's deck is turned around.
+  return (
+    <group position={[PROPS.deckX, 0, PROPS.deckZ * side]} rotation={[0, side === 1 ? 0 : Math.PI, 0]}>
+      {getModel(DECK_MODEL) !== undefined ? (
+        <Suspense fallback={standIn}>
+          <DeckModel back={back} slug={opts.slug} />
+        </Suspense>
+      ) : (
+        standIn
+      )}
     </group>
   );
 }
@@ -332,7 +370,11 @@ function ContextView({ opts }: { opts: GalleryOptions }) {
   );
 }
 
-export function GalleryScene({ opts, lowTier }: { opts: GalleryOptions; lowTier: boolean }) {
+/**
+ * The gallery content. Post-processing (bloom, Arcane grade, SMAA) and the tone curve come from
+ * `CanvasHost` exactly as in the game, so what is judged here is what ships.
+ */
+export function GalleryScene({ opts }: { opts: GalleryOptions }) {
   return (
     <>
       <color attach="background" args={['#120F2E']} />
@@ -341,16 +383,6 @@ export function GalleryScene({ opts, lowTier }: { opts: GalleryOptions; lowTier:
       {opts.view === 'row' && <RowView opts={opts} />}
       {opts.view === 'focus' && <FocusView opts={opts} />}
       {opts.view === 'context' && <ContextView opts={opts} />}
-      {opts.bloom && !lowTier && (
-        // Mirrors the planned pipeline (WP-RENDER): HalfFloat buffer, bloom threshold 1.0, one
-        // ACES tone curve at the end (the renderer skips tone mapping for render targets).
-        <EffectComposer multisampling={0} frameBufferType={HalfFloatType}>
-          <SMAA />
-          <Bloom mipmapBlur luminanceThreshold={1.0} luminanceSmoothing={0.15} intensity={0.8} levels={6} />
-          <Vignette offset={0.3} darkness={0.55} />
-          <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
-        </EffectComposer>
-      )}
     </>
   );
 }

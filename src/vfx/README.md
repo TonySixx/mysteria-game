@@ -66,7 +66,7 @@ the speed buttons.
 | `burst` | particles (18 presets) | `emitFor` streams; tuning fields override the preset |
 | `shockwave` | expanding ring (`ground`, `upright`, `dome`) | |
 | `decal` | `scorch`, `frost`, `rune`, `crack`, `holyGlyph`, `lightPool` | dissolves after `fadeAfter` |
-| `flash` | `starburst` (comic, ink rim), `glow`, `cross`, `ring` | radius ≤ 1.2 (readability) |
+| `flash` | inked: `starburst` (comic, ink rim), `rays` (ray fan / speed lines, `rays: n`), `cross`; light: `glow`, `ring` | light ≤ 1.2; inked ≤ 1.76 (2.2 token radii), above 1.2 only with `duration` ≤ 0.25 and one target |
 | `column` | `light`, `fire`, `frost`, `shadow` pillar | radius ≤ 0.8 |
 | `godRays` | radiating rays behind the anchor | radius ≤ 2.6; keeps the token itself clear |
 | `ribbon` | helix of energy around a token | `direction: 'down'` for debuffs |
@@ -92,8 +92,11 @@ degradation), `reducedMotion: 'skip'`, `stagger`, and the per-play filters:
 A hit reads as a SHAPE around the hit point, not as screen coverage. Tokens and numbers stay
 legible through every effect. Enforced by the runtime (`VFX_LIMITS` in `VfxRuntime.ts`):
 
-- flash radius ≤ 1.2 world units (≈ 1.5 token diameters across); full brightness lasts a few
-  frames (the hot core decays with a ~70 ms time constant), the shape ≤ 0.45 s;
+- light flashes (`glow`, `ring`) ≤ 1.2 world units; inked comic shapes (`starburst`, `rays`,
+  `cross`: alpha-blended bodies with a dark ink edge) carry the scale: up to 1.76 (2.2 token
+  radii) for ≤ 0.25 s on a single target (multi-target plays draw them at 1.2). Full brightness
+  lasts a few frames (the hot core decays with a ~70 ms time constant), the shape ≤ 0.45 s;
+- a hit of 0 shows no number (the shield pop is the feedback);
 - god-rays ≤ 2.6, light pools ≤ 1.8, columns ≤ 0.8 radius;
 - a second flash on the same point within 0.12 s is drawn at 45 % (stacked effects on one hit
   stay bounded);
@@ -121,7 +124,16 @@ about a token radius nearer along the view ray (`uCameraBias`) and never below t
 hidden behind what really is in front. Columns fade in over their first 0.5 units (they rise out
 of the token without a seam). Ground decals test plain depth.
 
-## 5. Sounds — one path
+## 5. Persistent overlays (board)
+
+`runtime/persistent/overlayMaterials.ts`: `createDivineShieldMaterial`, `createFrostShellMaterial`,
+`createStealthMaterial`, `createSilenceMaterial`, `createAuraMaterial(color, 'up' | 'down')` and
+`overlayGeometry(kind)` (shared token-sized meshes). The board owns the meshes and their life and
+drives four uniforms: `uAmount` 0…1 grow / collapse and 1…2 pop (animate 1 → 2 in ~0.35 s, then
+hide), `uTime`, `uHit` (set 1 on a hit, let it decay), `uColor`. Runtime `overlay` layers only
+notify the board (`quiet: true`: and draw nothing themselves). Gallery: Showcase → Overlays.
+
+## 6. Sounds — one path
 
 The runtime is the only emitter of descriptor sounds. It sends `sfx.play { id, at }` cues
 through `VfxStage`:
@@ -140,7 +152,7 @@ through `VfxStage`:
 `audio/match` plays `sfx.play` and never reads `EffectDescriptor.sound` itself; the director
 emits `sfx.play` only for `stinger.lethal`.
 
-## 6. Budgets and overload
+## 7. Budgets and overload
 
 Per tier (low / medium / high): particles 1500 / 4000 / 10000, `maxEffects` 8 / 16 / 32, pools
 of quads, strips, projectiles, beams, ribbons and instances (`POOLS`). Rules:
@@ -154,7 +166,7 @@ of quads, strips, projectiles, beams, ribbons and instances (`POOLS`). Rules:
 - a burst spawns at most 600 particles (validation warns above 400 per layer);
 - reduced motion: particles × 0.3, no shake / hit-stop / slow motion, flashes become glows.
 
-## 7. Using the runtime
+## 8. Using the runtime
 
 ```tsx
 // In the match scene (WP-BOARD): cues and clock come from the match.
@@ -169,7 +181,7 @@ Cues it plays: `fx.effect` (with `outcomes`, `targetMode`), `unit.die` (shatter 
 `crackFor`), `number.float` (comic numbers incl. `miss` / `debuff` / `fatigue`),
 `board.resync` (clear).
 
-## 8. Testing
+## 9. Testing
 
 - `src/vfx/registry.test.ts`: every registered effect validates against the registry.
 - `src/vfx/runtime/runtime.review.test.ts`: soak, timing, A6 fan-out, eviction, budgets,
