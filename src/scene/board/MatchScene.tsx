@@ -10,6 +10,7 @@ import type { VfxStageProps } from '../../vfx/runtime/VfxStage';
 import { CameraRig } from '../camera/CameraRig';
 import { FrameDriver, type FrameDriven } from '../canvas/FrameDriver';
 import { PlaceholderTable } from '../placeholder/PlaceholderTable';
+import { AimLayer } from './aim/AimLayer';
 import { Battlefield } from './Battlefield';
 import { BoardInput } from './input/BoardInput';
 import { useBoardUi } from './hooks';
@@ -90,6 +91,7 @@ function MatchSceneContent({ reducedMotion }: { reducedMotion: boolean }) {
         <Environment />
       </Suspense>
       <Battlefield />
+      <AimLayer />
       <BoardCueBridge />
       <BoardInput />
       {/* Damage numbers and the death shatter are the VFX runtime's (b384923). */}
