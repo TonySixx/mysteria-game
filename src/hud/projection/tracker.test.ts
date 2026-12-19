@@ -23,6 +23,26 @@ describe('AnchorTracker', () => {
     tracker.dispose();
   });
 
+  it('says when an anchor that exists only at times appears and goes, once per change', () => {
+    let known = false;
+    const tracker = new AnchorTracker({
+      project() {
+        return known;
+      },
+    });
+    const seen: boolean[] = [];
+    const stop = tracker.track(document.createElement('span'), { key: 'hand:focus', onPresence: (p) => seen.push(p) });
+    tracker.update();
+    known = true;
+    tracker.update();
+    tracker.update();
+    known = false;
+    tracker.update();
+    expect(seen).toEqual([false, true, false]);
+    stop();
+    tracker.dispose();
+  });
+
   it('follows the renderer frame callback when the projector has one, and lets go of it', () => {
     const frames = new Set<() => void>();
     let x = 10;
