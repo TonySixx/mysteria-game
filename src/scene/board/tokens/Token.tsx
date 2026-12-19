@@ -59,6 +59,8 @@ export interface TokenProps {
   /** Slot position (row re-flow, drag gap). */
   x: number;
   z: number;
+  /** Row scale (`rowScale`): the whole piece (seal, ring, gems, text, overlays, hit shape) eases to it. */
+  scale: number;
   mark: TargetMark;
   /** Teal/plus or red/crosshair target ring (the aim's tone, see `friendlyRing`). */
   friendlyRing: boolean;
@@ -75,7 +77,7 @@ export interface TokenProps {
  * presented snapshot (props); motion comes from cues (summon slam, attack lunge, recoil, damage
  * flash, death crack). Proxy collider and anchor live on the slot so input stays stable.
  */
-export const Token = memo(function Token({ unit, side, x, z, mark, friendlyRing, dimmed, canAttack, selected, hovered, colorBlind }: TokenProps) {
+export const Token = memo(function Token({ unit, side, x, z, scale, mark, friendlyRing, dimmed, canAttack, selected, hovered, colorBlind }: TokenProps) {
   const controller = useMatch();
   const ui = useBoardUi();
   const registry = useProxies();
@@ -91,10 +93,11 @@ export const Token = memo(function Token({ unit, side, x, z, mark, friendlyRing,
   const artRef = useRef<ArtMaterial | null>(null);
   const { angle: tiltAngle, lift: tiltLift } = pieceTilt('token', side, useLayoutProfile());
   const ring = useMemo(() => createRuneRingMaterial(sideColor(side, colorBlind), idPhase(id)), [side, colorBlind, id]);
-  const props = useRef({ x, z, dimmed, canAttack, selected, hovered, mark, tiltAngle, tiltLift });
+  const props = useRef({ x, z, scale, dimmed, canAttack, selected, hovered, mark, tiltAngle, tiltLift });
 
   const anim = useRef({
     pos: new Vector3(x, 0, z),
+    scale,
     vel: new Vector3(),
     target: new Vector3(),
     lift: spring(0),
@@ -121,8 +124,8 @@ export const Token = memo(function Token({ unit, side, x, z, mark, friendlyRing,
   const tmp = useMemo(() => ({ v: new Vector3(), dir: new Vector3(), q: new Quaternion(), tilt: new Quaternion(), xAxis: new Vector3(1, 0, 0), axis: new Vector3(), color: new Color() }), []);
 
   useEffect(() => {
-    props.current = { x, z, dimmed, canAttack, selected, hovered, mark, tiltAngle, tiltLift };
-  }, [x, z, dimmed, canAttack, selected, hovered, mark, tiltAngle, tiltLift]);
+    props.current = { x, z, scale, dimmed, canAttack, selected, hovered, mark, tiltAngle, tiltLift };
+  }, [x, z, scale, dimmed, canAttack, selected, hovered, mark, tiltAngle, tiltLift]);
 
   // Entering with a summon cue: slam down from above (style bible §1.6 summon).
   useEffect(() => {
@@ -214,10 +217,14 @@ export const Token = memo(function Token({ unit, side, x, z, mark, friendlyRing,
     const p = props.current;
     a.time += dt;
 
-    // Row re-flow / gap: critically damped slide (~0.18 s).
+    // Row re-flow / gap: critically damped slide (~0.18 s); the row scale eases along.
     a.target.set(p.x, 0, p.z);
     stepSpring3(a.pos, a.vel, a.target, 22, dt);
     s.position.copy(a.pos);
+    a.scale = damp(a.scale, p.scale, 9, real);
+    s.scale.setScalar(a.scale);
+    // Offsets below are world distances (lunge to contact, shake); the slot group is scaled.
+    const inv = 1 / a.scale;
 
     // Body offset (relative to the slot): lift, attack lunge, recoil, spawn, shake.
     const off = tmp.v.set(0, 0, 0);
@@ -317,7 +324,7 @@ export const Token = memo(function Token({ unit, side, x, z, mark, friendlyRing,
       off.x += Math.sin(state.clock.elapsedTime * 90) * 0.04 * k;
       off.y += 0.08 * k;
     }
-    b.position.copy(off);
+    b.position.copy(off).multiplyScalar(inv);
     // Tilt toward the camera about the seal's base centre (WP-RENDER measurement, pieceTilt).
     b.position.y += p.tiltLift;
     tmp.tilt.setFromAxisAngle(tmp.xAxis, p.tiltAngle);
@@ -333,7 +340,7 @@ export const Token = memo(function Token({ unit, side, x, z, mark, friendlyRing,
 
     // Ground pieces follow the body over the board.
     if (shadow.current) {
-      shadow.current.position.set(off.x, 0.012, off.z);
+      shadow.current.position.set(off.x * inv, 0.012, off.z * inv);
       const h = Math.max(0, off.y);
       shadow.current.scale.setScalar(1 + h * 0.45);
       // Blob shadow (review R3): spreads and fades as the piece lifts — the depth cue while dragging/attacking.

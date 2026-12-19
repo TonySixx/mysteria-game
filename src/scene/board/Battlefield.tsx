@@ -3,7 +3,7 @@ import { SIDES, type Side } from '../../domain/types';
 import { useMatchState } from '../../match/react/matchContext';
 import { selectHeroPowerUsable, selectHighlights, selectReadyAttackers } from '../../match/selectors';
 import { useSettings } from '../../settings/settingsStore';
-import { rowWithGap } from '../layout/boardLayout';
+import { rowScale, rowWithGap } from '../layout/boardLayout';
 import { friendlyRing, markOf, ownRowGap, targetView, type TargetView } from './boardView';
 import { HeroMedallion } from './hero/HeroMedallion';
 import { HeroPowerButton } from './hero/HeroPowerButton';
@@ -103,6 +103,7 @@ function SideRow({
 }) {
   const board = snapshot.players[side].board;
   const positions = rowWithGap(side, board.length, gap !== null ? Math.min(gap, board.length) : null);
+  const scale = rowScale(board.length + (gap !== null ? 1 : 0));
   return (
     <>
       {board.map((unit, i) => {
@@ -115,6 +116,7 @@ function SideRow({
             side={side}
             x={x}
             z={z}
+            scale={scale}
             mark={markOf(view, key)}
             friendlyRing={friendlyRing(view, side)}
             dimmed={view.aiming && !view.valid.has(key) && unit.instanceId !== attackerId}

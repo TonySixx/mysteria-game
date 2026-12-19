@@ -11,7 +11,7 @@ import { spring, stepSpring } from '../shared/springs';
 import { artOf, useModelArt } from './modelArt';
 
 /** Number size on the model's stat gems (girdle radius the text is sized from): fits the gem table (≈0.26 wide). */
-const GEM_TEXT_RADIUS = 0.15;
+export const GEM_TEXT_RADIUS = 0.15;
 
 type Vec3 = [number, number, number];
 const at = (o: { position: { x: number; y: number; z: number } } | undefined, fallback: Vec3): Vec3 => (o ? [o.position.x, o.position.y, o.position.z] : fallback);
