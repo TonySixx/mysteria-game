@@ -4,6 +4,13 @@
  * 1 world unit = 1 Blender metre. Y is up, the board lies in the XZ plane at y = 0,
  * +Z points toward the local player (bottom of the screen), +X to the right.
  * Every 3D package uses these numbers; GLB pivots are authored to match.
+ *
+ * The layout reproduces the composition of `references/C/battlefield.png` with the camera of
+ * `scene/camera/framing.ts` (fov 30°, tilt 50°): at 1920×1080 a token is ≈ 180 px wide on the
+ * opponent's row and ≈ 205 px on the own row, both rows sit where the reference has them, the
+ * hero medallions are just above/below them, End Turn and the decks stand at the right edge, and
+ * a full row of 7 still fits between them. Tools parse this file (tools/blender/board/
+ * board_layout.py): keep one `key: number,` per line inside `export const X = { … } as const;`.
  */
 import type { Side } from '../../domain/types';
 
@@ -14,35 +21,64 @@ export const TOKEN = {
   /** Hover / lift heights. */
   hoverLift: 0.25,
   attackLift: 0.6,
+  /** Rune ring under a token (WP-BOARD decal): outer diameter, fits inside the slot pitch. */
+  ringDiameter: 1.84,
 } as const;
 
 export const HERO = {
-  diameter: 2.2,
+  /** Medallion diameter (portrait window + gold ring; the wings extend beyond it). */
+  diameter: 1.75,
   height: 0.3,
   /** Hero row distance from the centre line. */
-  z: 4.0,
+  z: 3.6,
   /** Hero power button offset from the hero (towards +X). */
-  powerOffsetX: 2.0,
-  powerDiameter: 1.0,
+  powerOffsetX: 1.5,
+  powerDiameter: 0.8,
 } as const;
 
 export const BOARD = {
   /** Distance between unit centres in a row. */
   slotPitch: 1.9,
   /** Unit row distance from the centre line. */
-  rowZ: 1.35,
+  rowZ: 1.5,
   maxUnits: 7,
-  /** Playable table half extents (for drop detection and the placeholder table). */
-  halfWidth: 7.4,
-  halfDepth: 5.6,
+  /** Play-field half extents: a full row of 7 with its rune rings, heroes included. */
+  halfWidth: 6.75,
+  halfDepth: 4.6,
 } as const;
 
+/**
+ * Props on the table. Decks are deliberately asymmetric like the reference: the own deck lies
+ * beside the own hero, the opponent's beside the opponent's row. End Turn sits on the seam,
+ * nudged toward the player. Mana is NOT a table prop: it is a camera-space HUD bar
+ * (bottom-right, opponent's compact bar top-right), owned by WP-BOARD.
+ */
 export const PROPS = {
-  deckX: 8.2,
-  deckZ: 2.4,
-  endTurnX: 8.6,
-  endTurnZ: 0,
-  manaX: -8.2,
+  /** Own deck (pile of card backs, card laid portrait, scaled by `deckScale`). */
+  deckX: 5.95,
+  deckZ: 3.15,
+  /** Opponent deck. */
+  deckOpponentX: 7.2,
+  deckOpponentZ: -2.35,
+  deckScale: 0.8,
+  /** End Turn crystal and its footprint (hexagon, pointy left/right). */
+  endTurnX: 6.85,
+  endTurnZ: 0.3,
+  endTurnWidth: 1.7,
+  endTurnDepth: 1.45,
+} as const;
+
+/**
+ * Portrait phones (aspect < 0.9): the board is narrower than a row of 7 plus side props, so
+ * End Turn moves beside the own hero power and the decks beside the heroes on the left.
+ */
+export const PROPS_PORTRAIT = {
+  deckX: -3.35,
+  deckZ: 3.6,
+  deckOpponentX: -3.35,
+  deckOpponentZ: -3.6,
+  endTurnX: 3.45,
+  endTurnZ: 3.6,
 } as const;
 
 /** Physical card (hand, inspect, pack opening, deck builder). */
