@@ -2,7 +2,15 @@ import { readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { CARD_ART_FOCUS_TABLE, DEFAULT_CARD_ART_FOCUS, NO_ROUND_WINDOW, getCardArtFocus, getHeroPortraitFocus, hasCardArtFocus } from './cardArtFocus';
+import {
+  CARD_ART_FOCUS_TABLE,
+  DEFAULT_CARD_ART_FOCUS,
+  NO_ROUND_WINDOW,
+  getCardArtFocus,
+  getCardArtFocusCss,
+  getHeroPortraitFocus,
+  hasCardArtFocus,
+} from './cardArtFocus';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const shipped = readdirSync(join(HERE, '..', 'assets', 'images', 'card-art', '512'))
@@ -56,5 +64,24 @@ describe('getCardArtFocus', () => {
     expect(getHeroPortraitFocus('frostmage')).toEqual(getCardArtFocus('frost-mage-hero'));
     expect(getHeroPortraitFocus('priest')).toEqual(getCardArtFocus('priest-hero'));
     expect(hasCardArtFocus('fire-mage-hero')).toBe(true);
+  });
+});
+
+describe('getCardArtFocusCss', () => {
+  it('is the plain cover for centred art', () => {
+    expect(getCardArtFocusCss('fireball')).toEqual({ backgroundSize: '100% 100%', backgroundPosition: '50% 50%' });
+    expect(getCardArtFocusCss('noSuchCard')).toEqual({ backgroundSize: '100% 100%', backgroundPosition: '50% 50%' });
+  });
+
+  it('shows the same window as the shader', () => {
+    // battle-mage: [0.45, 0.42, 1.2] -> window 0.8333 of the art, left edge at 0.0333, top at 0.0033.
+    const css = getCardArtFocusCss('battleMage');
+    expect(css.backgroundSize).toBe('120% 120%');
+    const [px, py] = css.backgroundPosition.split(' ').map((v) => parseFloat(v) / 100);
+    const box = 1;
+    const image = 1.2;
+    // offset = (box - image) * p; window left edge in image fraction = -offset / image.
+    expect((-(box - image) * px) / image).toBeCloseTo(0.45 - 0.5 / 1.2, 6);
+    expect((-(box - image) * py) / image).toBeCloseTo(0.42 - 0.5 / 1.2, 6);
   });
 });

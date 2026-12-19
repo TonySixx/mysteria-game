@@ -38,8 +38,8 @@ export const NO_ROUND_WINDOW: readonly string[] = ['basic_pack', 'premium_pack',
 /** Every card, token, hero portrait and hero-power icon (asset names, kebab-case). */
 export const CARD_ART_FOCUS_TABLE: Readonly<Record<string, FocusEntry>> = {
   'aggressive-warrior': C,
-  'ambush': C,
-  'ambusher': C,
+  ambush: C,
+  ambusher: C,
   'ancient-colossus': C,
   'ancient-guardian': C,
   'ancient-protector': C,
@@ -67,14 +67,14 @@ export const CARD_ART_FOCUS_TABLE: Readonly<Record<string, FocusEntry>> = {
   'chaos-imp': C,
   'chaos-lord': C,
   'charging-knight': [0.5, 0.42, 1.2], // head near the top edge: zoom in and move the window up
-  'counterspell': C,
+  counterspell: C,
   'crystal-guardian': C,
   'cursed-imp': C,
   'cursed-warrior': C,
   'dark-scholar': C,
   'death-prophet': [0.6, 0.4, 1.25], // head top right
   'death-touch': C,
-  'defender': C,
+  defender: C,
   'defender-hero': [0.5, 0.4, 1.25], // hero bust
   'defensive-scout': C,
   'desperate-scout': [0.47, 0.42, 1.2], // head near the top edge: zoom in and move the window up
@@ -82,10 +82,10 @@ export const CARD_ART_FOCUS_TABLE: Readonly<Record<string, FocusEntry>> = {
   'divine-healer': [0.55, 0.42, 1.2], // head near the top edge: zoom in and move the window up
   'divine-protector': [0.48, 0.42, 1.2], // head near the top edge: zoom in and move the window up
   'divine-squire': [0.47, 0.42, 1.2], // head near the top edge: zoom in and move the window up
-  'duck': C,
+  duck: C,
   'earth-golem': C,
   'echo-warrior': C,
-  'elendralis': [0.46, 0.42, 1.2], // head near the top edge: zoom in and move the window up
+  elendralis: [0.46, 0.42, 1.2], // head near the top edge: zoom in and move the window up
   'elven-commander': C,
   'eternal-wanderer': [0.45, 0.5, 1.25], // small figure: zoom in
   'explosive-trap': C,
@@ -93,7 +93,7 @@ export const CARD_ART_FOCUS_TABLE: Readonly<Record<string, FocusEntry>> = {
   'fire-dragon': C,
   'fire-elemental': C,
   'fire-mage-hero': [0.47, 0.4, 1.25], // hero bust, both flaming hands stay inside
-  'fireball': C,
+  fireball: C,
   'flame-warrior': C,
   'freezing-dragon': C,
   'friendly-spirit': C,
@@ -105,7 +105,7 @@ export const CARD_ART_FOCUS_TABLE: Readonly<Record<string, FocusEntry>> = {
   'frost-overseer': C,
   'frost-spirit': C,
   'frost-warden': C,
-  'frostbolt': C,
+  frostbolt: C,
   'glacial-burst': C,
   'guardian-totem': C,
   'hand-of-fate': C,
@@ -113,7 +113,7 @@ export const CARD_ART_FOCUS_TABLE: Readonly<Record<string, FocusEntry>> = {
   'healing-sentinel': [0.5, 0.42, 1.2], // head near the top edge: zoom in and move the window up
   'healing-touch': C,
   'healing-wisp': [0.44, 0.45, 1.15], // head left of centre
-  'hellfire': C,
+  hellfire: C,
   'holy-defender': [0.48, 0.42, 1.2], // head near the top edge: zoom in and move the window up
   'holy-elemental': C,
   'holy-nova': C,
@@ -126,7 +126,7 @@ export const CARD_ART_FOCUS_TABLE: Readonly<Record<string, FocusEntry>> = {
   'light-champion': [0.5, 0.39, 1.3], // head at the very top
   'lightning-bolt': C,
   'lone-protector': [0.45, 0.4, 1.25], // head top left
-  'mage': C,
+  mage: C,
   'magic-arrows': C,
   'mana-benefactor': [0.47, 0.42, 1.2], // head near the top edge: zoom in and move the window up
   'mana-coin': C,
@@ -155,15 +155,15 @@ export const CARD_ART_FOCUS_TABLE: Readonly<Record<string, FocusEntry>> = {
   'nimble-sprite': C,
   'overloading-giant': C,
   'phantom-mirage': C,
-  'phoenix': C,
+  phoenix: C,
   'phoenix-hatchling': C,
   'polymorph-wave': C,
   'pride-hunter': [0.5, 0.42, 1.2], // head near the top edge: zoom in and move the window up
-  'priest': C,
+  priest: C,
   'priest-hero': [0.5, 0.42, 1.2], // hero bust
   'radiant-protector': [0.47, 0.4, 1.25], // head at the very top
   'raging-berserker': C,
-  'recruit': [0.5, 0.4, 1.25], // small figure, head at the top
+  recruit: [0.5, 0.4, 1.25], // small figure, head at the top
   'rookie-guard': [0.45, 0.4, 1.25], // head top left
   'rune-defender': C,
   'runic-warden': [0.45, 0.4, 1.25], // head top left
@@ -171,7 +171,7 @@ export const CARD_ART_FOCUS_TABLE: Readonly<Record<string, FocusEntry>> = {
   'sacred-dragon': C,
   'sacrifice-pact': C,
   'secret-card': C,
-  'seer': C,
+  seer: C,
   'seer-hero': C,
   'shadow-assassin': [0.48, 0.42, 1.2], // head near the top edge: zoom in and move the window up
   'shadow-priest': C,
@@ -190,7 +190,7 @@ export const CARD_ART_FOCUS_TABLE: Readonly<Record<string, FocusEntry>> = {
   'spell-reflector': C,
   'spell-seeker': C,
   'spell-weaver': [0.53, 0.42, 1.2], // head near the top edge: zoom in and move the window up
-  'spirit': [0.5, 0.5, 1.2], // small subject: zoom in
+  spirit: [0.5, 0.5, 1.2], // small subject: zoom in
   'spirit-guardian': [0.5, 0.42, 1.2], // head near the top edge: zoom in and move the window up
   'spirit-healer': C,
   'spirit-summoner': [0.47, 0.42, 1.2], // head near the top edge: zoom in and move the window up
@@ -205,13 +205,13 @@ export const CARD_ART_FOCUS_TABLE: Readonly<Record<string, FocusEntry>> = {
   'unity-strike': C,
   'unity-warrior': [0.47, 0.42, 1.2], // head near the top edge: zoom in and move the window up
   'vigilant-guard': [0.55, 0.45, 1.2], // small figure right of centre
-  'warrior': C,
+  warrior: C,
   'warrior-hero': C,
   'water-elemental': C,
   'wisdom-seeker': [0.47, 0.42, 1.2], // head near the top edge: zoom in and move the window up
   'wise-oracle': C,
   'wolf-warrior': C,
-  'zoxus': [0.5, 0.42, 1.2], // head near the top edge: zoom in and move the window up
+  zoxus: [0.5, 0.42, 1.2], // head near the top edge: zoom in and move the window up
 };
 
 const toUv = ([x, yDown, scale]: FocusEntry): CardArtFocus => ({ x, y: 1 - yDown, scale });
@@ -233,4 +233,23 @@ export function getHeroPortraitFocus(heroImage: string): CardArtFocus {
 /** True when the art has a reviewed entry (the default centred framing counts). */
 export function hasCardArtFocus(key: string): boolean {
   return Object.hasOwn(CARD_ART_FOCUS_TABLE, toAssetName(key));
+}
+
+/**
+ * The same framing for a DOM element showing the art as a background image in a round window
+ * (`border-radius: 50%`, square box): `style={{ backgroundImage: `url(${url})`, ...getCardArtFocusCss(key) }}`.
+ * Matches the shader: zoom `scale`, window centre clamped inside the image.
+ */
+export function getCardArtFocusCss(key: string): { backgroundSize: string; backgroundPosition: string } {
+  const name = toAssetName(key);
+  const [x, yDown, scale] = Object.hasOwn(CARD_ART_FOCUS_TABLE, name) ? CARD_ART_FOCUS_TABLE[name] : C;
+  const zoom = Math.max(scale, 1);
+  if (zoom === 1) return { backgroundSize: '100% 100%', backgroundPosition: '50% 50%' };
+  const half = 0.5 / zoom;
+  // background-position p%: image offset = (box - image) * p, image = zoom * box.
+  const pct = (centre: number) => {
+    const c = Math.min(Math.max(centre, half), 1 - half);
+    return `${(((c - half) * zoom) / (zoom - 1)) * 100}%`;
+  };
+  return { backgroundSize: `${zoom * 100}% ${zoom * 100}%`, backgroundPosition: `${pct(x)} ${pct(yDown)}` };
 }
