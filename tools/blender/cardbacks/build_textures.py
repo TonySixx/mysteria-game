@@ -289,7 +289,8 @@ def masks_crown(rgb: Array) -> Array:
 
 
 DESIGNS: dict[str, Design] = {
-    'sanctum-seal': Design('v1', levels(gamma=1.04, sat=0.96), notes='default; static'),
+    # s1 = stone version following battlefield.png (the indigo v1 is kept as a spare in artgen/spare/).
+    'sanctum-seal': Design('s1', None, notes='default; static'),
     'moonstone-ward': Design('v2', None, notes='static'),
     'frostglass-lattice': Design('v2', None, notes='static'),
     'ember-sigil': Design('v1', None, notes='static'),
