@@ -82,15 +82,17 @@ const ringFragment = /* glsl */ `
       float dots = smoothstep(0.03, 0.0, length(vec2(fract(u * 0.5) - 0.5, (r - 0.985) * 9.0))) * 0.7;
       // faint inner glow and outer halo (the bloom pass widens whatever is left: keep them low)
       float fill = smoothstep(0.98, 0.35, r) * 0.05;
-      float halo = smoothstep(1.0, 0.94, r) * smoothstep(0.86, 0.95, r) * 0.13;
+      float halo = smoothstep(1.0, 0.94, r) * smoothstep(0.86, 0.95, r) * 0.2;
+      // Soft glow hugging each line (battlefield.png: the two lines read as glowing).
+      float lineGlow = band(r, 0.965, 0.05) * 0.26 + band(r, 0.86, 0.04) * 0.2;
       float pulse = 0.85 + 0.15 * sin(uTime * 2.0 + vSeed * 6.0);
-      v = (rings + glyph + dots + halo) * pulse + fill;
+      v = (rings * 1.15 + glyph + dots + halo + lineGlow) * pulse + fill;
       float fade = smoothstep(1.0, 0.97, r);
       col = mix(vColor, vec3(1.0), clamp(rings * 0.35 + glyph * 0.25, 0.0, 0.55));
       v *= fade;
     }
-    // Two thin crisp lines with legible runes (battlefield.png): the peak stays just over 1 under bloom.
-    gl_FragColor = vec4(col * min(v * uIntensity, 1.15) + vColor * haloGlow, 1.0);
+    // Two thin crisp glowing lines with legible runes (battlefield.png): the peak stays near 1.3 under bloom.
+    gl_FragColor = vec4(col * min(v * uIntensity, 1.3) + vColor * haloGlow, 1.0);
   }
 `;
 

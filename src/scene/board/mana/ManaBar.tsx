@@ -19,6 +19,7 @@ import type { Side } from '../../../domain/types';
 import { useQuality } from '../../../quality/qualityStore';
 import { useModel, useModelGltf } from '../../assets/useModel';
 import { attachOutline } from '../../materials/outline';
+import { createArcaneMaterial } from '../../materials/arcaneMaterial';
 import { manaCrystalMaterial, materialForSlot } from '../../materials/slotMaterials';
 import { GameText } from '../../text/GameText';
 import { glowMaterial } from '../shared/materials';
@@ -33,8 +34,11 @@ export const BAR_DISTANCE = 4;
 const ORDER = { plate: 80, crystals: 81, glow: 82, lock: 83, label: 84 } as const;
 /** Lit crystal tint over `manaCrystalMaterial('lit')` (already the reference's cyan): neutral. */
 const LIT_TINT = [1, 1, 1] as const;
-/** Crystals sit inside their bezels with a dark rim around them (battlefield.png). */
+/** An empty socket sits inside its bezel with a dark rim around it (battlefield.png). */
 const CRYSTAL_SCALE = 0.86;
+/** A lit crystal is larger than its bezel and leans right ~20° (battlefield.png: the lit gems cover the rings). */
+const LIT_SCALE = 1.1;
+const LIT_TILT = (-20 * Math.PI) / 180;
 /** Glow halo and lock rune sizes (plate units). */
 const GLOW_SIZE = 0.42;
 /** The glow lies over the crystals (they light up from within) and spills onto the plate. */
@@ -44,8 +48,24 @@ const LOCK_SIZE = 0.2;
 const LABEL_REST = new Color('#FFF6E0');
 const LABEL_BONUS = new Color('#FFE08A');
 const LABEL_REFUSED = new Color('#FF4A4A');
-/** Temporary (bonus) crystal tint over the mana gem. */
-const BONUS_TINT = [1.3, 1.18, 0.9] as const;
+/** Temporary (bonus) crystals: their own gold-amber crystal body (a tint cannot turn the cyan gem gold). */
+const BONUS_GOLD = '#F2B12E';
+const bonusMaterial = (() => {
+  let m: Material | null = null;
+  return () =>
+    (m ??= createArcaneMaterial({
+      name: 'mana-crystal:bonus',
+      family: 'crystal',
+      manaCut: true,
+      vertexColors: true,
+      ramp: { shadow: BONUS_GOLD, mid: BONUS_GOLD, lit: BONUS_GOLD },
+      albedo: BONUS_GOLD,
+      core: BONUS_GOLD,
+      edge: '#FFF1C2',
+      glow: 2.4,
+      stageRim: 0.15,
+    }));
+})();
 
 const noRaycast = () => undefined;
 const lockMaterial = (() => {
@@ -58,6 +78,8 @@ const matrix = new Matrix4();
 const position = new Vector3();
 const scale = new Vector3();
 const identity = new Quaternion();
+const tilt = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), LIT_TILT);
+const offset = new Vector3();
 const color = new Color();
 
 export interface ManaRefusalSignal {
@@ -152,6 +174,7 @@ export function ManaBar({ side, values, placement, previewCost, refusal, resyncA
       {compact ? <CompactPlate /> : <TrayPlate />}
       <primitive object={meshes.spent} />
       <primitive object={meshes.lit} />
+      <primitive object={meshes.bonus} />
       <primitive object={meshes.glow} />
       <primitive object={meshes.lock} />
       <group ref={label} position={[LABEL_BOX[placement.variant].x, TRAY.labelY, TRAY.labelZ + 0.02]}>
@@ -185,6 +208,7 @@ function useCrystalGeometry(): BufferGeometry {
 
 interface CrystalMeshes {
   lit: InstancedMesh;
+  bonus: InstancedMesh;
   spent: InstancedMesh;
   glow: InstancedMesh;
   lock: InstancedMesh;
@@ -217,9 +241,10 @@ function createCrystalMeshes(geometry: BufferGeometry, slots: number): CrystalMe
   // Lit: faceted blooming cyan; spent: an empty dark socket (render team, battlefield.png).
   const lit = instanced(geometry, manaCrystalMaterial('lit'), slots, ORDER.crystals, 'mana:lit');
   const spent = instanced(geometry, manaCrystalMaterial('spent'), slots, ORDER.crystals, 'mana:spent');
+  const bonus = instanced(geometry, bonusMaterial(), slots, ORDER.crystals, 'mana:bonus');
   const glow = instanced(unitQuad(), glowMaterial('#FFFFFF', 1), slots, ORDER.glow, 'mana:glow');
   const lock = instanced(unitQuad(), lockMaterial(), slots, ORDER.lock, 'mana:lock');
-  return { lit, spent, glow, lock, all: [lit, spent, glow, lock], slots };
+  return { lit, bonus, spent, glow, lock, all: [lit, bonus, spent, glow, lock], slots };
 }
 
 /** Socket centre x of slot `i` (plate units). */
@@ -227,12 +252,14 @@ function socketX(i: number, compact: boolean): number {
   return compact ? COMPACT.crystalX : TRAY.socket0X + i * TRAY.socketPitch;
 }
 
-function setCrystal(mesh: InstancedMesh, i: number, x: number, k: number): void {
-  // Scales about the crystal's centre (its pivot is the bottom tip).
-  const s = Math.max(0, k) * CRYSTAL_SCALE;
-  position.set(x, TRAY.socketY + (CRYSTAL.height / 2) * (1 - s), TRAY.socketZ);
+function setCrystal(mesh: InstancedMesh, i: number, x: number, k: number, lit = false): void {
+  // Scales (and a lit one tilts) about the crystal's centre (its pivot is the bottom tip).
+  const s = Math.max(0, k) * (lit ? LIT_SCALE : CRYSTAL_SCALE);
+  const turn = lit ? tilt : identity;
+  offset.set(0, (CRYSTAL.height / 2) * s, 0).applyQuaternion(turn);
+  position.set(x - offset.x, TRAY.socketY + CRYSTAL.height / 2 - offset.y, TRAY.socketZ);
   scale.setScalar(s);
-  mesh.setMatrixAt(i, matrix.compose(position, identity, scale));
+  mesh.setMatrixAt(i, matrix.compose(position, turn, scale));
 }
 
 function setQuad(mesh: InstancedMesh, i: number, x: number, y: number, z: number, s: number): void {
@@ -243,15 +270,18 @@ function setQuad(mesh: InstancedMesh, i: number, x: number, y: number, z: number
 
 function writeInstances(a: ManaAnimator, m: CrystalMeshes, compact: boolean): void {
   let lit = false;
+  let gold = false;
   let spent = false;
   let glow = false;
   let lock = false;
   for (let i = 0; i < m.slots; i += 1) {
     const x = socketX(i, compact);
-    setCrystal(m.lit, i, x, a.lit[i]);
+    const isBonus = a.bonus[i] > 0;
+    setCrystal(m.lit, i, x, isBonus ? 0 : a.lit[i], true);
+    setCrystal(m.bonus, i, x, isBonus ? a.lit[i] : 0, true);
     const b = a.bright[i];
-    const tint = a.bonus[i] > 0 ? BONUS_TINT : LIT_TINT;
-    m.lit.setColorAt(i, color.setRGB(b * tint[0], b * tint[1], b * tint[2]));
+    m.lit.setColorAt(i, color.setRGB(b * LIT_TINT[0], b * LIT_TINT[1], b * LIT_TINT[2]));
+    m.bonus.setColorAt(i, color.setRGB(b, b, b));
     setCrystal(m.spent, i, x, a.spent[i]);
     const r = a.glow[i * 3];
     const g = a.glow[i * 3 + 1];
@@ -260,7 +290,8 @@ function writeInstances(a: ManaAnimator, m: CrystalMeshes, compact: boolean): vo
     setQuad(m.glow, i, x, TRAY.socketY + CRYSTAL.height / 2, GLOW_Z, on ? GLOW_SIZE : 0);
     m.glow.setColorAt(i, color.setRGB(r, g, bl));
     setQuad(m.lock, i, x, TRAY.socketY + CRYSTAL.height * 0.32, TRAY.socketZ + 0.11, LOCK_SIZE * a.lock[i]);
-    lit ||= a.lit[i] > 0.001;
+    lit ||= !isBonus && a.lit[i] > 0.001;
+    gold ||= isBonus && a.lit[i] > 0.001;
     spent ||= a.spent[i] > 0.001;
     glow ||= on;
     lock ||= a.lock[i] > 0.001;
@@ -270,6 +301,7 @@ function writeInstances(a: ManaAnimator, m: CrystalMeshes, compact: boolean): vo
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }
   m.lit.visible = lit;
+  m.bonus.visible = gold;
   m.spent.visible = spent;
   m.glow.visible = glow;
   m.lock.visible = lock;

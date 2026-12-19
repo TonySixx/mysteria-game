@@ -175,7 +175,19 @@
   .withDetails .title {
     font-size: max(30px, calc(80 * var(--u)));
   }
+  /* The card takes the height left under the banner and scrolls inside; the ways out stay in view. */
   .details {
+    flex: 0 1 auto;
+    width: min(94vw, 400px);
+    min-height: 0;
     max-height: none;
+  }
+  .actions {
+    position: sticky;
+    /* Over the card's own bottom padding (Panel pad-md), so nothing scrolls past under the buttons. */
+    bottom: min(-14px, calc(-28 * var(--u)));
+    margin: 0 min(-14px, calc(-28 * var(--u))) min(-14px, calc(-28 * var(--u)));
+    padding: max(8px, calc(12 * var(--u))) max(14px, calc(28 * var(--u))) max(14px, calc(28 * var(--u)));
+    background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--color-void-indigo) 70%, transparent) 40%);
   }
 }
