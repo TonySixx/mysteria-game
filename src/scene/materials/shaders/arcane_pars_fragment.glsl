@@ -23,6 +23,7 @@ uniform vec3 uTintLit;
 uniform vec2 uBandEdges;
 uniform float uOwner;
 uniform float uOwnerRim;
+uniform vec3 uRimColor;
 uniform float uStageRimMat;
 uniform float uShine;
 uniform vec3 uSpec;
@@ -33,6 +34,7 @@ uniform float uPulse;
 uniform float uSpeed;
 uniform float uDensity;
 
+// Owner colour: 0 = self, 1 = opponent (colour-blind aware, follows the settings live).
 vec3 arcaneSideColor( float owner ) {
 	return owner < 0.5 ? uSideColors[ 0 ] : uSideColors[ 1 ];
 }

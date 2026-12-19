@@ -1,0 +1,44 @@
+/*
+ * Self-hosted web fonts of the 2.0 client (SIL OFL 1.1, licences next to the files).
+ * Built by remake-design/artgen/ui/fonts/build_fonts.py: variable fonts subset to Latin,
+ * Latin-1 and Latin Extended (Czech and the rest of Europe), WOFF2. No third-party requests.
+ */
+@font-face {
+  font-family: 'Cinzel';
+  src: url('../assets/fonts/cinzel/Cinzel-wght.woff2') format('woff2');
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Ysabeau Office';
+  src: url('../assets/fonts/ysabeau-office/YsabeauOffice-wght.woff2') format('woff2');
+  font-weight: 500 1000;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Nunito';
+  src: url('../assets/fonts/nunito/Nunito-wght.woff2') format('woff2');
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Nunito';
+  src: url('../assets/fonts/nunito/Nunito-Italic-wght.woff2') format('woff2');
+  font-weight: 400 800;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Lilita One';
+  src: url('../assets/fonts/lilita-one/LilitaOne-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}

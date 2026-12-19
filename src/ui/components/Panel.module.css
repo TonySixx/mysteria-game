@@ -1,0 +1,69 @@
+.panel {
+  position: relative;
+  color: var(--color-text-body);
+  isolation: isolate;
+}
+
+.plain {
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background:
+    linear-gradient(180deg, rgb(40 28 90 / 0.92), rgb(18 15 46 / 0.94)) padding-box,
+    linear-gradient(180deg, #ffe9a8 0%, #f2c14e 35%, #c98a2e 70%, #8a5a1c 100%) border-box;
+  box-shadow:
+    inset 0 0 0 1px rgb(46 230 214 / 0.55),
+    inset 0 1px 12px rgb(46 230 214 / 0.08),
+    0 calc(8 * var(--u)) calc(24 * var(--u)) rgb(3 2 14 / 0.5);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.inset {
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgb(10 8 30 / 0.72), rgb(18 15 46 / 0.6));
+  box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.55), inset 0 0 0 1px rgb(174 182 214 / 0.12);
+}
+
+/*
+ * ornate: the 9-slice image (src/ui/art/panel-frame.webp, 840×820, slices 340/360) is drawn by
+ * .frame around the box. --k = display px per art px; the gold bar's outer edge sits on the
+ * panel edge, the ornaments overhang it.
+ */
+.ornate {
+  --corner: max(64px, calc(118 * var(--u)));
+  --k: calc(var(--corner) / 360);
+  min-width: calc(var(--k) * 720);
+  min-height: calc(var(--k) * 680);
+  background:
+    radial-gradient(120% 80% at 50% 0%, rgb(74 47 143 / 0.35), transparent 60%),
+    linear-gradient(180deg, rgb(36 24 79 / 0.9), rgb(18 15 46 / 0.93));
+  box-shadow: 0 calc(10 * var(--u)) calc(34 * var(--u)) rgb(3 2 14 / 0.6);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.frame {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--k) * -58);
+  bottom: calc(var(--k) * -58);
+  left: calc(var(--k) * -41.5);
+  right: calc(var(--k) * -41.5);
+  pointer-events: none;
+  border-style: solid;
+  border-color: transparent;
+  border-width: calc(var(--k) * 340) calc(var(--k) * 360);
+  border-image: url('../art/panel-frame.webp') 340 360 340 360 / calc(var(--k) * 340) calc(var(--k) * 360) stretch;
+  filter: drop-shadow(0 calc(3 * var(--u)) calc(4 * var(--u)) rgb(5 3 20 / 0.55));
+}
+.ornate > :not(.frame) {
+  position: relative;
+  z-index: 2;
+}
+
+.pad-none { padding: 0; }
+.pad-sm { padding: max(10px, calc(16 * var(--u))); }
+.pad-md { padding: max(14px, calc(28 * var(--u))); }
+.pad-lg { padding: max(18px, calc(44 * var(--u))); }
+.ornate.pad-sm { padding: calc(var(--k) * 40 + max(8px, calc(12 * var(--u)))); }
+.ornate.pad-md { padding: calc(var(--k) * 40 + max(12px, calc(26 * var(--u)))); }
+.ornate.pad-lg { padding: calc(var(--k) * 40 + max(16px, calc(40 * var(--u)))); }
