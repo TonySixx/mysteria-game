@@ -12,7 +12,7 @@
  *   latency=600              ms per purchase (pending state)
  *   packs=0 | packsError=1   empty shelf / load failure
  *   n=3 variant=premium      view=open: packs bought before the screen opens
- *   phase=sealed|revealing|summary   view=open: where the first pack starts
+ *   phase=sealed|revealing|summary   view=open: where the first pack starts (reveal=all: every card turned)
  *   motion=reduce tier=low|medium|high speed=1|1.5|2
  *   t=5.4                    pins the scene clock (screenshots of one frame)
  *   ui=0                     hides this bar
@@ -63,6 +63,7 @@ async function preparePacks(): Promise<void> {
   if (phase === 'revealing') {
     session.dispatch({ type: 'open' });
     session.dispatch({ type: 'settled' });
+    if (params.get('reveal') === 'all') session.dispatch({ type: 'revealAll' });
   } else if (phase === 'summary') session.dispatch({ type: 'skip' });
 }
 
@@ -83,6 +84,8 @@ export default function StoreDevTool() {
     if (speed === 1 || speed === 1.5 || speed === 2) patch.animationSpeed = speed;
     useSettings.getState().update(patch);
     setPinnedSceneTime(params.has('t') ? num('t', 0) : null);
+    // frame sequences (tools/shot.mjs --script): window.__packTime(seconds) moves the pinned clock
+    (window as unknown as { __packTime?: (s: number) => void }).__packTime = setPinnedSceneTime;
 
     installFakeStore(options);
     useOpeningSession.setState({ record: null });
@@ -127,6 +130,7 @@ export default function StoreDevTool() {
           <a href={`?v2=1&dev=store&view=open&phase=summary`}>summary</a>
           <a href={`?v2=1&dev=store&view=open&motion=reduce`}>reduced</a>
           <a href={`?v2=1&dev=store&view=open&tier=low`}>low</a>
+          <a href={`?v2=1&dev=store&view=open&phase=revealing&reveal=all&t=6.1`}>ref frame</a>
         </nav>
       )}
     </div>

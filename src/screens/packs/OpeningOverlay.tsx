@@ -58,11 +58,13 @@ export function OpeningOverlay(props: OpeningOverlayProps) {
       <div className={styles.topLeft}>
         <IconButton icon="arrowLeft" label="Back" size="lg" onClick={onBack} />
       </div>
-      <div className={styles.topRight}>
-        <Pill size="lg" lead={<img className={styles.pillPack} src={packArtUrl(pack.variant, 256)} alt="" draggable={false} />} aria-label={`${packsLeft} ${packsLeft === 1 ? 'pack' : 'packs'} left to open`} role="img">
-          <span className={styles.pillCount}>×{packsLeft}</span>
-        </Pill>
-      </div>
+      {packsLeft > 0 && (
+        <div className={styles.topRight}>
+          <Pill size="lg" lead={<img className={styles.pillPack} src={packArtUrl(pack.variant, 256)} alt="" draggable={false} />} aria-label={`${packsLeft} ${packsLeft === 1 ? 'pack' : 'packs'} left to open`} role="img">
+            <span className={styles.pillCount}>×{packsLeft}</span>
+          </Pill>
+        </div>
+      )}
 
       {sealed && (
         <p className={styles.hint} aria-hidden="true">

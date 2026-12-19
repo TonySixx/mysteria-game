@@ -60,7 +60,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(var(--safe-bottom) + max(10px, calc(46 * var(--u))));
+  bottom: calc(var(--safe-bottom) + max(10px, calc(34 * var(--u))));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -71,7 +71,7 @@
   pointer-events: auto;
 }
 .primary {
-  min-width: max(200px, calc(430 * var(--u)));
+  min-width: max(200px, calc(500 * var(--u)));
 }
 
 .skip {
@@ -91,7 +91,8 @@
 .banner {
   position: absolute;
   left: 50%;
-  top: max(54px, calc(110 * var(--u)));
+  /* under the centre card, over the tome: the card itself stays clear at its peak */
+  top: 57%;
   display: flex;
   flex-direction: column;
   align-items: center;

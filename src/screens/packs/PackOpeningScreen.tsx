@@ -97,6 +97,8 @@ function Opening({ record, pack }: { record: OpeningSessionRecord; pack: Opening
   const drop = useMemo(() => (pack.cardBack ? { slug: pack.cardBack.slug, name: pack.cardBack.name, rarity: pack.cardBack.rarity } : null), [pack.cardBack]);
 
   const use3d = PackOpeningScene !== null && canUseWebGL() && sceneStatus !== 'unavailable';
+  const [stageReady, setStageReady] = useState(false);
+  const onStageReady = useCallback(() => setStageReady(true), []);
   const [focus, setFocus] = useState<number | null>(null);
   const [banner, setBanner] = useState<Banner | null>(null);
   const [announce, setAnnounce] = useState('');
@@ -198,7 +200,8 @@ function Opening({ record, pack }: { record: OpeningSessionRecord; pack: Opening
   const sceneElement = useMemo(
     () =>
       use3d && PackOpeningScene ? (
-        <Suspense fallback={null}>
+        // keyed per pack: the next pack starts a fresh scene (clock, log, fired events)
+        <Suspense key={pack.key} fallback={null}>
           <PackOpeningScene
             variant={pack.variant}
             cards={cards}
@@ -216,10 +219,11 @@ function Opening({ record, pack }: { record: OpeningSessionRecord; pack: Opening
             onFlip={onFlip}
             onCue={onCue}
             onMilestone={onMilestone}
+            onReady={onStageReady}
           />
         </Suspense>
       ) : null,
-    [use3d, pack.variant, cards, cardBackSlug, drop, state.phase, state.tear, state.revealed, state.skipped, focus, reducedMotion, speed, onTear, onOpen, onFlip, onCue, onMilestone],
+    [use3d, pack.key, pack.variant, cards, cardBackSlug, drop, state.phase, state.tear, state.revealed, state.skipped, focus, reducedMotion, speed, onTear, onOpen, onFlip, onCue, onMilestone, onStageReady],
   );
   useShellScene('packs.open', sceneElement);
 
@@ -246,7 +250,6 @@ function Opening({ record, pack }: { record: OpeningSessionRecord; pack: Opening
     switch (state.phase) {
       case 'sealed':
       case 'tearing':
-        if (use3d) play('pack.charge');
         return use3d ? onOpen() : flatOpen();
       case 'opening':
       case 'revealing':
@@ -337,7 +340,7 @@ function Opening({ record, pack }: { record: OpeningSessionRecord; pack: Opening
         announce={announce}
         drop={drop}
         price={pack.price}
-        loadingScene={use3d && sceneStatus !== 'ready'}
+        loadingScene={use3d && !stageReady}
         onBack={() => back('store.home')}
         onPrimary={primary}
         onSkip={skip}
