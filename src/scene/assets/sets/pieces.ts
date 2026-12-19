@@ -89,7 +89,7 @@ export const models: ModelDef[] = [
 
   // Table props and token overlays.
   { id: 'pieces.deck', url: deck, triangles: 800, preload: true },
-  { id: 'pieces.endTurn', url: endTurn, triangles: 300, preload: true },
+  { id: 'pieces.endTurn', url: endTurn, triangles: 400, preload: true },
   { id: 'pieces.secret', url: secret, triangles: 200, preload: true },
   { id: 'pieces.frozenShell', url: frozenShell, triangles: 300 },
   { id: 'pieces.tauntWall', url: tauntWall, triangles: 500 },
