@@ -436,6 +436,9 @@ export function GameModels() {
       <group position={endTurnPosition()}>
         <Part geometry={endTurn} material={materialForSlot('M_Gold')} outline={SLOT_SPECS.M_Gold.outline} position={[0, 0.11, 0]} />
         <Part geometry={endTurnTop} material={materialForSlot('M_Emissive_Teal', { extras: { intensity: 1.6, pulse: 0.25 } })} position={[0, 0.26, 0]} />
+        <GameText font="display" position={[0, 0.32, 0.02]} rotation={[-Math.PI / 2, 0, 0]} fontSize={0.34} lineHeight={0.95} textAlign="center" color="#FFFFFF" outlineWidth="9%" outlineColor="#0B3A46">
+          {'END\nTURN'}
+        </GameText>
       </group>
       {(['self', 'opponent'] as const).map((side) => (
         <Part
