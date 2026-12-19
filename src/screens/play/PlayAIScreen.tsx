@@ -11,7 +11,6 @@ import { playUiSound, UI_SOUNDS } from '../../ui/sound';
 import coinUrl from '../../ui/art/coin.webp';
 import { go, ROUTES } from '../menu/nav';
 import { ActiveDeck } from './ActiveDeck';
-import { ConnectionStatus } from './ConnectionStatus';
 import { useGameSession, useSessionStatus } from './gameSession';
 import { usePlayReadiness, type Blocker } from './readiness';
 import { AI_WIN_GOLD } from './rewards';
@@ -94,7 +93,6 @@ export default function PlayAIScreen() {
   return (
     // PARITY 18: no way out while the game is being started (the start cannot be cancelled).
     <ScreenFrame title="Play vs AI" onBack={pending || flow.started ? undefined : () => back(ROUTES.home)} width="wide">
-      <ConnectionStatus session={session} />
       <div className={styles.aiLayout}>
         <header className={styles.intro}>
           <h2 className={styles.heading}>Choose your opponent</h2>

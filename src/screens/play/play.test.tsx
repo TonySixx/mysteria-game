@@ -9,7 +9,7 @@ import { setGameSessionOverride } from './gameSession';
 import PlayAIScreen from './PlayAIScreen';
 import PlayOnlineScreen from './PlayOnlineScreen';
 import { PLAYERS_PAGE, PRESENCE_LABELS, sortPlayers } from './presence';
-import { AI_FAILED_MESSAGE, AI_TIMEOUT_MESSAGE, connectionNotice, startErrorNotice } from './sessionCopy';
+import { AI_FAILED_MESSAGE, AI_TIMEOUT_MESSAGE, startErrorNotice } from './sessionCopy';
 import type { OnlinePlayer } from './sessionTypes';
 import { VERSUS_MS } from './versus';
 
@@ -256,9 +256,4 @@ describe('session texts', () => {
     expect(startErrorNotice(sessionError('cancelled'), 'online')).toBeNull();
   });
 
-  it('describes the sleeping server (PARITY 5)', () => {
-    const notice = connectionNotice({ connection: 'reconnecting', activity: { kind: 'idle' }, problem: 'serverUnavailable', attempts: 2, userId: null });
-    expect(notice?.message).toMatch(/waking up/);
-    expect(notice?.action).toBe('connect');
-  });
 });

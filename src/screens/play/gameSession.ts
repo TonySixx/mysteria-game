@@ -1,26 +1,15 @@
 import { useSyncExternalStore } from 'react';
+import { getGameSession as getAppSession, useGameSession as useAppSession } from '../../app/gameSession';
 import type { OnlinePlayer, PlaySession, SessionStatus, ValueStream } from './sessionTypes';
 
 export type * from './sessionTypes';
 
 /**
- * The one import through which the menus reach the game session.
- *
- * The app-wide holder (`src/app/gameSession.ts`, WP-UI: created on sign-in, closed on sign-out,
- * `takeStartedGame()` for the match screen) is discovered at build time, so this file needs no
- * edit when it lands; until then only the override exists (tests and the `?v2=1&dev=menus`
- * gallery set it). An override always wins. Screens never create sessions.
+ * The one import through which the menus reach the game session: WP-UI's app holder
+ * (`src/app/gameSession.ts`: created on sign-in, closed on sign-out, `takeStartedGame()` for the
+ * match screen). Tests and the `?v2=1&dev=menus` gallery set an override, which always wins.
+ * Screens never create sessions.
  */
-interface HolderModule {
-  getGameSession?: () => PlaySession | null;
-  useGameSession?: () => PlaySession | null;
-}
-
-const holder: HolderModule | null = Object.values(import.meta.glob<HolderModule>('../../app/gameSession.ts', { eager: true }))[0] ?? null;
-
-/** Whether the app provides a game session at all (false until WP-UI's holder is merged). */
-export const HAS_SESSION_HOLDER = typeof holder?.useGameSession === 'function';
-
 let override: PlaySession | null = null;
 const listeners = new Set<() => void>();
 
@@ -31,7 +20,7 @@ export function setGameSessionOverride(session: PlaySession | null): void {
 }
 
 export function getGameSession(): PlaySession | null {
-  return override ?? holder?.getGameSession?.() ?? null;
+  return override ?? getAppSession();
 }
 
 function subscribe(listener: () => void): () => void {
@@ -42,12 +31,10 @@ function subscribe(listener: () => void): () => void {
 }
 
 const getOverride = () => override;
-const useNoHolder = (): PlaySession | null => null;
-const useHolderSession: () => PlaySession | null = holder?.useGameSession ?? useNoHolder;
 
 /** The signed-in player's game session, or `null` while there is none. */
 export function useGameSession(): PlaySession | null {
-  const fromHolder = useHolderSession();
+  const fromHolder = useAppSession();
   const forced = useSyncExternalStore(subscribe, getOverride, getOverride);
   return forced ?? fromHolder;
 }

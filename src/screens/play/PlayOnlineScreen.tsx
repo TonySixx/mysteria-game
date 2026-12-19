@@ -12,7 +12,6 @@ import { cx } from '../../ui/cx';
 import { playUiSound, UI_SOUNDS } from '../../ui/sound';
 import { go, ROUTES } from '../menu/nav';
 import { ActiveDeck } from './ActiveDeck';
-import { ConnectionStatus } from './ConnectionStatus';
 import { useGameSession, useOnlinePlayers, useSessionStatus } from './gameSession';
 import { OnlinePlayers } from './OnlinePlayers';
 import { usePlayReadiness } from './readiness';
@@ -74,7 +73,6 @@ export default function PlayOnlineScreen() {
 
   return (
     <ScreenFrame title="Play Online" onBack={() => back(ROUTES.home)} width="wide" layout="fill">
-      <ConnectionStatus session={session} />
       <div className={styles.onlineLayout}>
         <Panel variant="ornate" padding="lg" className={styles.findPanel} aria-labelledby="find-title">
           <h2 id="find-title" className="v2-visually-hidden">

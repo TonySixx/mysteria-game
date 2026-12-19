@@ -1,5 +1,5 @@
 import { SESSION_PROBLEM_MESSAGES } from '../../net/session';
-import type { SessionError, SessionErrorCode, SessionProblem, SessionStatus } from './sessionTypes';
+import type { SessionError, SessionErrorCode } from './sessionTypes';
 
 /** What the player can do about a session problem or a refused request. */
 export type SessionAction = 'retry' | 'connect' | 'reload' | 'login' | 'returnToGame' | 'acceptTerms' | 'cancelSearch' | null;
@@ -10,26 +10,6 @@ export interface SessionNotice {
   /** Label of the action button. */
   actionLabel?: string;
   tone: 'info' | 'warning' | 'error';
-}
-
-/** WP-NET's texts (`SESSION_PROBLEM_MESSAGES`) with the action that helps. */
-const PROBLEMS: Readonly<Record<SessionProblem, SessionNotice | null>> = {
-  noSession: null,
-  authFailed: { message: SESSION_PROBLEM_MESSAGES.authFailed, action: 'login', actionLabel: 'Log in again', tone: 'error' },
-  accountRequired: { message: SESSION_PROBLEM_MESSAGES.accountRequired, action: 'connect', actionLabel: 'Try again', tone: 'warning' },
-  versionRejected: { message: SESSION_PROBLEM_MESSAGES.versionRejected, action: 'reload', actionLabel: 'Reload', tone: 'warning' },
-  sessionReplaced: { message: SESSION_PROBLEM_MESSAGES.sessionReplaced, action: 'connect', actionLabel: 'Play here', tone: 'warning' },
-  serverUnavailable: { message: SESSION_PROBLEM_MESSAGES.serverUnavailable, action: 'connect', actionLabel: 'Retry now', tone: 'warning' },
-  offline: { message: SESSION_PROBLEM_MESSAGES.offline, action: null, tone: 'error' },
-};
-
-/** The banner for the socket's state (PARITY 11), or null when everything is fine. */
-export function connectionNotice(status: SessionStatus): SessionNotice | null {
-  if (status.problem) return PROBLEMS[status.problem];
-  if (status.connection === 'reconnecting') return { message: 'Connection to the game server lost — reconnecting…', action: null, tone: 'warning' };
-  if (status.connection === 'connecting') return { message: 'Connecting to the game server…', action: null, tone: 'info' };
-  if (status.connection === 'closed') return { message: 'Not connected to the game server.', action: 'connect', actionLabel: 'Connect', tone: 'warning' };
-  return null;
 }
 
 type Flow = 'ai' | 'online';

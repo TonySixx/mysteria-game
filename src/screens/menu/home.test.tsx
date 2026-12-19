@@ -133,7 +133,7 @@ describe('HomeScreen', () => {
     expect(fake.calls).not.toContain('auth.signOut');
   });
 
-  it('shows the online count and the connection problems of the game server', async () => {
+  it('shows the online count while connected (the shell shows connection problems)', async () => {
     install();
     const session = createFakePlaySession();
     session.setStatus({ connection: 'connected' });
@@ -145,9 +145,7 @@ describe('HomeScreen', () => {
     render(<HomeScreen />);
     expect(screen.getByRole('link', { name: '2 players online' })).toBeInTheDocument();
     act(() => session.setStatus({ connection: 'reconnecting', problem: 'serverUnavailable' }));
-    expect(screen.getByText(/may be waking up/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Retry now' }));
-    expect(session.calls).toContain('connect');
+    expect(screen.queryByRole('link', { name: /players? online/ })).toBeNull();
   });
 });
 

@@ -14,7 +14,6 @@ import { ScreenFrame } from '../../ui/components/ScreenFrame';
 import { Skeleton } from '../../ui/components/Skeleton';
 import { toastError } from '../../ui/components/toastStore';
 import { playUiSound, UI_SOUNDS } from '../../ui/sound';
-import { ConnectionStatus } from '../play/ConnectionStatus';
 import { useGameSession, useOnlinePlayers, useSessionStatus } from '../play/gameSession';
 import { RunningGamePrompt } from '../play/RunningGamePrompt';
 import { isTutorialDone, markTutorialDone } from '../tutorial/progress';
@@ -201,7 +200,6 @@ export default function HomeScreen() {
           </RouteLink>
         )}
 
-        <ConnectionStatus session={gameSession} />
       </div>
 
       <RunningGamePrompt session={gameSession} suppressed={showWelcome} />
