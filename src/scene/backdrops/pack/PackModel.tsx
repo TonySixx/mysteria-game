@@ -45,7 +45,7 @@ function packMaterial(slot: string, original: Material, uniforms: BackdropUnifor
       });
     case 'M_Parchment':
       return paintedMaterial(uniforms, map, {
-        color: '#A88E62',
+        color: '#6E5D47',
         vertexColors: true,
         ambient: 0.7,
       });

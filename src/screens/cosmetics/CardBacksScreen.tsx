@@ -9,7 +9,7 @@ import coinUrl from '../../ui/art/coin.webp';
 import { Button, ConfirmDialog, cx, Icon, Modal, Panel, ProgressBar, RarityChip, ScreenFrame, Skeleton, toast, toastError } from '../../ui';
 import { cardBackFeatures, OPENS_WITH_RELEASE } from '../profile/shared/dataExtras';
 import { formatDate, formatNumber } from '../profile/shared/format';
-import { HeaderGold } from '../profile/shared/HeaderGold';
+import { HeaderGold, PhoneGold } from '../profile/shared/HeaderGold';
 import { playSound } from '../profile/shared/sound';
 import { UnlockDialog } from './UnlockDialog';
 import { unlockText } from './unlockText';
@@ -138,6 +138,7 @@ export default function CardBacksScreen() {
   const goldAmount = gold.data ?? null;
 
   const equip = async (item: BackItem) => {
+    if (busy !== null) return;
     setBusy('equip');
     try {
       await getServices().cosmetics.equipCardBack(item.id);
@@ -152,6 +153,7 @@ export default function CardBacksScreen() {
   };
 
   const buy = async (item: BackItem) => {
+    if (busy !== null) return;
     setBusy('buy');
     try {
       const purchase = await getServices().cosmetics.buyCardBack(item.id);
@@ -168,6 +170,19 @@ export default function CardBacksScreen() {
     } finally {
       setBusy(null);
     }
+  };
+
+  // Short windows (phones in landscape) stack the showcase above the grid: after a tap, bring the
+  // selected back's actions into view instead of changing only the tile border (review M13).
+  const select = (id: number) => {
+    setSelectedId(id);
+    requestAnimationFrame(() => {
+      const actions = document.querySelector<HTMLElement>('[data-back-actions]');
+      if (!actions || typeof actions.scrollIntoView !== 'function') return;
+      const box = actions.getBoundingClientRect();
+      if (box.top >= 0 && box.bottom <= window.innerHeight) return;
+      actions.scrollIntoView({ block: 'nearest', behavior: document.documentElement.dataset.motion === 'reduce' ? 'auto' : 'smooth' });
+    });
   };
 
   // Arrow keys move through the 3 × 3 grid.
@@ -249,14 +264,15 @@ export default function CardBacksScreen() {
                 className={styles.progress}
               />
             )}
-            <div className={styles.actions}>
+            <div className={styles.actions} data-back-actions="">
               {selected.owned && !selected.equipped && features.canEquip && (
-                <Button variant="cta" tone="teal" loading={busy === 'equip'} onClick={() => void equip(selected)}>
+                <Button variant="cta" tone="teal" loading={busy === 'equip'} disabled={busy === 'buy'} onClick={() => void equip(selected)}>
                   Equip
                 </Button>
               )}
+              {/* Not enough gold: the price shows, the button is off (review L1); one action at a time (L2). */}
               {canBuyThis && price !== null && (
-                <Button variant="cta" tone="teal" icon={<img src={coinUrl} alt="" className={styles.coin} />} onClick={() => setConfirmBuy(true)}>
+                <Button variant="cta" tone="teal" icon={<img src={coinUrl} alt="" className={styles.coin} />} disabled={short > 0 || busy !== null} onClick={() => setConfirmBuy(true)}>
                   Buy for {formatNumber(price)}
                 </Button>
               )}
@@ -289,7 +305,7 @@ export default function CardBacksScreen() {
           )}
           <div className={styles.grid} role="group" aria-label="Card backs" onKeyDown={onGridKey}>
             {items.map((item) => (
-              <Tile key={item.id} item={item} selected={item.id === selected.id} available={features.available} onSelect={() => setSelectedId(item.id)} />
+              <Tile key={item.id} item={item} selected={item.id === selected.id} available={features.available} onSelect={() => select(item.id)} />
             ))}
           </div>
         </Panel>
@@ -315,6 +331,8 @@ export default function CardBacksScreen() {
           }
           confirmLabel={`Buy for ${price !== null ? formatNumber(price) : ''} gold`}
           busy={busy === 'buy'}
+          // A purchase: Cancel takes the focus, and the kit ignores the opener's repeated Enter (review H1).
+          costly
           onConfirm={() => void buy(selected)}
           onCancel={() => setConfirmBuy(false)}
         />
@@ -324,6 +342,7 @@ export default function CardBacksScreen() {
 
   return (
     <ScreenFrame title="Card backs" onBack={() => back('profile.home')} actions={<HeaderGold />} width="wide">
+      <PhoneGold />
       {content}
       {unlocked.length > 0 && <UnlockDialog backs={unlocked} title="Yours!" canEquip={features.canEquip} inCollection onClose={() => setUnlocked([])} />}
     </ScreenFrame>

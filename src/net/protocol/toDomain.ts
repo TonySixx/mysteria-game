@@ -533,8 +533,8 @@ function playerState(p: WireGameState['player'] | WireGameState['opponent'], whi
   };
 }
 
-/** Card back used when the server does not name one (the 1.x back). */
-export const DEFAULT_CARD_BACK = 'classic';
+/** Card back used when the server does not name one: the server's default (PROTOCOL §4). */
+export const DEFAULT_CARD_BACK = 'sanctum-seal';
 
 /** The equipped card back: a slug string (agreed); a number or `{ slug | key | id }` is tolerated. */
 export function cardBackOf(raw: unknown): string {

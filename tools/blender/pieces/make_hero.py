@@ -7,11 +7,11 @@ Outputs (ids in src/scene/assets/sets/pieces.ts):
   hero-power-self.glb        pieces.heroPower.self       amber crystal (local player)
   hero-power-opponent.glb    pieces.heroPower.opponent   violet crystal (opponent)
 
-Hero medallion: HERO.diameter is the portrait window + gilded ring; the gold blade wings fan out
-beyond it to both sides, lying lower than the ring like in the reference. A large faceted ruby
+Hero medallion: HERO.diameter is the portrait window + gilded ring; three slim ridged antique-gold
+spikes per side lie low on the stone beyond it (total span 1.9 × the diameter). A large faceted ruby
 shield gem sits on the bottom of the ring (health number on its anchor).
 Nodes (prefix `hero`): hero__frame (M_Frame ring, recoloured/owner rim at runtime; M_Gold lip,
-rivets and the gem bezel), hero__wings (M_Gold), hero__art (M_Art, UV0 = portrait square,
+the gem bezel), hero__wings (M_Gold spikes, flat-shaded ridge faces), hero__art (M_Art, UV0 = portrait square,
 window = inscribed circle), hero__gemHealth (M_Gem_Health); outlines for frame and wings.
 Anchors: healthGem (crown of the gem), art, fx (top centre), armor (upper right of the ring),
 power / powerOpponent (where the hero power button sits: x = HERO.powerOffsetX for the own hero,
@@ -28,6 +28,8 @@ from __future__ import annotations
 import math
 import os
 import sys
+
+import bmesh
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -65,31 +67,69 @@ GEM_C = (0.0, -0.8)
 GEM_S = 0.23
 GEM_TOP = 0.42
 
-# Blades per side: (root angle on the rim from the top, heading above the horizontal, length,
-# root width). Mirrored for the left side. battlefield.png: three long, mostly horizontal blades
-# per side sweeping outwards; nothing reaches above or below the round frame (the tilted
-# medallion must stay clear of the unit row).
-# (root angle, heading, length, root width, z lift): a broad front blade over two shorter ones.
+# Blades per side (battlefield.png): slim, sharp antique-gold spikes lying low on the stone, a
+# bevelled ridge along each (a lit far face, a dark near face), thin at the root. Total span capped
+# at SPAN × the medallion diameter (the longest tip); the upper / lower spikes angle out so they
+# show round the hero power button; nothing reaches above or below the ring.
+SPAN = 1.9
+HALF = SPAN * R  # tip x of the longest blade
+# (root angle on the rim from the top, root radius, heading above the horizontal, tip x or length
+#  (negative = length), width, z lift)
 BLADES = [
-    (60, 16, 0.92, 0.5, 0.0),
-    (116, -20, 0.92, 0.5, 0.0),
-    (88, -2, 1.22, 0.64, 0.008),
+    (42, 0.80, 35, -0.42, 0.10, 0.0),  # short spike on the ring's shoulder
+    (76, 0.74, 20, HALF * 0.94, 0.17, 0.004),  # upper long spike
+    (110, 0.74, -14, HALF, 0.19, 0.008),  # lower long spike (the longest)
 ]
+# half-width along the blade (fraction of the length → fraction of width / 2) and ridge height
+BLADE_W = [(0.0, 0.4), (0.22, 1.0), (0.55, 0.62), (1.0, 0.0)]
+BLADE_Z0, BLADE_EDGE, BLADE_RIDGE = 0.012, 0.032, (0.075, 0.082, 0.068, 0.034)  # below the power well (0.095)
+# The stage key light comes from the upper front, so a symmetric ridge lights the near face; the
+# ridge sits toward the near edge instead: a broad, gently sloped far face (light antique gold) and
+# a narrow steep near face (dark underside), as in the reference.
+RIDGE_SHIFT = 0.4
+LIT, DARK, SIDE = (0.7, 0.55, 0.32), (0.12, 0.08, 0.04), (0.1, 0.07, 0.035)  # linear vertex colours
 
 
-def blade_outline(length: float, width: float):
-    """Broad leaf blade along +X: wide root, long taper to a sharp tip, slightly swept edge."""
-    w = width
-    pts = [
-        (0.0, -w * 0.5),
-        (length * 0.3, -w * 0.48),
-        (length * 0.66, -w * 0.28),
-        (length, 0.0),
-        (length * 0.72, w * 0.24),
-        (length * 0.38, w * 0.46),
-        (0.0, w * 0.5),
-    ]
-    return L.ensure_cw(pts)
+def spike(mb, root, heading, length, width, lift, flip):
+    """Ridged blade along `heading` from `root`: two top faces meeting at a raised ridge, short
+    bevelled side walls, flat underside. `flip`: mirrored side (keeps the lit face on +Y)."""
+    ca, sa = math.cos(heading), math.sin(heading)
+
+    def at(u, v, z):  # blade space (u along, v across) → medallion space
+        return (root[0] + u * ca - v * sa, root[1] + u * sa + v * ca, z + lift)
+
+    st = [(t * length, f * width / 2, BLADE_RIDGE[i]) for i, (t, f) in enumerate(BLADE_W)]
+    sgn = 1.0 if not flip else -1.0  # +v side faces +Y for the right side, -v for the mirrored one
+    rows = []
+    for u, hw, zr in st:
+        if hw <= 0:  # the tip: one point
+            rows.append({"m": mb.vert(at(u, 0.0, zr))})
+            continue
+        rows.append({
+            "l": mb.vert(at(u, hw, BLADE_EDGE)), "m": mb.vert(at(u, -RIDGE_SHIFT * hw * sgn, zr)), "r": mb.vert(at(u, -hw, BLADE_EDGE)),
+            "lb": mb.vert(at(u, hw, BLADE_Z0)), "rb": mb.vert(at(u, -hw, BLADE_Z0)),
+        })
+    lit_v, dark_v = ("l", "r") if sgn > 0 else ("r", "l")
+    n = len(rows)
+    for i in range(n - 1):
+        a, b = rows[i], rows[i + 1]
+        tip = i == n - 2
+        for side, col in ((lit_v, LIT), (dark_v, DARK)):
+            if tip:
+                mb.face([a[side], a["m"], b["m"]], GOLD, cols=[col] * 3, smooth=False)
+            else:
+                mb.face([a[side], a["m"], b["m"], b[side]], GOLD, cols=[col] * 4, smooth=False)
+        for top, bot in (("l", "lb"), ("r", "rb")):
+            if tip:
+                mb.face([a[bot], a[top], b["m"]], GOLD, cols=[SIDE] * 3, smooth=False)
+            else:
+                mb.face([a[bot], a[top], b[top], b[bot]], GOLD, cols=[SIDE] * 4, smooth=False)
+        if tip:
+            mb.face([a["lb"], a["rb"], b["m"]], GOLD, cols=[SIDE] * 3, smooth=False)
+        else:
+            mb.face([a["lb"], a["rb"], b["rb"], b["lb"]], GOLD, cols=[SIDE] * 4, smooth=False)
+    r0 = rows[0]
+    mb.face([r0["lb"], r0["l"], r0["m"], r0["r"], r0["rb"]], GOLD, cols=[SIDE] * 5, smooth=False)
 
 
 def shade_fn(profile_shade, radius):
@@ -125,20 +165,17 @@ def build_art():
 
 def build_wings():
     mb = L.MeshBuilder("hero__wings")
-    ridge = L.MeshBuilder("hero__wingRidges")
     L.slot(GOLD)
-    for deg, heading, length, width, lift in BLADES:
+    for deg, rr, heading, reach, width, lift in BLADES:
         for side in (1, -1):
-            a = math.radians(deg) * side
-            root = (math.sin(a) * 0.7, math.cos(a) * 0.7)
-            ang = math.radians(heading) if side > 0 else math.pi - math.radians(heading)
-            pts = L.place_outline(blade_outline(length + 0.18, width), root, ang)
-            # blade plate (with hull) + bevelled ridge catching the light (reference) in a separate
-            # node without a hull: hulls around the thin ridge drew dark streaks across the blades
-            # kept below the hero power's well (y 0.095): the button sits on the blades
-            L.relief(mb, pts, z0=0.015 + lift, z1=0.062 + lift, ridge=0.0, inset=0.0, mat=GOLD, bevel=0.018, top_col=(0.8, 0.72, 0.6), side_col=(0.48, 0.4, 0.3))
-            L.extrude_outline(ridge, L.polygon_offset(pts, -width * 0.3), z0=0.058 + lift, z1=0.085 + lift, mat_top=GOLD, mat_side=GOLD, bevel=0.014, top_col=(1.0, 0.97, 0.9), side_col=(0.8, 0.72, 0.6))
-    return [mb.to_object(sharp_angle=math.radians(35)), ridge.to_object(sharp_angle=math.radians(35))]
+            a = math.radians(deg)
+            root = (math.sin(a) * rr * side, math.cos(a) * rr)
+            h = math.radians(heading)
+            length = -reach if reach < 0 else (reach - math.sin(a) * rr) / math.cos(h)
+            ang = h if side > 0 else math.pi - h
+            spike(mb, root, ang, length, width, lift, flip=side < 0)
+    bmesh.ops.recalc_face_normals(mb.bm, faces=mb.bm.faces)
+    return [mb.to_object(sharp_angle=math.radians(5))]
 
 
 def build_hero():

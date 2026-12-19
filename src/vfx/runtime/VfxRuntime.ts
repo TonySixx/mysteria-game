@@ -1,10 +1,10 @@
-import { Color, Group, Vector3, type Camera, type Object3D, type Quaternion } from 'three';
+import { Color, Group, Quaternion, Vector3, type Camera, type Object3D } from 'three';
 import { log } from '../../core/log';
 import type { EntityRef } from '../../domain/entities';
 import { entityKey } from '../../domain/entities';
 import type { Element, Side } from '../../domain/types';
 import { customLayers } from '../custom';
-import { rowScale, unitPosition } from '../../scene/layout/boardLayout';
+import { pieceTilt, rowScale, unitPosition, type LayoutProfile } from '../../scene/layout/boardLayout';
 import { FLASH_LIMITS, getEffect, MAX_LAYERS } from '../registry';
 import { ELEMENT_THEMES, SIDE_COLORS, SIDE_COLORS_COLOR_BLIND, resolveThemeColor, type ElementTheme } from '../themes';
 import type { Anchor, EffectDescriptor, EffectId, EffectLayer, ThemeColor, VfxOutcome, VfxTargetMode } from '../types';
@@ -116,7 +116,12 @@ interface AimSlot {
   to: Slot;
   head: QuadItem | null;
   color: Color;
+  /** Spawn order: newer ribbons draw over older ones where they cross. */
+  seq: number;
 }
+
+/** Render order of the aim ribbons (above the halo band, below effects); + 0.01 per newer ribbon. */
+const AIM_ORDER = 49;
 
 /** Travel loops one play may run at once, and the runtime-wide number of running travel loops. */
 const MAX_TRAVEL_SOUNDS = 3;
@@ -154,6 +159,7 @@ const POOLS: Record<VfxTier, { quads: number; strips: number; projectiles: numbe
  * (`bounded()`), so these only drive the small hot cores that bloom.
  */
 const easeOutQuad = (x: number): number => 1 - (1 - x) * (1 - x);
+const X_AXIS = new Vector3(1, 0, 0);
 
 const GLOW = { flash: 1.8, ring: 1.8, sigil: 2.0, decal: 1.5, column: 1.6, godRays: 1.3, light: 1.0, beam: 2.1, ribbon: 1.7 } as const;
 
@@ -320,6 +326,11 @@ export class VfxRuntime {
   /** Bloom stand-in halos (used while `setBloom(false)`). */
   readonly glow: GlowCards;
   private readonly aims: AimSlot[] = [];
+  private aimSeq = 0;
+  /** Board tokens lean toward the camera (pieceTilt); shattered tokens burst from that pose. */
+  private readonly tokenTilt = new Quaternion();
+  private tokenLift = 0;
+  private readonly tiltAt = new Vector3();
   private readonly aimOwner = { stolen: (item: QuadItem) => this.aimQuadStolen(item) };
   private bloom = true;
 
@@ -380,8 +391,9 @@ export class VfxRuntime {
       const ribbon = new AimRibbon(textures.sprites);
       ribbon.mesh.visible = false;
       this.group.add(ribbon.mesh);
-      this.aims.push({ ribbon, active: false, age: 0, duration: 1, rate: 1, from: newSlot(), to: newSlot(), head: null, color: new Color() });
+      this.aims.push({ ribbon, active: false, age: 0, duration: 1, rate: 1, from: newSlot(), to: newSlot(), head: null, color: new Color(), seq: 0 });
     }
+    this.setLayoutProfile('landscape');
     for (let i = 0; i < SHATTER_RECORDS; i += 1) this.shatters.push({ active: false, key: null, at: 0, point: new Vector3(), rate: 1, fallback: false, art: null });
     this.shards = new ShatterSystem(TIER_RANK[settings.tier] === 0 ? 4 : 6);
     this.group.add(this.shards.group);
@@ -525,6 +537,8 @@ export class VfxRuntime {
     const sides = this.settings.colorBlind ? SIDE_COLORS_COLOR_BLIND : SIDE_COLORS;
     slot.color.copy(linearColor(style === 'random' ? AIM_RANDOM_COLOR : sides[from.side]));
     slot.active = true;
+    slot.seq = ++this.aimSeq;
+    this.orderAims();
     slot.age = 0;
     slot.duration = Math.max(0.3, Number.isFinite(duration) ? duration : 1);
     slot.rate = Number.isFinite(rate) && rate > 0 ? rate : 1;
@@ -555,6 +569,26 @@ export class VfxRuntime {
       ring.u.uColor.value.copy(slot.color).multiplyScalar(GLOW.sigil);
       this.timed.start(ring, slot.duration, slot.rate, { followKey: slot.to.useKey ?? undefined, followKind: slot.to.useKind, ground: true });
     } else if (ring) this.quads.release(ring);
+  }
+
+  /** Newer ribbons over older ones, stable while they live (ranks among the live ones). */
+  private orderAims(): void {
+    for (const a of this.aims) {
+      if (!a.active) continue;
+      let rank = 0;
+      for (const b of this.aims) if (b.active && b.seq < a.seq) rank += 1;
+      a.ribbon.mesh.renderOrder = AIM_ORDER + rank * 0.01;
+    }
+  }
+
+  /**
+   * Screen profile of the canvas (`useLayoutProfile()` of the mounting scene): portrait phones
+   * tilt tokens half as much, and the shatter bursts from the token's pose.
+   */
+  setLayoutProfile(profile: LayoutProfile): void {
+    const tilt = pieceTilt('token', 'self', profile);
+    this.tokenTilt.setFromAxisAngle(X_AXIS, tilt.angle);
+    this.tokenLift = tilt.lift;
   }
 
   private updateAims(dt: number): void {
@@ -1410,7 +1444,7 @@ export class VfxRuntime {
     if (!rec) {
       // Every record pending (more deaths than a full board): burst this one now.
       this.tmpC.set(at.x, GROUND_Y, at.z);
-      this.burstShatter(this.tmpC, '#B678FF', rate, art);
+      this.burstToken(this.tmpC, rate, art);
       return;
     }
     rec.art = art;
@@ -1449,9 +1483,16 @@ export class VfxRuntime {
     for (const rec of this.shatters) {
       if (!rec.active || this.time < rec.at) continue;
       rec.active = false;
-      this.burstShatter(rec.point, '#B678FF', rec.rate, rec.art);
+      this.burstToken(rec.point, rec.rate, rec.art);
       rec.art = null;
     }
+  }
+
+  /** A board token's burst: from its tilted pose (pieceTilt about +X, base lifted). */
+  private burstToken(at: Vector3, rate: number, art: ArtHandle | null): void {
+    this.tiltAt.copy(at);
+    this.tiltAt.y += this.tokenLift;
+    this.burstShatter(this.tiltAt, '#B678FF', rate, art, this.tokenTilt);
   }
 
   /**

@@ -4,9 +4,9 @@ import { useEffect, useMemo, useRef } from 'react';
 import { AdditiveBlending, BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, DoubleSide, ShaderMaterial, Vector3, type Group, type Mesh } from 'three';
 import type { Rarity } from '../../../domain/types';
 import type { BackdropUniforms } from '../shared/backdropMaterials';
-import { setPosition, setRotation, setScale, setUniform } from '../shared/backdropRuntime';
+import { setPosition, setRotation, setScale3, setUniform } from '../shared/backdropRuntime';
 import { arcRibbonGeometry, glowMaterial, streakMaterial } from '../shared/glow';
-import { BURST_LOOK, PACK_COLORS } from './packSpec';
+import { BURST_LOOK, PACK_COLORS, STAGE_FLOOR_Y } from './packSpec';
 
 /** Sunburst behind a card: angular rays + core glow, slowly turning. */
 function burstMaterial(uniforms: BackdropUniforms): ShaderMaterial {
@@ -64,10 +64,10 @@ function ribbonArcMaterial(uniforms: BackdropUniforms): ShaderMaterial {
   });
 }
 
-/** Torn cover piece: jagged shard of the steel-blue cover with a light rim. */
-function shardMaterial(): ShaderMaterial {
+/** Torn cover piece (steel-blue, light rim) or page strip (parchment): jagged shard. */
+function shardMaterial(color = '#3B5596', rim = '#B9CCF2'): ShaderMaterial {
   return new ShaderMaterial({
-    uniforms: { uColor: { value: new Color('#3B5596') }, uRim: { value: new Color('#B9CCF2') } },
+    uniforms: { uColor: { value: new Color(color) }, uRim: { value: new Color(rim) } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: /* glsl */ `
       uniform vec3 uColor; uniform vec3 uRim;
@@ -115,11 +115,15 @@ function sweepRibbonGeometry(points: readonly (readonly [number, number, number]
 
 /** Ribbon paths relative to the tome (world units, three axes), and torn-cover shards (direction, phase, size). */
 const RIBBON_PATHS: readonly { width: number; marks: number; points: readonly (readonly [number, number, number])[] }[] = [
-  { width: 0.6, marks: 14, points: [[-0.9, 0.2, 0.3], [-2.0, 0.6, 0.7], [-3.2, 1.2, 0.5], [-4.2, 1.9, -0.2], [-4.8, 2.5, -1.0]] },
-  { width: 0.6, marks: 14, points: [[0.9, 0.5, 0.3], [2.0, 1.0, 0.6], [3.1, 1.5, 0.3], [4.1, 2.0, -0.3], [4.7, 2.4, -1.1]] },
-  { width: 0.42, marks: 8, points: [[-0.8, -0.4, 0.5], [-1.6, -0.5, 1.0], [-2.4, -0.2, 1.0], [-2.9, 0.4, 0.5]] },
+  { width: 0.6, marks: 14, points: [[-0.9, 0.6, 0.3], [-2.0, 0.95, 0.7], [-3.2, 1.4, 0.5], [-4.2, 1.85, -0.2], [-4.8, 2.3, -1.0]] },
+  { width: 0.6, marks: 14, points: [[0.9, 0.8, 0.3], [2.0, 1.15, 0.6], [3.1, 1.5, 0.3], [4.1, 1.85, -0.3], [4.7, 2.2, -1.1]] },
+  { width: 0.42, marks: 8, points: [[-0.7, 0.6, 0.4], [-1.5, 0.95, 0.8], [-2.2, 1.4, 0.7], [-2.6, 1.9, 0.3]] },
 ];
-const SHARDS: readonly { dir: readonly [number, number]; phase: number; size: number }[] = [
+const SHARDS: readonly { dir: readonly [number, number]; phase: number; size: number; page?: boolean }[] = [
+  { dir: [-0.5, 0.3], phase: 0.08, size: 0.5, page: true },
+  { dir: [0.55, 0.2], phase: 0.45, size: 0.46, page: true },
+  { dir: [0.1, 0.4], phase: 0.72, size: 0.4, page: true },
+  { dir: [-0.15, -0.2], phase: 0.28, size: 0.36, page: true },
   { dir: [-0.9, 0.2], phase: 0.0, size: 0.42 },
   { dir: [0.7, 0.1], phase: 0.37, size: 0.36 },
   { dir: [-0.3, -0.1], phase: 0.61, size: 0.3 },
@@ -169,6 +173,7 @@ export function RevealFx({ uniforms, motion, pack, centre, sides, burst, burstRa
       swirl: streakMaterial('#6FF3FF', 1.5, uniforms, 0.22, 1),
       ribbons: RIBBON_PATHS.map(() => ribbonArcMaterial(uniforms)),
       shard: shardMaterial(),
+      page: shardMaterial('#E9DDB8', '#FFF6DC'),
     }),
     [uniforms, color],
   );
@@ -181,7 +186,7 @@ export function RevealFx({ uniforms, motion, pack, centre, sides, burst, burstRa
   );
   useEffect(
     () => () => {
-      for (const m of [mats.burst, mats.tomeBurst, mats.halo, mats.flare, mats.beam, mats.pool, mats.swirl, mats.shard, ...mats.ribbons]) m.dispose();
+      for (const m of [mats.burst, mats.tomeBurst, mats.halo, mats.flare, mats.beam, mats.pool, mats.swirl, mats.shard, mats.page, ...mats.ribbons]) m.dispose();
       for (const g of [...geos.swirls, ...geos.ribbons]) g.dispose();
     },
     [mats, geos],
@@ -217,9 +222,10 @@ export function RevealFx({ uniforms, motion, pack, centre, sides, burst, burstRa
       const s = SHARDS[i];
       const k = motion > 0 ? (t * 0.16 + s.phase) % 1 : s.phase;
       const life = Math.sin(Math.PI * Math.min(1, k * 1.1));
-      setPosition(m, pack.x + s.dir[0] * (0.6 + 1.6 * k), pack.y + 1.2 + 3.2 * k, pack.z + s.dir[1] * k + 0.4);
+      setPosition(m, pack.x + s.dir[0] * (0.4 + 1.5 * k), pack.y + 0.7 + 2.8 * k, pack.z + s.dir[1] * k + 0.4);
       setRotation(m, 0.4 + t * 0.7 + i, t * 0.9 + i * 1.7, t * 0.5 + i);
-      setScale(m, s.size * life * Math.min(1, tome * 1.5));
+      const size = s.size * 1.3 * life * Math.min(1, tome * 1.5);
+      setScale3(m, s.page ? size * 0.35 : size, size, size);
     });
   });
   const halo = burst * look.halo;
@@ -248,15 +254,17 @@ export function RevealFx({ uniforms, motion, pack, centre, sides, burst, burstRa
             </mesh>
           </Billboard>
           <Billboard position={[pack.x, pack.y + 0.9, pack.z - 0.8]}>
-            <mesh material={mats.flare} scale={[3.2 * tome, 2.2 * tome, 1]} renderOrder={6}>
+            <mesh material={mats.flare} scale={[2.6 * tome, 1.6 * tome, 1]} renderOrder={6}>
               <planeGeometry />
             </mesh>
           </Billboard>
-          <mesh material={mats.pool} position={[pack.x, 0.03, pack.z]} rotation={[-Math.PI / 2, 0, 0]} scale={[7 * tome, 5.5 * tome, 1]} renderOrder={4}>
-            <planeGeometry />
-          </mesh>
-          {SHARDS.map((_, i) => (
-            <mesh key={i} ref={(m) => void (shards.current[i] = m)} material={mats.shard} renderOrder={9}>
+          <Billboard position={[pack.x, STAGE_FLOOR_Y, pack.z]}>
+            <mesh material={mats.pool} scale={[7 * tome, 1.4 * tome, 1]} renderOrder={4}>
+              <planeGeometry />
+            </mesh>
+          </Billboard>
+          {SHARDS.map((s, i) => (
+            <mesh key={i} ref={(m) => void (shards.current[i] = m)} material={s.page ? mats.page : mats.shard} renderOrder={9}>
               <planeGeometry />
             </mesh>
           ))}

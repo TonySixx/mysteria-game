@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { CylinderGeometry, Mesh, Object3D, Vector3 } from 'three';
 import { heroRef, unitRef } from '../../domain/entities';
 import type { InteractionState } from '../../match/interaction/machine';
-import { isAiming, markOf, ownRowGap, targetView } from './boardView';
+import { isAiming, markOf, ownRowGap, refusedOn, targetView } from './boardView';
 import { aimPointPx, DRAG_THRESHOLD_PX, ignoreBoardKey, movedBeyond, nearestTarget, pickPriority, snapRadius, toInspectTarget, toPointable, TOUCH_AIM_OFFSET_PX } from './input/gesture';
 import { heroPortraitKey } from './shared/heroArt';
 import { idPhase } from './shared/hash';
 import { keywordIcons } from './tokens/keywordIcons';
 import { unitFromCard } from '../../domain/reducer';
 import { devUnit } from '../../dev/scripts/scriptBuilder';
+import { anchorPosition, clearAnchors, registerAnchor } from '../anchors/anchors';
+import { unitPosition } from '../layout/boardLayout';
+import { seedGhostAnchors } from './useBoardCues';
+import { heroModelFit } from './pieces/heroFit';
 import { clamp01, damp, easeOutBack, spring, stepSpring, stepSpring3 } from './shared/springs';
 
 describe('springs (B10: no jitter, frame-rate independent)', () => {
@@ -219,5 +223,50 @@ describe('id phase seeds (review L1)', () => {
       expect(v).toBeGreaterThanOrEqual(0);
       expect(v).toBeLessThan(1);
     }
+  });
+});
+
+describe('ghost anchors (cue rule 3, meta.ghosts)', () => {
+  it('anchors a unit that already left at its last slot, and never moves a known one', () => {
+    clearAnchors();
+    const out = new Vector3();
+    seedGhostAnchors({ beatId: 1, rate: 1, ghosts: { g1: { side: 'opponent', index: 2, count: 3 } } });
+    expect(anchorPosition('unit:g1', out)).toBe(true);
+    const [x, , z] = unitPosition('opponent', 2, 3);
+    expect(out.x).toBeCloseTo(x);
+    expect(out.z).toBeCloseTo(z);
+
+    const live = new Object3D();
+    live.position.set(9, 0, 9);
+    live.updateMatrixWorld(true);
+    const off = registerAnchor('unit:g2', live);
+    seedGhostAnchors({ beatId: 1, rate: 1, ghosts: { g2: { side: 'self', index: 0, count: 1 } } });
+    expect(anchorPosition('unit:g2', out)).toBe(true);
+    expect(out.x).toBeCloseTo(9);
+    off();
+    seedGhostAnchors({ beatId: 1, rate: 1 });
+    clearAnchors();
+  });
+});
+
+describe('refused-action feedback on pieces', () => {
+  it('fires once per new blocked / invalid-target feedback on the named piece', () => {
+    const u = unitRef('self', 'u1');
+    const blocked = { kind: 'blocked' as const, reason: 'pending' as const, on: u, at: 1 };
+    expect(refusedOn(blocked, null, u)).toBe(true);
+    expect(refusedOn(blocked, blocked, u)).toBe(false);
+    expect(refusedOn(blocked, null, unitRef('self', 'u2'))).toBe(false);
+    expect(refusedOn({ kind: 'invalidTarget', on: heroRef('opponent'), at: 2 }, blocked, heroRef('opponent'))).toBe(true);
+    expect(refusedOn({ kind: 'blocked', reason: 'notYourTurn', at: 3 }, null, u)).toBe(false);
+    expect(refusedOn({ kind: 'queued', intent: 'attack', at: 4 }, null, u)).toBe(false);
+  });
+});
+
+describe('hero model fit (layout re-fit: HERO.diameter 1.62)', () => {
+  it('scales a 1.76 ring down to the layout diameter and leaves a rebuilt one alone', () => {
+    const ring = (d: number) => new Mesh(new CylinderGeometry(d / 2, d / 2, 0.3, 24));
+    expect(heroModelFit(ring(1.752), 1.62)).toBeCloseTo(1.62 / 1.752);
+    expect(heroModelFit(ring(1.62), 1.62)).toBeCloseTo(1);
+    expect(heroModelFit(undefined, 1.62)).toBe(1);
   });
 });

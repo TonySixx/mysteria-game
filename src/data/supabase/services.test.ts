@@ -596,12 +596,16 @@ describe('leaderboard', () => {
   it('2.0 view: win rate skips players below the minimum; ascending reverses by position', async () => {
     const { s, fake } = setup({ 'select:leaderboard': (call) => (call.options?.head ? { count: 3 } : { data: [viewRow('x', { win_rate: 0.5, win_rate_position: 7 })] }) });
     const page = await s.leaderboard.getLeaderboard({ sort: 'winRate', direction: 'asc' });
-    expect(page.entries[0]).toMatchObject({ position: 7, winRate: 0.5 });
+    // Ascending is not a ranking: no place, so no medal (menus-b review H2).
+    expect(page.entries[0]).toMatchObject({ position: null, winRate: 0.5 });
+    expect((await s.leaderboard.getLeaderboard({ sort: 'winRate' })).entries[0]).toMatchObject({ position: 7 });
+    expect((await s.leaderboard.getLeaderboard({ sort: 'losses' })).entries[0].position).toBeNull();
+    expect((await s.leaderboard.getLeaderboard({ sort: 'username' })).entries[0].position).toBeNull();
     const list = fake.callsTo('select:leaderboard').find((c) => c.limit === 100);
     expect(list?.filters).toEqual([['not.is', 'win_rate', null]]);
     expect(list?.order).toEqual([['win_rate_position', false]]);
     await s.leaderboard.getLeaderboard({ sort: 'losses' });
-    expect(fake.callsTo('select:leaderboard').filter((c) => c.limit === 100)[1].order).toEqual([
+    expect(fake.callsTo('select:leaderboard').filter((c) => c.limit === 100).at(-1)?.order).toEqual([
       ['losses', false],
       ['rank_position', true],
     ]);
@@ -644,7 +648,7 @@ describe('leaderboard', () => {
     expect(filter(read as FakeCall, 'gte', 'total_games')).toBe(10);
     expect(read?.range).toEqual([0, 999]);
     const asc = await s.leaderboard.getLeaderboard({ sort: 'winRate', direction: 'asc' });
-    expect([asc.entries[0].username, asc.entries[0].position]).toEqual(['half', 4]);
+    expect([asc.entries[0].username, asc.entries[0].position]).toEqual(['half', null]);
   });
 
   it('works without the draws column (before a10)', async () => {

@@ -511,7 +511,8 @@ export interface WireRequestId {
 
 export interface WireClientMessages {
   /** `userId` must equal the authenticated user; `username` is ignored by the 2.0 server. */
-  joinGame: { userId: string; username: string };
+  /** §2: nothing (the account comes from the token). */
+  joinGame: Record<string, never>;
   cancelSearch: undefined;
   startAIGame: { difficulty: WireDifficulty };
   /** Without `lastEventSeq` (nothing held yet) the reply carries no events: adopt it. */
@@ -539,12 +540,9 @@ export interface WireClientMessages {
 export type WireClientMessageName = keyof WireClientMessages;
 
 /** Socket.IO handshake `auth` object (§1.1, SECURITY-AUDIT §4.8). */
+/** §1.1. Identity comes from the token only: the client never sends a user id or name. */
 export interface WireHandshakeAuth {
   token: string;
-  /** Required by the 1.x server; ignored by the 2.0 server (identity comes from the token). */
-  userId: string;
-  /** Required by the 1.x server (it even uses it as the in-game name, M3); ignored by 2.0. */
-  username: string;
   /** Version gate (SECURITY-AUDIT §4.8, Phase 4). */
   clientVersion: string;
   /** Protocol generation (agreed contract); servers that do not know it ignore it. */
