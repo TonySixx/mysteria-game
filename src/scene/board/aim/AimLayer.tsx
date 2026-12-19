@@ -1,28 +1,40 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
-import { Color, Vector3 } from 'three';
+import { Color, Plane, Raycaster, Vector2, Vector3, type Camera } from 'three';
 import { entityKey } from '../../../domain/entities';
 import { selectAimArrow, selectHighlights, type AimArrow } from '../../../match/selectors';
 import { useMatch } from '../../../match/react/matchContext';
 import { useQuality } from '../../../quality/qualityStore';
 import { useSettings } from '../../../settings/settingsStore';
 import { COLOR_BLIND } from '../../../ui/tokens';
-import { AimRibbon } from '../../../vfx/runtime/aim/AimRibbon';
-import { vfxTextures } from '../../../vfx/runtime/textures/vfxTextures';
+import { AimRibbon, vfxTextures } from '../../../vfx/runtime';
 import { anchorPosition } from '../../anchors/anchors';
 import { slotX, rowZ } from '../../layout/boardLayout';
 import { useBoardUi } from '../hooks';
 import { AIM_COLORS, AIM_DRAW_S, aimTone } from './aimTone';
 
 const SOURCE_LIFT = 0.35;
+/** A held card is on the camera-space hand plane: the ribbon leaves from the table point under it. */
+const CARD_SOURCE_PLANE = new Plane(new Vector3(0, 1, 0), -0.6);
+const cast = { ray: new Raycaster(), ndc: new Vector2() };
+
+function underCard(id: string, camera: Camera, out: Vector3): boolean {
+  if (!anchorPosition(`card:${id}`, out)) return false;
+  out.project(camera);
+  cast.ndc.set(out.x, out.y);
+  cast.ray.setFromCamera(cast.ndc, camera);
+  if (!cast.ray.ray.intersectPlane(CARD_SOURCE_PLANE, out)) return false;
+  out.y -= SOURCE_LIFT;
+  return true;
+}
 
 /** Where the ribbon starts: the attacker, the own hero, the dropped unit's slot or the held card. */
-function sourcePoint(arrow: AimArrow, ownCount: number, out: Vector3): boolean {
+function sourcePoint(arrow: AimArrow, ownCount: number, camera: Camera, out: Vector3): boolean {
   const from = arrow.from;
   if (from.kind === 'slot') {
     out.set(slotX(from.position, ownCount + 1, 'self'), 0, rowZ('self'));
   } else if (from.kind === 'hand') {
-    if (!anchorPosition(`card:${from.id}`, out) && !anchorPosition('hero:self', out)) return false;
+    if (!underCard(from.id, camera, out) && !anchorPosition('hero:self', out)) return false;
   } else if (!anchorPosition(entityKey(from), out)) {
     return false;
   }
@@ -58,14 +70,14 @@ export function AimLayer() {
     };
   }, [scene, low]);
 
-  useFrame(() => {
+  useFrame(({ camera }) => {
     const ribbon = ribbonRef.current;
     if (!ribbon) return;
     const st = controller.store.getState();
     const arrow = selectAimArrow(st);
     const s = state.current;
     const mesh = ribbon.mesh;
-    if (!arrow || !sourcePoint(arrow, st.presented.players.self.board.length, tmp.from)) {
+    if (!arrow || !sourcePoint(arrow, st.presented.players.self.board.length, camera, tmp.from)) {
       mesh.visible = false;
       s.active = false;
       return;

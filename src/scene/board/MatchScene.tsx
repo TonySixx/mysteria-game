@@ -6,15 +6,15 @@ import { useSettings } from '../../settings/settingsStore';
 import { MatchPreload } from '../assets/MatchPreload';
 import { useModelGltf } from '../assets/useModel';
 import { cardArtCache } from '../textures/useCardArt';
-import { VfxLayer } from '../../vfx/runtime/VfxLayer';
-import type { VfxStageProps } from '../../vfx/runtime/VfxStage';
+import { VfxLayer, type VfxStageProps } from '../../vfx/runtime';
 import { CameraRig } from '../camera/CameraRig';
 import { FrameDriver, type FrameDriven } from '../canvas/FrameDriver';
 import { PlaceholderTable } from '../placeholder/PlaceholderTable';
 import { AimLayer } from './aim/AimLayer';
+import { HandRig } from './hand/HandRig';
 import { Battlefield } from './Battlefield';
 import { BoardInput } from './input/BoardInput';
-import { useBoardUi } from './hooks';
+import { useBoardUi, useLayoutProfile } from './hooks';
 import { useBoardCues } from './useBoardCues';
 
 /**
@@ -76,6 +76,7 @@ export function MatchScene({ controller, reducedMotion = false }: MatchSceneProp
 function MatchSceneContent({ reducedMotion }: { reducedMotion: boolean }) {
   const controller = useMatch();
   const colorBlind = useSettings((s) => s.colorBlind);
+  const layoutProfile = useLayoutProfile();
   const onFrame = useCallback((dt: number) => controller.tick(dt), [controller]);
   const [shatter, setShatter] = useState<Object3D | null>(null);
   // The VFX runtime times overlay changes (shield pop, ice shatter); the board's meshes play them.
@@ -95,13 +96,14 @@ function MatchSceneContent({ reducedMotion }: { reducedMotion: boolean }) {
       </Suspense>
       <Battlefield />
       <AimLayer />
+      <HandRig />
       <BoardCueBridge />
       <BoardInput />
       {/* Damage numbers and the death shatter are the VFX runtime's (b384923). */}
       <Suspense fallback={null}>
         <ModelLoader id="pieces.token.shatter" onLoad={setShatter} />
       </Suspense>
-      <VfxLayer reducedMotion={reducedMotion} colorBlind={colorBlind} shatterTemplate={shatter} art={shatterArt} host={vfxHost} />
+      <VfxLayer reducedMotion={reducedMotion} colorBlind={colorBlind} shatterTemplate={shatter} art={shatterArt} host={vfxHost} layoutProfile={layoutProfile} />
     </>
   );
 }
