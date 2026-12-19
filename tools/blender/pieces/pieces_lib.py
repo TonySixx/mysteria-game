@@ -505,6 +505,7 @@ def bezel(
     col_fn=None,
     lip: float = 0.35,
     close_bottom: bool = True,
+    foot: float = 1.35,
 ):
     """Raised metal collar around a gem outline: outer wall from z0, bevelled crest at z1."""
     cx, cy = center
@@ -516,7 +517,7 @@ def bezel(
     def ring(pts, z):
         return [(cx + x, cy + y, z) for x, y in pts]
 
-    foot = polygon_offset(outline, width * 1.35)
+    foot = polygon_offset(outline, width * foot)
     loops = [
         ring(foot, z0),
         ring(outer, z1 - (z1 - z0) * 0.3),
@@ -635,9 +636,15 @@ def export_glb(path: str, objects, *, budget: int | None = None) -> int:
         add(o)
     for o in sel:
         o.select_set(True)
-    tris = triangles(sel)
+    # Budgets count render triangles; outline hulls are reported separately and may not exceed
+    # the render triangles (same rule as tools/blender/_lib and `npm run assets:check`).
+    hulls = [o for o in sel if o.name.split(".")[0].endswith("__outline")]
+    hull_tris = triangles(hulls)
+    tris = triangles(sel) - hull_tris
     if budget is not None and tris > budget:
         raise SystemExit(f"{os.path.basename(path)}: {tris} triangles exceed the budget of {budget}")
+    if hull_tris > tris:
+        raise SystemExit(f"{os.path.basename(path)}: outline hulls ({hull_tris}) exceed the render triangles ({tris})")
     bpy.ops.export_scene.gltf(
         filepath=path,
         export_format="GLB",
@@ -656,7 +663,7 @@ def export_glb(path: str, objects, *, budget: int | None = None) -> int:
         export_extras=True,
         export_draco_mesh_compression_enable=False,
     )
-    print(f"[pieces] wrote {path} ({tris} triangles{'' if budget is None else f' / budget {budget}'})")
+    print(f"[pieces] wrote {path} ({tris} triangles{'' if budget is None else f' / budget {budget}'}, outline {hull_tris})")
     return tris
 
 
@@ -718,3 +725,34 @@ def relief(mb, outline, *, z0, z1, ridge=0.02, inset=0.03, mat="M_Gold", bevel=0
     if ridge > 0 and inset > 0:
         inner = polygon_offset(outline, -inset)
         extrude_outline(mb, inner, z0=z1 - 0.004, z1=z1 + ridge, mat_top=mat, mat_side=mat, bevel=min(bevel, ridge * 0.6), top_col=top_col, side_col=mid_col)
+
+
+def rounded_rect(w: float, h: float, r: float, seg: int = 4, center=(0.0, 0.0)):
+    """Clockwise (seen from +Z) rounded rectangle, starting at the top edge's right end."""
+    cx, cy = center
+    hw, hh = w / 2, h / 2
+    pts = []
+    # corners: top-right, bottom-right, bottom-left, top-left (clockwise)
+    for (sx, sy, a0) in ((1, 1, 90.0), (1, -1, 0.0), (-1, -1, -90.0), (-1, 1, -180.0)):
+        ccx = cx + sx * (hw - r)
+        ccy = cy + sy * (hh - r)
+        for i in range(seg + 1):
+            a = math.radians(a0 - 90.0 * i / seg)
+            pts.append((ccx + math.cos(a) * r, ccy + math.sin(a) * r))
+    return pts
+
+
+def transform_object(obj, matrix) -> None:
+    """Bake a transform into the mesh data (keeps the object at identity)."""
+    obj.data.transform(matrix)
+    obj.data.update()
+
+
+def stand_up(objs) -> None:
+    """Rotate pieces modelled lying face-up (+Z) so they stand facing Blender -Y (glTF +Z)."""
+    m = Matrix.Rotation(math.radians(90.0), 4, "X")
+    for o in objs:
+        if o.type == "MESH":
+            transform_object(o, m)
+        else:
+            o.location = m @ o.location

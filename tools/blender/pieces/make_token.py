@@ -33,8 +33,8 @@ ART_R = 0.655
 ART_Z = 0.17
 GEM_RADIUS = 0.70  # distance of the gem centres from the token centre
 GEM_ANGLE = math.radians(42)  # from straight down (towards the player)
-GEM_SIZE = 0.185
-GEM_TOP = 0.272
+GEM_SIZE = 0.195
+GEM_TOP = 0.288
 
 RARITIES = ["common", "uncommon", "rare", "epic", "legendary"]
 
@@ -121,10 +121,11 @@ def build_art(name="token__art", radius=ART_R, z=ART_Z, n=64):
     return mb.to_object(sharp_angle=math.radians(80))
 
 
-def gem_with_bezel(mb_gem, mb_frame, outline, center, gem_slot, *, z_gem=0.17, top=GEM_TOP, bezel_w=0.032, bezel_top=0.214):
+def gem_with_bezel(mb_gem, mb_frame, outline, center, gem_slot, *, z_gem=0.17, top=GEM_TOP, bezel_w=0.03, bezel_top=0.206):
     L.slot(gem_slot)
-    L.faceted_gem(mb_gem, outline, z0=z_gem, girdle=0.026, height=top - z_gem, mat=gem_slot, center=center, table=0.42, star=0.86)
-    L.bezel(mb_frame, outline, width=bezel_w, z0=0.03, z1=bezel_top, mat=GOLD, center=center, lip=0.3)
+    # girdle ends level with the bezel crest so the whole faceted crown shows (jewel setting)
+    L.faceted_gem(mb_gem, outline, z0=z_gem, girdle=bezel_top - z_gem + 0.004, height=top - z_gem, mat=gem_slot, center=center, table=0.38, star=0.9)
+    L.bezel(mb_frame, outline, width=bezel_w, z0=0.03, z1=bezel_top, mat=GOLD, center=center, lip=0.25, foot=2.4)
 
 
 # --------------------------------------------------------------------------------------------
@@ -134,30 +135,31 @@ def gem_with_bezel(mb_gem, mb_frame, outline, center, gem_slot, *, z_gem=0.17, t
 
 KITE = [(0.0, 0.17), (0.11, 0.035), (0.075, -0.09), (0.0, -0.125), (-0.075, -0.09), (-0.11, 0.035)]
 STUD = None
-# (angle from the top in degrees, length, width, bend) for the wing feathers on each side
+# Wing feathers per side: (base angle from the top along the rim, direction above the horizontal,
+# length, width, tip curl). Inner feathers rise steeply, outer ones spread sideways like a wing.
 FEATHERS = {
     "common": [],
-    "uncommon": [(17, 0.12, 0.07, 0.6)],
-    "rare": [(16, 0.13, 0.07, 0.5)],
-    "epic": [(17, 0.2, 0.085, 0.55), (31, 0.15, 0.07, 0.5)],
-    "legendary": [(17, 0.3, 0.1, 0.6), (31, 0.25, 0.09, 0.55), (45, 0.19, 0.075, 0.5)],
+    "uncommon": [(14, 48, 0.16, 0.08, 0.2)],
+    "rare": [(14, 52, 0.22, 0.095, 0.2), (26, 24, 0.15, 0.075, 0.15)],
+    "epic": [(13, 58, 0.31, 0.115, 0.22), (25, 32, 0.25, 0.1, 0.18), (37, 10, 0.17, 0.08, 0.12)],
+    "legendary": [(12, 64, 0.44, 0.15, 0.25), (24, 40, 0.38, 0.13, 0.2), (36, 17, 0.3, 0.11, 0.16), (47, -4, 0.2, 0.085, 0.1)],
 }
-KITE_SCALE = {"common": 0.0, "uncommon": 0.0, "rare": 0.9, "epic": 1.05, "legendary": 1.25}
+KITE_SCALE = {"common": 0.0, "uncommon": 0.0, "rare": 1.0, "epic": 1.15, "legendary": 1.45}
 
 
 def build_ornament(kind: str, mb_frame: L.MeshBuilder, mb_gem: L.MeshBuilder):
     """Rarity crest at the top of the rim plus the rarity gem; returns the rarity gem centre."""
     top = (0.0, R - 0.035)
-    # wings: feathers sweep outward from the rim toward the crest
-    for deg, length, width, bend in FEATHERS[kind]:
+    # wings: feathers spread outward from the rim on both sides of the crest
+    for deg, direction, length, width, bend in FEATHERS[kind]:
         for side in (1, -1):
             a = math.radians(deg) * side
-            base = (math.sin(a) * 0.735, math.cos(a) * 0.735)
-            # local +X = radial outward, curled toward the top (bend)
-            radial = math.atan2(base[1], base[0])
-            outline = L.feather_outline(length, width, bend=bend * side)
-            pts = L.place_outline(outline, base, radial + side * math.radians(28))
-            L.relief(mb_frame, pts, z0=0.1, z1=0.2, ridge=0.0, inset=0.0, mat=GOLD, bevel=0.016, top_col=(1.0, 0.97, 0.9))
+            base = (math.sin(a) * 0.7, math.cos(a) * 0.7)
+            heading = math.radians(direction) if side > 0 else math.pi - math.radians(direction)
+            outline = L.feather_outline(length, width * 1.6, bend=bend * side)
+            pts = L.place_outline(outline, base, heading)
+            big = length > 0.25
+            L.relief(mb_frame, pts, z0=0.1, z1=0.196, ridge=0.022 if big else 0.0, inset=width * 0.2 if big else 0.0, mat=GOLD, bevel=0.016, top_col=(1.0, 0.97, 0.9))
     ks = KITE_SCALE[kind]
     gem_c = (0.0, top[1] + (0.02 if ks else 0.0))
     if ks:
@@ -217,7 +219,6 @@ def build_token(rarity: str):
     for mb in gems_mb.values():
         objs.append(mb.to_object(sharp_angle=math.radians(10)))
     objs.append(build_outline([(ax, ay), (hx, hy)]))
-    objs.append(build_shadow())
     objs.append(L.anchor("attackGem", (ax, ay, GEM_TOP + 0.004)))
     objs.append(L.anchor("healthGem", (hx, hy, GEM_TOP + 0.004)))
     objs.append(L.anchor("art", (0.0, 0.0, ART_Z)))
@@ -270,8 +271,7 @@ def build_taunt():
     vl = L.loft(hull, [[(x, y, 0.004) for x, y in sh], [(x, y, 0.14) for x, y in sh]], [None], smooth=True)
     L.cap(hull, vl[1], None, flip=True)
     hobj = hull.to_object(sharp_angle=math.pi)
-    shadow = build_shadow("token__taunt__shadow", radius=1.2)
-    return [obj, hobj, shadow]
+    return [obj, hobj]
 
 
 def main():
