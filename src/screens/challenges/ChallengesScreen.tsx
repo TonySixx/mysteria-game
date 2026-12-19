@@ -272,7 +272,6 @@ export default function ChallengesScreen() {
       window.setTimeout(() => playSound('meta.gold'), 650);
       setAnnouncement(`${entry.challenge.name}: ${formatNumber(result.gold)} gold claimed.`);
       if (result.unlockedCardBacks.length > 0) setUnlocked(result.unlockedCardBacks);
-      if (features.available) void cardBacks.reload();
     } catch (error) {
       toastError(error, `Could not claim ${entry.challenge.name}. Please try again.`);
     } finally {
