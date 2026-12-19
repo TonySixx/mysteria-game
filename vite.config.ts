@@ -61,11 +61,18 @@ export default defineConfig(({ command, mode }) => {
   // production build the constant is `false` and src/app/featureFlag.ts ignores the parameter.
   const allowV2OptIn = command === 'serve' || env.VITE_V2_OPT_IN === 'true';
 
+  // The client version the Socket.IO handshake sends as `clientVersion` (the server refuses
+  // versions below MIN_CLIENT_VERSION). Single source: the `version` field of package.json.
+  const { version: appVersion } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as {
+    version: string;
+  };
+
   return {
     plugins: [react(), vercelRoutes()],
     define: {
       __MYSTERIA_3D_SANDBOX__: JSON.stringify(enable3dSandbox),
       __MYSTERIA_V2_OPT_IN__: JSON.stringify(allowV2OptIn),
+      __APP_VERSION__: JSON.stringify(appVersion),
     },
     // 3D asset formats are not in Vite's default asset list; this lets code `import url from './x.glb'`
     // and get a content-hashed URL in the build. Only self-contained formats: a `.gltf` would reference
