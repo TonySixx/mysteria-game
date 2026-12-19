@@ -6,7 +6,7 @@ import { ScreenFrameSlotsProvider } from '../ui/components/shellSlots';
 import { audio } from '../audio';
 import { useSession } from '../data/react/hooks';
 import { BackdropHost } from './BackdropHost';
-import { startGameSessionSync } from './gameSession';
+import { signedInPlayer, startGameSessionSync } from './gameSession';
 import { SessionProblems } from './SessionProblems';
 import { ShellLegalFooter, ShellLegalGate, ShellLegalLinks } from './legalSlots';
 import { back, useRoute } from './router';
@@ -56,8 +56,8 @@ function SceneOverlay() {
 export default function AppShell() {
   useApplySettings();
   const current = useRoute();
-  const { session } = useSession();
-  const signedIn = session !== null;
+  // A password-reset session is not a signed-in player yet: no legal gate or session problems.
+  const signedIn = signedInPlayer(useSession()) !== null;
   const kind = current.route?.backdrop ?? 'menu';
 
   useEffect(() => startGameSessionSync(), []);
