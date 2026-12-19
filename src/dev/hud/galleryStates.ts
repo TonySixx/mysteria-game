@@ -5,6 +5,7 @@ import type { GameSnapshot } from '../../domain/snapshot';
 import type { GameOverReason, Side } from '../../domain/types';
 import type { MatchRewards } from '../../net/GameConnection';
 import { BatchBuilder } from '../scripts/scriptBuilder';
+import { BOARD_SCENARIOS } from '../playground/scenarios';
 import type { GalleryConnection } from './galleryConnection';
 
 /**
@@ -100,7 +101,31 @@ export interface GalleryState {
   id: string;
   title: string;
   ai?: boolean;
+  /** The board it starts from; default the battlefield.png composition. */
+  base?: () => GameSnapshot;
   run(story: Story): void;
+}
+
+function scenario(id: string): GameSnapshot {
+  return (BOARD_SCENARIOS.find((s) => s.id === id) ?? BOARD_SCENARIOS[0]).initial;
+}
+
+/** The snapshot a state starts from. */
+export function baseOf(state: GalleryState): GameSnapshot {
+  return state.base?.() ?? scenario('board-reference');
+}
+
+/**
+ * Worst case for the per-tier performance readings (WP-RENDER): own turn, 7 v 7 in mixed rarities,
+ * a full hand of 10, secrets on both sides, taunts, divine shields, and frozen units.
+ */
+function crowded(): GameSnapshot {
+  const full = scenario('board-full');
+  const freeze = (side: Side, index: number) => ({
+    ...full.players[side],
+    board: full.players[side].board.map((u, i) => (i === index ? { ...u, frozen: true } : u)),
+  });
+  return { ...full, gameId: 'crowded', players: { self: freeze('self', 3), opponent: freeze('opponent', 5) } };
 }
 
 const lethal = (story: Story, target: Side, cause?: string) => {
@@ -116,6 +141,7 @@ const lethal = (story: Story, target: Side, cause?: string) => {
 
 export const GALLERY_STATES: readonly GalleryState[] = [
   { id: 'default', title: 'Board, own turn', run: (s) => s.join() },
+  { id: 'crowded', title: 'Crowded: 7 v 7, full hand (perf)', base: crowded, run: (s) => s.join() },
   { id: 'opponent-turn', title: 'Opponent to move', run: (s) => s.join().batch(600, (b) => b.turn('opponent', 15, 10)) },
   {
     id: 'victory',

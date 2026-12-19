@@ -1,4 +1,4 @@
-/* A point glued to the inspected piece; the panel opens beside it (towards the middle) or above a hand card. */
+/* A point glued to the inspected piece; the panel opens beside it (towards the middle), a hand card's rules to its right. */
 .anchor {
   position: absolute;
   left: 0;
@@ -28,8 +28,9 @@
   translate: calc(-100% - var(--gap)) -50%;
 }
 
-.anchor[data-side='above'] .panel {
-  translate: -50% calc(-100% - var(--gap));
+.anchor[data-hand] .panel {
+  /* Flush against the lifted card's right edge (or past the whole card when it opens left: set by the panel). */
+  --gap: var(--hand-gap, max(8px, calc(14 * var(--u))));
 }
 
 /* Smaller than the kit's inspect size so a whole card fits a phone held sideways. */

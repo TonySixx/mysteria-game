@@ -27,7 +27,10 @@
     inset 0 0 0 max(1px, calc(1.5 * var(--u))) color-mix(in srgb, var(--accent) 35%, transparent),
     0 max(2px, calc(4 * var(--u))) max(6px, calc(12 * var(--u))) color-mix(in srgb, var(--color-void-indigo) 70%, transparent);
   transform: translateY(-50%);
-  transition: box-shadow calc(var(--motion-base) * var(--motion-scale)) var(--motion-out), border-color calc(var(--motion-base) * var(--motion-scale)) var(--motion-out);
+  transition:
+    box-shadow calc(var(--motion-base) * var(--motion-scale)) var(--motion-out),
+    border-color calc(var(--motion-base) * var(--motion-scale)) var(--motion-out),
+    opacity calc(var(--motion-fast) * var(--motion-scale)) var(--motion-out);
 }
 
 /* Own plate ends at the anchor (left of the hero), the opponent's starts there. */
@@ -134,4 +137,21 @@
   .phoneHidden {
     display: none;
   }
+}
+
+/* A lifted or held hand card reaches over the own plate: the plate gives way meanwhile. */
+.anchor[data-hand-focus='true'] .plate,
+.yield .plate {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Zero-size point the tracker moves with the lifted card; only its presence matters. */
+.focusProbe {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
 }

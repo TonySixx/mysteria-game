@@ -10,9 +10,8 @@ import { MockGameSession } from '../../net/mock/MockGameSession';
 import { createGameSession, type GameSession, type GameStart } from '../../net/session';
 import { FakeSocket } from '../../net/testing/fakes';
 import { provideGameSessionModule, type GameSessionModule } from '../../screens/match/gameSource';
-import { BOARD_SCENARIOS } from '../playground/scenarios';
 import { GalleryConnection } from './galleryConnection';
-import { answerIntents, findState, GALLERY_STATES, Story } from './galleryStates';
+import { answerIntents, baseOf, findState, GALLERY_STATES, Story } from './galleryStates';
 import styles from './HudGallery.module.css';
 
 /**
@@ -73,7 +72,7 @@ type Publish = (patch: Partial<LabControl>) => void;
 
 async function runStory(stateId: string, publish: Publish): Promise<() => void> {
   const state = findState(stateId);
-  const base = BOARD_SCENARIOS.find((s) => s.id === 'board-reference')?.initial ?? BOARD_SCENARIOS[0].initial;
+  const base = baseOf(state);
   const session = new MockGameSession({
     userId: 'lab-user',
     matchDelayMs: 0,
