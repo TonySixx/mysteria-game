@@ -1,39 +1,26 @@
 import { useFrame } from '@react-three/fiber';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { Color, CylinderGeometry, Group, Mesh, MeshBasicMaterial, Quaternion, RingGeometry, Vector3, type BufferGeometry } from 'three';
+import { Suspense, memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Color, CylinderGeometry, Group, Mesh, MeshBasicMaterial, Quaternion, Vector3 } from 'three';
 import { sameEntity, unitRef } from '../../../domain/entities';
 import type { UnitState } from '../../../domain/snapshot';
 import type { Side } from '../../../domain/types';
 import { useMatch } from '../../../match/react/matchContext';
-import { RARITY_COLORS } from '../../../ui/tokens';
 import { anchorPosition, useAnchor } from '../../anchors/anchors';
 import { TOKEN } from '../../layout/dimensions';
 import { useCardArt } from '../../textures/useCardArt';
-import type { ArtMaterial } from '../../materials/artMaterial';
 import { TargetRing, type TargetMark } from '../aim/TargetRing';
 import { useBoardUi, useProxies } from '../hooks';
 import { useProxyRef } from '../input/proxies';
 import { tintArt, useArtMaterial } from '../shared/art';
-import { flatQuadGeometry, sealFrameGeometry, sealHullGeometry } from '../shared/geometry';
-import { crystalMaterial, goldMaterial, outlineMaterial, ringGlowMaterial, shadowMaterial, sideColor } from '../shared/materials';
-import { StatGem } from '../shared/StatGem';
+import { TokenSeal } from '../pieces/TokenSeal';
+import { flatQuadGeometry } from '../shared/geometry';
+import { ringGlowMaterial, shadowMaterial, sideColor } from '../shared/materials';
 import { clamp01, damp, easeInOutCubic, easeOutBack, spring, stepSpring, stepSpring3 } from '../shared/springs';
 import { createRuneRingMaterial } from './runeRingMaterial';
-import { DivineShield, FrostShell, TauntWall } from './TokenOverlays';
+import { DivineShield, FrostShell } from './TokenOverlays';
 import { RING_FORWARD, TOKEN_FORWARD, TOKEN_LIFT, TOKEN_TILT } from './tokenPose';
 
 const R = TOKEN.diameter / 2;
-const WINDOW = R * 0.78;
-const FRAME_H = TOKEN.height;
-const ART_Y = FRAME_H * 0.62;
-
-
-const frameGeometry = sealFrameGeometry(WINDOW, R, FRAME_H);
-const hullGeometry = sealHullGeometry(R, FRAME_H);
-const artGeometry = new RingGeometry(0, WINDOW + 0.004, 64, 1);
-artGeometry.rotateX(-Math.PI / 2);
-const trimGeometry = new RingGeometry(WINDOW - 0.035, WINDOW + 0.006, 64, 1);
-trimGeometry.rotateX(-Math.PI / 2);
 const proxyGeometry = new CylinderGeometry(R * 1.05, R * 1.05, 0.7, 16);
 proxyGeometry.translate(0, 0.25, 0);
 
@@ -80,14 +67,12 @@ export const Token = memo(function Token({ unit, side, x, z, mark, dimmed, canAt
   const body = useRef<Group>(null);
   const shadow = useRef<Mesh>(null);
   const halo = useRef<Mesh>(null);
-  const artMesh = useRef<Mesh<BufferGeometry, ArtMaterial | MeshBasicMaterial>>(null);
   const shadowMat = useMemo(() => shadowMaterial().clone(), []);
   const anchorRef = useAnchor(`unit:${id}`);
   const proxyRef = useProxyRef(registry, { kind: 'unit', side, id });
   const art = useCardArt(unit.card.image, 512);
   const artMaterial = useArtMaterial(art, '#2A1F5C');
   const ring = useMemo(() => createRuneRingMaterial(sideColor(side, colorBlind), (id.charCodeAt(0) % 17) / 17), [side, colorBlind, id]);
-  const trim = crystalMaterial(RARITY_COLORS[unit.card.rarity ?? 'common'], 0.9);
   const props = useRef({ x, z, dimmed, canAttack, selected, hovered, mark });
   const [shieldHitAt, setShieldHitAt] = useState(0);
 
@@ -304,12 +289,9 @@ export const Token = memo(function Token({ unit, side, x, z, mark, dimmed, canAt
     // Art tint: damage/heal flash, death glow, dim when not a valid target.
     a.flash = Math.max(0, a.flash - real * 3.2);
     a.dim = damp(a.dim, p.dimmed ? 1 : 0, 10, real);
-    const art = artMesh.current;
-    if (art) {
-      if (a.dying >= 0) tintArt(art.material, DEATH, clamp01(a.dying / 0.3) * 0.8, 0.3);
-      else if (a.flash > 0.01) tintArt(art.material, a.flashColor, a.flash * 0.65, a.dim * 0.5);
-      else tintArt(art.material, DIM, a.dim * 0.55, a.dim * 0.6);
-    }
+    if (a.dying >= 0) tintArt(artMaterial, DEATH, clamp01(a.dying / 0.3) * 0.8, 0.3);
+    else if (a.flash > 0.01) tintArt(artMaterial, a.flashColor, a.flash * 0.65, a.dim * 0.5);
+    else tintArt(artMaterial, DIM, a.dim * 0.55, a.dim * 0.6);
 
     // Rune ring.
     const u = ring.uniforms;
@@ -333,13 +315,9 @@ export const Token = memo(function Token({ unit, side, x, z, mark, dimmed, canAt
       <mesh ref={proxyRef} geometry={proxyGeometry} position-z={TOKEN_FORWARD} visible={false} />
       <group ref={body}>
         <group ref={anchorRef}>
-          <mesh geometry={frameGeometry} material={goldMaterial(side, colorBlind)} />
-          <mesh geometry={hullGeometry} material={outlineMaterial('gold', 0.032)} />
-          <mesh ref={artMesh} geometry={artGeometry} material={artMaterial} position-y={ART_Y} />
-          <mesh geometry={trimGeometry} material={trim} position-y={ART_Y + 0.004} />
-          <StatGem kind="attack" value={unit.attack} tone={atkTone} radius={0.25} position={[-R * 0.66, FRAME_H * 0.78, R * 0.6]} />
-          <StatGem kind="health" value={unit.health} tone={hpTone} radius={0.25} position={[R * 0.66, FRAME_H * 0.78, R * 0.6]} />
-          <TauntWall on={unit.taunt} />
+          <Suspense fallback={null}>
+            <TokenSeal unit={unit} side={side} colorBlind={colorBlind} art={artMaterial} attackTone={atkTone} healthTone={hpTone} />
+          </Suspense>
           <FrostShell on={unit.frozen} />
           <DivineShield on={unit.divineShield} hitAt={shieldHitAt} />
         </group>
