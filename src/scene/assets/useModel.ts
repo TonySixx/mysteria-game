@@ -24,8 +24,10 @@ export function useModelGltf(id: string): LoadedGLTF {
 export interface UseModelOptions {
   /** Owner: owner rim on `M_Frame` and other `ownerRim` slots. */
   side?: Side | null;
-  /** Card rarity: recolours `M_Frame` / `M_Gem_Rarity`. */
+  /** Card rarity: recolours `M_Gem_Rarity` (and `M_Frame` with `frameByRarity`). */
   rarity?: Rarity | null;
+  /** Recolour the frame by rarity too (off: frames stay gold, as in the reference). */
+  frameByRarity?: boolean;
   /** Mask of `M_Art` windows (token/hero: circle, card: roundRect). */
   artShape?: ArtShape;
   artAspect?: number;
@@ -53,6 +55,7 @@ export function prepareModelInstance(gltf: LoadedGLTF, opts: UseModelOptions = {
   const parts = applySlotMaterials(scene, {
     side: opts.side,
     rarity: opts.rarity,
+    frameByRarity: opts.frameByRarity,
     artShape: opts.artShape,
     artAspect: opts.artAspect,
     outlines: opts.outlines ?? true,
@@ -74,10 +77,10 @@ export function disposeModelInstance(instance: ModelInstance): void {
 export function useModel(id: string, opts: UseModelOptions = {}): ModelInstance {
   const gltf = useModelGltf(id);
   const tierOutlines = useQuality((s) => s.settings.outlines);
-  const { side, rarity, artShape, artAspect, outlineThickness } = opts;
+  const { side, rarity, frameByRarity, artShape, artAspect, outlineThickness } = opts;
   const instance = useMemo(
-    () => prepareModelInstance(gltf, { side, rarity, artShape, artAspect, outlineThickness }),
-    [gltf, side, rarity, artShape, artAspect, outlineThickness],
+    () => prepareModelInstance(gltf, { side, rarity, frameByRarity, artShape, artAspect, outlineThickness }),
+    [gltf, side, rarity, frameByRarity, artShape, artAspect, outlineThickness],
   );
   useEffect(() => () => disposeModelInstance(instance), [instance]);
   const outlines = opts.outlines ?? tierOutlines;

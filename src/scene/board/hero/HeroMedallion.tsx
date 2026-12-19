@@ -21,8 +21,9 @@ import { createRuneRingMaterial } from '../tokens/runeRingMaterial';
 
 const R = HERO.diameter / 2;
 
-const proxyGeometry = new CylinderGeometry(R * 1.02, R * 1.02, 0.9, 20);
-proxyGeometry.translate(0, 0.35, 0);
+/** Collider = the medallion face in its tilted frame (review M6); the wings do not pick. */
+const proxyGeometry = new CylinderGeometry(R * 1.02, R * 1.02, 0.5, 24);
+proxyGeometry.translate(0, 0.2, 0);
 const HIT = new Color('#FF3B4E');
 const HEAL = new Color('#9DFFBE');
 const DIM = new Color('#4A4566');
@@ -127,7 +128,9 @@ export const HeroMedallion = memo(function HeroMedallion({ side, hero, mark, dim
       <mesh geometry={flatQuadGeometry(R * 3.6)} material={glowMaterial(owner, 0.28)} position-y={0.016} renderOrder={21} />
       <mesh geometry={flatQuadGeometry(R * 2.9)} material={shadowMaterial()} position-y={0.012} renderOrder={19} />
       <TargetRing mark={mark} friendly={side === 'self'} radius={R * 1.32} />
-      <mesh ref={proxyRef} geometry={proxyGeometry} visible={false} />
+      <group position-y={tiltLift} rotation-x={tiltAngle}>
+        <mesh ref={proxyRef} geometry={proxyGeometry} visible={false} />
+      </group>
       <group ref={body}>
         <group ref={anchorRef}>
           <Suspense fallback={null}>

@@ -1,10 +1,13 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { ToastHost } from '../ui/components/Toast';
 import { Button } from '../ui/components/Button';
 import { LoadingScreen, StatusScreen } from '../ui/components/StatusScreen';
 import { ScreenFrameSlotsProvider } from '../ui/components/shellSlots';
+import { audio } from '../audio';
 import { useSession } from '../data/react/hooks';
 import { BackdropHost } from './BackdropHost';
+import { startGameSessionSync } from './gameSession';
+import { SessionProblems } from './SessionProblems';
 import { ShellLegalFooter, ShellLegalGate, ShellLegalLinks } from './legalSlots';
 import { back, useRoute } from './router';
 import { RouteView } from './RouteView';
@@ -57,6 +60,14 @@ export default function AppShell() {
   const signedIn = session !== null;
   const kind = current.route?.backdrop ?? 'menu';
 
+  useEffect(() => startGameSessionSync(), []);
+
+  // load the store's sounds and music as soon as a store route opens
+  const routeId = current.route?.id;
+  useEffect(() => {
+    if (routeId === 'store' || routeId?.startsWith('store.')) audio().prepareScene('store');
+  }, [routeId]);
+
   const slots = useMemo(() => ({ footer: <ShellLegalFooter />, legalLinks: <ShellLegalLinks /> }), []);
 
   return (
@@ -67,6 +78,7 @@ export default function AppShell() {
       </div>
       {kind === 'scene' && <SceneOverlay />}
       {signedIn && <ShellLegalGate />}
+      {signedIn && <SessionProblems />}
       <ToastHost />
     </ScreenFrameSlotsProvider>
   );

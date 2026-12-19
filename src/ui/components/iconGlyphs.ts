@@ -65,6 +65,10 @@ export const GLYPHS = {
   eyeOff: { fill: ['M12 5c5.2 0 9 4.3 10.4 7-1.4 2.7-5.2 7-10.4 7S3 14.7 1.6 12C3 9.3 6.8 5 12 5Zm0 3.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6Z'], stroke: ['M3.5 3.5l17 17'], strokeWidth: 2.6 },
   pack: { fill: ['M5 2.8h12.6A1.6 1.6 0 0 1 19.2 4.4v15.2a1.6 1.6 0 0 1-1.6 1.6H5A1.6 1.6 0 0 1 3.4 19.6V4.4A1.6 1.6 0 0 1 5 2.8Zm6.3 4.4-3.4 4.8 3.4 4.8 3.4-4.8Z', 'M20.2 5h.4a1.2 1.2 0 0 1 1.2 1.2v13.6a1.2 1.2 0 0 1-1.2 1.2h-.4Z'] },
   refresh: { stroke: ['M19.5 12a7.5 7.5 0 1 1-2.2-5.3'], fill: ['M21 2.8v7.4h-7.4Z'], strokeWidth: 2.8 },
+  /** Four corner brackets pointing out. */
+  fullscreen: { fill: ['M3 3h7v3H6v4H3Z', 'M14 3h7v7h-3V6h-4Z', 'M3 14h3v4h4v3H3Z', 'M18 14h3v7h-7v-3h4Z'] },
+  /** Four corner brackets pointing in. */
+  fullscreenExit: { fill: ['M7 3h3v7H3V7h4Z', 'M14 3h3v4h4v3h-7Z', 'M3 14h7v7H7v-4H3Z', 'M14 14h7v3h-4v4h-3Z'] },
   search: { fill: ['M10 2.5a7.5 7.5 0 0 1 6.1 11.9l5.2 5.2-2.1 2.1-5.2-5.2A7.5 7.5 0 1 1 10 2.5Zm0 3a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9Z'] },
   crown: { fill: ['M2.5 7.5 7.2 11 12 4l4.8 7 4.7-3.5-1.8 11H4.3ZM4.6 20h14.8v1.8H4.6Z'] },
   play: { fill: ['M6 3.5 20 12 6 20.5Z'] },

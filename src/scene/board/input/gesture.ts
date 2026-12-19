@@ -83,9 +83,51 @@ export function nearestTarget(candidates: readonly ScreenTarget[], x: number, y:
   return best;
 }
 
-/** Aim point in CSS px for a pointer kind (touch aims above the finger). */
-export function aimPointPx(kind: PointerKind, x: number, y: number): { x: number; y: number } {
-  return kind === 'touch' ? { x, y: y - TOUCH_AIM_OFFSET_PX } : { x, y };
+/**
+ * Aim point in CSS px. Only a touch DRAG aims above the finger (the arrow shows where), so the
+ * finger never hides the target; taps and the mouse aim exactly where they are (review H1).
+ */
+export function aimPointPx(kind: PointerKind, x: number, y: number, dragging = false): { x: number; y: number } {
+  return kind === 'touch' && dragging ? { x, y: y - TOUCH_AIM_OFFSET_PX } : { x, y };
+}
+
+/**
+ * Pick priority when several proxies are under the pointer (lower wins, review H3): the touch
+ * Cancel and the hand in front, then units and heroes, the hero power, secrets, and the side
+ * props last, so a click on a unit never ends the turn or pokes a deck.
+ */
+export function pickPriority(t: ProxyTarget): number {
+  switch (t.kind) {
+    case 'cancel':
+    case 'hand':
+      return 0;
+    case 'unit':
+    case 'hero':
+      return 1;
+    case 'heroPower':
+      return 2;
+    case 'secret':
+      return 3;
+    case 'deck':
+    case 'endTurn':
+      return 4;
+  }
+}
+
+const FOCUSABLE = 'input, textarea, select, button, a[href], [contenteditable=""], [contenteditable="true"], [tabindex], [role="button"], [role="textbox"]';
+
+/**
+ * Keys the board must leave alone (review H2): already handled, pressed with Ctrl/Alt/Meta, or
+ * aimed at a focused control (button, link, field, anything with a tabindex) other than the
+ * page body and the canvas itself.
+ */
+export function ignoreBoardKey(e: Pick<KeyboardEvent, 'ctrlKey' | 'altKey' | 'metaKey' | 'defaultPrevented' | 'target'>, canvas: Element | null): boolean {
+  if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return true;
+  const t = e.target as Element | null;
+  if (!t || typeof t.closest !== 'function') return false;
+  // The canvas, the page, or a focusable wrapper around the canvas (clicking the board focuses it).
+  if (t === canvas || t.tagName === 'BODY' || t.tagName === 'HTML' || (canvas !== null && t.contains(canvas))) return false;
+  return t.closest(FOCUSABLE) !== null;
 }
 
 export function snapRadius(kind: PointerKind): number {

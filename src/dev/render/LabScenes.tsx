@@ -23,7 +23,8 @@ import type { Rarity, Side } from '../../domain/types';
 import { useModel } from '../../scene/assets/useModel';
 import { deckPosition, endTurnPosition, heroPosition, heroPowerPosition, pieceTilt, unitPosition } from '../../scene/layout/boardLayout';
 import { BOARD, CARD, HERO, PROPS, TOKEN } from '../../scene/layout/dimensions';
-import { createArtMaterial, setArtTexture, type ArtMaterial } from '../../scene/materials/artMaterial';
+import { createArtMaterial, setArtFocus, setArtTexture, type ArtMaterial } from '../../scene/materials/artMaterial';
+import { getCardArtFocus } from '../../lib/cardArtFocus';
 import { attachOutline } from '../../scene/materials/outline';
 import { materialForSlot } from '../../scene/materials/slotMaterials';
 import { SLOT_SPECS, type SlotName } from '../../scene/materials/slots';
@@ -355,6 +356,96 @@ export function BattlefieldTest() {
       <Suspense fallback={null}>
         <SandboxGem />
       </Suspense>
+    </group>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Real piece models (WP-ASSET-PIECES GLBs) through useModel, at the match camera
+// ---------------------------------------------------------------------------------------------
+
+function ModelToken({ side, index, count, art, rarity }: { side: Side; index: number; count: number; art: string; rarity: Rarity }) {
+  const [x, , z] = unitPosition(side, index, count);
+  const model = useModel(`pieces.token.${rarity}`, { side, rarity });
+  const texture = useCardArt(art, 512);
+  useEffect(() => {
+    for (const mesh of model.art) {
+      setArtTexture(mesh.material, texture);
+      setArtFocus(mesh.material, getCardArtFocus(art));
+    }
+  }, [model, texture, art]);
+  const tilt = pieceTilt('token', side);
+  return (
+    <group position={[x, 0, z]}>
+      <Part
+        geometry={tokenGeo.rune}
+        material={materialForSlot(side === 'self' ? 'M_Emissive_Self' : 'M_Emissive_Opponent', { extras: { intensity: 1.8 } })}
+        position={[0, 0.012, 0]}
+        rotation={[-Math.PI / 2, 0, 0]}
+      />
+      <group position-y={tilt.lift} rotation-x={tilt.angle}>
+        <primitive object={model.scene} />
+      </group>
+    </group>
+  );
+}
+
+function ModelHero({ side, art }: { side: Side; art: string }) {
+  const [x, , z] = heroPosition(side);
+  const [px, , pz] = heroPowerPosition(side);
+  const model = useModel('pieces.hero', { side });
+  const power = useModel(side === 'self' ? 'pieces.heroPower.self' : 'pieces.heroPower.opponent', { side });
+  const texture = useCardArt(art, 512);
+  useEffect(() => {
+    for (const mesh of model.art) {
+      setArtTexture(mesh.material, texture);
+      setArtFocus(mesh.material, getCardArtFocus(art));
+    }
+  }, [model, texture, art]);
+  const tilt = pieceTilt('hero', side);
+  return (
+    <>
+      <group position={[x, tilt.lift, z]} rotation-x={tilt.angle}>
+        <primitive object={model.scene} />
+      </group>
+      <group position={[px, 0, pz]}>
+        <primitive object={power.scene} />
+      </group>
+    </>
+  );
+}
+
+/** The reference composition with the real token / hero / hero-power GLBs. */
+export function GameModels() {
+  const stone = materialForSlot('M_Stone');
+  return (
+    <group>
+      <Part geometry={slab} material={stone} position={[0, -0.2, 0]} />
+      <Part geometry={seam} material={materialForSlot('M_Ley_Opponent')} position={[0, 0.006, -0.05]} rotation={[-Math.PI / 2, 0, 0]} />
+      <Part geometry={seam} material={materialForSlot('M_Ley_Self')} position={[0, 0.006, 0.05]} rotation={[-Math.PI / 2, 0, 0]} />
+      <Suspense fallback={null}>
+        {['blood-knight', 'earth-golem', 'frost-giant', 'shadow-assassin', 'water-elemental'].map((art, i) => (
+          <ModelToken key={art} side="opponent" index={i} count={5} art={art} rarity={(['epic', 'common', 'rare', 'legendary', 'uncommon'] as const)[i]} />
+        ))}
+        {['fire-dragon', 'angel-guardian', 'phoenix', 'freezing-dragon'].map((art, i) => (
+          <ModelToken key={art} side="self" index={i} count={4} art={art} rarity={(['legendary', 'rare', 'epic', 'common'] as const)[i]} />
+        ))}
+        <ModelHero side="self" art="fire-mage-hero" />
+        <ModelHero side="opponent" art="seer-hero" />
+      </Suspense>
+      <group position={endTurnPosition()}>
+        <Part geometry={endTurn} material={materialForSlot('M_Gold')} outline={SLOT_SPECS.M_Gold.outline} position={[0, 0.11, 0]} />
+        <Part geometry={endTurnTop} material={materialForSlot('M_Emissive_Teal', { extras: { intensity: 1.6, pulse: 0.25 } })} position={[0, 0.26, 0]} />
+      </group>
+      {(['self', 'opponent'] as const).map((side) => (
+        <Part
+          key={side}
+          geometry={deck}
+          material={materialForSlot('M_CardBack')}
+          outline={SLOT_SPECS.M_CardBack.outline}
+          position={[deckPosition(side)[0], 0.16, deckPosition(side)[2]]}
+        />
+      ))}
     </group>
   );
 }
