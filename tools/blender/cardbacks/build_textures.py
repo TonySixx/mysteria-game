@@ -198,6 +198,52 @@ def window_from(field_px: Array, seed_center: tuple[float, float] | None, inset:
     return blur(m.astype(np.float32), feather)
 
 
+def hsv_to_rgb(h: Array, s: Array, v: Array) -> Array:
+    """Inverse of `hsv` (h in degrees)."""
+    h6 = (h % 360.0) / 60.0
+    c = v * s
+    x = c * (1.0 - np.abs(h6 % 2.0 - 1.0))
+    z = np.zeros_like(h6)
+    sector = np.floor(h6).astype(np.int32) % 6
+    r = np.choose(sector, [c, x, z, z, x, c])
+    g = np.choose(sector, [x, c, c, x, z, z])
+    b = np.choose(sector, [z, z, x, c, c, x])
+    m = v - c
+    return np.stack([r + m, g + m, b + m], axis=-1)
+
+
+def grade_seal(rgb: Array) -> Array:
+    """Default back: antique (not yellow) gold like the battlefield deck, taupe stone, deep ink."""
+    h, s, v = hsv(rgb)
+    gold = soft(s, 0.3, 0.45) * hue_in(h, 22, 58)
+    s = s * (1.0 - 0.14 * gold)
+    v = v * (1.0 - 0.05 * gold)
+    stone = (1.0 - gold) * soft(v, 0.35, 0.5)
+    s = s + (0.24 - s) * 0.5 * stone  # #8A7466 has S 0.26
+    h = np.where(stone > 0.5, h + ((22.0 - h + 180.0) % 360.0 - 180.0) * 0.5, h)
+    ink = 1.0 - soft(v, 0.08, 0.3)
+    v = v * (1.0 - 0.25 * ink)
+    return hsv_to_rgb(h, np.clip(s, 0, 1), np.clip(v, 0, 1))
+
+
+def grade_ember(rgb: Array) -> Array:
+    """Common: calmer than the epic Phoenix Pyre - darker, S ~0.55, fewer hot lava highlights."""
+    h, s, v = hsv(rgb)
+    s = s * 0.74
+    v = v * 0.86
+    v = np.where(v > 0.7, 0.7 + (v - 0.7) * 0.55, v)
+    return hsv_to_rgb(h, s, v)
+
+
+def grade_moonstone(rgb: Array) -> Array:
+    """Common: pearl / violet-grey so it separates from the ice-blue Frostglass."""
+    h, s, v = hsv(rgb)
+    blue = hue_in(h, 190, 250).astype(np.float32)
+    h = h + 38.0 * blue  # blue → violet
+    s = s * (1.0 - 0.3 * blue)
+    return hsv_to_rgb(h, s, v)
+
+
 @dataclass
 class Design:
     version: str
@@ -290,15 +336,15 @@ def masks_crown(rgb: Array) -> Array:
 
 DESIGNS: dict[str, Design] = {
     # s1 = stone version following battlefield.png (the indigo v1 is kept as a spare in artgen/spare/).
-    'sanctum-seal': Design('s1', None, notes='default; static'),
-    'moonstone-ward': Design('v2', None, notes='static'),
+    'sanctum-seal': Design('r2', grade_seal, notes='default; static'),
+    'moonstone-ward': Design('v2', grade_moonstone, notes='static'),
     'frostglass-lattice': Design('v2', None, notes='static'),
-    'ember-sigil': Design('v1', None, notes='static'),
+    'ember-sigil': Design('v1', grade_ember, notes='static'),
     'ley-line-conduit': Design('v1', None, masks_ley_line),
     'astral-astrolabe': Design('v1', None, masks_astrolabe),
     'amethyst-eclipse': Design('v1', None, masks_amethyst),
     'phoenix-pyre': Design('v1', None, masks_phoenix),
-    'crown-of-the-sanctum': Design('v1', None, masks_crown),
+    'crown-of-the-sanctum': Design('v2', None, masks_crown),
 }
 
 

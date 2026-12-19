@@ -628,7 +628,7 @@ def triangulate_all(objects) -> None:
 
 
 def export_asset(args, name: str, category: str, objects, *, node_prefix: str, outline=(), triangles: int | None = None,
-                 anchors=(), outline_decimate: float = 1.0, keep_transform: bool = False):
+                 anchors=(), outline_decimate: float = 1.0, keep_transform: bool = False, image_format: str = "AUTO"):
     """Exports `objects` as `<args.out>/<name>.glb` through the shared pipeline (`_lib.Asset`):
     slot/anchor/budget validation, pipeline metadata, baked outline hulls.
 
@@ -663,7 +663,7 @@ def export_asset(args, name: str, category: str, objects, *, node_prefix: str, o
         asset.anchor(anchor_name, loc, rot)
     run = copy.copy(args)
     run.only = None  # `wanted` already filtered (prefix match); Asset.export matches exact names
-    path = asset.export(run)
+    path = asset.export(run, image_format=image_format)
     render, hull = asset.triangles()
     print(f"[pieces] {name}: {render} triangles (budget {asset.budget}), outline {hull}")
     return path
