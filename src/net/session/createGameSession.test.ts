@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Session, SessionEvent } from '../../data/types';
-import type { MatchMessage } from '../GameConnection';
+import type { MatchMessage, MatchRewards } from '../GameConnection';
 import { FakeClock, FakeSocket } from '../testing/fakes';
 import { wev, wireState } from '../testing/wire';
 import { createGameSession, type SessionAuth, type SessionEnvironment } from './createGameSession';
@@ -568,5 +568,40 @@ describe('session: handshake and session contract (server meta)', () => {
     t.session.onRewards((rewards, gameId) => got.push([rewards, gameId]));
     t.socket().serverEmit('rewardEarned', { gameId: 'g1', gold: 15, delayed: true, completedChallenges: [], challengeProgress: [] });
     expect(got).toEqual([[expect.objectContaining({ gold: 15, delayed: true }), 'g1']]);
+  });
+
+  it('matches a late reward to the game it names, once, never to the next game (§3.3)', async () => {
+    const t = await setup();
+    const got: Array<[MatchRewards, string | null]> = [];
+    t.session.onRewards((rewards, gameId) => got.push([rewards, gameId]));
+    const first = t.session.startAIGame('easy');
+    t.socket().serverEmit('gameState', state(2, started));
+    const r1 = await first;
+    if (!r1.ok) throw new Error('no game');
+    const screen1: MatchMessage[] = [];
+    r1.start.connection.subscribe((m) => screen1.push(m));
+    t.socket().serverEmit('gameState', finalState(3));
+    // Not recorded yet: the screen shows it as such (no game id on the wire).
+    const notYet = { result: 'win', gold: 0, recorded: false, message: 'Saving…', completedChallenges: [], challengeProgress: [], unlockedCardBacks: [] };
+    t.socket().serverEmit('rewardEarned', notYet);
+    expect(screen1.filter((m) => m.type === 'rewards').map((m) => m.type === 'rewards' && m.rewards.recorded)).toEqual([false]);
+    expect(got.map(([rw, id]) => [rw.recorded, id])).toEqual([[false, 'g1']]);
+    r1.start.connection.close();
+
+    const second = t.session.startAIGame('easy');
+    t.socket().serverEmit('gameState', state(2, started, {}, 'g2'));
+    const r2 = await second;
+    if (!r2.ok) throw new Error('no game');
+    const screen2: MatchMessage[] = [];
+    r2.start.connection.subscribe((m) => screen2.push(m));
+    const late = { gameId: 'g1', delayed: true, recorded: true, result: 'win', gold: 50, rewardBlockedReason: null, completedChallenges: [], challengeProgress: [] };
+    t.socket().serverEmit('rewardEarned', late);
+    t.socket().serverEmit('rewardEarned', late); // a repeat (another server process) is ignored
+    expect(got.map(([rw, id]) => [rw.gold, rw.delayed ?? false, id])).toEqual([
+      [0, false, 'g1'],
+      [50, true, 'g1'],
+    ]);
+    // The running game's screen never shows the previous game's rewards.
+    expect(screen2.filter((m) => m.type === 'rewards')).toEqual([]);
   });
 });

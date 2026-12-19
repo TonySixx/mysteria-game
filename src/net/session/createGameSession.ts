@@ -252,6 +252,8 @@ class GameSessionImpl implements GameSession {
   private lastPlayersRequestAt = -Infinity;
   private gameStartListeners = new Set<GameStartListener>();
   private rewardListeners = new Set<(rewards: MatchRewards, gameId: string | null) => void>();
+  /** Game ids whose recorded result was passed on (§3.3: a late repeat is ignored). */
+  private rewarded: string[] = [];
   /** Consecutive `auth:refresh` refusals (a second one waits for the server's `auth:expired`). */
   private refreshRefusals = 0;
   /** Backoff for AUTH_UNAVAILABLE refusals (the server cannot verify tokens right now). */
@@ -729,13 +731,28 @@ class GameSessionImpl implements GameSession {
     this.onlinePlayers$.set([]);
   }
 
+  /**
+   * §3.3: one `rewardEarned` per game; when the result could not be recorded yet it says
+   * `recorded: false` and a late one (`delayed`, with its `gameId`) may follow, at most once.
+   * A late one belongs to the game it names: the current screen gets it only when it is that
+   * game, and a recorded result is passed on once per game id.
+   */
   private onRewardEarned(payload: unknown): void {
-    const gameId = isObject(payload) && (typeof payload.gameId === 'string' || typeof payload.gameId === 'number') ? String(payload.gameId) : (this.game?.gameId ?? null);
-    if (isObject(payload) && this.rewardListeners.size > 0) {
+    if (!isObject(payload)) return;
+    const named = typeof payload.gameId === 'string' || typeof payload.gameId === 'number' ? String(payload.gameId) : null;
+    const gameId = named ?? this.game?.gameId ?? null;
+    if (gameId !== null) {
+      if (this.rewarded.includes(gameId)) return; // already shown (a repeat of a late one)
+      if (payload.recorded !== false) {
+        this.rewarded.push(gameId);
+        if (this.rewarded.length > FINISHED_MEMORY) this.rewarded.shift();
+      }
+    }
+    if (this.rewardListeners.size > 0) {
       const rewards = rewardsFromWire(payload as never);
       for (const listener of [...this.rewardListeners]) this.safely('onRewards listener', () => listener(rewards, gameId));
     }
-    this.routeGameMessage('rewardEarned', payload);
+    if (named === null || named === this.game?.gameId) this.routeGameMessage('rewardEarned', payload);
   }
 
   private onWake(): void {
