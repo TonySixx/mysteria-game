@@ -35,6 +35,7 @@ export const QUAD_MODE = {
   orb: 12,
   sprite: 13,
   column: 14,
+  rays: 15,
 } as const;
 
 export type QuadMode = keyof typeof QUAD_MODE;
@@ -88,7 +89,7 @@ export interface QuadItem {
  */
 const TAIL_WEIGHT: Partial<Record<QuadMode, number>> = { scorch: 2, frost: 2, crack: 2, lightPool: 2, holyGlyph: 1, column: 1, godRays: 1, sigil: 1 };
 /** Requests that are a hit landing (impacts have priority over tails everywhere). */
-const IMPACT_MODES: ReadonlySet<QuadMode> = new Set<QuadMode>(['starburst', 'glow', 'cross', 'ring', 'shockwave', 'orb', 'sprite']);
+const IMPACT_MODES: ReadonlySet<QuadMode> = new Set<QuadMode>(['starburst', 'glow', 'cross', 'ring', 'rays', 'shockwave', 'orb', 'sprite']);
 
 /**
  * Pool of effect quads (flash, shockwave, sigil, decals, light pools, god-rays, projectile

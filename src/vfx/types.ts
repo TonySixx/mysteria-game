@@ -266,15 +266,22 @@ export type EffectLayer =
       size?: number;
       color?: ThemeColor;
     })
-  /** Impact flash: comic starburst (default), soft glow, cross flare or bright ring. */
+  /**
+   * Impact flash. Inked comic shapes (alpha-blended with a dark ink edge): `starburst`
+   * (default), `rays` (ray fan / speed lines), `cross` (thin flare). Light: `glow`, `ring`.
+   * Limits (`FLASH_LIMITS` in registry.ts): light ≤ 1.2 radius; inked ≤ 1.76 (2.2 token radii),
+   * and above 1.2 only for ≤ 0.25 s and on one target (a multi-target play draws them at 1.2).
+   */
   | (LayerBase & {
       kind: 'flash';
       on: Anchor;
       duration?: number;
-      /** Radius in world units (default 1.2). */
+      /** Radius in world units (default 1.0). */
       size?: number;
       color?: ThemeColor;
-      style?: 'starburst' | 'glow' | 'cross' | 'ring';
+      style?: 'starburst' | 'glow' | 'cross' | 'ring' | 'rays';
+      /** `rays`: number of rays (default 14). */
+      rays?: number;
     })
   /** Pillar of light/fire/frost/shadow rising from the anchor. */
   | (LayerBase & {

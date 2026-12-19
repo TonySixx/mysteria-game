@@ -52,10 +52,15 @@ export default function CardBackGallery() {
   const tier = useQuality((s) => s.tier);
   const [tierOverride, setTierOverride] = useState<QualityTier | null>(initial.tier);
 
+  // The tier (and the bloom switch) go through the quality store, so CanvasHost's own pipeline
+  // (PostFX: bloom + Arcane grade on medium/high, renderer tone curve on low) renders the gallery.
+  const settings = useQuality((s) => s.settings);
   useEffect(() => {
-    if (!tierOverride || tier === tierOverride) return;
-    useQuality.setState({ tier: tierOverride, settings: TIER_SETTINGS[tierOverride] });
-  }, [tierOverride, tier]);
+    const target = tierOverride ?? tier;
+    const bloomOn = TIER_SETTINGS[target].bloom && bloom;
+    if (tier === target && settings.bloom === bloomOn) return;
+    useQuality.setState({ tier: target, settings: { ...TIER_SETTINGS[target], bloom: bloomOn } });
+  }, [tierOverride, tier, bloom, settings.bloom]);
 
   useEffect(() => {
     const fixed = initial.time;
@@ -73,7 +78,7 @@ export default function CardBackGallery() {
       {view !== 'dom' ? (
         <>
           <CanvasHost>
-            <GalleryScene opts={opts} lowTier={tier === 'low'} />
+            <GalleryScene opts={opts} />
           </CanvasHost>
           {view === 'row' &&
             backs.map((def) => (

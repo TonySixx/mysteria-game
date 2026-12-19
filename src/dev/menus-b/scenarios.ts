@@ -3,8 +3,7 @@
  * screenshots of a scenario are comparable between look–compare–fix rounds.
  */
 import { CARD_BACK_CATALOGUE } from '../../scene/cardBacks/catalog';
-import type { CardBack, Challenge, HeroDef, PlayerChallenge } from '../../data';
-import type { MatchRecordView } from '../../screens/profile/shared/dataExtras';
+import type { CardBack, Challenge, HeroDef, MatchRecord, PlayerChallenge } from '../../data';
 import type { BackendVersion, FakePlayer, FakeWorld } from './fakeServices';
 
 /** Fixed clock of every scenario: Sat 19 Dec 2026, 15:30 local. */
@@ -112,9 +111,9 @@ export function fakePlayers(count: number, seed = 7, sparse = false): FakePlayer
 const OPPONENTS = ['Starweaver', 'Moonblade42', 'Frostwarden', 'Emberfox', 'Runesage', 'Hexdrake7', 'Nightveil', 'Goldheart'];
 
 /** `count` history rows, newest first, with every result / reason kind in the first rows. */
-export function fakeHistory(count: number, seed = 11, now = SCENARIO_NOW): MatchRecordView[] {
+export function fakeHistory(count: number, seed = 11, now = SCENARIO_NOW): MatchRecord[] {
   const r = rng(seed);
-  const rows: MatchRecordView[] = [];
+  const rows: MatchRecord[] = [];
   let t = now - 40 * 60_000;
   for (let i = 0; i < count; i++) {
     const roll = r();
@@ -153,7 +152,7 @@ export function fakeHistory(count: number, seed = 11, now = SCENARIO_NOW): Match
     t -= (20 + Math.floor(r() * 600)) * 60_000;
   }
   // Every special case near the top (PARITY 90 + 2.0 reasons).
-  const special: Partial<MatchRecordView>[] = [
+  const special: Partial<MatchRecord>[] = [
     // The 100th Hard AI win unlocks the milestone back (the only back a game itself unlocks).
     { result: 'win', won: true, endReason: 'heroDefeated', mode: 'ai', aiDifficulty: 'hard', opponentName: null, opponentId: null, rankBefore: null, rankAfter: null, rankDelta: null, gold: 40, unlockedCardBacks: [{ id: 9, slug: 'crown-of-the-sanctum', name: 'Crown of the Sanctum', rarity: 'legendary' }] },
     { result: 'draw', won: false, endReason: 'heroDefeated', rankDelta: 0, gold: 20, mode: 'pvp' },
