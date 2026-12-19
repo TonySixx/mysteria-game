@@ -1,5 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { back } from '../../../app/router';
+import { back, useNavigationGuard } from '../../../app/router';
 import { getServices } from '../../../data';
 import { isDataError } from '../../../data/errors';
 import { DECK_ISSUE_MESSAGES, DECK_SIZE, deckNameProblem, validateDeck, type DeckIssue } from '../../../data/rules';
@@ -7,6 +7,8 @@ import type { CardDef, Deck } from '../../../data/types';
 import { Button } from '../../../ui/components/Button';
 import { ConfirmDialog } from '../../../ui/components/ConfirmDialog';
 import { EmptyState } from '../../../ui/components/EmptyState';
+import { IconButton } from '../../../ui/components/IconButton';
+import { Panel } from '../../../ui/components/Panel';
 import { ScreenFrame } from '../../../ui/components/ScreenFrame';
 import { toast, toastError } from '../../../ui/components/toastStore';
 import { cx } from '../../../ui/cx';
@@ -21,7 +23,7 @@ import { sfx, shake, useNudge } from '../shared/feedback';
 import { FilterBar } from '../shared/FilterBar';
 import { Glyph } from '../shared/glyphs';
 import { InspectDialog } from '../shared/InspectDialog';
-import { useCompact } from '../shared/useCompact';
+import { useCompact, useMediaQuery } from '../shared/useCompact';
 import type { DeckData } from '../shared/useDeckData';
 import { DeckPanel } from './DeckPanel';
 import styles from './DeckEditor.module.css';
@@ -63,6 +65,8 @@ export function DeckEditor({ data, deck, onSaved }: DeckEditorProps) {
   const [deckOpen, setDeckOpen] = useState(false);
   const [nudge, showNudge] = useNudge(2200);
   const compact = useCompact();
+  /** Phone portrait: Save sits next to the deck counter in a bottom bar (review M2). */
+  const narrow = useMediaQuery('(max-width: 600px)') && compact;
   const searchRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const deckButtonRef = useRef<HTMLButtonElement>(null);
@@ -182,6 +186,17 @@ export function DeckEditor({ data, deck, onSaved }: DeckEditorProps) {
     if (target) flyCard(fly.from, target.getBoundingClientRect(), fly.art);
   }, [draft.cards]);
 
+  /** Adopting the id changes the URL, and the router then focuses <main>: put focus back (review L2). */
+  const keepFocusOnSave = () => {
+    const restore = (e: FocusEvent) => {
+      if ((e.target as HTMLElement | null)?.id !== 'v2-main') return;
+      document.removeEventListener('focusin', restore);
+      saveRef.current?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+    };
+    document.addEventListener('focusin', restore);
+    window.setTimeout(() => document.removeEventListener('focusin', restore), 1500);
+  };
+
   const save = async () => {
     if (saving) return;
     if (!canSave) {
@@ -200,7 +215,9 @@ export function DeckEditor({ data, deck, onSaved }: DeckEditorProps) {
       toast({ message: result.isActive && !deck?.isActive ? `“${name}” saved. It is your active deck.` : `“${name}” saved.`, tone: 'success' });
       if (result.deckId !== deckId) {
         setDeckId(result.deckId);
+        const hadFocus = saveRef.current?.contains(document.activeElement) ?? false;
         onSaved(result.deckId);
+        if (hadFocus) keepFocusOnSave();
       }
     } catch (error) {
       if (isDataError(error, 'validation')) {
@@ -228,22 +245,14 @@ export function DeckEditor({ data, deck, onSaved }: DeckEditorProps) {
     latestSave.current = save;
   });
 
-  const leave = useCallback(() => {
-    if (isDirty(draft) || (creating && draft.cards.length > 0)) setLeaving(true);
-    else back('decks.list');
-  }, [draft, creating]);
-
-  // Unsaved changes: the browser's own prompt on reload / tab close.
-  const guard = isDirty(draft) && (!creating || draft.cards.length > 0);
-  useEffect(() => {
-    if (!guard) return;
-    const onUnload = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    window.addEventListener('beforeunload', onUnload);
-    return () => window.removeEventListener('beforeunload', onUnload);
-  }, [guard]);
+  // Unsaved changes hold every way out: our Back button, the browser's back/forward buttons, other
+  // navigation, and reload / tab close (the router's guard; the browser's own prompt for the last).
+  const proceedRef = useRef<(() => void) | null>(null);
+  useNavigationGuard(isDirty(draft), (proceed) => {
+    proceedRef.current = proceed;
+    setLeaving(true);
+  });
+  const leave = useCallback(() => back('decks.list'), []);
 
   // "/" focuses the search, Ctrl+S saves.
   useEffect(() => {
@@ -339,12 +348,22 @@ export function DeckEditor({ data, deck, onSaved }: DeckEditorProps) {
     />
   );
 
+  const deckButton = (
+    <button ref={deckButtonRef} type="button" className={cx(styles.deckButton, size === DECK_SIZE && styles.deckButtonFull)} onClick={() => setDeckOpen(true)} aria-haspopup="dialog" aria-label={`Your deck: ${size} of ${DECK_SIZE} cards`}>
+      <Glyph name="deck" /> {size}/{DECK_SIZE}
+    </button>
+  );
+
   const headerActions = (
     <>
-      <Button variant="cta" tone="violet" size="sm" onClick={() => setGuide(true)}>
-        {compact ? 'Abilities' : 'Card Abilities'}
-      </Button>
-      {compact && saveButton}
+      {narrow ? (
+        <IconButton icon="info" label="Card Abilities guide" size="md" tone="violet" onClick={() => setGuide(true)} />
+      ) : (
+        <Button variant="cta" tone="violet" size="sm" onClick={() => setGuide(true)}>
+          {compact ? 'Abilities' : 'Card Abilities'}
+        </Button>
+      )}
+      {compact && !narrow && saveButton}
     </>
   );
 
@@ -371,7 +390,7 @@ export function DeckEditor({ data, deck, onSaved }: DeckEditorProps) {
   return (
     <ScreenFrame title="Deck Builder" onBack={leave} backLabel="Back to Decks" layout="fill" width="full" actions={headerActions} footer={compact ? false : undefined}>
       <div className={cx(styles.layout, compact && styles.compact)}>
-        <section className={styles.collection} aria-label="Your collection">
+        <Panel as="section" variant={compact ? 'inset' : 'ornate'} padding={compact ? 'none' : 'sm'} className={styles.collection} aria-label="Your collection">
           <FilterBar
             value={filters}
             onChange={setFilters}
@@ -380,13 +399,7 @@ export function DeckEditor({ data, deck, onSaved }: DeckEditorProps) {
             shown={list.length}
             compact={compact}
             searchRef={searchRef}
-            extra={
-              compact ? (
-                <button ref={deckButtonRef} type="button" className={cx(styles.deckButton, size === DECK_SIZE && styles.deckButtonFull)} onClick={() => setDeckOpen(true)} aria-haspopup="dialog" aria-label={`Your deck: ${size} of ${DECK_SIZE} cards`}>
-                  <Glyph name="deck" /> {size}/{DECK_SIZE}
-                </button>
-              ) : undefined
-            }
+            extra={compact && !narrow ? deckButton : undefined}
           />
           <div ref={gridZoneRef} className={styles.gridZone}>
             <CardGrid
@@ -401,7 +414,13 @@ export function DeckEditor({ data, deck, onSaved }: DeckEditorProps) {
               empty={noMatches}
             />
           </div>
-        </section>
+          {narrow && (
+            <div className={styles.bottomBar}>
+              {deckButton}
+              {saveButton}
+            </div>
+          )}
+        </Panel>
         {compact ? (
           <Drawer open={deckOpen} onClose={() => setDeckOpen(false)} title={`Deck ${size}/${DECK_SIZE}`} className={styles.drawer}>
             {panel}
@@ -440,10 +459,16 @@ export function DeckEditor({ data, deck, onSaved }: DeckEditorProps) {
         confirmLabel="Discard changes"
         cancelLabel="Keep editing"
         danger
-        onCancel={() => setLeaving(false)}
-        onConfirm={() => {
+        onCancel={() => {
+          proceedRef.current = null;
           setLeaving(false);
-          back('decks.list');
+        }}
+        onConfirm={() => {
+          const proceed = proceedRef.current;
+          proceedRef.current = null;
+          setLeaving(false);
+          if (proceed) proceed();
+          else back('decks.list', { force: true });
         }}
       />
     </ScreenFrame>

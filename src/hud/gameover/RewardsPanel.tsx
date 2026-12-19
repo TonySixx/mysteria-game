@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button, GoldCounter, Icon, ProgressBar, RarityChip, Spinner } from '../../ui';
 import type { Rarity } from '../../ui';
+import { useHud } from '../hudContext';
 import { notCountedText, REWARDS_TEXT } from '../text';
 import { signed, type HudRewards } from './rewards';
 import styles from './RewardsPanel.module.css';
@@ -37,6 +38,7 @@ export interface RewardsPanelProps {
  * did not count; "will be recorded shortly" until a late (`delayed`) update arrives.
  */
 export function RewardsPanel({ rewards, onOpenChallenges }: RewardsPanelProps) {
+  const aiGame = useHud().info.isAIGame === true;
   if (!rewards) return <Waiting />;
   const nothing = rewards.gold === 0 && !rewards.rank && rewards.completedChallenges.length === 0 && rewards.challengeProgress.length === 0 && rewards.unlockedCardBacks.length === 0;
 
@@ -51,7 +53,7 @@ export function RewardsPanel({ rewards, onOpenChallenges }: RewardsPanelProps) {
       {!rewards.counts && (
         <p className={styles.blocked} role="note">
           <Icon name="info" size="1.1em" />
-          <span>{notCountedText(rewards.blockedReason)}</span>
+          <span>{notCountedText(rewards.blockedReason, aiGame)}</span>
         </p>
       )}
 

@@ -73,7 +73,7 @@ GEM_TOP = 0.42
 BLADES = [
     (60, 16, 0.92, 0.5, 0.0),
     (116, -20, 0.92, 0.5, 0.0),
-    (88, -2, 1.22, 0.64, 0.05),
+    (88, -2, 1.22, 0.64, 0.008),
 ]
 
 
@@ -135,8 +135,9 @@ def build_wings():
             pts = L.place_outline(blade_outline(length + 0.18, width), root, ang)
             # blade plate (with hull) + bevelled ridge catching the light (reference) in a separate
             # node without a hull: hulls around the thin ridge drew dark streaks across the blades
-            L.relief(mb, pts, z0=0.03 + lift, z1=0.11 + lift, ridge=0.0, inset=0.0, mat=GOLD, bevel=0.024, top_col=(0.8, 0.72, 0.6), side_col=(0.48, 0.4, 0.3))
-            L.extrude_outline(ridge, L.polygon_offset(pts, -width * 0.3), z0=0.106 + lift, z1=0.15 + lift, mat_top=GOLD, mat_side=GOLD, bevel=0.024, top_col=(1.0, 0.97, 0.9), side_col=(0.8, 0.72, 0.6))
+            # kept below the hero power's well (y 0.095): the button sits on the blades
+            L.relief(mb, pts, z0=0.015 + lift, z1=0.062 + lift, ridge=0.0, inset=0.0, mat=GOLD, bevel=0.018, top_col=(0.8, 0.72, 0.6), side_col=(0.48, 0.4, 0.3))
+            L.extrude_outline(ridge, L.polygon_offset(pts, -width * 0.3), z0=0.058 + lift, z1=0.085 + lift, mat_top=GOLD, mat_side=GOLD, bevel=0.014, top_col=(1.0, 0.97, 0.9), side_col=(0.8, 0.72, 0.6))
     return [mb.to_object(sharp_angle=math.radians(35)), ridge.to_object(sharp_angle=math.radians(35))]
 
 

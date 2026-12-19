@@ -7,7 +7,7 @@ import { IconButton } from '../../ui/components/IconButton';
 import { Spinner } from '../../ui/components/Spinner';
 import { cx } from '../../ui/cx';
 import { cardArtUrl } from './shared/art';
-import { TYPE_PLURAL, type DeckSummary } from './shared/cardModel';
+import { deckDisplayName, deckStatusShort, TYPE_PLURAL, type DeckSummary } from './shared/cardModel';
 import { useShake, type Nudge } from './shared/feedback';
 import { Glyph } from './shared/glyphs';
 import { ManaCurve } from './shared/ManaCurve';
@@ -36,7 +36,11 @@ export interface DeckTileProps {
 export const DeckTile = memo(function DeckTile({ deck, summary, busy = false, locked = false, nudge, onActivate, onEdit, onRename, onDelete }: DeckTileProps) {
   const ref = useRef<HTMLElement>(null);
   useShake(ref, nudge?.seq);
-  const status = summary.playable ? 'Ready to play' : (summary.issues[0]?.message ?? 'Not playable');
+  const name = deckDisplayName(deck);
+  const status = deckStatusShort(summary);
+  // Full rule for screen readers, without a doubled period (review L10).
+  const statusLong = (summary.playable ? status : (summary.issues[0]?.message ?? status)).replace(/\.$/, '');
+  const nameHint = summary.nameProblem ? (deck.name.trim() ? 'Name too long: rename it' : 'No name: rename it') : null;
   const cover = summary.cover;
   const typeLine = (['unit', 'spell', 'secret'] as const)
     .filter((t) => summary.types[t] > 0)
@@ -45,7 +49,7 @@ export const DeckTile = memo(function DeckTile({ deck, summary, busy = false, lo
   const statusId = `deck-${deck.id}-status`;
 
   return (
-    <article ref={ref} className={cx(styles.tile, deck.isActive && styles.active, !summary.playable && styles.invalid)} aria-label={deck.name} data-deck-id={deck.id}>
+    <article ref={ref} className={cx(styles.tile, deck.isActive && styles.active, !summary.playable && styles.invalid)} aria-label={name} data-deck-id={deck.id}>
       <button type="button" className={styles.select} aria-pressed={deck.isActive} aria-describedby={statusId} disabled={locked || busy} onClick={() => onActivate(deck)}>
         <span className={styles.cover} aria-hidden="true">
           {cover ? (
@@ -57,8 +61,8 @@ export const DeckTile = memo(function DeckTile({ deck, summary, busy = false, lo
           )}
         </span>
         <span className={styles.plaque}>
-          <span className={styles.name} title={deck.name}>
-            {deck.name}
+          <span className={cx(styles.name, !deck.name.trim() && styles.nameMissing)} title={name}>
+            {name}
           </span>
         </span>
         {deck.isActive ? (
@@ -79,11 +83,16 @@ export const DeckTile = memo(function DeckTile({ deck, summary, busy = false, lo
           <span className={styles.countNum}>
             {summary.size}/{DECK_SIZE}
           </span>
-          <span className="v2-visually-hidden"> cards. {status}.</span>
+          <span className="v2-visually-hidden">
+            {' '}
+            cards. {statusLong}.{nameHint ? ` ${nameHint}.` : ''}
+          </span>
         </span>
         <ManaCurve curve={summary.curve} variant="spark" className={styles.spark} />
       </div>
-      <p className={cx(styles.meta, !summary.playable && styles.metaBad)}>{summary.playable ? typeLine || 'No cards' : status}</p>
+      <p className={cx(styles.meta, (!summary.playable || nameHint) && styles.metaBad)}>
+        {!summary.playable ? status : (nameHint ?? (typeLine || 'No cards'))}
+      </p>
 
       <div className={styles.actions}>
         <div className={styles.editSlot}>
@@ -91,8 +100,8 @@ export const DeckTile = memo(function DeckTile({ deck, summary, busy = false, lo
             {summary.playable ? 'Edit' : 'Finish'}
           </Button>
         </div>
-        <IconButton icon={<Glyph name="pencil" className={styles.glyph} />} label={`Rename ${deck.name}`} size="sm" tone="violet" onClick={() => onRename(deck)} disabled={locked || busy} />
-        <IconButton icon={<Glyph name="trash" className={styles.glyph} />} label={`Delete ${deck.name}`} size="sm" tone="violet" onClick={() => onDelete(deck)} disabled={locked || busy} />
+        <IconButton icon={<Glyph name="pencil" className={styles.glyph} />} label={`Rename ${name}`} size="sm" tone="violet" onClick={() => onRename(deck)} disabled={locked || busy} />
+        <IconButton icon={<Glyph name="trash" className={styles.glyph} />} label={`Delete ${name}`} size="sm" tone="violet" onClick={() => onDelete(deck)} disabled={locked || busy} />
       </div>
 
       {busy && (

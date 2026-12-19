@@ -23,7 +23,8 @@ export function RenameDialog(props: RenameDialogProps) {
 function RenameDialogOpen({ deck, busy = false, onCancel, onSubmit }: RenameDialogProps & { deck: Deck }) {
   const [name, setName] = useState(deck.name);
   const [error, setError] = useState<string | null>(null);
-  const [touched, setTouched] = useState(false);
+  // A legacy name that breaks the rule says so at once (review M1).
+  const [touched, setTouched] = useState(() => deckNameProblem(deck.name) !== null);
   const input = useRef<HTMLInputElement>(null);
 
   const problem = deckNameProblem(name) ? DECK_ISSUE_MESSAGES.deck_name_invalid : null;
