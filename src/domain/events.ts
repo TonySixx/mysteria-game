@@ -39,14 +39,15 @@ export interface GameEventMap {
 
   /**
    * A card leaves the hand to be played (before its effect). `extraCost` = Spell Breaker tax.
-   * `target`: the player-chosen target (TARGETING-PROPOSAL §6.3/§7.2), absent for random/fixed effects.
+   * `target` + `targetMode` (TARGETING-PROPOSAL §6.3/§7.2): where the effect will go and whether
+   * the player chose it or chance did; both absent for untargeted / fixed effects.
    */
-  cardPlayed: { side: Side; card: HandCard; handIndex: number; cost: number; extraCost: number; target?: TargetRef | null };
+  cardPlayed: { side: Side; card: HandCard; handIndex: number; cost: number; extraCost: number; target?: TargetRef | null; targetMode?: TargetMode };
   /**
    * The spell's effect starts (after secrets had their chance). `targets`: every unit/hero its
    * effects landed on, in order (filled by the server even when the engine picked them at random).
    */
-  spellCast: { side: Side; card: CardFace; targets?: EntityRef[]; target?: TargetRef | null };
+  spellCast: { side: Side; card: CardFace; targets?: EntityRef[]; target?: TargetRef | null; targetMode?: TargetMode };
   spellCountered: { side: Side; cardId: InstanceId | null; by: EntityRef | null };
   secretSet: { side: Side; secret: HandCard };
   secretTriggered: { side: Side; secret: CardFace; trigger: string; triggeredBy: EntityRef | null; targets?: EntityRef[] };
@@ -94,9 +95,9 @@ export interface GameEventMap {
   keywordGained: { unit: UnitRef; keyword: Keyword; refreshed: boolean; source: EntityRef | null };
   keywordLost: { unit: UnitRef; keyword: Keyword; source: EntityRef | null };
   /** A unit's ability fires; its effects follow as separate events. */
-  triggered: { source: UnitRef; name: string; trigger: string; targets?: EntityRef[]; target?: TargetRef | null };
+  triggered: { source: UnitRef; name: string; trigger: string; targets?: EntityRef[]; target?: TargetRef | null; targetMode?: TargetMode };
 
-  heroAbilityUsed: { side: Side; heroId: number; abilityName: string | null; cost: number; targets?: EntityRef[]; target?: TargetRef | null };
+  heroAbilityUsed: { side: Side; heroId: number; abilityName: string | null; cost: number; targets?: EntityRef[]; target?: TargetRef | null; targetMode?: TargetMode };
   heroHealthSwapped: { heroes: Array<{ side: Side; health: number; previousHealth: number }>; source: EntityRef | null };
 
   gameOver: { winner: Side | 'draw'; reason: GameOverReason; surrenderedBy: Side | null };
@@ -106,6 +107,9 @@ export interface GameEventMap {
 }
 
 export type GameEventType = keyof GameEventMap;
+
+/** How an effect's target was picked: by the player (`chosen`) or by chance (`random`). */
+export type TargetMode = 'chosen' | 'random';
 
 export type GameEventOf<T extends GameEventType> = { type: T; seq: number } & GameEventMap[T];
 

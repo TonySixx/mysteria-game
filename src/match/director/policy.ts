@@ -26,7 +26,8 @@ export const DEFAULT_POLICY: PlaybackPolicy = {
   reducedMotionRate: 1.25,
   backlog: [
     { minEvents: 0, rate: 1 },
-    { minEvents: 12, rate: 1.6 },
+    { minEvents: 8, rate: 1.25 },
+    { minEvents: 14, rate: 1.6 },
     { minEvents: 25, rate: 2.5 },
   ],
   skipBacklogEvents: 80,

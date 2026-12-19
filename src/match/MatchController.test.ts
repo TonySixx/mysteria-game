@@ -24,7 +24,7 @@ describe('MatchController', () => {
     const timers = fakeTimers();
     let clock = 0;
     const connection = new MockGameConnection(script, { setTimer: timers.setTimer, clearTimer: timers.clearTimer });
-    const controller = new MatchController({ connection, now: () => clock });
+    const controller = new MatchController({ connection, now: () => clock, fallbackTicker: false });
     connection.start();
     expect(controller.store.getState().presented.gameId).toBe(script.initial.gameId);
 
@@ -48,7 +48,7 @@ describe('MatchController', () => {
   it('sends intents from input and bounces them back when rejected', () => {
     const script = SCRIPTS[0];
     const connection = new MockGameConnection(script, { setTimer: () => 0, clearTimer: () => undefined });
-    const controller = new MatchController({ connection, now: () => 0 });
+    const controller = new MatchController({ connection, now: () => 0, fallbackTicker: false });
     connection.start();
     connection.step(); // first push: our turn starts
     controller.director.skipAll('test');

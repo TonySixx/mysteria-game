@@ -20,7 +20,7 @@ const fixedRule: BeatRule = {
     duration: 1,
     hold: 1,
     commitAt: 0.5,
-    cues: [{ at: 0.25, cue: { name: 'sfx.play', params: { id: `seq${events[0].seq}` } } }],
+    cues: [{ at: 0.25, cue: { name: 'board.resync', params: { reason: `seq${events[0].seq}` } } }],
   }),
 };
 
@@ -72,7 +72,7 @@ describe('Director', () => {
     const events = [heroDamage(1, 29), heroDamage(2, 28)];
     director.ingest(events, applyEvents(createSnapshot(), events));
     run(0.3);
-    expect(cues.map((c) => c.cue.name)).toEqual(['sfx.play']);
+    expect(cues.map((c) => c.cue.name)).toEqual(['board.resync']);
     run(0.9); // 1.2 s: second beat started at 1.0, its cue at 1.25 not yet
     expect(cues).toHaveLength(1);
     run(0.1);
@@ -131,8 +131,13 @@ describe('Director', () => {
     expect(director.presented.players.opponent.hero.health).toBe(25);
   });
 
-  it('ignores duplicate events and resets on a sequence gap', () => {
-    const { director, desyncs, run } = setup();
+  it('ignores duplicate events, asks for missing ones and plays on when they arrive (B2)', () => {
+    const gaps: number[] = [];
+    const cues: Cue[] = [];
+    const director = new Director({ rules: [fixedRule], initial: createSnapshot(), onGap: (seq) => gaps.push(seq), onCue: (c) => cues.push(c) });
+    const run = (seconds: number) => {
+      for (let t = 0; t < seconds - 1e-9; t += 1 / 60) director.tick(1 / 60);
+    };
     const first = [heroDamage(1, 29)];
     const s1 = applyEvents(createSnapshot(), first);
     director.ingest(first, s1);
@@ -142,8 +147,28 @@ describe('Director', () => {
 
     const s3 = applyEvents(s1, [heroDamage(2, 28), heroDamage(3, 27)]);
     director.ingest([heroDamage(3, 27)], s3); // seq 2 missing
+    expect(gaps).toEqual([1]);
+    expect(director.status.waitingForEvents).toBe(true);
+    expect(director.status.inputLocked).toBe(true);
+    // The resync answer brings 2 and 3 again (overlap is fine).
+    director.ingest([heroDamage(2, 28), heroDamage(3, 27)], s3);
+    expect(director.status.waitingForEvents).toBe(false);
+    run(2.5);
+    expect(director.presented).toBe(s3);
+    expect(cues.filter((c) => c.name === 'board.resync' && c.params.reason.startsWith('seq'))).toHaveLength(3);
+  });
+
+  it('snaps to the newest state when missing events never come', () => {
+    const { director, desyncs, setNow } = setup();
+    const s3 = applyEvents(createSnapshot(), [heroDamage(1, 29), heroDamage(2, 28), heroDamage(3, 27)]);
+    setNow(0);
+    director.ingest([heroDamage(3, 27)], s3);
+    expect(director.presented.players.opponent.hero.health).toBe(30);
+    setNow(5000);
+    director.tick(0.016);
     expect(desyncs[0]?.reason).toBe('gap');
     expect(director.presented).toBe(s3);
+    expect(director.status.busy).toBe(false);
   });
 
   it('catches up after the tab was hidden for a while', () => {

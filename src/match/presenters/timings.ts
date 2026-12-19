@@ -74,6 +74,12 @@ export const TIMINGS = {
     hand: 0.22,
     change: 0.08,
     mana: 0.05,
+    /** Reactions inside a chain: next commit after the previous one. */
+    nested: 0.1,
+    /** Outer effects resume this long after a reaction's last commit. */
+    resume: 0.12,
+    /** Outer hits later than `start + coverWindow` get their own impact effect. */
+    coverWindow: 0.2,
     /** Visual tail after the last commit of a segment. */
     tail: 0.55,
     /** The next beat may start this long after the last commit. */
@@ -83,7 +89,16 @@ export const TIMINGS = {
     /** Lead-in for causes with nothing to hit on the board (draws, summons, mana). */
     noTargetLead: 0.38,
   },
-  trigger: { pulse: 0.26, castAt: 0.16 },
+  trigger: {
+    pulse: 0.26,
+    castAt: 0.16,
+    /** Reaction inside a chain: pulse this long after the event it reacts to. */
+    nestedGap: 0.1,
+    /** Reaction hitting another entity: at least this long from pulse to impact. */
+    zapMin: 0.22,
+    /** Reaction on itself / hand / mana: commit this long after the pulse. */
+    selfDelay: 0.16,
+  },
   heroPower: { castAt: 0.14 },
   secret: {
     set: { commitAt: 0.38, duration: 0.6, hold: 0.36 },
@@ -92,10 +107,11 @@ export const TIMINGS = {
   draw: { flight: 0.5, duration: 0.62, hold: 0.26, stagger: 0.18 },
   burn: { duration: 1.25, hold: 0.8 },
   fatigue: { impactAt: 0.62, duration: 1.15, hold: 0.85 },
+  ready: { stagger: 0.06 },
   hand: { duration: 0.65, hold: 0.36 },
-  redraw: { base: 1.0, perCard: 0.12 },
-  control: { duration: 1.0, leadIn: 0.45 },
-  transform: { duration: 0.85, leadIn: 0.3 },
+  redraw: { base: 1.0, perCard: 0.12, commitAt: 0.45 },
+  control: { duration: 1.0, leadIn: 0.45, landAt: 0.75 },
+  transform: { duration: 0.85, leadIn: 0.3, igniteAt: 0.35 },
   bounce: { duration: 0.85, leadIn: 0.3 },
   standaloneEffect: { start: 0.12 },
   swap: { swapAt: 0.75, duration: 1.4 },

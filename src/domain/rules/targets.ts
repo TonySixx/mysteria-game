@@ -27,7 +27,10 @@ export function isMyTurn(s: GameSnapshot): boolean {
 
 export function canUnitAttack(unit: UnitState, s: GameSnapshot, side: Side = 'self'): boolean {
   if (side !== s.activeSide || s.result) return false;
-  if (unit.frozen || unit.sleeping || unit.flags.cannotAttack || unit.attack <= 0) return false;
+  // Server-computed readiness wins (snapshot only). Applied to the authoritative snapshot; a
+  // unit that attacked since (presented events) is caught by attacksMade below.
+  if (unit.attackReady === false) return false;
+  if (unit.attackReady !== true && (unit.frozen || unit.sleeping || unit.flags.cannotAttack || unit.attack <= 0)) return false;
   const allowed = unit.flags.attackTwice ? 2 : 1;
   return unit.attacksMade < allowed;
 }

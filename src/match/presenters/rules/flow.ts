@@ -1,9 +1,9 @@
-import { heroRef } from '../../../domain/entities';
+import { heroRef, unitRef } from '../../../domain/entities';
 import type { GameEvent, GameEventOf } from '../../../domain/events';
 import { otherSide, type Side } from '../../../domain/types';
 import { cue } from '../../cues';
 import type { BeatRule, BeatSpec, TimedCue } from '../../director/planner';
-import { at, fx, sfx } from '../compose';
+import { at, fx } from '../compose';
 import { TIMINGS } from '../timings';
 
 /** Game intro: heroes arrive, the first player's hero speaks first, then the other. */
@@ -60,26 +60,27 @@ export const turnRule: BeatRule = {
       return {
         kind: 'turnEnd',
         ...TIMINGS.turnEnd,
-        cues: [at(0, cue('turn.end', { side })), sfx(0, 'turn.end')],
+        cues: [at(0, cue('turn.end', { side }))],
         claimsOwnAction: side === 'self' && ctx.expect?.kind === 'endTurn',
       };
     }
     const t = started.side === 'self' ? TIMINGS.turn.self : TIMINGS.turn.opponent;
     const startAt = ended ? 0.05 : 0;
     let thawIndex = 0;
-    let end = t.duration;
+    let end: number = t.duration;
     for (const e of events) {
       switch (e.type) {
         case 'turnEnded':
           commitAt.push(0);
-          cues.push(at(0, cue('turn.end', { side: e.side })), sfx(0, 'turn.end'));
+          cues.push(at(0, cue('turn.end', { side: e.side })));
           break;
         case 'turnStarted':
           commitAt.push(startAt);
-          cues.push(
-            at(startAt, cue('turn.start', { side: e.side, turn: e.turn, bannerFor: t.banner })),
-            sfx(startAt, e.side === 'self' ? 'turn.start.self' : 'turn.start.opponent'),
-          );
+          cues.push(at(startAt, cue('turn.start', { side: e.side, turn: e.turn, bannerFor: t.banner })));
+          // Ley lines carry the new turn's energy from the hero to each of its units.
+          ctx.presented.players[e.side].board.forEach((u, i) => {
+            cues.push(at(startAt + TIMINGS.turn.manaAt + i * TIMINGS.ready.stagger, cue('ley.pulse', { from: heroRef(e.side), to: unitRef(e.side, u.instanceId), reason: 'ready' })));
+          });
           break;
         case 'manaChanged':
           commitAt.push(TIMINGS.turn.manaAt);
@@ -89,10 +90,7 @@ export const turnRule: BeatRule = {
           const time = TIMINGS.turn.thawAt + TIMINGS.turn.thawGap * thawIndex;
           thawIndex += 1;
           commitAt.push(time);
-          cues.push(
-            at(time, cue('unit.keyword', { unit: e.unit, keyword: e.keyword, gained: false, refreshed: false })),
-            fx(time, 'keyword.thaw', null, [e.unit], 'frost'),
-          );
+          cues.push(fx(Math.max(0, time - 0.05), 'keyword.thaw', null, [e.unit], 'frost'), at(time, cue('unit.keyword', { unit: e.unit, keyword: e.keyword, gained: false, refreshed: false })));
           end = Math.max(end, time + 0.5);
           break;
         }
@@ -101,7 +99,6 @@ export const turnRule: BeatRule = {
           break;
       }
     }
-    if (thawIndex > 0) cues.push(sfx(TIMINGS.turn.thawAt, 'unit.thaw'));
     return {
       kind: 'turnStart',
       duration: end,
@@ -129,13 +126,9 @@ export const gameOverRule: BeatRule = {
       cues.push(at(0, cue('hero.defeat', { side, reason: e.reason, duration: t.defeatFor })));
       if (e.reason === 'heroDefeated') cues.push(fx(0, 'hero.defeat', null, [heroRef(side)]));
     }
-    cues.push(sfx(0.15, 'hero.defeat'));
     if (losers.length === 1) cues.push(at(0, cue('camera.focus', { on: heroRef(losers[0]), strength: 'subtle', duration: t.revealAt })));
     const finalBlow = e.reason === 'heroDefeated' ? ctx.finalBlow : null;
-    cues.push(
-      at(0, cue('game.over', { result: { winner: e.winner, reason: e.reason, surrenderedBy: e.surrenderedBy }, finalBlow, revealAt: t.revealAt })),
-      sfx(t.revealAt, e.winner === 'draw' ? 'game.draw' : e.winner === 'self' ? 'game.victory' : 'game.defeat'),
-    );
+    cues.push(at(0, cue('game.over', { result: { winner: e.winner, reason: e.reason, surrenderedBy: e.surrenderedBy }, finalBlow, revealAt: t.revealAt })));
     return { kind: 'gameOver', duration: t.duration, hold: t.hold, commitAt: t.revealAt, cues, accents: ['gameOver'] };
   },
 };

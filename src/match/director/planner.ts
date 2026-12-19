@@ -1,5 +1,5 @@
 import type { CardFace } from '../../domain/cards';
-import type { EntityRef } from '../../domain/entities';
+import type { EntityRef, TargetRef } from '../../domain/entities';
 import type { GameEvent } from '../../domain/events';
 import type { GameSnapshot } from '../../domain/snapshot';
 import type { Element, InstanceId } from '../../domain/types';
@@ -30,7 +30,7 @@ export interface CauseInfo {
   /** Every entity the cause will touch (from the cause event, PROTOCOL §5.7). */
   targets: EntityRef[];
   /** Attack only: the wind-up is being held (interrupted by a secret) and the strike has not played. */
-  attackPending?: { target: EntityRef | null };
+  attackPending?: { target: TargetRef | null };
 }
 
 /** What the local player just sent and is waiting for (lets the confirming beat skip the reveal). */

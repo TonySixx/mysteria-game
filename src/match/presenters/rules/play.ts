@@ -1,11 +1,12 @@
 import { isHiddenCard, type HandCard } from '../../../domain/cards';
-import { cardRef, heroRef, unitRef, type EntityRef } from '../../../domain/entities';
-import type { GameEvent, GameEventOf } from '../../../domain/events';
+import { cardRef, heroRef, unitRef } from '../../../domain/entities';
+import type { GameEventOf } from '../../../domain/events';
 import type { Rarity } from '../../../domain/types';
 import { cardEffects } from '../../../vfx/catalog/cardEffects';
+import type { EffectId } from '../../../vfx/types';
 import { cue, type SummonTier } from '../../cues';
 import type { BeatRule, BeatSpec, PlanContext, TimedCue } from '../../director/planner';
-import { at, elementOfCard, fx, sfx } from '../compose';
+import { at, elementOfCard, fx } from '../compose';
 import { TIMINGS } from '../timings';
 
 export function summonTier(rarity: Rarity | null, reason: string): SummonTier {
@@ -22,7 +23,7 @@ export function summonTier(rarity: Rarity | null, reason: string): SummonTier {
   }
 }
 
-const SUMMON_FX: Record<SummonTier, string> = {
+export const SUMMON_FX: Record<SummonTier, EffectId> = {
   token: 'unit.summon.token',
   common: 'unit.summon',
   rare: 'unit.summon.rare',
@@ -30,32 +31,25 @@ const SUMMON_FX: Record<SummonTier, string> = {
   legendary: 'unit.summon.legendary',
 };
 
-const SUMMON_SFX = {
-  token: 'unit.summon.token',
-  common: 'unit.summon.common',
-  rare: 'unit.summon.rare',
-  epic: 'unit.summon.epic',
-  legendary: 'unit.summon.legendary',
-} as const;
-
 function playedAs(card: HandCard): 'unit' | 'spell' | 'secret' {
   return card.type === 'unit' ? 'unit' : card.type === 'secret' ? 'secret' : 'spell';
 }
 
-/** True when this cardPlayed is the local player's own pending action (card already dropped). */
-function isPendingOwnPlay(e: GameEventOf<'cardPlayed'>, ctx: PlanContext): boolean {
+/** True when this cardPlayed confirms the local player's own pending play (card already dropped). */
+export function isPendingOwnPlay(e: GameEventOf<'cardPlayed'>, ctx: PlanContext): boolean {
   return e.side === 'self' && ctx.expect?.kind === 'playCard' && ctx.expect.cardId === e.card.instanceId;
 }
 
 /**
- * A card is played: [cardPlayed] [+ its mana payment] [+ the unit landing | the secret being set].
+ * A card is played: cardPlayed [+ its mana payment] [+ the unit landing | the secret being set].
  *
- * - Own card the player just dropped: no reveal, the card continues from where it was released.
+ * - Own card the player just dropped: no reveal, it continues from where it was released.
  * - Own card played otherwise (keyboard, reconnect): a short flight.
- * - Opponent card: it flies to the reveal spot and stays readable; legendaries a bit longer;
- *   a player-chosen target gets an arrow before the effect (TARGETING-PROPOSAL §6.3).
- * - A unit then lands (`unit.summon` at its commit, slam `slamAt` later). Rarity adds layers;
- *   a legendary gets god-rays, a camera push and a short slow motion.
+ * - Opponent card: it flies to the reveal spot and stays readable (legendaries longer); a
+ *   targeted spell shows an arrow to its target before it resolves (TARGETING-PROPOSAL §6.3).
+ * - A unit then lands: `unit.summon` at its commit, slam `slamAt` later, rune circle ignites,
+ *   ley line pulses from the hero. Rarity adds layers; a legendary gets god-rays, a camera push
+ *   and a short slow motion.
  *
  * Spells end here; their `spellCast` (after secrets had their chance) is the next beat.
  */
@@ -81,7 +75,6 @@ export const playCardRule: BeatRule = {
     const legendary = face?.rarity === 'legendary';
     const element = elementOfCard(face?.name ?? null);
 
-    // How long the card is in the air / on show before it resolves.
     let revealFor: number;
     if (pending) revealFor = 0;
     else if (own) revealFor = TIMINGS.play.own.duration * 0.6;
@@ -91,7 +84,8 @@ export const playCardRule: BeatRule = {
     const cues: TimedCue[] = [];
     const commitAt: number[] = [];
     const accents: string[] = [];
-    const position = (events.find((e): e is GameEventOf<'unitSummoned'> => e.type === 'unitSummoned')?.position ?? null) as number | null;
+    const summoned = events.find((e): e is GameEventOf<'unitSummoned'> => e.type === 'unitSummoned');
+    const target = played.target ?? null;
 
     cues.push(
       at(
@@ -103,20 +97,19 @@ export const playCardRule: BeatRule = {
           as,
           fromPending: pending,
           revealFor,
-          position,
-          target: played.target ?? null,
+          position: summoned?.position ?? null,
+          target,
         }),
       ),
-      sfx(0, as === 'unit' ? 'card.play.unit' : as === 'secret' ? 'card.play.secret' : 'card.play.spell'),
     );
-    if (!own && !pending) cues.push(sfx(0.05, 'card.reveal'));
 
-    // Opponent's chosen target: arrow from the revealed card before anything resolves.
+    // The opponent's spell target: arrow from the revealed card before anything resolves. (Own
+    // targets were just aimed by the player; random targets show when the effect launches.)
     let aimEnd = 0;
-    const target = played.target ?? null;
     if (target && !own && as === 'spell' && played.card.instanceId !== null) {
       const aimAt = Math.max(TIMINGS.play.aim.at, revealFor - TIMINGS.play.aim.duration * 0.5);
-      cues.push(at(aimAt, cue('aim.show', { from: cardRef(played.side, played.card.instanceId), to: target, duration: TIMINGS.play.aim.duration, style: 'chosen', element })));
+      const style = played.targetMode === 'random' ? 'random' : 'chosen';
+      cues.push(at(aimAt, cue('aim.show', { from: cardRef(played.side, played.card.instanceId), to: target, duration: TIMINGS.play.aim.duration, style, element })));
       aimEnd = aimAt + TIMINGS.play.aim.duration;
     }
 
@@ -145,6 +138,7 @@ export const playCardRule: BeatRule = {
               landAt,
               cue('unit.summon', {
                 unit,
+                card: e.unit,
                 position: e.position,
                 legendary: tier === 'legendary',
                 tier,
@@ -157,7 +151,8 @@ export const playCardRule: BeatRule = {
               }),
             ),
             fx(landAt, SUMMON_FX[tier], null, [unit], element),
-            sfx(landAt + slamAt, SUMMON_SFX[tier], unit),
+            at(landAt, cue('ley.pulse', { from: heroRef(e.side), to: unit, reason: 'summon' })),
+            at(landAt + slamAt, cue('rune.ignite', { unit, tier })),
             at(landAt + slamAt, cue('camera.shake', { level: tier === 'legendary' ? 'medium' : 'light' })),
           );
           const special = cardEffects(e.unit.name)?.summon;
@@ -179,10 +174,7 @@ export const playCardRule: BeatRule = {
           const s = TIMINGS.secret.set;
           const time = Math.max(s.commitAt, flightEnd * 0.8);
           commitAt.push(time);
-          cues.push(
-            at(time, cue('secret.set', { side: e.side, secretId: e.secret.instanceId, card: isHiddenCard(e.secret) ? null : e.secret })),
-            sfx(time, 'secret.set'),
-          );
+          cues.push(at(time, cue('secret.set', { side: e.side, secretId: e.secret.instanceId, card: isHiddenCard(e.secret) ? null : e.secret })));
           duration = Math.max(duration, time + (s.duration - s.commitAt));
           hold = Math.max(hold, time + (s.hold - s.commitAt));
           kind = 'play.secret';
@@ -193,27 +185,14 @@ export const playCardRule: BeatRule = {
       }
     }
 
-    return {
-      kind,
-      duration: Math.max(duration, hold),
-      hold,
-      commitAt,
-      cues,
-      claimsOwnAction: pending,
-      accents,
-    };
+    return { kind, duration: Math.max(duration, hold), hold, commitAt, cues, claimsOwnAction: pending, accents };
   },
 };
-
-/** Who is "casting" when a card resolves: the card itself (its anchor), else the hero. */
-export function casterOf(card: { instanceId: string | null }, side: 'self' | 'opponent'): EntityRef {
-  return card.instanceId !== null ? cardRef(side, card.instanceId) : heroRef(side);
-}
 
 /** A secret set without its cardPlayed in front (defensive; normally part of `playCard`). */
 export const secretSetRule: BeatRule = {
   id: 'secretSet',
-  match: (queue: readonly GameEvent[]) => (queue[0].type === 'secretSet' ? 1 : 0),
+  match: (queue) => (queue[0].type === 'secretSet' ? 1 : 0),
   build(events) {
     const e = events[0] as GameEventOf<'secretSet'>;
     const s = TIMINGS.secret.set;
@@ -222,7 +201,7 @@ export const secretSetRule: BeatRule = {
       duration: s.duration,
       hold: s.hold,
       commitAt: 0,
-      cues: [at(0, cue('secret.set', { side: e.side, secretId: e.secret.instanceId, card: isHiddenCard(e.secret) ? null : e.secret })), sfx(0, 'secret.set')],
+      cues: [at(0, cue('secret.set', { side: e.side, secretId: e.secret.instanceId, card: isHiddenCard(e.secret) ? null : e.secret }))],
     };
   },
 };

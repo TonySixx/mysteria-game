@@ -1,8 +1,9 @@
 import { Emitter, type Unsubscribe } from '../core/emitter';
-import type { CardFace, HandCard } from '../domain/cards';
+import type { CardFace, HandCard, UnitCard } from '../domain/cards';
 import type { EntityRef, HeroRef, TargetRef, UnitRef } from '../domain/entities';
 import type { GameResult } from '../domain/snapshot';
 import type { EmoteId } from '../domain/intents';
+import type { MatchRewards } from '../net/GameConnection';
 import type { Element, GameOverReason, InstanceId, Keyword, Rarity, Side } from '../domain/types';
 import type { EffectId } from '../vfx/types';
 
@@ -48,6 +49,8 @@ export interface CueMap {
    * result screen after `revealAt` (the hero-defeat animation plays first).
    */
   'game.over': { result: GameResult; finalBlow: FinalBlow | null; revealAt: number };
+  /** Gold and challenge progress arrived after the game (`rewardEarned`): play the rewards on the result screen. */
+  'game.rewards': { rewards: MatchRewards };
   /** A hero is defeated: medallion cracks and shatters (heroDefeated), dims (surrender, disconnect). */
   'hero.defeat': { side: Side; reason: GameOverReason; duration: number };
 
@@ -59,8 +62,8 @@ export interface CueMap {
   'card.draw': { side: Side; cardId: InstanceId | null; card: HandCard; handIndex: number; fromDeck: boolean; flight: number };
   /** Drawn with a full hand: the card flies out, shows its face for ~0.5 s, burns to ash. */
   'card.burn': { side: Side; card: HandCard; duration: number };
-  /** Empty deck: dust puff from the deck, a skull rises; the fatigue `damage` follows at `impactAt`. */
-  'card.fatigue': { side: Side; amount: number; impactAt: number };
+  /** Empty deck: dust puff from the deck, a skull rises; the fatigue `damage` lands at `impactAt`. */
+  'hero.fatigue': { side: Side; amount: number; impactAt: number };
   /**
    * A card leaves the hand to be played. Own card that the player released (`fromPending`):
    * continue from where it was dropped. Otherwise it flies from `handIndex` to the reveal spot
@@ -93,8 +96,8 @@ export interface CueMap {
   'card.shuffleIntoDeck': { side: Side; count: number; cards: HandCard[]; source: EntityRef | null };
   /** Hand of Fate: `returned` fly into the deck, it shuffles, `drawn` come back one by one. */
   'hand.redraw': { side: Side; returned: Array<InstanceId | null>; kept: InstanceId[]; drawn: HandCard[]; duration: number };
-  /** Counterspell: the cast card shatters with a counter rune. */
-  'card.countered': { side: Side; cardId: InstanceId | null; by: EntityRef | null };
+  /** Counterspell: the cast card shatters with a counter rune. `by` = the secret that countered it. */
+  'spell.countered': { side: Side; cardId: InstanceId | null; by: EntityRef | null };
 
   // ── units ──────────────────────────────────────────────────────────────────────────────────
   /**
@@ -105,6 +108,8 @@ export interface CueMap {
    */
   'unit.summon': {
     unit: UnitRef;
+    /** The unit's card (name, rarity, cost, stats) — audio picks the landing weight from it. */
+    card: UnitCard;
     position: number;
     legendary: boolean;
     tier: SummonTier;
@@ -159,6 +164,14 @@ export interface CueMap {
   /** An ability fires (battlecry, deathrattle, end of turn…): rune pulse on the unit (or its ghost). */
   'unit.trigger': { unit: UnitRef; trigger: string; name: string };
 
+  // ── rune circles and ley lines (A9: per-token circles that re-flow with the row) ───────────
+  /** The rune circle under a unit lights up (with `unit.summon`, at the slam). */
+  'rune.ignite': { unit: UnitRef; tier: SummonTier };
+  /** The rune circle under a unit collapses (with `unit.die` / `unit.remove` / `unit.toHand`). */
+  'rune.collapse': { unit: UnitRef; reason: 'death' | 'removed' | 'bounce' | 'transform' | 'control' };
+  /** Energy runs along the ley line from a hero to one of its units (summon, readying at turn start, hero-power buff). */
+  'ley.pulse': { from: HeroRef; to: UnitRef; reason: 'summon' | 'ready' | 'heroPower' | 'control' };
+
   // ── any character (unit or hero) ───────────────────────────────────────────────────────────
   /** Something got hit: white flash + recoil away from `source`; `lethal` adds the crack start. */
   'entity.hit': { target: UnitRef | HeroRef; amount: number; health: number; lethal: boolean; heavy: boolean; source: EntityRef | null; element: Element | null };
@@ -166,9 +179,10 @@ export interface CueMap {
   'entity.heal': { target: UnitRef | HeroRef; amount: number; health: number; source: EntityRef | null };
   /**
    * Floating combat text (Lilita One). `kind` picks colour and motion: damage red, heal green,
-   * buff gold, debuff violet, mana cyan, miss white "MISS", fatigue red with skull.
+   * buff gold, mana cyan. `variant` refines it: `fatigue` (red with a skull), `miss` (white
+   * "MISS", value 0), `debuff` (violet). Consumers that do not know a variant use `kind`.
    */
-  'number.float': { target: EntityRef; value: number; kind: 'damage' | 'heal' | 'buff' | 'debuff' | 'mana' | 'miss' | 'fatigue'; element?: Element | null };
+  'number.float': { target: EntityRef; value: number; kind: 'damage' | 'heal' | 'buff' | 'mana'; variant?: 'fatigue' | 'miss' | 'debuff'; element?: Element | null };
 
   // ── heroes ─────────────────────────────────────────────────────────────────────────────────
   /** Hero power used: the power button flips/glows, the hero gestures. Its effect cues follow. */
@@ -255,62 +269,12 @@ export interface FinalBlow {
 }
 
 /**
- * Sound ids the director emits with `sfx.play` — the contract with WP-AUDIO (`audio/packs/*`
- * register `SoundDef`s with these ids). VFX descriptors may name more sounds of their own.
+ * One-off sounds the director asks for with `sfx.play` — only for moments that no semantic cue
+ * names. Everything else (draws, plays, summons, hits, deaths, keywords, secrets, turn changes,
+ * game over…) WP-AUDIO maps from the semantic cues itself (`audio/` cue → sound table).
  */
 export const SOUNDS = {
-  'card.draw': 'A card slides off the deck into a hand.',
-  'card.burn': 'A drawn card catches fire (hand full).',
-  'card.play.unit': 'A unit card leaves the hand.',
-  'card.play.spell': 'A spell card leaves the hand.',
-  'card.play.secret': 'A secret is played face down.',
-  'card.reveal': "Whoosh of the opponent's card flying to the reveal spot.",
-  'card.discard': 'A card is destroyed in the hand.',
-  'card.toHand': 'A card materialises in a hand.',
-  'card.shuffle': 'Cards go into a deck and it shuffles.',
-  'card.steal': 'Mind Theft: a card is pulled across.',
-  'card.transform': 'A card morphs in the hand.',
-  'card.countered': 'A spell is countered.',
-  'deck.fatigue': 'Empty deck: hollow thud.',
-  'unit.summon.common': 'Token slam, plain.',
-  'unit.summon.rare': 'Token slam with a sapphire sparkle.',
-  'unit.summon.epic': 'Token slam with an amethyst rune ring.',
-  'unit.summon.legendary': 'Legendary arrival: choir hit, god-rays.',
-  'unit.summon.token': 'A unit conjured by an effect.',
-  'unit.attack.windup': 'Attacker tilts back.',
-  'unit.attack.impact': 'Melee contact.',
-  'unit.attack.impact.heavy': 'Heavy melee contact (≥ 5 damage).',
-  'unit.attack.miss': 'Swing that whiffs.',
-  'unit.death': 'A token cracks and shatters.',
-  'unit.shieldPop': 'Divine Shield shatters.',
-  'unit.shield.gain': 'Divine Shield forms.',
-  'unit.freeze': 'Ice encases a unit.',
-  'unit.thaw': 'Ice melts.',
-  'unit.taunt.gain': 'Stone shield-wall rises.',
-  'unit.taunt.lose': 'Shield-wall crumbles.',
-  'unit.buff': 'Stats go up.',
-  'unit.debuff': 'Stats go down.',
-  'unit.trigger': 'An ability fires (rune pulse).',
-  'unit.transform': 'Polymorph poof.',
-  'unit.bounce': 'A unit returns to the hand.',
-  'unit.control': 'Mind control chain pull.',
-  'unit.banish': 'A unit fades away without dying.',
-  'hero.damage': 'A hero takes damage.',
-  'hero.ability': 'Hero power activates.',
-  'hero.swap': 'Soul Exchange swap.',
-  'hero.defeat': 'A hero medallion shatters.',
-  heal: 'Healing chime.',
-  'secret.set': 'Secret placed.',
-  'secret.reveal': 'Secret springs (stinger).',
-  'mana.gain': 'Crystals fill.',
-  'mana.overload': 'Crystals lock.',
-  'turn.start.self': 'Your turn (PARITY 32).',
-  'turn.start.opponent': "Opponent's turn.",
-  'turn.end': 'Turn passes.',
-  'game.victory': 'Victory sting.',
-  'game.defeat': 'Defeat sting.',
-  'game.draw': 'Draw sting.',
-  emote: 'Emote bubble pops (the voice line itself is per hero, WP-AUDIO).',
+  'stinger.lethal': 'The lethal blow lands (under the slow motion).',
 } as const satisfies Record<string, string>;
 
 export type SoundId = keyof typeof SOUNDS;
