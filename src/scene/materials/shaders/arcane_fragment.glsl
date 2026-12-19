@@ -29,7 +29,16 @@ vec3 aFill = mix( uFillGround, uFillSky, aNw.y * 0.5 + 0.5 ) * uFill;
 vec3 outgoingLight = aAlbedo * ( aTint * uKeyColor + aFill );
 
 #ifdef ARCANE_METAL
-	// Painted "matcap" streak: a fixed upper-left highlight on every rounded form, hard edged,
+	// Antique gold: soft key bands, so a bevel reads as a gradient (light where it turns to the
+	// key, dark bronze where it turns away) instead of one flat mid band; bevels facing down drop
+	// further into bronze. Fill kept low so the gold stays saturated.
+	float aMs = 0.16;
+	float aM1 = smoothstep( uBandEdges.x - aMs, uBandEdges.x + aMs, aNdl );
+	float aM2 = smoothstep( uBandEdges.y - aMs, uBandEdges.y + aMs, aNdl );
+	vec3 aMTint = mix( mix( uTintShadow, vec3( 1.0 ), aM1 ), uTintLit, aM2 );
+	aMTint *= mix( 0.62, 1.0, smoothstep( -0.4, 0.1, aNw.y ) );
+	outgoingLight = aAlbedo * ( aMTint * uKeyColor + aFill * 0.5 );
+	// Painted "matcap" streak: a thin bright line where a rounded form turns to the upper left,
 	// plus a small glint from the key light. No environment reflection (style bible §1.2).
 	float aMc = dot( aN, normalize( vec3( -0.42, 0.62, 0.66 ) ) );
 	float aMcAA = max( fwidth( aMc ) * 0.75, 0.0015 );
@@ -40,27 +49,56 @@ vec3 outgoingLight = aAlbedo * ( aTint * uKeyColor + aFill );
 #endif
 
 #ifdef ARCANE_GEM
-	// Faceted gem: flat two-tone ramp + faint core toward the viewer + own-colour fresnel edge +
-	// hard white specular dot. Not a bloom source unless `intensity` is raised.
+	// Cut gem (flat-shaded: one shade per facet). A continuous value per facet replaces the toon
+	// bands, so neighbouring facets differ like a cut stone. Lit from the screen's upper left (the
+	// painted convention; the same on a token lying on the table and a card held upright), facets
+	// toward the viewer lighter, walls and facets turned away deep. Low fill: saturated body.
+	// Not a bloom source unless `intensity` is raised.
+	vec3 aGL = normalize( vec3( -0.45, 0.55, 0.7 ) );
+	float aGv = clamp( 0.7 * dot( aN, aGL ) + 0.3 * aFacing, 0.0, 1.0 );
+	vec3 aGTint = aGv < 0.52 ? mix( uTintShadow, vec3( 1.0 ), aGv / 0.52 ) : mix( vec3( 1.0 ), uTintLit, ( aGv - 0.52 ) / 0.48 );
+	outgoingLight = aAlbedo * ( aGTint * uKeyColor + aFill * 0.3 );
 	outgoingLight += aCore * uGlow * pow( aFacing, 2.0 );
-	float aGemAA = max( fwidth( aFres ), 0.002 );
-	outgoingLight += aEdgeCol * smoothstep( 0.5 - aGemAA, 0.5 + aGemAA, aFres ) * 0.3;
-	// Hard white specular dot on the facet that faces the key (painted-gem look).
-	vec3 aGH = normalize( aL + aV );
-	float aDot = pow( max( dot( aN, aGH ), 0.0 ), 28.0 );
-	outgoingLight += vec3( 0.95 ) * smoothstep( 0.62, 0.68, aDot );
+	// Glint: the crown facet turned straight to the painted light goes near white. Not view
+	// dependent (a mirror test would light the whole table on tokens near the screen edge), so the
+	// same facet sparkles on every gem and nothing flickers as pieces move.
+	outgoingLight = mix( outgoingLight, vec3( 1.0 ), smoothstep( 0.95, 0.985, dot( aN, aGL ) ) * 0.7 );
 #endif
 
 #ifdef ARCANE_CRYSTAL
-	// Fake refraction: a gradient sampled along the refracted view ray, so every facet shows a
-	// different slice of the "inside"; pale fresnel rim; emissive core that blooms.
+	// As the reference's spires: flat facets, each with its own shade from the painted upper-left
+	// light (deep teal → bright cyan, a near-white glint on the facets that face it), a slow
+	// fake-refraction streak inside, a pale fresnel rim, and an emissive core that blooms only
+	// where the crystal faces the camera (the halo stays tight instead of fogging the corner).
 	vec3 aR = refract( -aV, aN, 0.72 );
 	float aInner = 0.5 + 0.5 * sin( aR.x * 7.0 + aR.y * 5.0 + vArcaneWorldPos.y * 2.5 + uTime * 0.35 * uSpeed );
-	vec3 aBody = mix( aCore * 0.32, aAlbedo, aInner );
-	aBody *= mix( 0.7, 1.12, 0.5 * ( aS1 + aS2 ) );
+	vec3 aXL = normalize( vec3( -0.45, 0.55, 0.7 ) );
+	float aXd = dot( aN, aXL );
+	float aXv = clamp( 0.7 * aXd + 0.3 * aFacing, 0.0, 1.0 );
+	// Shadow facets go deeper and more saturated (albedo × albedo), lit facets stay the hue.
+	vec3 aBody = mix( aAlbedo * ( 0.11 + 0.5 * aAlbedo ), aAlbedo * 0.98, aXv ) * mix( 0.85, 1.1, aInner );
+	aBody = mix( aBody, vec3( 1.0 ), smoothstep( 0.86, 0.97, aXd ) * 0.55 );
+	float aCrystalGlow = 0.55 * ( 0.25 + 0.75 * aInner ) * pow( aFacing, 2.5 );
+	float aCrystalEdge = 0.5;
+	#ifdef ARCANE_CRYSTAL_CUT
+		// Hexagonal face cut lying in object XZ (end-turn__crystal: pointy along X, apothem 0.433),
+		// as the reference: a deep teal middle (the label sits on it) with faint inner streaks,
+		// inside a bright bevel band along the outline that carries the glow; facets keep their own
+		// shade from the painted upper-left light (as on gems).
+		vec3 aCL = normalize( vec3( -0.45, 0.55, 0.7 ) );
+		float aCv = clamp( 0.6 * dot( aN, aCL ) + 0.4 * aFacing, 0.0, 1.0 );
+		vec2 aHq = abs( vArcaneObj.xz );
+		float aHex = max( aHq.y, aHq.x * 0.866 + aHq.y * 0.5 ) / 0.433;
+		float aBand = smoothstep( 0.7, 0.84, aHex );
+		vec3 aDeep = aAlbedo * mix( 0.24, 0.38, aInner ) * mix( 0.9, 1.1, aCv );
+		vec3 aBevel = aAlbedo * mix( 0.7, 1.05, aCv );
+		aBody = mix( aDeep, aBevel, aBand );
+		aCrystalGlow = aBand * ( 0.45 + 0.55 * aCv ) + ( 1.0 - aBand ) * 0.06 * aInner;
+		aCrystalEdge = 0.45;
+	#endif
 	outgoingLight = aBody + aAlbedo * aFill;
-	outgoingLight += aEdgeCol * pow( aFres, 2.2 ) * 1.3;
-	outgoingLight += arcaneGlow( aCore * uGlow * ( 0.3 + 0.7 * aInner ) * pow( aFacing, 1.4 ) );
+	outgoingLight += aEdgeCol * pow( aFres, 2.2 ) * aCrystalEdge;
+	outgoingLight += arcaneGlow( aCore * uGlow * aCrystalGlow );
 #endif
 
 #ifdef ARCANE_LEY

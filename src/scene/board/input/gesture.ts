@@ -15,6 +15,8 @@ export const DRAG_THRESHOLD_PX: Record<PointerKind, number> = { mouse: 6, pen: 8
 export const LONG_PRESS_MS = 400;
 /** Mouse hover on a board entity opens the inspect view after this delay. */
 export const HOVER_INSPECT_MS = 350;
+/** Mouse resting on a lifted hand card: the HUD's rules box beside it (showcase faces carry no rules). */
+export const HAND_INSPECT_MS = 250;
 /** Touch aiming: the arrow tip sits this far above the finger so it never hides the target. */
 export const TOUCH_AIM_OFFSET_PX = 60;
 /** Touch aiming: snap to the nearest valid target within this radius (CSS px). */

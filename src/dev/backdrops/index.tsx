@@ -8,13 +8,14 @@ import type { BackdropGrade } from '../../scene/backdrops/shared/backdropMateria
 import styles from './BackdropViewer.module.css';
 import { PackOpenDemo } from './PackOpenDemo';
 
-type SceneId = 'menu' | 'menu-3d' | 'pack' | 'pack-basic';
+type SceneId = 'menu' | 'menu-3d' | 'pack' | 'pack-basic' | 'pack-3d';
 
 const SCENES: { id: SceneId; label: string }[] = [
   { id: 'menu', label: 'Menu (painted 2.5D)' },
   { id: 'menu-3d', label: 'Menu (full 3D, parked)' },
   { id: 'pack', label: 'Pack (premium)' },
   { id: 'pack-basic', label: 'Pack (basic)' },
+  { id: 'pack-3d', label: 'Pack (modelled stage, parked)' },
 ];
 
 function parseGrade(value: string | null): Partial<BackdropGrade> | undefined {
@@ -52,7 +53,7 @@ function readParams() {
 
 /**
  * Backdrop viewer (`?v2=1&dev=backdrops`, sandbox builds only; WP-ASSET-MENU-PACK).
- * Params: `scene=menu|menu-3d|pack|pack-basic`, `px=x,y` (painted menu parallax pin), `tier=low|medium|high`, `still=<seconds>` (frozen
+ * Params: `scene=menu|menu-3d|pack|pack-basic|pack-3d`, `px=x,y` (painted menu parallax pin), `tier=low|medium|high`, `still=<seconds>` (frozen
  * frame for screenshots and the static fallback), `cards=0` (menu), `t=<seconds>` (pack demo:
  * pin one frame of the opening loop; 5.4 = the reveal of pack-opening.png), `back=1` (demo
  * pack also drops a card back), `ui=0`.
@@ -75,7 +76,7 @@ export default function BackdropViewer() {
     ) : scene === 'menu-3d' ? (
       <MenuBackdrop still={still} showCards={params.cards} grade={params.grade} onReady={() => setReady(true)} />
     ) : (
-      <PackOpenDemo key={scene} variant={scene === 'pack' ? 'premium' : 'basic'} backDrop={params.back} time={params.t} still={still} grade={params.grade} onReady={() => setReady(true)} />
+      <PackOpenDemo key={scene} variant={scene === 'pack-basic' ? 'basic' : 'premium'} modelled={scene === 'pack-3d'} backDrop={params.back} time={params.t} still={still} grade={params.grade} onReady={() => setReady(true)} />
     );
 
   return (

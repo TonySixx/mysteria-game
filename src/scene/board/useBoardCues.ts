@@ -115,7 +115,8 @@ export function useBoardCues(): void {
       const now = fullInteraction(next.interaction);
       if (was.mode !== 'pending' || now.mode === 'pending') return;
       const intent = was.intent;
-      const bounced = next.feedback !== prev.feedback && next.feedback?.kind === 'bounce';
+      // Bounced or unconfirmed (link dropped): the card is back in the hand, no slot is held.
+      const bounced = next.feedback !== prev.feedback && (next.feedback?.kind === 'bounce' || next.feedback?.kind === 'unconfirmed');
       if (intent.type !== 'playCard' || intent.position === undefined || bounced) return;
       ui.store.setState({ reservedGap: intent.position });
       if (gapTimer) clearTimeout(gapTimer);

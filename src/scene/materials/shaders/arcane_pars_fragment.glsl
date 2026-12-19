@@ -2,6 +2,9 @@
 // material (scene/materials/stage.ts); the rest are per material (arcaneMaterial.ts).
 varying vec3 vArcaneWorldPos;
 varying vec2 vArcaneUv;
+#ifdef ARCANE_CRYSTAL_CUT
+varying vec3 vArcaneObj;
+#endif
 #ifdef ARCANE_EMISSIVE_MASK
 varying float vArcaneMask;
 #endif

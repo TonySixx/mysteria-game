@@ -1,0 +1,5 @@
+.phone {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: max(6px, calc(10 * var(--u)));
+}

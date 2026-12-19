@@ -2,6 +2,7 @@ import { configure, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useToasts } from '../../ui';
+import { activationGuard } from '../../ui/components/activationGuard';
 import { installFakes, resetFakes, SCENARIOS, setFailure } from '../profile/__fixtures__/fakes';
 import CardBacksScreen from './CardBacksScreen';
 
@@ -78,17 +79,55 @@ describe('CardBacksScreen (PARITY 105)', () => {
     expect(fake.world.cardBacks.find((b) => b.slug === 'frostglass-lattice')?.owned).toBe(true);
   });
 
+  it('a repeated Enter on "Buy" opens the confirm but never buys (review H1)', async () => {
+    const user = userEvent.setup();
+    const fake = installFakes(SCENARIOS.veteran.input);
+    const grid = await renderBacks();
+    await user.click(within(grid).getByRole('button', { name: /^Frostglass Lattice/ }));
+    within(showcase()).getByRole('button', { name: /Buy for 600/ }).focus();
+    // The kit's activation guard (400 ms in the app, its own tests check the timing) is off in unit
+    // tests unless armed. Armed long here, so a loaded test machine cannot outrun it.
+    activationGuard.armMs = 10_000;
+    try {
+      await user.keyboard('{Enter}{Enter}{Enter}');
+      const confirm = await screen.findByRole('dialog', { name: 'Buy Frostglass Lattice?' });
+      // A purchase puts the focus on Cancel.
+      expect(within(confirm).getByRole('button', { name: 'Cancel' })).toHaveFocus();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(fake.calls.filter((c) => c === 'cosmetics.buyCardBack')).toHaveLength(0);
+      expect(fake.world.gold).toBe(2350);
+    } finally {
+      activationGuard.armMs = 0;
+    }
+  });
+
+  it('on a short window a tile tap brings the actions into view (review M13)', async () => {
+    const user = userEvent.setup();
+    installFakes(SCENARIOS.veteran.input);
+    const grid = await renderBacks();
+    // Phone in landscape: the showcase with Buy/Equip sits above the screen.
+    const scrolled = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scrolled });
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ top: -120, bottom: -54, left: 0, right: 300, width: 300, height: 66, x: 0, y: -120, toJSON: () => ({}) });
+    try {
+      await user.click(within(grid).getByRole('button', { name: /^Frostglass Lattice/ }));
+      await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(1));
+      expect(scrolled.mock.contexts[0]).toHaveAttribute('data-back-actions');
+      expect(scrolled).toHaveBeenCalledWith({ block: 'nearest', behavior: 'auto' });
+    } finally {
+      rect.mockRestore();
+      delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
   it('says how much gold is missing', async () => {
     const user = userEvent.setup();
     installFakes(SCENARIOS.newPlayer.input);
     const grid = await renderBacks();
     await user.click(within(grid).getByRole('button', { name: /^Moonstone Ward/ }));
     expect(await within(showcase()).findByText(/You need 300 more gold/)).toBeInTheDocument();
-    await user.click(within(showcase()).getByRole('button', { name: /Buy for 400/ }));
-    const confirm = await screen.findByRole('dialog', { name: 'Buy Moonstone Ward?' });
-    expect(within(confirm).getByText(/300 short/)).toBeInTheDocument();
-    await user.click(within(confirm).getByRole('button', { name: 'Buy for 400 gold' }));
-    await waitFor(() => expect(useToasts.getState().items.map((t) => t.message)).toContain('You need 300 more gold for Moonstone Ward.'));
+    // The price shows, but there is nothing to confirm (review L1).
+    expect(within(showcase()).getByRole('button', { name: /Buy for 400/ })).toBeDisabled();
   });
 
   it('explains locked backs in plain words with progress, including the pack guarantee and the Hard AI milestone', async () => {

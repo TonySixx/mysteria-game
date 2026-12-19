@@ -15,10 +15,12 @@
  *   phase=sealed|revealing|summary   view=open: where the first pack starts (reveal=all: every card turned)
  *   motion=reduce tier=low|medium|high speed=1|1.5|2
  *   t=5.4                    pins the scene clock (screenshots of one frame)
+ *   gl=0                     as if WebGL failed: no canvas, the screen's 2D reveal
  *   ui=0                     hides this bar
  */
 import { useEffect, useMemo, useState } from 'react';
 import { BackdropHost } from '../../app/BackdropHost';
+import { useSceneStore } from '../../app/sceneStore';
 import { navigate, useLocation } from '../../app/router';
 import { useApplySettings } from '../../app/useApplySettings';
 import { getServices, type CardPack } from '../../data';
@@ -87,6 +89,7 @@ export default function StoreDevTool() {
     // frame sequences (tools/shot.mjs --script): window.__packTime(seconds) moves the pinned clock
     (window as unknown as { __packTime?: (s: number) => void }).__packTime = setPinnedSceneTime;
 
+    if (params.get('gl') === '0') useSceneStore.setState({ status: 'unavailable', error: 'dev: gl=0' });
     installFakeStore(options);
     useOpeningSession.setState({ record: null });
     let cancelled = false;
@@ -104,11 +107,12 @@ export default function StoreDevTool() {
   }, []);
 
   const opening = pathname.startsWith('/packs');
+  const noGl = params.get('gl') === '0';
   const screen = useMemo(() => (opening ? <PackOpeningScreen /> : <StoreScreen />), [opening]);
 
   return (
     <div className={styles.root}>
-      <BackdropHost kind="menu" />
+      {!noGl && <BackdropHost kind="menu" />}
       <div className={styles.screen}>{ready ? screen : null}</div>
       <ToastHost />
       {showBar && (

@@ -64,6 +64,8 @@ export interface ArcaneOptions {
   /** dotNL thresholds of the shadow→mid and mid→lit band edges. */
   bandEdges?: readonly [number, number];
   flatShading?: boolean;
+  /** Crystal family: the End Turn face cut (hexagon in object XZ), see `endTurnCrystalMaterial`. */
+  tableCut?: boolean;
   transparent?: boolean;
   opacity?: number;
   doubleSided?: boolean;
@@ -112,7 +114,7 @@ const FAMILY_DEFINE: Record<ArcaneFamily, string | null> = {
 export const DEFAULT_BAND_EDGES: readonly [number, number] = [0.12, 0.86];
 
 /** Bump when the shader text changes so cached programs are not reused across HMR. */
-const SHADER_VERSION = 'arcane-v3';
+const SHADER_VERSION = 'arcane-v6';
 
 export function sideIndex(side: Side | null | undefined): number {
   return side === 'self' ? 0 : side === 'opponent' ? 1 : -1;
@@ -185,6 +187,7 @@ export function createArcaneMaterial(opts: ArcaneOptions = {}): ArcaneMaterial {
   if (familyDefine) defines[familyDefine] = '';
   if (opts.emissiveMask) defines.ARCANE_EMISSIVE_MASK = '';
   if (opts.sideTint) defines.ARCANE_SIDE_TINT = '';
+  if (opts.tableCut && family === 'crystal') defines.ARCANE_CRYSTAL_CUT = '';
   material.defines = defines;
 
   material.onBeforeCompile = (shader) => patchShader(shader, uniforms);

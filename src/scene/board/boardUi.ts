@@ -10,6 +10,7 @@ import { Vector2, Vector3 } from 'three';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { Emitter } from '../../core/emitter';
 import { MeshBatcher } from './batch/meshBatcher';
+import { TokenDecals } from './tokens/tokenDecals';
 import type { EntityRef, TargetRef } from '../../domain/entities';
 import type { InstanceId, Side } from '../../domain/types';
 import type { InspectTarget as MatchInspectTarget } from '../../match/interaction/machine';
@@ -71,6 +72,8 @@ export interface BoardUi {
   overlays: Emitter<{ overlay: OverlayEvent }>;
   /** Instanced draws of the pieces' shared model parts (see MeshBatcher). */
   batcher: MeshBatcher;
+  /** Rune circles, halos and blob shadows of every token, two instanced draws. */
+  decals: TokenDecals;
 }
 
 /** One `VfxHost.overlay` call, forwarded to the overlay meshes of the board. */
@@ -107,6 +110,7 @@ export function createBoardUi(): BoardUi {
     summons: new Map(),
     overlays: new Emitter(),
     batcher: new MeshBatcher(),
+    decals: new TokenDecals(),
   };
 }
 

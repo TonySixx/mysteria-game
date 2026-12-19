@@ -118,9 +118,20 @@ export const BLOCK_TEXT: Readonly<Partial<Record<BlockReason, string>>> = {
   unavailable: 'Your hero power cannot be used now.',
 };
 
+/**
+ * A connection text the HUD reacts to, not only shows (pinned to src/net by a test): the game is gone,
+ * so the scrim says so instead of a failed connection. (A move caught by a dropped link comes as a
+ * `connection` notice with reason `unconfirmed`: no text match needed.)
+ */
+export const NET_TEXT = {
+  gameGone: 'The game ended while you were away.',
+} as const;
+
 export const CONNECTION_TEXT = {
   failed: 'Could not get back into the game.',
   failedHint: 'The connection did not come back in time.',
+  gameGone: 'The game ended while you were away.',
+  gameGoneHint: 'You can start a new one from the menu.',
   rejoining: 'Rejoining your game\u2026',
   opponentDisconnected: (name: string) => `${name} disconnected.`,
   opponentWaiting: 'Waiting for them to come back',
@@ -234,3 +245,8 @@ export const INSPECT_TEXT = {
   cannotAttack: 'Never attacks',
   returnsIn: (n: number) => `Returns in ${n} ${n === 1 ? 'turn' : 'turns'}`,
 } as const;
+
+/** A player's name as the HUD shows it: the AI's " (AI)" suffix goes (its plate and cards say AI already). */
+export function plainName(name: string, aiGame: boolean | null | undefined): string {
+  return aiGame ? name.replace(/\s*\(AI\)\s*$/i, '') : name;
+}

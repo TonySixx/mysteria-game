@@ -235,23 +235,47 @@
 :global(html[data-motion='reduce']) .searchRing { animation: none; }
 
 /* Phones in landscape. */
+/*
+ * Phones (landscape and portrait): an opponent card is a compact head (emblem · name, then level
+ * and reward), the description under it and Play at the bottom, so all three cards show in full
+ * (review L7).
+ */
+@media (max-height: 560px), (max-aspect-ratio: 4/5) {
+  .opponent {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "emblem name name" "emblem level reward" "text text text" "action action action";
+    align-items: center;
+    gap: 2px var(--space-sm);
+    padding: var(--space-sm) var(--space-sm) 0;
+    text-align: left;
+  }
+  .oppEmblem { grid-area: emblem; width: max(40px, calc(80 * var(--u))); font-size: max(20px, calc(40 * var(--u))); }
+  .oppPersona { display: none; }
+  .oppName { grid-area: name; font-size: max(18px, calc(34 * var(--u))); }
+  .oppLevel { grid-area: level; }
+  .oppReward { grid-area: reward; font-size: max(13px, calc(20 * var(--u))); }
+  .oppText { grid-area: text; margin-top: var(--space-xs); font-size: max(12px, calc(18 * var(--u))); line-height: 1.3; }
+  .oppAction { grid-area: action; min-height: var(--touch-target); margin: var(--space-xs) calc(-1 * var(--space-sm)) 0; }
+}
+
 @media (max-height: 560px) {
   .aiLayout { gap: var(--space-sm); }
-  .intro .sub { display: none; }
-  .opponent { padding-top: var(--space-sm); gap: var(--space-xs); }
-  .oppEmblem { width: max(40px, calc(80 * var(--u))); font-size: max(20px, calc(40 * var(--u))); }
-  .oppPersona { display: none; }
-  .oppText { font-size: max(12px, calc(18 * var(--u))); line-height: 1.3; }
-  .oppAction { margin-top: var(--space-xs); }
+  /* The header already says "Play vs AI": the intro stays for screen readers only. */
+  .intro { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .versusAvatar { --s: max(96px, calc(220 * var(--u))) !important; }
   .versus { padding: var(--space-md); }
   .versusHint { bottom: var(--space-sm); }
   .duel { display: none; }
-  .presence { white-space: normal; line-height: 1.1; }
+  /* Phones: status as an icon (label kept for screen readers and as a tooltip), names get the room. */
+  .tr { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .presenceLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 
 /* Portrait. */
 @media (max-aspect-ratio: 4/5) {
+  .tr { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .presenceLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .opponents { grid-template-columns: 1fr; }
   .onlineLayout { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
   .duel { display: none; }

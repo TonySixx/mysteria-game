@@ -18,6 +18,7 @@ import { inspectKey, toMatchInspect, type BoardUi, type InspectTarget } from '..
 import {
   aimPointPx,
   HAND_LINE_NDC,
+  HAND_INSPECT_MS,
   HOVER_INSPECT_MS,
   ignoreBoardKey,
   LONG_PRESS_MS,
@@ -60,6 +61,13 @@ interface Gesture {
   longTimer: ReturnType<typeof setTimeout> | null;
   longFired: boolean;
   hurry: boolean;
+  /**
+   * Touch on a hand card: nothing is sent until the finger drags (then the card is pressed and
+   * follows); a tap opens the card in the inspect view instead (no hover on touch).
+   */
+  handTouch: string | null;
+  /** The press landed on the hand card that was already open (pinned): a tap closes it. */
+  wasOpen: boolean;
 }
 
 const AIMING_MODES = new Set<InteractionState['mode']>(['card', 'attack', 'heroPower']);
@@ -220,17 +228,21 @@ export function attachBoardInput({ el, controller, ui, registry, camera, win = w
     const cur = store.getState();
     if (cur.hoveredHand !== hand || cur.hoveredKey !== key) store.setState({ hoveredHand: hand, hoveredKey: key });
     const insp = toInspectTarget(target);
-    const inspKey = insp && insp.kind !== 'hand' ? inspectKey(insp) : null;
+    const inspKey = insp ? inspectKey(insp) : null;
     if (inspKey === hoverInspect) return;
     hoverInspect = inspKey;
     clearHoverTimer();
     const pinned = cur.inspect?.pinned ?? false;
     if (!pinned && cur.inspect) setInspect(null, false);
     if (insp && inspKey && !pinned) {
+      const hand = insp.kind === 'hand';
       hoverTimer = setTimeout(() => {
-        if (AIMING_MODES.has(interaction().mode) && store.getState().dragging) return;
+        const mode = interaction().mode;
+        if (AIMING_MODES.has(mode) && store.getState().dragging) return;
+        // A hand card reads only while it rests lifted (idle): armed or dragged, it is in play.
+        if (hand && (mode !== 'idle' || store.getState().hoveredHand !== insp.id)) return;
         setInspect(insp, false);
-      }, HOVER_INSPECT_MS);
+      }, hand ? HAND_INSPECT_MS : HOVER_INSPECT_MS);
     }
   };
 
@@ -297,7 +309,10 @@ export function attachBoardInput({ el, controller, ui, registry, camera, win = w
     clearHoverTimer();
     const open = store.getState().inspect;
     const pressedInspect = toInspectTarget(hit);
-    if (open && !(open.pinned && pressedInspect && inspectKey(pressedInspect) === inspectKey(open.target))) setInspect(null, false);
+    const reopened = !!open?.pinned && !!pressedInspect && inspectKey(pressedInspect) === inspectKey(open.target);
+    if (open && !reopened) setInspect(null, false);
+    // Touch: a card left lifted by a tap drops when the next touch lands elsewhere.
+    if (kind === 'touch' && hit?.kind !== 'hand' && store.getState().hoveredHand) store.setState({ hoveredHand: null, hoveredKey: null });
     try {
       el.setPointerCapture(e.pointerId);
     } catch {
@@ -317,6 +332,8 @@ export function attachBoardInput({ el, controller, ui, registry, camera, win = w
       longTimer: null,
       longFired: false,
       hurry: false,
+      handTouch: kind === 'touch' && hit?.kind === 'hand' ? hit.id : null,
+      wasOpen: reopened,
     };
     const g = gesture;
     if (hit?.kind === 'cancel') {
@@ -327,7 +344,9 @@ export function attachBoardInput({ el, controller, ui, registry, camera, win = w
       store.setState({ endTurnPressed: true });
       return;
     }
-    if (armed) {
+    if (g.handTouch) {
+      // Touch on a hand card: lift it now, press it in the machine once it drags.
+    } else if (armed) {
       // Tap-tap: the machine is waiting for the second tap.
       if (hit?.kind === 'hand') controller.input({ type: 'pressHandCard', cardId: hit.id });
       else if (hit?.kind === 'unit' && hit.side === 'self' && before.mode === 'attack') controller.input({ type: 'pressUnit', id: hit.id, side: 'self' });
@@ -346,10 +365,14 @@ export function attachBoardInput({ el, controller, ui, registry, camera, win = w
       }
     }
     if (g.started) feedMove(e.clientX, e.clientY, kind);
-    if (kind === 'touch' && hit?.kind === 'hand') store.setState({ hoveredHand: hit.id, hoveredKey: proxyKey(hit) });
-    // Long-press inspects (touch; also pen). It never starts an action.
+    if (kind === 'touch' && hit?.kind === 'hand') {
+      // Press = lift, and the HUD's rules box shows beside the lifted card at once.
+      store.setState({ hoveredHand: hit.id, hoveredKey: proxyKey(hit) });
+      if (!reopened) setInspect({ kind: 'hand', id: hit.id }, false);
+    }
+    // Long-press inspects (touch; also pen). It never starts an action. (Hand cards read on press.)
     const insp = toInspectTarget(hit);
-    if (insp && kind !== 'mouse') {
+    if (insp && kind !== 'mouse' && !g.handTouch) {
       g.longTimer = setTimeout(() => {
         if (!gesture || gesture !== g || g.dragging) return;
         g.longFired = true;
@@ -376,6 +399,12 @@ export function attachBoardInput({ el, controller, ui, registry, camera, win = w
         if (g.longTimer) clearTimeout(g.longTimer);
         g.longTimer = null;
         store.setState({ dragging: true });
+        if (g.handTouch) {
+          // Dragged out: it is being played, not read.
+          if (store.getState().inspect?.target.kind === 'hand') setInspect(null, false);
+          controller.input({ type: 'pressHandCard', cardId: g.handTouch });
+          g.started = AIMING_MODES.has(interaction().mode);
+        }
       }
       if (g.pressed?.kind === 'endTurn') {
         const still = pickAt(e.clientX, e.clientY)?.kind === 'endTurn';
@@ -401,6 +430,20 @@ export function attachBoardInput({ el, controller, ui, registry, camera, win = w
     }
     if (g.pressed?.kind === 'endTurn') {
       if (pickAt(e.clientX, e.clientY)?.kind === 'endTurn') endTurn();
+      endGesture();
+      return;
+    }
+    if (g.handTouch && !g.dragging) {
+      // A tap on a hand card reads it: it stays lifted with the rules box (pinned) until the next
+      // touch elsewhere; a second tap on it puts it back. Whatever was armed is dropped.
+      cancelAction();
+      if (g.wasOpen) {
+        store.setState({ hoveredHand: null, hoveredKey: null });
+        setInspect(null, false);
+      } else {
+        store.setState({ hoveredHand: g.handTouch, hoveredKey: proxyKey({ kind: 'hand', id: g.handTouch }) });
+        setInspect({ kind: 'hand', id: g.handTouch }, true);
+      }
       endGesture();
       return;
     }

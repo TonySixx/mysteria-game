@@ -28,7 +28,12 @@ export interface PackOpenPose {
   shake: number;
   /** Seal: 0 intact, 0..0.5 swells and flashes, 1 shattered (hidden). */
   seal: number;
-  /** Cover halves: 0 closed, 1 thrown fully open (COVER_OPEN_DEG). */
+  /**
+   * Torn top flaps (`coverL` / `coverR`): 0 closed, 1 ripped fully up. The cover body with its
+   * medallion stays whole; the two top-corner flaps tear along the jagged line below the top edge,
+   * stand up (COVER_LIFT_DEG) and curl outward (COVER_SPREAD_DEG, COVER_OPEN_DEG) so the light
+   * bursts out of the top edge (pack-opening.png).
+   */
   covers: number;
   /** Ribbons flying off the tome and dissolving (0 on the tome, 1 gone; RevealFx `ribbons` draws the streaming ribbons of pack-opening.png). */
   ribbons: number;
@@ -46,8 +51,12 @@ export const CLOSED_POSE: PackOpenPose = {
   glow: 0,
   time: 0,
 };
-/** Covers are thrown open by this angle at `covers = 1`. */
-export const COVER_OPEN_DEG = 118;
+/** Top flaps lifted about the tear line by this angle at `covers = 1`. */
+export const COVER_LIFT_DEG = 80;
+/** Top flaps turned outward in the cover plane (V-shaped gap in the middle) at `covers = 1`. */
+export const COVER_SPREAD_DEG = 22;
+/** Top flaps rolled about the tome's length (inner ends curling up) at `covers = 1`. */
+export const COVER_OPEN_DEG = 14;
 
 export function collectPackParts(root: Object3D): PackParts {
   const nodes: PackParts['nodes'] = {};
@@ -74,6 +83,7 @@ export function collectPackParts(root: Object3D): PackParts {
 
 const tmpQ = new Quaternion();
 const tmpE = new Euler();
+const DEG = Math.PI / 180;
 const ease = (x: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
 
 function restore(parts: PackParts, part: PackPartName): Object3D | null {
@@ -97,24 +107,24 @@ export function posePack(parts: PackParts, pose: PackOpenPose): void {
   const jz = Math.sin(pose.time * 39 + 1.3) * jitter;
   for (const n of [back, pages]) if (n) n.rotation.set(n.rotation.x + jx, n.rotation.y, n.rotation.z + jz);
 
-  const open = (ease(pose.covers) * (COVER_OPEN_DEG * Math.PI)) / 180;
+  const k = ease(pose.covers);
   for (const [part, sign] of [
     ['coverL', 1],
     ['coverR', -1],
   ] as const) {
     const n = restore(parts, part);
     if (!n) continue;
-    tmpQ.setFromEuler(tmpE.set(jx, 0, jz + sign * open));
+    // node origin = outer end of the tear line: turn outward in the cover plane, roll, then lift
+    tmpQ.setFromEuler(tmpE.set(jx + k * COVER_LIFT_DEG * DEG, sign * k * COVER_SPREAD_DEG * DEG, jz + sign * k * COVER_OPEN_DEG * DEG, 'XYZ'));
     n.quaternion.multiply(tmpQ);
   }
 
   const seal = restore(parts, 'seal');
   if (seal) {
     const swell = pose.seal < 0.5 ? 1 + pose.seal * 0.6 : (1.3 * (1 - pose.seal)) / 0.5;
-    // the seal sits on the seam: it fades out while the covers are apart, re-forms when they close
-    const apart = 1 - Math.min(1, Math.max(0, (pose.covers - 0.08) / 0.1));
-    seal.scale.multiplyScalar(Math.max(0, swell * apart));
-    seal.visible = pose.seal < 1 && apart > 0.01;
+    // the medallion's rune disc on the whole cover body: swells and flares, stays lit
+    seal.scale.multiplyScalar(Math.max(0, swell));
+    seal.visible = pose.seal < 1;
     seal.rotation.z += jz * 2;
   }
 
@@ -155,11 +165,11 @@ const phase = (t: number, [a, b]: readonly [number, number]) => Math.min(1, Math
 
 /**
  * Reference opening at time `t` (s since the tap): shake builds up, the seal swells and flares,
- * the covers burst open (to `burstOpen`) and fall back to `holdOpen` — pack-opening.png shows
- * the tome nearly closed with light pouring out of it — and the ribbons fly off. The seal stays
- * (flared); pass `seal: 1` to `posePack` yourself to shatter it.
+ * the top flaps rip up (to `burstOpen`) and settle at `holdOpen` (pack-opening.png: the cover
+ * whole with its lit medallion, the top edge torn open, light pouring out) and the ribbons fly off.
+ * The seal stays (flared); pass `seal: 1` to `posePack` yourself to shatter it.
  */
-export function packPoseAt(t: number, holdOpen = 0.02, burstOpen = 0.5): PackOpenPose {
+export function packPoseAt(t: number, holdOpen = 0.33, burstOpen = 0.7): PackOpenPose {
   const shakeIn = phase(t, OPEN_TIMELINE.shake);
   const shake = t < OPEN_TIMELINE.shake[1] ? shakeIn * shakeIn : Math.max(0, 1 - (t - OPEN_TIMELINE.shake[1]) * 4);
   const c = phase(t, OPEN_TIMELINE.covers);

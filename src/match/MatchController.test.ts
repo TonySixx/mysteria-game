@@ -470,3 +470,28 @@ describe('MatchController: presentation gate (scene ready)', () => {
     expect(controller.store.getState().authoritative.seq).toBe(pushes[0].snapshot.seq);
   });
 });
+
+describe('MatchController: a move in flight when the link dropped (unconfirmed)', () => {
+  it('leaves the pending pose calmly, with a connection notice, and is not a refusal', () => {
+    const { connection, controller } = setup();
+    controller.input({ type: 'pressUnit', id: knight.instanceId, side: 'self' });
+    controller.input({ type: 'pressHero', side: 'opponent' });
+    const attack = connection.sent[0];
+    connection.emit({ type: 'rejected', intentId: attack.intentId, reason: 'unconfirmed', message: 'Connection lost — checking your last action.' });
+    const state = controller.store.getState();
+    expect(state.interaction.mode).toBe('idle');
+    expect(state.feedback).toMatchObject({ kind: 'unconfirmed', intent: 'attack', attackerId: knight.instanceId });
+    expect(state.notices.at(-1)).toMatchObject({ kind: 'connection', reason: 'unconfirmed', text: 'Connection lost — checking your last action.' });
+  });
+
+  it('a real refusal still bounces and names its reason on the notice', () => {
+    const { connection, controller } = setup();
+    controller.input({ type: 'pressUnit', id: knight.instanceId, side: 'self' });
+    controller.input({ type: 'pressHero', side: 'opponent' });
+    const attack = connection.sent[0];
+    connection.emit({ type: 'rejected', intentId: attack.intentId, reason: 'offline', code: 'UNKNOWN', message: 'Not connected to the server. Your action was not sent.' });
+    const state = controller.store.getState();
+    expect(state.feedback).toMatchObject({ kind: 'bounce', attackerId: knight.instanceId });
+    expect(state.notices.at(-1)).toMatchObject({ kind: 'rejected', reason: 'offline' });
+  });
+});

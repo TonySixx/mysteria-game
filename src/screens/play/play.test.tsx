@@ -190,7 +190,7 @@ describe('PlayOnlineScreen', () => {
     ['rateLimited', undefined, /Too many requests/],
     ['alreadyInGame', 'already_in_game', /already in a game/],
     ['serverError', 'not_authenticated', /sign-in has expired/],
-    ['serverError', 'already_searching', /already searching/],
+    ['busy', 'already_searching', /^You are already searching for a game\.$/],
     ['versionRejected', undefined, /new version of the game/],
   ] as const)('explains a refused search (%s %s)', async (code, details, text) => {
     const session = install();
@@ -250,6 +250,13 @@ describe('session texts', () => {
   it('sorts you first, then searching players, then by rank', () => {
     const sorted = sortPlayers([player(1, { rank: 900 }), player(2, { status: 'inGame', rank: 2000 }), player(3, { status: 'searching', rank: 800 }), player(4, { isSelf: true, status: 'inGame' })]);
     expect(sorted.map((p) => p.userId)).toEqual(['u4', 'u3', 'u1', 'u2']);
+  });
+
+  it('keeps a loadout refusal in the server\'s words without a pointless Try again (review L5)', () => {
+    const notice = startErrorNotice(sessionError('serverError', 'You cannot play right now.', 'invalid_loadout'), 'ai');
+    expect(notice).toMatchObject({ message: 'You cannot play right now.', action: null });
+    expect(startErrorNotice(sessionError('serverError', 'boom', 'server_error'), 'ai')).toMatchObject({ message: AI_FAILED_MESSAGE, action: 'retry' });
+    expect(startErrorNotice(sessionError('busy', 'Another game request is already running.', 'already_searching'), 'ai')).toMatchObject({ message: 'You are already searching for a game.', action: 'cancelSearch' });
   });
 
   it('says nothing for a cancelled search', () => {
