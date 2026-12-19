@@ -205,6 +205,9 @@ describe('connection states', () => {
     expect(screen.getByRole('alert')).not.toHaveTextContent('Could not get back');
     expect(screen.getAllByText('The game ended while you were away.')).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Back to menu' })).toBeInTheDocument();
+    // Later notices push the line out of the store's last few: the scrim keeps saying the game ended.
+    for (let i = 0; i < 5; i++) hud.server({ type: 'notice', message: `Later ${i}` });
+    expect(screen.getByRole('alert')).toHaveTextContent('The game ended while you were away.');
   });
 
   it('shows a move caught by a dropped link calmly, not as a refusal', () => {

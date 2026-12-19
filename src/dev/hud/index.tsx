@@ -9,9 +9,8 @@ import { onAnchorFrame, projectAnchor } from '../../scene/anchors/projector';
 import { MatchScene } from '../../scene/board/MatchScene';
 import { CanvasHost } from '../../scene/canvas/CanvasHost';
 import { prefersReducedMotion, useSettings } from '../../settings/settingsStore';
-import { BOARD_SCENARIOS } from '../playground/scenarios';
 import { GalleryConnection } from './galleryConnection';
-import { answerIntents, findState, GALLERY_STATES, Story } from './galleryStates';
+import { answerIntents, baseOf, findState, GALLERY_STATES, Story } from './galleryStates';
 import styles from './HudGallery.module.css';
 import MatchLab from './lab';
 
@@ -23,11 +22,12 @@ interface GallerySession {
 
 function startSession(stateId: string | null): GallerySession {
   const conn = new GalleryConnection();
-  const base = BOARD_SCENARIOS.find((s) => s.id === 'board-reference')?.initial ?? BOARD_SCENARIOS[0].initial;
+  const state = findState(stateId);
+  const base = baseOf(state);
   const controller = createMatchController({ connection: conn, initial: base });
   const story = new Story(conn, base);
   answerIntents(story);
-  findState(stateId).run(story);
+  state.run(story);
   return { controller, conn, story };
 }
 

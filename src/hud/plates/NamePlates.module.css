@@ -27,7 +27,10 @@
     inset 0 0 0 max(1px, calc(1.5 * var(--u))) color-mix(in srgb, var(--accent) 35%, transparent),
     0 max(2px, calc(4 * var(--u))) max(6px, calc(12 * var(--u))) color-mix(in srgb, var(--color-void-indigo) 70%, transparent);
   transform: translateY(-50%);
-  transition: box-shadow calc(var(--motion-base) * var(--motion-scale)) var(--motion-out), border-color calc(var(--motion-base) * var(--motion-scale)) var(--motion-out);
+  transition:
+    box-shadow calc(var(--motion-base) * var(--motion-scale)) var(--motion-out),
+    border-color calc(var(--motion-base) * var(--motion-scale)) var(--motion-out),
+    opacity calc(var(--motion-fast) * var(--motion-scale)) var(--motion-out);
 }
 
 /* Own plate ends at the anchor (left of the hero), the opponent's starts there. */
@@ -127,6 +130,24 @@
     max-width: 210px;
   }
 
+  /* ...the opponent's starts 300 design px right of their hero (not 420: phones need the room more
+     than a rare fourth secret needs to show) and ends 4 px before the mana bar in the corner
+     (WP-MANA manaBarRect: left = min(W - safe right - max(10px, 2.5vw), W/2 + H) - 76.3px). */
+  .opponent {
+    --phone-shift: calc(-120 * var(--u));
+    margin-left: var(--phone-shift);
+    max-width: max(
+      90px,
+      min(
+        210px,
+        calc(
+          min(100vw - env(safe-area-inset-right, 0px) - max(10px, 2.5vw), 50vw + 100vh) - 80.3px - var(--plate-left, 0px) -
+            var(--phone-shift)
+        )
+      )
+    );
+  }
+
   .name {
     font-size: 12px;
   }
@@ -134,4 +155,21 @@
   .phoneHidden {
     display: none;
   }
+}
+
+/* A lifted or held hand card reaches over the own plate: the plate gives way meanwhile. */
+.anchor[data-hand-focus='true'] .plate,
+.yield .plate {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Zero-size point the tracker moves with the lifted card; only its presence matters. */
+.focusProbe {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
 }

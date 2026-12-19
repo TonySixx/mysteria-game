@@ -2,6 +2,7 @@ import { useFrame } from '@react-three/fiber';
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { AdditiveBlending, Color, Mesh, SpriteMaterial, Vector3, type MeshBasicMaterial, type Sprite } from 'three';
 import { useQuality } from '../../quality/qualityStore';
+import { useBloomActive } from '../post/postSettings';
 import { prefersReducedMotion, useSettings } from '../../settings/settingsStore';
 import { BOARD_MODELS } from '../assets/sets/board';
 import { useModel } from '../assets/useModel';
@@ -70,6 +71,7 @@ export function BattlefieldEnvironment({ reducedMotion }: BattlefieldEnvironment
  */
 function EnvironmentModel({ id, clock, glows = false, magnified = false }: { id: string; clock: EnvironmentClock; glows?: boolean; magnified?: boolean }) {
   const model = useModel(id, { outlines: false });
+  const bloom = useBloomActive();
   // before the first frame draws it (R3F renders after the layout phase), so no mip chain is built
   useLayoutEffect(() => {
     if (!magnified) return;
@@ -90,7 +92,8 @@ function EnvironmentModel({ id, clock, glows = false, magnified = false }: { id:
   return (
     <>
       <primitive object={model.scene} />
-      {glows && anchors.map((p, i) => <SpireGlow key={i} position={p} clock={clock} phase={i * 1.9} />)}
+      {/* glow cards stand in for bloom on low only: over bloomed crystals they wash them flat */}
+      {glows && !bloom && anchors.map((p, i) => <SpireGlow key={i} position={p} clock={clock} phase={i * 1.9} />)}
     </>
   );
 }

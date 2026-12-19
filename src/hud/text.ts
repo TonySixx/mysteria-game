@@ -235,6 +235,8 @@ export const INSPECT_TEXT = {
   secretHidden: 'Hidden until it is triggered.',
   health: (health: number, max: number) => `${health} / ${max} health`,
   mana: (cost: number) => `${cost} mana`,
+  cardType: { unit: 'Unit', spell: 'Spell', secret: 'Secret' } as Record<string, string>,
+  stats: (attack: number, health: number) => `${attack} attack \u00b7 ${health} health`,
   taunt: 'Taunt',
   divineShield: 'Divine Shield',
   frozen: 'Frozen',
