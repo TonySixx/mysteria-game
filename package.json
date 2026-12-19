@@ -15,6 +15,11 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "gates": "npm run lint && npm run typecheck && npm test && npm run build",
+    "shot": "node tools/shot.mjs",
+    "assets:build": "node tools/build-assets.mjs build",
+    "assets:check": "node tools/build-assets.mjs check",
+    "assets:preview": "node tools/build-assets.mjs preview",
     "setup": "../scripts/dev-setup.sh",
     "deploy": "vercel --prod"
   },
@@ -40,6 +45,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
