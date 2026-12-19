@@ -73,9 +73,10 @@ export interface CardInteraction {
   overBoard: boolean;
   /** Valid target under the pointer / picked by keyboard. */
   hoverTarget: TargetRef | null;
-  /** @deprecated Never set any more; read `cardType`. Kept optional only until WP-BOARD's test fixture drops it. */
-  isUnit?: boolean;
-  /** @deprecated Never set any more; read `aims` / `phase`. Kept optional only until WP-BOARD's test fixture drops it. */
+  /**
+   * @deprecated Same as `aims`, still set because `audio/match/MatchAudio.ts` reads it (target
+   * sound); removed once that reads `aims`.
+   */
   requiresTarget?: boolean;
 }
 
@@ -87,37 +88,14 @@ export type HeroPowerInteraction = { mode: 'heroPower'; targets: TargetRef[]; ho
  */
 export type PendingInteraction = { mode: 'pending'; intent: Intent; since: number; queued: boolean };
 
-/** Card fields added at the freeze: optional in the STORED type only, while two other teams' test fixtures still build scaffold-era literals. */
-type CardFieldsSinceFreeze = 'phase' | 'cardType' | 'aims' | 'position';
+/** Interaction state in the match store (FROZEN 2026-12-20). The machine always sets every field. */
+export type InteractionState = { mode: 'idle' } | CardInteraction | AttackInteraction | HeroPowerInteraction | PendingInteraction;
 
-/**
- * Interaction state in the match store (FROZEN 2026-12-20). The machine always sets every field;
- * the card fields added at the freeze and `pending.queued` are optional here only for
- * scaffold-era literals in other teams' tests — read through `fullInteraction` to get them filled.
- */
-export type InteractionState =
-  | { mode: 'idle' }
-  | (Omit<CardInteraction, CardFieldsSinceFreeze> & Partial<Pick<CardInteraction, CardFieldsSinceFreeze>>)
-  | AttackInteraction
-  | HeroPowerInteraction
-  | (Omit<PendingInteraction, 'queued'> & { queued?: boolean });
+/** @deprecated Same as `InteractionState` (kept for readers that still name it). */
+export type FullInteractionState = InteractionState;
 
-/** The interaction as the machine produces it: every field set. */
-export type FullInteractionState = { mode: 'idle' } | CardInteraction | AttackInteraction | HeroPowerInteraction | PendingInteraction;
-
-/** Reads a stored state with every field set (no-op for states the machine produced). */
+/** @deprecated Identity since every field is required; kept so existing callers compile. */
 export function fullInteraction(state: InteractionState): FullInteractionState {
-  if (state.mode === 'card') {
-    if (state.phase !== undefined && state.cardType !== undefined && state.aims !== undefined && state.position !== undefined) return state as CardInteraction;
-    return {
-      ...state,
-      phase: state.phase ?? (state.requiresTarget && !state.isUnit ? 'aim' : 'place'),
-      cardType: state.cardType ?? (state.isUnit ? 'unit' : 'spell'),
-      aims: state.aims ?? state.requiresTarget ?? false,
-      position: state.position ?? null,
-    };
-  }
-  if (state.mode === 'pending') return state.queued === undefined ? { ...state, queued: false } : (state as PendingInteraction);
   return state;
 }
 
@@ -345,6 +323,7 @@ function fromIdle(input: InteractionInput, ctx: InteractionContext): Interaction
           position: null,
           overBoard: false,
           hoverTarget: null,
+          requiresTarget: aims,
         },
       };
     }
@@ -550,7 +529,7 @@ export function revalidate(stored: InteractionState, ctx: InteractionContext): I
       const targets = aim.chosen ? aim.targets : [];
       if (targets.length === 0) {
         // A battlecry with nothing left to aim at is played plainly: back to placing it.
-        return { state: { ...state, phase: 'place', aims: false, targets: [], hoverTarget: null, slot: state.position ?? state.slot } };
+        return { state: { ...state, phase: 'place', aims: false, requiresTarget: false, targets: [], hoverTarget: null, slot: state.position ?? state.slot } };
       }
       if (sameTargets(targets, state.targets)) return { state: stored };
       return { state: { ...state, targets, hoverTarget: keepHover(state.hoverTarget, targets) } };

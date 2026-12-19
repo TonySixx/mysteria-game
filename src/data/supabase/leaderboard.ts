@@ -5,6 +5,8 @@
  * `win_rate` (NULL below 10 games) and server-computed positions for the rank, wins and
  * win-rate orders — shown as they are, never recomputed.
  *
+ * `me` is the signed-in player's own view row (server position); `null` before a70.
+ *
  * TRANSITIONAL (before a70): the public `profiles` table. Columns are ordered by the database;
  * win rate is not a column there, so the client reads every profile with at least
  * `LEADERBOARD_MIN_GAMES` games (paged, 1000 per request; ~160 players today) and orders them
@@ -21,8 +23,8 @@ export const LEADERBOARD_MIN_GAMES = 10;
 const PAGE = 1000;
 const MAX_ROWS = 20_000;
 
-const COLUMNS = 'id, username, rank, wins, losses, draws, total_games';
-const COLUMNS_1X = 'id, username, rank, wins, losses, total_games';
+const COLUMNS = 'id, username, rank, wins, losses, draws, total_games, hero_id';
+const COLUMNS_1X = 'id, username, rank, wins, losses, total_games, hero_id';
 
 const ORDER_COLUMN: Record<Exclude<LeaderboardSort, 'winRate'>, string> = {
   rank: 'rank',
@@ -55,6 +57,8 @@ function entry(r: Row, position: number, me: string | null, rate: number | null)
     draws: num(r.draws),
     totalGames: games(r),
     winRate: rate,
+    heroId: numOrNull(r.hero_id),
+    cardBackId: numOrNull(r.card_back_id),
     isMe: me !== null && r.id === me,
   };
 }
@@ -77,15 +81,24 @@ export function createLeaderboardService(ctx: DataContext): LeaderboardService {
   async function fromView(query: LeaderboardQuery, me: string | null) {
     const position = POSITION_COLUMN[query.sort];
     const ascending = defaultAscending(query);
-    let request = db.from('leaderboard').select('*');
-    if (query.sort === 'winRate') request = request.not('win_rate', 'is', null);
+    const base = () => {
+      const request = db.from('leaderboard').select('*');
+      return query.sort === 'winRate' ? request.not('win_rate', 'is', null) : request;
+    };
     // Positions count from the top, so "descending by rank" is ascending by position.
-    request = position
-      ? request.order(position, { ascending: !ascending })
-      : request.order(ORDER_COLUMN[query.sort as Exclude<LeaderboardSort, 'winRate'>], { ascending }).order('rank_position', { ascending: true });
-    const [list, total] = await Promise.all([run(request.limit(LEADERBOARD_SIZE)), count('leaderboard')]);
-    const entries = rows(list).map((r, i) => entry(r, position ? num(r[position], i + 1) : i + 1, me, numOrNull(r.win_rate)));
-    return { entries, totalPlayers: total, minGamesForWinRate: LEADERBOARD_MIN_GAMES };
+    const list = position
+      ? base().order(position, { ascending: !ascending })
+      : base().order(ORDER_COLUMN[query.sort as Exclude<LeaderboardSort, 'winRate'>], { ascending }).order('rank_position', { ascending: true });
+    const [top, total, mine] = await Promise.all([
+      run(list.limit(LEADERBOARD_SIZE)),
+      count('leaderboard'),
+      // The player's own row with the server's position (also outside the top 100).
+      me && position ? run<Row | null>(base().eq('id', me).maybeSingle()) : Promise.resolve(null),
+    ]);
+    const toEntry = (r: Row, i: number) => entry(r, position ? num(r[position], i + 1) : i + 1, me, numOrNull(r.win_rate));
+    const entries = rows(top).map(toEntry);
+    const own = mine ? toEntry(mine, 0) : (entries.find((e) => e.isMe) ?? null);
+    return { entries, me: own, totalPlayers: total, minGamesForWinRate: LEADERBOARD_MIN_GAMES };
   }
 
   async function fromProfiles(query: LeaderboardQuery, me: string | null) {
@@ -101,7 +114,7 @@ export function createLeaderboardService(ctx: DataContext): LeaderboardService {
       const ordered = eligible.filter((r) => winRate(r) !== null).sort(compareWinRate);
       const positioned = ordered.map((r, i) => ({ r, position: i + 1 }));
       const chosen = (ascending ? positioned.reverse() : positioned).slice(0, LEADERBOARD_SIZE);
-      return { entries: chosen.map(({ r, position }) => entry(r, position, me, winRate(r))), totalPlayers: await count('profiles'), minGamesForWinRate: LEADERBOARD_MIN_GAMES };
+      return { entries: chosen.map(({ r, position }) => entry(r, position, me, winRate(r))), me: null, totalPlayers: await count('profiles'), minGamesForWinRate: LEADERBOARD_MIN_GAMES };
     }
     const list = rows(
       await run(
@@ -114,7 +127,7 @@ export function createLeaderboardService(ctx: DataContext): LeaderboardService {
           .limit(LEADERBOARD_SIZE),
       ),
     );
-    return { entries: list.map((r, i) => entry(r, i + 1, me, winRate(r))), totalPlayers: await count('profiles'), minGamesForWinRate: LEADERBOARD_MIN_GAMES };
+    return { entries: list.map((r, i) => entry(r, i + 1, me, winRate(r))), me: null, totalPlayers: await count('profiles'), minGamesForWinRate: LEADERBOARD_MIN_GAMES };
   }
 
   return {

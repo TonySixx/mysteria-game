@@ -1,0 +1,10 @@
+.root { position: fixed; inset: 0; overflow: hidden; background: var(--color-void-indigo); }
+.screen { position: absolute; inset: 0; }
+.picker {
+  position: absolute;
+  z-index: var(--z-debug);
+  left: 50%;
+  bottom: var(--space-sm);
+  transform: translateX(-50%);
+  opacity: 0.85;
+}

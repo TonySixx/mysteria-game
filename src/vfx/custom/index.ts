@@ -31,7 +31,7 @@ export const CUSTOM_EFFECTS: Readonly<Record<string, CustomImpl>> = {
   ],
   /** Legendary arrival: rotating god-rays behind the token and a column of light. */
   godRays: (params) => [
-    { kind: 'godRays', at: 0, on: 'target', duration: num(params, 'duration', 1.8), size: num(params, 'size', 3.6), color: '#FFE7A3' },
+    { kind: 'godRays', at: 0, on: 'target', duration: num(params, 'duration', 1.8), size: num(params, 'size', 2.4), color: '#FFE7A3' },
     { kind: 'column', at: 0, on: 'target', duration: 1.1, style: 'light', height: 4.2, radius: 0.75, color: '#FFE7A3' },
   ],
 };

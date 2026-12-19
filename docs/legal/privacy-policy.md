@@ -42,7 +42,7 @@ We do **not** collect your real name, postal address, phone number, date of birt
 
 | Purpose | Data used | Legal basis (GDPR) |
 |---|---|---|
-| Creating your account, logging you in and keeping you logged in | Account, login session | Performing our contract with you (the Terms of Service) — Art. 6(1)(b) |
+| Creating your account, logging you in, keeping you logged in and letting you reset a forgotten password | Account, login session | Performing our contract with you (the Terms of Service) — Art. 6(1)(b) |
 | Providing the game: matches against other players and against the computer, matchmaking, your collection, decks, card packs, gold, challenges, rewards, card backs and profile | Account, profile and progress, match data, online status | Contract — Art. 6(1)(b) |
 | Showing your username, hero and card back to your opponent and passing on your chat messages | Username, profile, chat messages | Contract — Art. 6(1)(b) |
 | Ranked play: rank points, the public leaderboard, the online players list and your match history | Username, profile and progress, match records, online status | Contract — Art. 6(1)(b). These are core features of a competitive online game and are described in the Terms of Service. |
@@ -69,7 +69,7 @@ We use a few service providers (processors) that process data only on our behalf
 
 | Provider | What it does for us | Data involved | Where |
 |---|---|---|---|
-| **Supabase** | Login service and database: stores your account, profile, progress, decks and match records | Account, record of acceptance, profile and progress, match records, login session, and technical data (IP address, browser type) when your browser or the game server connects to it | Database hosted in [TO CONFIRM: Supabase project region, e.g. EU (Frankfurt)] |
+| **Supabase** | Login service and database: stores your account, profile, progress, decks and match records, and sends the e-mails of the login service (for example a password-reset link when you ask for one) | Account, record of acceptance, profile and progress, match records, login session, and technical data (IP address, browser type) when your browser or the game server connects to it | Database hosted in [TO CONFIRM: Supabase project region, e.g. EU (Frankfurt)] |
 | **Render** | Runs the game server (matches, matchmaking, chat relay, rewards) | Account ID, username, login token (checked, not stored), match data, chat messages in transit, online status, technical data, server logs | [TO CONFIRM: Render service region] |
 | **Vercel** | Hosts and delivers the website files | Technical data (IP address, browser type) | Global content delivery network |
 | **Google (Gmail)** | Our e-mail service, only if you e-mail us or we e-mail you | Your e-mail address and the content of the messages | Google's data centres |
@@ -87,7 +87,7 @@ Supabase, Render, Vercel and Google are companies based in the United States or 
 
 ## 7. Data stored in your browser
 
-Mysteria **does not use cookies**. It uses your browser's local storage (and, for one entry, session storage) only for things the game needs to work:
+Mysteria **does not use cookies**. It uses your browser's local storage (and, for two entries, session storage) only for things the game needs to work:
 
 | Name | What it stores | How long |
 |---|---|---|
@@ -96,6 +96,7 @@ Mysteria **does not use cookies**. It uses your browser's local storage (and, fo
 | `mysteria.settings.v1` | Your game settings: sound volumes and mute, graphics quality, reduced motion, colour-blind palette, animation speed and whether the combat log is shown | Until you clear your browser data |
 | `mysteria.v2` | That you have switched to the new version of the game while both versions are available | Until you clear your browser data |
 | `mysteria:preload-reload:<file name>` (session storage) | That the page was reloaded once because a game file failed to load after an update, so it is not reloaded again and again | Until you close the browser tab |
+| `mysteria.packs.v1` (session storage) | The card pack you are opening, if the page is reloaded before you have seen all of it: the cards you got (and how many copies you now own), the pack's name and price, your new gold balance, a card back you got, which cards you have already turned over, and your account ID so the entry is only ever shown to the account that bought the pack | Until you have seen the summary, at the latest until you close the browser tab |
 
 Your browser may also cache the game's files (images, 3D models, sounds and music) so that the game loads faster. These files contain no information about you.
 

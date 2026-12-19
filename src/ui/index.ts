@@ -34,6 +34,8 @@ export { RarityGem, RarityChip } from './components/RarityGem';
 export { StatGem } from './components/StatGem';
 export { ManaBar } from './components/ManaBar';
 export { ListRow } from './components/ListRow';
+export { CardTile, CardTileSkeleton } from './components/CardTile';
+export { CARD_TYPE_LABELS, cardTileLabel, type CardTileCard, type CardTileProps, type CardTileSize } from './components/cardTileModel';
 export { ScrollArea } from './components/ScrollArea';
 export { Drawer } from './components/Drawer';
 export { Skeleton } from './components/Skeleton';

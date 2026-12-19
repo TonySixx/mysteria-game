@@ -25,7 +25,7 @@ export type Operation =
 
 type Mapped = [DataErrorCode, string?, Record<string, unknown>?];
 
-const DECK_CODES = new Set<string>(['unknown_card', 'too_many_copies', 'legendary_limit', 'deck_size', 'card_not_owned', 'deck_limit', 'deck_name_invalid']);
+const DECK_CODES = new Set<string>(['invalid_cards', 'unknown_card', 'too_many_copies', 'legendary_limit', 'deck_size', 'card_not_owned', 'deck_limit', 'deck_name_invalid']);
 const USERNAME_CODES = new Set<string>(['required', 'too_short', 'too_long', 'invalid_characters', 'reserved', 'rename_too_soon']);
 
 /** BACKEND-DESIGN §7.1 codes (exact `message`). */
@@ -49,8 +49,6 @@ function fromServerCode(code: string): Mapped | null {
       return ['alreadyDone', 'You have already accepted this challenge.'];
     case 'not_claimable':
       return ['validation', 'This challenge is not completed yet, or its reward was already claimed.'];
-    case 'invalid_cards':
-      return ['validation', 'The deck could not be read. Please reload and try again.'];
     case 'deck_not_found':
       return ['notFound', 'This deck does not exist any more.'];
     case 'unknown_hero':
@@ -64,7 +62,9 @@ function fromServerCode(code: string): Mapped | null {
     case 'not_owned':
       return ['validation', "You haven't unlocked this card back yet."];
     case 'legal_version_mismatch':
-      return ['conflict', 'The Terms of Service have just changed. Please reload the page and accept the new version.'];
+      return ['conflict', 'The Terms of Service or the Privacy Policy were just updated. Please read the new version and accept it again.', { reason: 'legal_version_mismatch' }];
+    case 'profile_create_failed':
+      return ['server', 'Your account could not be set up. Please try again in a moment.'];
     case 'age_not_confirmed':
       return ['validation', 'Please confirm that you are at least 15 and accept the Terms of Service.'];
     case 'taken':
@@ -131,13 +131,17 @@ function fromPostgrest(raw: RawError, op: Operation | undefined): Mapped {
   return ['unknown'];
 }
 
+const SESSION_GONE = new Set(['session_not_found', 'session_expired', 'refresh_token_not_found', 'refresh_token_already_used', 'bad_jwt', 'user_not_found']);
+
 function fromAuth(raw: RawError): Mapped | null {
   const name = raw.name ?? '';
   const code = raw.code ?? '';
   const message = raw.message ?? '';
   if (name === 'AuthRetryableFetchError') return raw.status && raw.status >= 500 ? ['server'] : ['network'];
-  if (name === 'AuthSessionMissingError' || code === 'session_not_found' || code === 'refresh_token_not_found' || code === 'bad_jwt') return ['unauthenticated'];
-  if (name === 'AuthWeakPasswordError' || code === 'weak_password') return ['weakPassword'];
+  if (name === 'AuthSessionMissingError' || SESSION_GONE.has(code)) return ['unauthenticated'];
+  // GoTrue names the project's actual policy ("Password should be at least 8 characters.").
+  if (name === 'AuthWeakPasswordError' || code === 'weak_password') return ['weakPassword', /password/i.test(message) ? message : undefined];
+  if (code === 'same_password') return ['validation', 'Choose a password that is different from your current one.'];
   if (code === 'invalid_credentials' || /invalid login credentials/i.test(message)) return ['invalidCredentials'];
   if (code === 'user_already_exists' || code === 'email_exists' || /already registered/i.test(message)) return ['emailTaken'];
   if (code === 'email_not_confirmed' || /email not confirmed/i.test(message)) return ['emailNotConfirmed'];

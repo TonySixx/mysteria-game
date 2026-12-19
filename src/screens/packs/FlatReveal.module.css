@@ -1,0 +1,209 @@
+/* 2D pack opening (no WebGL): pack → fan of three cards → flips. */
+.flat {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: max(64px, calc(120 * var(--u))) 0 max(96px, calc(190 * var(--u)));
+  background: radial-gradient(60% 55% at 50% 52%, color-mix(in srgb, var(--color-astral-violet) 55%, transparent), transparent 75%);
+  pointer-events: none;
+}
+.flat > * {
+  pointer-events: auto;
+}
+
+.pack {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: max(180px, calc(380 * var(--u)));
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  animation: bob calc(3.6s / var(--speed)) ease-in-out infinite;
+}
+.pack img {
+  position: relative;
+  width: 100%;
+  filter: drop-shadow(0 calc(18 * var(--u)) calc(20 * var(--u)) color-mix(in srgb, var(--color-void-indigo) 90%, transparent));
+  transition: transform calc(var(--motion-base) * var(--motion-scale)) var(--motion-spring);
+}
+.pack:hover img,
+.pack:focus-visible img {
+  transform: scale(1.05) rotate(-2deg);
+}
+.pack:focus-visible {
+  outline: none;
+  border-radius: 24px;
+  box-shadow: var(--focus-ring);
+}
+.packGlow {
+  position: absolute;
+  inset: 10%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--color-mana-cyan) 70%, transparent), transparent);
+  filter: blur(calc(10 * var(--u)));
+}
+
+.fan {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: max(10px, calc(40 * var(--u)));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.slot {
+  --card-w: max(118px, calc(300 * var(--u)));
+  animation: deal calc(650ms / var(--speed)) var(--motion-out) both;
+  animation-delay: calc(var(--i) * 90ms / var(--speed));
+}
+.slot:first-child {
+  transform: rotate(-6deg) translateY(calc(26 * var(--u)));
+}
+.slot:last-child {
+  transform: rotate(6deg) translateY(calc(26 * var(--u)));
+}
+.centre {
+  --card-w: max(140px, calc(360 * var(--u)));
+  z-index: 1;
+}
+
+.flip {
+  position: relative;
+  display: block;
+  width: var(--card-w);
+  aspect-ratio: 5 / 7;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  perspective: calc(1600 * var(--u));
+  --glow: var(--rarity-common);
+}
+.flip:disabled {
+  cursor: default;
+}
+.flip:focus-visible,
+.focused {
+  outline: none;
+}
+.flip:focus-visible .inner,
+.focused .inner {
+  border-radius: 12px;
+  box-shadow: var(--focus-ring);
+}
+.rare {
+  --glow: var(--rarity-rare);
+}
+.epic {
+  --glow: var(--rarity-epic);
+}
+.legendary {
+  --glow: var(--rarity-legendary);
+}
+.inner {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transition: transform var(--flip-ms) var(--motion-out);
+}
+.flip:not(.up):hover .inner {
+  transform: translateY(calc(-10 * var(--u))) rotate(-1deg);
+}
+.up .inner {
+  transform: rotateY(180deg);
+}
+.back,
+.front {
+  position: absolute;
+  inset: 0;
+  display: block;
+  backface-visibility: hidden;
+}
+.front {
+  transform: rotateY(180deg);
+}
+.glow {
+  position: absolute;
+  inset: -18%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 70%, transparent), transparent);
+  opacity: 0;
+  transition: opacity var(--flip-ms) ease;
+}
+.up .glow {
+  opacity: 0.9;
+}
+.legendary.up .glow {
+  inset: -40%;
+  background:
+    repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--glow) 55%, transparent) 0deg 6deg, transparent 6deg 18deg),
+    radial-gradient(closest-side, var(--glow), transparent);
+  mask: radial-gradient(closest-side, black 30%, transparent);
+  animation: spin calc(24s / var(--speed)) linear infinite;
+}
+
+.drop {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(150px, calc(340 * var(--u)));
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 0 calc(40 * var(--u)) var(--rarity-epic));
+  animation: rise calc(800ms / var(--speed)) var(--motion-spring) both;
+}
+.dropRest {
+  left: auto;
+  right: max(12px, calc(60 * var(--u)));
+  top: auto;
+  bottom: max(100px, calc(200 * var(--u)));
+  width: max(70px, calc(150 * var(--u)));
+  transform: rotate(8deg);
+  animation: none;
+}
+
+@keyframes bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(calc(-14 * var(--u)));
+  }
+}
+@keyframes deal {
+  from {
+    opacity: 0;
+    translate: 0 calc(120 * var(--u));
+    scale: 0.4;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    scale: 0.3;
+  }
+}
+@keyframes spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+.reduced .pack,
+.reduced .slot,
+.reduced .drop,
+.reduced .legendary.up .glow {
+  animation: none;
+}
+.reduced .inner {
+  transition: none;
+}
+.reduced .back,
+.reduced .front {
+  transition: opacity var(--flip-ms) ease;
+}

@@ -153,8 +153,6 @@ describe('board view', () => {
     cardType: 'unit',
     aims: false,
     position: null,
-    isUnit: true,
-    requiresTarget: false,
     targets: [],
     slot: null,
     overBoard: false,
@@ -165,7 +163,7 @@ describe('board view', () => {
   it('opens the own row at the insertion slot only while a unit is over the board (PARITY 37)', () => {
     expect(ownRowGap(cardState({ slot: 2, overBoard: true }), null)).toBe(2);
     expect(ownRowGap(cardState({ slot: 2, overBoard: false }), null)).toBeNull();
-    expect(ownRowGap(cardState({ cardType: 'spell', isUnit: false, slot: 2, overBoard: true }), null)).toBeNull();
+    expect(ownRowGap(cardState({ cardType: 'spell', slot: 2, overBoard: true }), null)).toBeNull();
     expect(ownRowGap({ mode: 'idle' }, 3)).toBe(3);
   });
 
@@ -176,7 +174,7 @@ describe('board view', () => {
   });
 
   it('keeps the gap while the unit play is pending', () => {
-    const pending: InteractionState = { mode: 'pending', since: 0, intent: { type: 'playCard', intentId: 'i1', cardId: 'c1', handIndex: 0, position: 1 } };
+    const pending: InteractionState = { mode: 'pending', since: 0, queued: false, intent: { type: 'playCard', intentId: 'i1', cardId: 'c1', handIndex: 0, position: 1 } };
     expect(ownRowGap(pending, null)).toBe(1);
   });
 
