@@ -1,11 +1,12 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { setServices } from '../../data';
-import { Capabilities } from '../../data/supabase/capabilities';
-import { FakeSupabase, type FakeRoute, type FakeUser } from '../../data/supabase/fakeSupabase';
-import { createSupabaseServices } from '../../data/supabase/services';
-import { PRIVACY_VERSION, PROMPT_TITLE, TERMS_VERSION } from '../../legal';
+import { setServices } from '../data';
+import { Capabilities } from '../data/supabase/capabilities';
+import { FakeSupabase, type FakeRoute, type FakeUser } from '../data/supabase/fakeSupabase';
+import { createSupabaseServices } from '../data/supabase/services';
+import { PROMPT_TITLE } from './copy';
 import { LegalGate } from './LegalGate';
+import { PRIVACY_VERSION, TERMS_VERSION } from './versions';
 
 const profile = { id: 'user-1', username: 'Merlin', rank: 1000, wins: 0, losses: 0, total_games: 0, hero_id: 1 };
 

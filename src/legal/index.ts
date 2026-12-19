@@ -9,7 +9,8 @@ export { ConsentCheckbox, type ConsentCheckboxProps } from './ConsentCheckbox';
 export { useConsentField, type ConsentField } from './useConsentField';
 export { LegalFooter, type LegalFooterProps } from './LegalFooter';
 export { LegalLinks, type LegalLinksProps } from './LegalLinks';
-// The connected gate for the app shell is `src/screens/legal/LegalGate.tsx` (it needs src/data).
+// The connected gate (`./LegalGate`, uses src/data) is imported by the app shell directly, so this
+// barrel stays free of the data layer.
 export { LegalGateView, type LegalGateViewProps } from './LegalGateView';
 export { LegalAcceptancePrompt, type LegalAcceptancePromptProps } from './LegalAcceptancePrompt';
 export { PrivacyNotice, type PrivacyNoticeProps } from './PrivacyNotice';
