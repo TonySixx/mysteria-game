@@ -9,9 +9,14 @@ Not shipped: the outputs never go to src/assets/models.
 
 import math
 import pathlib
+import random
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
+import bmesh  # noqa: E402
+import bpy  # noqa: E402
+from mathutils import Vector  # noqa: E402
 
 from _lib import Asset, bake, begin, colors, geo, lod, materials, mesh, uv  # noqa: E402
 
@@ -121,6 +126,41 @@ board1 = Asset("selftest-board-lod1", category="env-piece")
 for (name, _), obj in zip(parts, lod1):
     board1.add(name, obj)
 board1.export(args)
+
+# --- operators whose output order depends on memory addresses (bisect_plane, holes_fill,
+# remove_doubles): canonical_order must make the GLB byte-identical across builds.
+def chipped_block(seed: int) -> bmesh.types.BMesh:
+    rng = random.Random(seed)
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=0.4)
+    bmesh.ops.bevel(bm, geom=list(bm.edges), offset=0.03, segments=2, affect="EDGES", clamp_overlap=True)
+    for _ in range(3):
+        n = Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(0.2, 1))).normalized()
+        co = n * rng.uniform(0.12, 0.17)
+        res = bmesh.ops.bisect_plane(bm, geom=list(bm.verts) + list(bm.edges) + list(bm.faces), plane_co=co, plane_no=n, clear_outer=True)
+        edges = [e for e in res["geom_cut"] if isinstance(e, bmesh.types.BMEdge)]
+        if edges:
+            bmesh.ops.holes_fill(bm, edges=edges, sides=0)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-3)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return bm
+
+
+def vertex_sequence(obj) -> list[tuple[float, ...]]:
+    return [tuple(round(c, 6) for c in v.co) for v in obj.data.vertices]
+
+
+chipped = Asset("selftest-chipped", category="env-piece")
+for i in range(4):
+    block = mesh.object_from_bmesh(f"chip{i}", chipped_block(100 + i))
+    if i == 0:  # the same block built again in this session must give the same vertex order
+        again = mesh.object_from_bmesh("chipAgain", chipped_block(100))
+        assert vertex_sequence(again) == vertex_sequence(block), "canonical_order is not stable"
+        mesh.remove(again)
+    mesh.place(block, location=(i * 0.5 - 0.75, 0, 0.2))
+    block.data.materials.append(stone)
+    chipped.add(f"chip{i}", block, outline=True)
+chipped.export(args)
 
 # --- validation must catch errors
 bad = Asset("selftest-bad", category="token")

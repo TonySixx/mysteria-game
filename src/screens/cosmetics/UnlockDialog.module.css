@@ -1,0 +1,54 @@
+.body {
+  --glow: var(--rarity-common);
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: max(8px, calc(14 * var(--u)));
+  padding: max(10px, calc(20 * var(--u))) max(20px, calc(60 * var(--u)));
+  isolation: isolate;
+  text-align: center;
+}
+.body[data-rarity='rare'] { --glow: var(--rarity-rare); }
+.body[data-rarity='epic'] { --glow: var(--rarity-epic); }
+.body[data-rarity='legendary'] { --glow: var(--rarity-legendary); }
+
+.halo {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: -1;
+  width: max(260px, calc(560 * var(--u)));
+  aspect-ratio: 1;
+  border-radius: 50%;
+  transform: translateX(-50%);
+  background:
+    radial-gradient(circle, color-mix(in srgb, var(--glow) 55%, transparent) 0 20%, transparent 62%),
+    repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--glow) 35%, transparent) 0 6deg, transparent 6deg 22deg);
+  mask-image: radial-gradient(circle, black 22%, transparent 66%);
+  animation: spin 40s linear infinite, bloom calc(700ms * var(--motion-scale)) var(--motion-out) both;
+}
+:global(html[data-motion='reduce']) .halo { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  :global(html[data-motion='system']) .halo { animation: none; }
+}
+
+.card { animation: reveal calc(600ms * var(--motion-scale)) var(--motion-spring) both; }
+
+.name {
+  margin: max(4px, calc(8 * var(--u))) 0 0;
+  font: 700 max(20px, calc(40 * var(--u))) / 1.1 var(--font-title);
+  color: var(--color-halo-gold);
+  text-shadow: 0 0.06em 0 var(--color-text-outline), 0 0 0.4em color-mix(in srgb, var(--glow) 60%, transparent);
+}
+
+.count {
+  margin: 0;
+  font: 600 max(12px, calc(18 * var(--u))) / 1 var(--font-body);
+  color: var(--color-text-muted);
+}
+
+@keyframes spin { to { transform: translateX(-50%) rotate(360deg); } }
+@keyframes bloom { from { opacity: 0; } }
+@keyframes reveal {
+  from { opacity: 0; transform: scale(0.6) rotateY(80deg); }
+}

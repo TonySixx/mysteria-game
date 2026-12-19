@@ -163,7 +163,7 @@ afterEach(() => {
   rig.controller.dispose();
   rig.el.remove();
   clearAnchors();
-  document.body.innerHTML = '';
+  document.body.replaceChildren();
 });
 
 describe('BoardInput: touch aiming (review H1)', () => {

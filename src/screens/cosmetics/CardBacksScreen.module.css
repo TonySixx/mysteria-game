@@ -1,0 +1,280 @@
+.layout {
+  display: grid;
+  grid-template-columns: max(320px, calc(720 * var(--u))) minmax(0, 1fr);
+  align-items: start;
+  gap: max(16px, calc(44 * var(--u)));
+  padding-top: max(4px, calc(12 * var(--u)));
+}
+
+/* ---- showcase -------------------------------------------------------------------------- */
+.showcase {
+  --glow: var(--rarity-common);
+  display: grid;
+  justify-items: center;
+  gap: max(10px, calc(22 * var(--u)));
+}
+.showcase[data-rarity='rare'] { --glow: var(--rarity-rare); }
+.showcase[data-rarity='epic'] { --glow: var(--rarity-epic); }
+.showcase[data-rarity='legendary'] { --glow: var(--rarity-legendary); }
+
+.stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: max(10px, calc(26 * var(--u))) max(20px, calc(60 * var(--u)));
+  isolation: isolate;
+}
+
+.halo {
+  position: absolute;
+  inset: -6% -10%;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 42%, transparent), color-mix(in srgb, var(--glow) 12%, transparent) 60%, transparent);
+  transition: background calc(var(--motion-slow) * var(--motion-scale)) ease;
+}
+.showcase[data-rarity='common'] .halo { opacity: 0.55; }
+.showcase[data-rarity='legendary'] .halo {
+  background:
+    radial-gradient(closest-side, color-mix(in srgb, var(--glow) 55%, transparent), transparent 70%),
+    repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--glow) 28%, transparent) 0 5deg, transparent 5deg 18deg);
+  mask-image: radial-gradient(closest-side, black 40%, transparent);
+  animation: spin 50s linear infinite;
+}
+:global(html[data-motion='reduce']) .halo { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  :global(html[data-motion='system']) .halo { animation: none; }
+}
+
+.inspectButton {
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  cursor: zoom-in;
+}
+.inspectButton:focus-visible { outline: var(--focus-ring); outline-offset: max(4px, calc(8 * var(--u))); }
+
+.showcaseCard { animation: reveal calc(var(--motion-slow) * var(--motion-scale)) var(--motion-spring) both; }
+
+.details {
+  display: grid;
+  justify-items: center;
+  gap: max(8px, calc(14 * var(--u)));
+  width: 100%;
+  text-align: center;
+}
+
+.backName {
+  margin: 0;
+  font: 800 max(22px, calc(52 * var(--u))) / 1.05 var(--font-title);
+  color: var(--color-halo-gold);
+  text-shadow: 0 0.05em 0 var(--color-outline-gold), 0 0.09em 0 var(--color-text-outline), 0 0 0.4em color-mix(in srgb, var(--glow) 55%, transparent);
+}
+
+.chips { display: flex; flex-wrap: wrap; justify-content: center; gap: max(6px, calc(12 * var(--u))); }
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  padding: 0.3em 0.8em;
+  border-radius: var(--radius-pill);
+  font: 800 max(11px, calc(17 * var(--u))) / 1.2 var(--font-label);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.equippedTag { color: var(--color-void-indigo); background: var(--color-life-green); }
+.ownedTag { color: var(--color-void-indigo); background: var(--color-arcane-teal); }
+.lockedTag { color: var(--color-text-body); background: color-mix(in srgb, var(--color-dusk-slate) 70%, transparent); }
+
+.how {
+  max-width: max(280px, calc(560 * var(--u)));
+  margin: 0;
+  font: 600 max(14px, calc(23 * var(--u))) / 1.4 var(--font-body);
+  color: var(--color-text-body);
+}
+
+.progress { width: min(100%, max(260px, calc(480 * var(--u)))); }
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: max(10px, calc(20 * var(--u)));
+}
+
+.coin { width: 1.2em; height: 1.2em; }
+
+.short {
+  margin: 0;
+  font: 600 max(13px, calc(20 * var(--u))) / 1.35 var(--font-body);
+  color: var(--color-ember-amber);
+}
+
+/* ---- grid ------------------------------------------------------------------------------ */
+.gridArea {
+  display: grid;
+  align-content: start;
+  gap: max(8px, calc(16 * var(--u)));
+  min-width: 0;
+}
+
+.gridHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: max(6px, calc(12 * var(--u)));
+}
+
+.gridTitle {
+  margin: 0;
+  font: 700 max(18px, calc(34 * var(--u))) / 1.1 var(--font-title);
+  color: var(--color-halo-gold);
+  text-shadow: 0 0.06em 0 var(--color-text-outline);
+}
+
+.coming {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  margin: 0;
+  padding: max(10px, calc(16 * var(--u))) max(14px, calc(24 * var(--u)));
+  border-radius: var(--radius-md);
+  font: 600 max(13px, calc(21 * var(--u))) / 1.4 var(--font-body);
+  color: var(--color-text-body);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--color-astral-violet) 70%, transparent), color-mix(in srgb, var(--color-void-indigo) 80%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-gilded-gold) 45%, transparent);
+}
+.coming > svg { flex: none; color: var(--color-gilded-gold); }
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: max(8px, calc(16 * var(--u)));
+}
+
+.tile {
+  --glow: var(--rarity-common);
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: max(4px, calc(6 * var(--u)));
+  min-width: 0;
+  padding: max(8px, calc(12 * var(--u))) max(8px, calc(14 * var(--u))) max(8px, calc(10 * var(--u)));
+  border: 0;
+  border-radius: var(--radius-md);
+  color: var(--color-text-body);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-deep-violet) 82%, transparent), color-mix(in srgb, var(--color-void-indigo) 88%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--glow) 35%, transparent);
+  cursor: pointer;
+  transition:
+    transform calc(var(--motion-base) * var(--motion-scale)) var(--motion-spring),
+    box-shadow calc(var(--motion-base) * var(--motion-scale)) ease;
+}
+.tile[data-rarity='rare'] { --glow: var(--rarity-rare); }
+.tile[data-rarity='epic'] { --glow: var(--rarity-epic); }
+.tile[data-rarity='legendary'] { --glow: var(--rarity-legendary); }
+.tile[data-rarity='rare'],
+.tile[data-rarity='epic'] {
+  background:
+    radial-gradient(90% 60% at 50% 30%, color-mix(in srgb, var(--glow) 18%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--color-deep-violet) 82%, transparent), color-mix(in srgb, var(--color-void-indigo) 88%, transparent));
+}
+.tile[data-rarity='legendary'] {
+  background:
+    radial-gradient(90% 60% at 50% 30%, color-mix(in srgb, var(--glow) 28%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--color-astral-violet) 70%, transparent), color-mix(in srgb, var(--color-void-indigo) 88%, transparent));
+  box-shadow: inset 0 0 0 max(1px, calc(2 * var(--u))) color-mix(in srgb, var(--glow) 70%, transparent), 0 0 calc(24 * var(--u)) color-mix(in srgb, var(--glow) 30%, transparent);
+}
+.tile:hover { transform: translateY(calc(-4 * var(--u))); }
+.tile:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.selected,
+.tile.selected {
+  box-shadow: inset 0 0 0 max(2px, calc(3 * var(--u))) var(--color-gilded-gold), 0 0 calc(22 * var(--u)) color-mix(in srgb, var(--color-gilded-gold) 45%, transparent);
+}
+
+.tileArt {
+  position: relative;
+  width: min(100%, max(80px, calc(112 * var(--u))));
+}
+
+.lock {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: max(22px, calc(44 * var(--u)));
+  color: var(--color-moonstone);
+  filter: drop-shadow(0 2px 3px color-mix(in srgb, var(--color-void-indigo) 90%, transparent));
+}
+
+.equippedBadge {
+  position: absolute;
+  right: -8%;
+  top: -6%;
+  display: grid;
+  place-items: center;
+  width: max(24px, calc(44 * var(--u)));
+  height: max(24px, calc(44 * var(--u)));
+  border-radius: 50%;
+  font-size: max(14px, calc(26 * var(--u)));
+  color: var(--color-void-indigo);
+  background: radial-gradient(circle at 35% 30%, var(--color-white), var(--color-life-green) 55%, color-mix(in srgb, var(--color-life-green) 50%, black));
+  box-shadow: 0 0 0 max(2px, calc(3 * var(--u))) var(--color-outline-gold);
+}
+
+.tileName {
+  max-width: 100%;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  font: 700 max(12px, calc(21 * var(--u))) / 1.2 var(--font-title);
+  color: var(--color-white);
+}
+
+.tileMeta {
+  font: 700 max(11px, calc(17 * var(--u))) / 1.2 var(--font-label);
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+.owned .tileMeta { color: var(--color-arcane-teal); }
+
+.count {
+  margin: 0;
+  font: 700 max(12px, calc(19 * var(--u))) / 1 var(--font-label);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.inspect {
+  display: grid;
+  place-items: center;
+  padding: max(8px, calc(20 * var(--u)));
+}
+
+.failed {
+  display: grid;
+  justify-items: center;
+  gap: max(8px, calc(14 * var(--u)));
+  max-width: max(320px, calc(720 * var(--u)));
+  margin: max(20px, calc(80 * var(--u))) auto 0;
+  text-align: center;
+}
+.failed h2 { margin: 0; font: 700 max(18px, calc(32 * var(--u))) / 1.2 var(--font-title); color: var(--color-halo-gold); }
+.failed p { margin: 0; }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes reveal { from { opacity: 0; transform: translateY(calc(16 * var(--u))) scale(0.94); } }
+
+@media (max-width: 1000px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 1000px) and (orientation: landscape) {
+  .showcase { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+  .details { justify-items: start; text-align: left; }
+  .chips, .actions { justify-content: flex-start; }
+}
