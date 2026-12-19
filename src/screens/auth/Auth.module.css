@@ -1,0 +1,115 @@
+/*
+ * Logged-out screens. Positions follow the home menu (menu.png measured on the 1920×1080
+ * design grid): the logo sits where the home logo sits, the panel takes the button column.
+ * Colours, fonts and radii come from the tokens (ui/tokens.ts); sizes use the design unit.
+ */
+.layout {
+  --error-text: color-mix(in srgb, var(--color-heart-ruby) 45%, var(--color-white));
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: calc(10 * var(--u)) 0 calc(24 * var(--u)) 0;
+}
+.brand { flex: none; }
+.logo { width: max(170px, calc(540 * var(--u))); }
+.panel {
+  width: max(340px, calc(660 * var(--u)));
+  max-width: 100%;
+  margin: calc(34 * var(--u)) 0 0 calc(26 * var(--u));
+}
+.tabs { margin-bottom: max(14px, calc(26 * var(--u))); }
+.content { display: flex; flex-direction: column; gap: max(12px, calc(20 * var(--u))); }
+.heading {
+  margin: 0;
+  font: 800 max(20px, calc(36 * var(--u))) / 1.15 var(--font-title);
+  letter-spacing: 0.03em;
+  color: var(--color-halo-gold);
+  text-shadow: 0 2px 0 var(--color-text-outline);
+}
+.lead { margin: 0; font-size: max(14px, calc(20 * var(--u))); line-height: 1.5; color: var(--color-text-body); }
+.form { display: flex; flex-direction: column; gap: max(12px, calc(20 * var(--u))); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: max(10px, calc(18 * var(--u))); }
+.row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); flex-wrap: wrap; }
+.submit { margin-top: max(4px, calc(8 * var(--u))); }
+.formError,
+.formInfo {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: flex-start;
+  margin: 0;
+  padding: max(8px, calc(12 * var(--u))) max(10px, calc(16 * var(--u)));
+  border-radius: var(--radius-md);
+  font-size: max(14px, calc(19 * var(--u)));
+  line-height: 1.45;
+}
+.formError {
+  background: color-mix(in srgb, var(--color-heart-ruby) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-heart-ruby) 60%, transparent);
+  color: var(--error-text);
+  font-weight: 700;
+}
+.formInfo {
+  background: color-mix(in srgb, var(--color-arcane-teal) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-arcane-teal) 40%, transparent);
+  color: var(--color-text-body);
+}
+.formError > svg,
+.formInfo > svg { flex: none; width: 1.2em; height: 1.2em; margin-top: 0.1em; }
+.formInfo > svg { color: var(--color-arcane-teal); }
+.switch { margin: 0; text-align: center; color: var(--color-text-muted); font-size: max(14px, calc(19 * var(--u))); }
+.link {
+  color: var(--color-arcane-teal);
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  border-radius: var(--radius-sm);
+}
+.link:hover { color: var(--color-halo-gold); }
+.ok { display: inline-flex; align-items: center; gap: 0.35em; color: var(--color-arcane-teal); font-weight: 700; }
+.ok > svg { width: 1.1em; height: 1.1em; }
+.checking { display: inline-flex; align-items: center; gap: 0.5em; }
+.reveal {
+  display: grid;
+  place-items: center;
+  width: max(40px, calc(52 * var(--u)));
+  height: max(40px, calc(52 * var(--u)));
+  padding: max(9px, calc(13 * var(--u)));
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-moonstone);
+  cursor: pointer;
+}
+.reveal:hover { color: var(--color-halo-gold); }
+.reveal[aria-pressed='true'] { color: var(--color-arcane-teal); }
+.mailIcon {
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: max(64px, calc(108 * var(--u)));
+  height: max(64px, calc(108 * var(--u)));
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--color-arcane-teal) 35%, transparent), color-mix(in srgb, var(--color-tide-teal) 15%, transparent) 60%, transparent 70%);
+  color: var(--color-arcane-teal);
+}
+.mailIcon > svg { width: 56%; height: 56%; filter: drop-shadow(0 0 8px var(--color-arcane-teal)); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.email { font-weight: 800; color: var(--color-white); overflow-wrap: anywhere; }
+
+/* Phones in landscape: logo beside the panel, the page scrolls. */
+@media (max-height: 560px) {
+  .layout { flex-direction: row; gap: var(--space-md); padding: var(--space-xs) 0 var(--space-sm); }
+  .brand { position: sticky; top: 0; }
+  .logo { width: max(150px, calc(380 * var(--u))); }
+  .panel { flex: 1; width: auto; max-width: max(360px, calc(1240 * var(--u))); margin: var(--space-xs) var(--space-sm) 0 0; }
+  .pair { grid-template-columns: 1fr; }
+}
+
+/* Portrait: one centred column. */
+@media (max-aspect-ratio: 4/5) {
+  .layout { align-items: center; padding-top: 2vh; }
+  .panel { margin: calc(24 * var(--u)) auto 0; width: min(100%, max(320px, calc(1240 * var(--u)))); }
+  .pair { grid-template-columns: 1fr; }
+}

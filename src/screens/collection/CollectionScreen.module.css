@@ -58,37 +58,6 @@
   color: var(--color-text-muted);
   text-shadow: none;
 }
-.meter {
-  position: relative;
-  display: block;
-  height: max(12px, calc(18 * var(--u)));
-  overflow: hidden;
-  border-radius: 99px;
-  background: var(--color-void-indigo);
-  box-shadow:
-    inset 0 2px 4px color-mix(in srgb, var(--color-void-indigo) 90%, transparent),
-    0 0 0 max(1.5px, calc(2 * var(--u))) var(--color-gilded-gold),
-    0 0 0 max(2.5px, calc(3.5 * var(--u))) var(--color-outline-gold);
-  margin: max(2px, calc(3.5 * var(--u)));
-}
-.meterSmall { height: max(8px, calc(11 * var(--u))); }
-.meterFill {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  transform-origin: 0 50%;
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--color-white) 45%, transparent), transparent 55%),
-    linear-gradient(90deg, var(--color-tide-teal), var(--color-arcane-teal));
-  box-shadow: 0 0 10px color-mix(in srgb, var(--color-arcane-teal) 55%, transparent);
-  transition: transform calc(var(--motion-scale) * 500ms) var(--motion-out);
-}
-.meterGold {
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--color-white) 45%, transparent), transparent 55%),
-    linear-gradient(90deg, var(--color-old-bronze), var(--color-halo-gold));
-  box-shadow: 0 0 10px color-mix(in srgb, var(--color-halo-gold) 55%, transparent);
-}
 .rarities {
   display: grid;
   gap: max(8px, calc(12 * var(--u)));
