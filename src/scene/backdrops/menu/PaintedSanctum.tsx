@@ -1,6 +1,6 @@
 import { useFrame, useLoader, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
-import { LinearFilter, PlaneGeometry, TextureLoader, Vector3, type Texture } from 'three';
+import { PlaneGeometry, TextureLoader, Vector3 } from 'three';
 import sceneUrl from '../../../assets/models/menu/painted/scene.webp';
 import mapsUrl from '../../../assets/models/menu/painted/maps.webp';
 import shadowUrl from '../../../assets/models/menu/painted/card-shadow.webp';
@@ -9,7 +9,7 @@ import backUrl from '../../../assets/models/menu/painted/card-back.webp';
 import dragonUrl from '../../../assets/models/menu/painted/card-dragon.webp';
 import { useQuality } from '../../../quality/qualityStore';
 import { prefersReducedMotion, useSettings } from '../../../settings/settingsStore';
-import { markSrgb } from '../shared/backdropRuntime';
+import { markSrgb, noMips } from '../shared/backdropRuntime';
 import { PAINTED_CARDS, PAINTED_GLOWS, type PaintedCardId } from './paintedLayout';
 import {
   cardFloatAt,
@@ -30,12 +30,6 @@ const CARD_URLS: Record<PaintedCardId, string> = { shadow: shadowUrl, paladin: p
 const URLS = [sceneUrl, mapsUrl, ...PAINTED_CARDS.map((c) => CARD_URLS[c.id])];
 const MOTE_COLORS = ['#7FF3FF', '#C58BFF', '#FFD27A', '#59E8FF'];
 const GLOW_DEPTH = 0.5;
-
-function noMips(texture: Texture): Texture {
-  texture.generateMipmaps = false;
-  texture.minFilter = LinearFilter;
-  return texture;
-}
 
 export interface PaintedSanctumProps {
   /** Frozen at this time (s): stills / dev shots. Reduced motion freezes at 0. */
