@@ -114,7 +114,7 @@ const FAMILY_DEFINE: Record<ArcaneFamily, string | null> = {
 export const DEFAULT_BAND_EDGES: readonly [number, number] = [0.12, 0.86];
 
 /** Bump when the shader text changes so cached programs are not reused across HMR. */
-const SHADER_VERSION = 'arcane-v5';
+const SHADER_VERSION = 'arcane-v6';
 
 export function sideIndex(side: Side | null | undefined): number {
   return side === 'self' ? 0 : side === 'opponent' ? 1 : -1;
