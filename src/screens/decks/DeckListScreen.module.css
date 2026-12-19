@@ -30,7 +30,7 @@
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(max(240px, calc(300 * var(--u))), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(max(240px, calc(340 * var(--u))), 1fr));
   gap: max(14px, calc(28 * var(--u)));
   margin: 0;
   padding: max(4px, calc(6 * var(--u))) 0 max(18px, calc(30 * var(--u)));
