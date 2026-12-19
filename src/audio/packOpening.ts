@@ -1,7 +1,9 @@
-import type { Rarity } from '../domain/types';
 import { audio, type AudioService } from './index';
 import type { SoundId } from './soundIds';
 import type { PlayOptions } from './types';
+
+/** Card rarity (same values as the domain's `Rarity`; audio does not depend on the domain). */
+export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
 
 export interface PackOpeningAudio {
   /** The pack is picked up / dragged to the opening spot. */

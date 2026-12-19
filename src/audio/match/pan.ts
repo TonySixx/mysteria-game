@@ -19,8 +19,10 @@ export function slotX(index: number, count: number): number {
   return (index - (count - 1) / 2) * BOARD.slotPitch;
 }
 
-export const DECK_PAN = panForX(PROPS.deckX);
-export const MANA_PAN = panForX(PROPS.manaX);
+/** Decks stand at the right edge of the table (landscape layout). */
+export const DECK_PAN: Readonly<Record<'self' | 'opponent', number>> = { self: panForX(PROPS.deckX), opponent: panForX(PROPS.deckOpponentX) };
+/** Mana is a screen-space HUD bar, not a table prop: crystals sound from the centre. */
+export const MANA_PAN = 0;
 
 /**
  * Optional precise source: the scene can install a resolver that projects the live anchor of an

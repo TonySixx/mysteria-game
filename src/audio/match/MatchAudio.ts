@@ -208,11 +208,11 @@ export class MatchAudio {
     // cards
     'card.draw': (p, meta) => {
       const own = sideOf(p.side) === 'self';
-      this.schedule('card.draw', this.at(meta), 'start', { pan: DECK_PAN, volume: own ? 1 : 0.6 });
+      this.schedule('card.draw', this.at(meta), 'start', { pan: DECK_PAN[own ? 'self' : 'opponent'], volume: own ? 1 : 0.6 });
     },
-    'card.burn': (p, meta) => this.schedule('card.burn', this.at(meta, Math.min(num(p.duration, 1.25) * 0.4, 0.5)), 'start', { pan: DECK_PAN }),
-    'hero.fatigue': (p, meta) => this.schedule('hero.fatigue', this.at(meta, num(p.impactAt, 0.6)), 'sync', { pan: DECK_PAN }),
-    'card.fatigue': (p, meta) => this.schedule('hero.fatigue', this.at(meta, num(p.impactAt, 0.6)), 'sync', { pan: DECK_PAN }),
+    'card.burn': (p, meta) => this.schedule('card.burn', this.at(meta, Math.min(num(p.duration, 1.25) * 0.4, 0.5)), 'start', { pan: this.deckPan(p) }),
+    'hero.fatigue': (p, meta) => this.schedule('hero.fatigue', this.at(meta, num(p.impactAt, 0.6)), 'sync', { pan: this.deckPan(p) }),
+    'card.fatigue': (p, meta) => this.schedule('hero.fatigue', this.at(meta, num(p.impactAt, 0.6)), 'sync', { pan: this.deckPan(p) }),
     'card.play': (p, meta) => {
       const own = sideOf(p.side) === 'self';
       this.schedule('card.play.whoosh', this.at(meta), 'start', { volume: own ? (p.fromPending === true ? 0.75 : 1) : 0.85 });
@@ -222,8 +222,8 @@ export class MatchAudio {
     'card.expire': (_p, meta) => this.schedule('card.discard', this.at(meta), 'start', { volume: 0.5 }),
     'card.transform': (_p, meta) => this.schedule('unit.transform', this.at(meta), 'start', { volume: 0.6 }),
     'card.steal': (p, meta) => this.schedule(p.burned === true ? 'card.burn' : 'unit.steal', this.at(meta), 'start', { volume: 0.8 }),
-    'card.shuffleIntoDeck': (_p, meta) => this.schedule('card.shuffle', this.at(meta), 'start', { pan: DECK_PAN }),
-    'hand.redraw': (_p, meta) => this.schedule('card.shuffle', this.at(meta), 'start', { pan: DECK_PAN }),
+    'card.shuffleIntoDeck': (p, meta) => this.schedule('card.shuffle', this.at(meta), 'start', { pan: this.deckPan(p) }),
+    'hand.redraw': (p, meta) => this.schedule('card.shuffle', this.at(meta), 'start', { pan: this.deckPan(p) }),
     'spell.countered': (_p, meta) => this.schedule('spell.fizzle', this.at(meta)),
     'card.countered': (_p, meta) => this.schedule('spell.fizzle', this.at(meta)),
 
@@ -740,6 +740,10 @@ export class MatchAudio {
   /** Immediate sound outside the beat timeline (player input, chat). */
   private play(id: SoundId, opts: PlayOptions = {}): void {
     this.sink.play(id, opts);
+  }
+
+  private deckPan(p: Params): number {
+    return DECK_PAN[sideOf(p.side) ?? 'self'];
   }
 
   private presented(): GameSnapshot | null {
