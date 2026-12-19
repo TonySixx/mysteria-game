@@ -87,7 +87,7 @@ export const SFX_MAP = {
   unit_summon_legendary: { id: 'unit.summon.legendary', pack: 'match', bus: 'sfx', priority: 95, max: 1, duck: D.big },
   unit_summon_sweetener_rare: { id: 'unit.summon.rare', pack: 'match', bus: 'sfx', priority: 65, max: 2 },
   unit_summon_sweetener_epic: { id: 'unit.summon.epic', pack: 'match', bus: 'sfx', priority: 70, max: 2 },
-  unit_attack_windup: { id: 'unit.attack.windup', pack: 'match', bus: 'sfx', priority: 55, jitter: true, lead: 0.35 },
+  unit_attack_windup: { id: 'unit.attack.windup', pack: 'match', bus: 'sfx', priority: 55, jitter: true, lead: 0.33 },
   unit_attack_dash: { id: 'unit.attack.dash', pack: 'match', bus: 'sfx', priority: 60, jitter: true, lead: 0.24 },
   unit_impact_light: { id: 'unit.impact.light', pack: 'match', bus: 'sfx', priority: 80, jitter: true },
   unit_impact_heavy: { id: 'unit.impact.heavy', pack: 'match', bus: 'sfx', priority: 85, jitter: true },

@@ -232,7 +232,7 @@ export class AudioManager {
   pickVariant(id: string): number | null {
     const def = this.lookup(id);
     if (!def) return null;
-    return this.chooseVariant(def, undefined, false);
+    return this.chooseVariant(def, undefined);
   }
 
   /** Sync point (seconds) of a variant, 0 if unknown. */
@@ -415,11 +415,12 @@ export class AudioManager {
   }
 
   /** Random loaded variant, never the one played last (when another one is available). */
-  private chooseVariant(def: SoundDef, requested: number | undefined, load = true): number | null {
+  private chooseVariant(def: SoundDef, requested: number | undefined): number | null {
     const ready: number[] = [];
     def.variants.forEach((_, i) => {
-      if (this.backend.loadState(this.key(def, i)) === 'ready') ready.push(i);
-      else if (load) this.loadVariant(def, i);
+      const key = this.key(def, i);
+      if (this.backend.loadState(key) !== 'ready') this.loadVariant(def, i);
+      if (this.backend.loadState(key) === 'ready') ready.push(i);
     });
     if (requested !== undefined && ready.includes(requested)) return requested;
     if (ready.length === 0) return null;

@@ -652,7 +652,7 @@ export const sounds: SoundDef[] = [
     maxInstances: 4,
     limit: { count: 3, windowMs: 100 },
     variants: [
-      { src: [u76, u77], duration: 0.347, sync: 0.35, lufs: -17.5, bytes: 7540 },
+      { src: [u76, u77], duration: 0.347, sync: 0.33, lufs: -17.5, bytes: 7540 },
     ],
   },
   // unit_attack_dash
