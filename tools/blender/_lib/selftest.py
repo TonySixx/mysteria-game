@@ -27,8 +27,8 @@ stone = materials.slot("M_Stone", "#C9CEDC")
 rune = materials.slot("M_Emissive_Teal", "#2EE6D6", emissive="#2EE6D6", emissive_strength=3.0, extras={"pulse": 0.5})
 
 
-def token(name: str, frame_mat) -> Asset:
-    a = Asset(name, category="token")
+def token(name: str, frame_mat, node_prefix=None) -> Asset:
+    a = Asset(name, category="token", node_prefix=node_prefix)
     base = mesh.cylinder(f"{name}.base", 0.8, 0.12, segments=40, bevel=0.02, bevel_segments=2)
     mesh.shade_smooth(base, 40)
     ring = mesh.ring(f"{name}.ring", 0.8, 0.66, 0.1, segments=40, bevel=0.025, bevel_segments=2)
@@ -61,7 +61,7 @@ def token(name: str, frame_mat) -> Asset:
 
 # Two assets with identical anchor names and two variants of M_Frame in one Blender file.
 token("selftest-token", frame_gold).export(args)
-token("selftest-token-silver", frame_silver).export(args)
+token("selftest-token-silver", frame_silver, node_prefix="selftest-token").export(args)  # variant: same node names
 
 # --- a slab asset with every other builder, a baked texture and a LOD
 parts = []

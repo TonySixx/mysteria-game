@@ -154,6 +154,45 @@ export function imageSize(bytes) {
   return null;
 }
 
+// ---------------------------------------------------------------- accessors
+
+/** Float VEC3 accessor data as an array of [x, y, z] (null for sparse/non-float/missing data). */
+export function readVec3(json, bin, index) {
+  const a = json.accessors?.[index];
+  if (!a || a.type !== 'VEC3' || a.componentType !== 5126 || a.bufferView === undefined || a.sparse || !bin) return null;
+  const bv = json.bufferViews[a.bufferView];
+  const stride = bv.byteStride ?? 12;
+  const base = (bv.byteOffset ?? 0) + (a.byteOffset ?? 0);
+  const out = new Array(a.count);
+  for (let i = 0; i < a.count; i++) {
+    const o = base + i * stride;
+    out[i] = [bin.readFloatLE(o), bin.readFloatLE(o + 4), bin.readFloatLE(o + 8)];
+  }
+  return out;
+}
+
+/**
+ * Outline-hull contract: one normal per position. Returns the number of positions that carry
+ * different normals (split normals crack a hull pushed along its normals), or -1 when the
+ * primitive has no NORMAL.
+ */
+export function hullNormalSplits(json, bin, primitive) {
+  if (primitive.attributes.NORMAL === undefined) return -1;
+  const pos = readVec3(json, bin, primitive.attributes.POSITION);
+  const nrm = readVec3(json, bin, primitive.attributes.NORMAL);
+  if (!pos || !nrm) return 0;
+  const seen = new Map();
+  const split = new Set();
+  for (let i = 0; i < pos.length; i++) {
+    const key = pos[i].map((v) => Math.round(v * 1e5)).join(',');
+    const n = nrm[i];
+    const first = seen.get(key);
+    if (!first) seen.set(key, n);
+    else if (first[0] * n[0] + first[1] * n[1] + first[2] * n[2] < 0.999) split.add(key);
+  }
+  return split.size;
+}
+
 // ---------------------------------------------------------------- analysis
 
 /** Parses a GLB and returns its stats (no rule evaluation). */
@@ -209,7 +248,7 @@ export function analyzeGlb(path) {
   const visit = (index, parent) => {
     const node = nodes[index];
     const world = mul(parent, nodeMatrix(node));
-    const entry = { name: node.name ?? `#${index}`, mesh: node.mesh, children: node.children?.length ?? 0, triangles: 0, materials: [], colorSets: [], uvSets: [], world };
+    const entry = { name: node.name ?? `#${index}`, mesh: node.mesh, children: node.children?.length ?? 0, triangles: 0, materials: [], colorSets: [], uvSets: [], world, hullSplits: 0 };
     if (det3(world) < 0) stats.negativeScale.push(entry.name);
     if (node.mesh !== undefined) {
       const mesh = meshes[node.mesh];
@@ -217,6 +256,10 @@ export function analyzeGlb(path) {
         entry.triangles += meshTris[node.mesh][i];
         if (![4, 5, 6].includes(p.mode ?? 4)) stats.nonTriangleModes++;
         entry.materials.push(p.material === undefined ? null : stats.materials[p.material]?.name ?? null);
+        if (entry.name.endsWith(OUTLINE_SUFFIX)) {
+          const splits = hullNormalSplits(json, bin, p);
+          entry.hullSplits = splits < 0 ? -1 : entry.hullSplits + splits;
+        }
         for (const key of Object.keys(p.attributes)) {
           if (key.startsWith('COLOR_')) entry.colorSets.push(key);
           if (key.startsWith('TEXCOORD_')) entry.uvSets.push(key);
@@ -259,7 +302,7 @@ export function checkGlb(path, ctx) {
     return { stats: null, errors: [`cannot read GLB: ${e.message}`], warnings, budget: null, category: null };
   }
   const file = basename(path, '.glb');
-  const assetBase = file.replace(LOD_SUFFIX_RE, '');
+  let assetBase = file.replace(LOD_SUFFIX_RE, '');
   if (!ASSET_NAME_RE.test(file)) errors.push(`file name '${file}.glb' must be kebab-case (<asset>.glb)`);
 
   // Provenance
@@ -274,6 +317,10 @@ export function checkGlb(path, ctx) {
     if (!cats[category]) errors.push(`unknown category '${category}'`);
     else spec = { ...ctx.budgets.defaults, ...cats[category] };
     if (meta.asset !== file) errors.push(`metadata asset '${meta.asset}' does not match file name '${file}'`);
+    if (meta.nodePrefix !== undefined) {
+      if (!ASSET_NAME_RE.test(meta.nodePrefix)) errors.push(`node prefix '${meta.nodePrefix}' must be kebab-case`);
+      else assetBase = meta.nodePrefix;
+    }
     if (!meta.source) errors.push('metadata has no source script');
     else if (!existsSync(join(REPO_ROOT, meta.source))) errors.push(`source script '${meta.source}' does not exist (stale GLB?)`);
   }
@@ -338,6 +385,8 @@ export function checkGlb(path, ctx) {
     if (m[3]) {
       if (!partNames.has(`${m[1]}__${m[2]}`)) errors.push(`outline hull '${node.name}' has no matching part`);
       if (node.materials.some((x) => x !== null)) errors.push(`outline hull '${node.name}' must have no material`);
+      if (node.hullSplits === -1) errors.push(`outline hull '${node.name}' has no NORMAL attribute`);
+      else if (node.hullSplits > 0) errors.push(`outline hull '${node.name}' has split normals at ${node.hullSplits} position(s): hulls need one averaged normal per vertex (use outline.hull / Asset.add(outline=True))`);
     } else {
       if (node.materials.some((x) => x === null)) errors.push(`node '${node.name}' has a primitive without material`);
       if (node.materials.includes('M_Art') && !node.uvSets.includes('TEXCOORD_0')) errors.push(`node '${node.name}': M_Art needs TEXCOORD_0 (art window 0..1)`);

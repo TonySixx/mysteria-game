@@ -32,11 +32,18 @@ class AssetError(SystemExit):
 
 
 class Asset:
-    def __init__(self, name: str, category: str, *, triangles: int | None = None, anchors=(), animations: bool = False):
+    def __init__(self, name: str, category: str, *, triangles: int | None = None, anchors=(), animations: bool = False,
+                 node_prefix: str | None = None):
+        """`name` = file name (`<name>.glb`). `node_prefix` = the `<asset>` part of node names;
+        default: the name without a `-lodN` suffix. Variants of one object (one token GLB per
+        rarity) share a prefix so consumers find the same nodes in every file:
+        `Asset("token-legendary", "token", node_prefix="token")` -> `token__frame`."""
         if not config.ASSET_NAME_RE.match(name):
             raise ValueError(f"asset name '{name}' must be kebab-case: [a-z][a-z0-9]*(-[a-z0-9]+)*")
+        if node_prefix is not None and not config.ASSET_NAME_RE.match(node_prefix):
+            raise ValueError(f"node_prefix '{node_prefix}' must be kebab-case")
         self.name = name
-        self.base_name = config.LOD_SUFFIX_RE.sub("", name)
+        self.base_name = node_prefix or config.LOD_SUFFIX_RE.sub("", name)
         self.category = category
         self.spec = config.category(category)
         self.budget = min(self.spec["triangles"], triangles) if triangles else self.spec["triangles"]
@@ -143,6 +150,9 @@ class Asset:
                     errors.append(f"'{n}': outline hull without its part")
                 if len(me.materials):
                     errors.append(f"'{n}': outline hulls must have no material")
+                sharp = me.attributes.get("sharp_edge")
+                if any(not p.use_smooth for p in me.polygons) or (sharp is not None and any(d.value for d in sharp.data)):
+                    errors.append(f"'{n}': outline hulls need averaged normals (all faces smooth, no sharp edges) - build them with outline.hull")
                 continue
             if len(me.materials) == 0:
                 errors.append(f"'{n}': no material (assign a slot, e.g. 'M_Stone')")
@@ -247,6 +257,7 @@ class Asset:
             "budget": self.budget,
             "anchors": ",".join(self.required_anchors),
             "animations": bool(self.animations),
+            "nodePrefix": self.base_name,
             "source": config.relpath(script) if script else "",
         }
         render, hull = self.triangles()
