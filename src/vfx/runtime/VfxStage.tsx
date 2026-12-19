@@ -1,9 +1,11 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
+import type { Object3D } from 'three';
 import type { GameClock } from '../../core/clock';
 import type { CueBus } from '../../match/cues';
 import { useQuality } from '../../quality/qualityStore';
 import { vfxTextures } from './textures/vfxTextures';
+import type { ArtProvider } from './shatter/ShatterSystem';
 import { VfxRuntime, type VfxHost } from './VfxRuntime';
 
 /** Seconds the board's ghost token cracks after `unit.die` before the shatter bursts. */
@@ -26,6 +28,10 @@ export interface VfxStageProps {
   onRuntime?: (runtime: VfxRuntime | null) => void;
   /** The owner calls `runtime.update(dt)` itself (gallery fixed-step seeking). */
   manual?: boolean;
+  /** Loaded `pieces.token.shatter` scene (`useModel`); null/absent: procedural fracture. */
+  shatterTemplate?: Object3D | null;
+  /** Card art for shattered tokens: `(key) => cardArtCache().acquire(key, 512)`. */
+  art?: ArtProvider | null;
 }
 
 const META = { beatId: -1, rate: 1 };
@@ -35,12 +41,13 @@ const META = { beatId: -1, rate: 1 };
  * straight to the clock; shake and sounds go back out on the bus as `camera.shake` / `sfx.play`
  * (CameraRig and audio listen there). Works for matches, menus (pack opening) and the gallery.
  */
-export function VfxStage({ cues, clock, reducedMotion = false, colorBlind = false, crackFor = DEFAULT_CRACK_FOR, host, onRuntime, manual = false }: VfxStageProps) {
+export function VfxStage({ cues, clock, reducedMotion = false, colorBlind = false, crackFor = DEFAULT_CRACK_FOR, host, onRuntime, manual = false, shatterTemplate = null, art = null }: VfxStageProps) {
   const tier = useQuality((s) => s.tier);
   const particleBudget = useQuality((s) => s.settings.particleBudget);
   const maxEffects = useQuality((s) => s.settings.maxEffects);
   const calm = reducedMotion;
   const camera = useThree((s) => s.camera);
+  const size = useThree((s) => s.size);
 
   // Pools are sized per tier: a tier change rebuilds the runtime (rare, between screens).
   const runtime = useMemo(
@@ -65,6 +72,14 @@ export function VfxStage({ cues, clock, reducedMotion = false, colorBlind = fals
   }, [runtime, particleBudget, maxEffects, calm, colorBlind]);
 
   useEffect(() => {
+    runtime.setShatterTemplate(shatterTemplate);
+  }, [runtime, shatterTemplate]);
+
+  useEffect(() => {
+    runtime.setArtProvider(art);
+  }, [runtime, art]);
+
+  useEffect(() => {
     onRuntime?.(runtime);
     return () => onRuntime?.(null);
   }, [runtime, onRuntime]);
@@ -77,7 +92,8 @@ export function VfxStage({ cues, clock, reducedMotion = false, colorBlind = fals
       cues.on('unit.shieldPop', (p, meta) => {
         runtime.play({ effect: 'keyword.divineShield.pop', targets: [p.unit], rate: meta.rate });
       }),
-      cues.on('unit.die', (p, meta) => runtime.onUnitDie(p.unit, crackFor, meta.rate)),
+      cues.on('unit.die', (p, meta) => runtime.onUnitDie(p.unit, crackFor, meta.rate, p.card.image)),
+      cues.on('number.float', (p, meta) => runtime.number(p.target, p.value, p.kind, meta.rate)),
       cues.on('board.resync', () => runtime.clear()),
     ];
     return () => offs.forEach((off) => off());
@@ -87,6 +103,7 @@ export function VfxStage({ cues, clock, reducedMotion = false, colorBlind = fals
 
   useFrame(() => {
     runtime.setCamera(camera);
+    runtime.setViewport(size.width, size.height);
     if (!manual) runtime.update(clock.delta);
   });
 

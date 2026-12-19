@@ -1,4 +1,4 @@
-import { Color, Group, Vector3, type Camera } from 'three';
+import { Color, Group, Vector3, type Camera, type Object3D, type Quaternion } from 'three';
 import { log } from '../../core/log';
 import type { EntityRef } from '../../domain/entities';
 import { entityKey } from '../../domain/entities';
@@ -15,10 +15,12 @@ import { Beams } from './controllers/Beams';
 import { Projectiles, type ProjectileLanding } from './controllers/Projectiles';
 import { Ribbons } from './controllers/Ribbons';
 import { TimedQuads } from './controllers/TimedQuads';
+import { NumberSystem, type NumberKind } from './numbers/NumberSystem';
 import { emitParticles, type EmitContext, type EmitRequest } from './particles/emit';
 import { ParticleSystem } from './particles/ParticleSystem';
 import { QuadPool, type QuadItem, type QuadMode } from './systems/QuadPool';
 import { StripPool } from './systems/StripPool';
+import { ShatterSystem, type ArtHandle, type ArtProvider } from './shatter/ShatterSystem';
 import { RAMP } from './textures/atlasLayout';
 import type { VfxTextures } from './textures/vfxTextures';
 
@@ -145,9 +147,12 @@ export class VfxRuntime {
   readonly projectiles: Projectiles;
   readonly beams: Beams;
   readonly ribbons: Ribbons;
+  readonly numbers: NumberSystem;
 
   private settings: VfxSettings;
   private camera: Camera | null = null;
+  private viewportW = 1920;
+  private viewportH = 1080;
   private readonly instances: Instance[] = [];
   private time = 0;
   private serial = 0;
@@ -160,7 +165,9 @@ export class VfxRuntime {
   private readonly forward = new Vector3();
   private readonly burstCtx: EmitContext = { rng: new SeededRng(), theme: ELEMENT_THEMES.arcane, sideColor: SIDE_COLORS.self, rate: 1, countScale: 1 };
   /** Scheduled token bursts (the `shatter` layer waits for `unit.die`). */
-  private readonly shatters: { active: boolean; key: string | null; at: number; point: Vector3; rate: number; fallback: boolean }[] = [];
+  private readonly shatters: { active: boolean; key: string | null; at: number; point: Vector3; rate: number; fallback: boolean; art: ArtHandle | null }[] = [];
+  private artProvider: ArtProvider | null = null;
+  readonly shards: ShatterSystem;
 
   constructor(
     textures: VfxTextures,
@@ -179,8 +186,11 @@ export class VfxRuntime {
     this.projectiles = new Projectiles(this.quads, this.strips, this.particles, pools.projectiles, (landing) => this.land(landing));
     this.beams = new Beams(this.strips, pools.beams);
     this.ribbons = new Ribbons(this.strips, this.particles, this.anchors, pools.ribbons);
-    this.group.add(this.quads.group, this.strips.group, this.particles.mesh);
-    for (let i = 0; i < 12; i += 1) this.shatters.push({ active: false, key: null, at: 0, point: new Vector3(), rate: 1, fallback: false });
+    this.numbers = new NumberSystem();
+    this.group.add(this.quads.group, this.strips.group, this.particles.mesh, this.numbers.mesh);
+    for (let i = 0; i < 12; i += 1) this.shatters.push({ active: false, key: null, at: 0, point: new Vector3(), rate: 1, fallback: false, art: null });
+    this.shards = new ShatterSystem(TIER_RANK[settings.tier] === 0 ? 4 : 6);
+    this.group.add(this.shards.group);
     for (let i = 0; i < pools.instances; i += 1) {
       const rng = new SeededRng();
       this.instances.push({
@@ -208,6 +218,25 @@ export class VfxRuntime {
 
   setCamera(camera: Camera | null): void {
     this.camera = camera;
+  }
+
+  /** Canvas size in CSS pixels (numbers are sized in screen pixels). */
+  setViewport(width: number, height: number): void {
+    this.viewportW = width;
+    this.viewportH = height;
+  }
+
+  /** Floating combat number over an entity (`number.float`). */
+  number(target: EntityRef, value: number, kind: NumberKind, rate = 1): void {
+    const key = entityKey(target);
+    if (!this.anchors.hit(key, target.kind, this.tmpA)) return;
+    this.tmpA.y += 0.35;
+    this.numbers.spawn(this.tmpA, value, kind, rate, key);
+  }
+
+  /** Floating number at a world point. */
+  numberAt(point: Vector3, value: number, kind: NumberKind, rate = 1): void {
+    this.numbers.spawn(point, value, kind, rate);
   }
 
   /** Budget / accessibility changes. Particle budget reallocates (drops what is in flight). */
@@ -292,7 +321,13 @@ export class VfxRuntime {
     this.quads.releaseAll();
     this.strips.releaseAll();
     this.particles.clear();
-    for (const rec of this.shatters) rec.active = false;
+    this.numbers.clear();
+    this.shards.clear();
+    for (const rec of this.shatters) {
+      rec.active = false;
+      rec.art?.release();
+      rec.art = null;
+    }
   }
 
   /** Restarts the seed sequence (deterministic gallery frames). */
@@ -309,7 +344,9 @@ export class VfxRuntime {
     this.beams.update(dt);
     this.ribbons.update(dt);
     this.updateShatters();
+    this.shards.update(dt);
     this.particles.update(this.time);
+    this.numbers.update(dt, this.viewportW, this.viewportH);
   }
 
   stats(): { effects: number; quads: number; projectiles: number; particles: number } {
@@ -323,6 +360,18 @@ export class VfxRuntime {
     this.particles.dispose();
     this.quads.dispose();
     this.strips.dispose();
+    this.numbers.dispose();
+    this.shards.dispose();
+  }
+
+  /** The loaded `pieces.token.shatter` scene (null: procedural fracture). */
+  setShatterTemplate(root: Object3D | null): void {
+    this.shards.setTemplate(root);
+  }
+
+  /** Card art for shattered tokens (the scene passes its card-art cache). */
+  setArtProvider(provider: ArtProvider | null): void {
+    this.artProvider = provider;
   }
 
   // ------------------------------------------------------------------ scheduling
@@ -819,9 +868,13 @@ export class VfxRuntime {
    * Schedules a token burst `delay` scaled seconds from now. `fallback` bursts are cancelled
    * when `unit.die` for the same unit schedules the real one (`onUnitDie`).
    */
-  private scheduleShatter(key: string | null, at: Vector3, delay: number, rate: number, fallback: boolean): void {
+  private scheduleShatter(key: string | null, at: Vector3, delay: number, rate: number, fallback: boolean, art: ArtHandle | null = null): void {
     let rec = this.shatters.find((s) => !s.active);
-    if (!rec) rec = this.shatters[0];
+    if (!rec) {
+      rec = this.shatters[0];
+      rec.art?.release();
+    }
+    rec.art = art;
     rec.active = true;
     rec.key = key;
     rec.at = this.time + delay;
@@ -834,23 +887,37 @@ export class VfxRuntime {
    * `unit.die`: the unit left the snapshot; the board's ghost token cracks for `crackFor`
    * seconds, then the token bursts here.
    */
-  onUnitDie(ref: EntityRef, crackFor: number, rate = 1): void {
+  onUnitDie(ref: EntityRef, crackFor: number, rate = 1, artKey?: string | null): void {
     const key = entityKey(ref);
-    for (const rec of this.shatters) if (rec.active && rec.fallback && rec.key === key) rec.active = false;
+    for (const rec of this.shatters) {
+      if (rec.active && rec.fallback && rec.key === key) {
+        rec.active = false;
+        rec.art?.release();
+        rec.art = null;
+      }
+    }
     if (!this.anchors.base(key, this.tmpC)) return;
-    this.scheduleShatter(key, this.tmpC, crackFor / Math.max(0.05, rate), rate, false);
+    // Acquire the art now: it loads while the ghost token cracks.
+    const art = artKey && this.artProvider ? this.artProvider(artKey) : null;
+    this.scheduleShatter(key, this.tmpC, crackFor / Math.max(0.05, rate), rate, false, art);
   }
 
   private updateShatters(): void {
     for (const rec of this.shatters) {
       if (!rec.active || this.time < rec.at) continue;
       rec.active = false;
-      this.burstShatter(rec.point, '#B678FF', rec.rate);
+      this.burstShatter(rec.point, '#B678FF', rec.rate, rec.art);
+      rec.art = null;
     }
   }
 
-  /** Burst of a dying token (from the `shatter` fallback or `unit.die`). */
-  burstShatter(at: Vector3, color = '#B678FF', rate = 1): void {
+  /**
+   * Burst of a dying token (from the `shatter` fallback or `unit.die`): the fractured token
+   * with the unit's art, plus debris, violet light and a ground ring. `art` is handed over
+   * (released when the chunks are gone).
+   */
+  burstShatter(at: Vector3, color = '#B678FF', rate = 1, art: ArtHandle | null = null, orientation: Quaternion | null = null): void {
+    this.shards.burst(at, art, rate, orientation);
     const local = this.burstCtx;
     (local.rng as SeededRng).seed(Math.imul(this.seedSeq++, 0x85ebca6b));
     local.rate = rate;
@@ -860,7 +927,7 @@ export class VfxRuntime {
     const r = this.req;
     resetRequest(r);
     r.preset = 'rocks';
-    r.count = 22;
+    r.count = 10;
     r.shape = 'token';
     r.direction = 'radial';
     emitParticles(this.particles, r, origin, local);
