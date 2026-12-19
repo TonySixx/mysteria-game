@@ -1,7 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import heroUrl from '../../assets/images/fire-mage-hero.png';
+import wispUrl from '../../assets/images/arcane-wisp.png';
+import colossusUrl from '../../assets/images/ancient-colossus.png';
+import explosionUrl from '../../assets/images/arcane-explosion.png';
+import guardianUrl from '../../assets/images/angel-guardian.png';
 import { AvatarBadge } from '../components/AvatarBadge';
 import { Button, type ButtonTone } from '../components/Button';
+import { CardTile } from '../components/CardTile';
 import { Checkbox } from '../components/Checkbox';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { CountBadge } from '../components/CountBadge';
@@ -125,6 +130,16 @@ function ComponentsView() {
           <Button variant="plain" icon={<Icon name="refresh" />}>
             Plain
           </Button>
+        </div>
+      </Section>
+      <Section title="Cards" wide>
+        <div className={styles.row} style={{ alignItems: 'flex-start', gap: 28 }}>
+          <CardTile name="Arcane Wisp" cost={1} attack={1} health={2} rarity="common" artUrl={wispUrl} text="Taunt." onClick={() => undefined} />
+          <CardTile name="Angel Guardian" cost={4} attack={3} health={6} rarity="rare" artUrl={guardianUrl} text="Divine shield. Heal your hero for 2 at the end of your turn." count={2} selected onClick={() => undefined} />
+          <CardTile name="Arcane Explosion" cost={2} rarity="epic" kind="spell" artUrl={explosionUrl} text="Deal 1 damage to all enemy minions." isNew />
+          <CardTile name="Ancient Colossus" cost={9} attack={10} health={10} rarity="legendary" artUrl={colossusUrl} text="Battlecry: destroy all other minions." />
+          <CardTile name="Ancient Colossus" cost={9} attack={10} health={10} rarity="legendary" artUrl={colossusUrl} owned={false} />
+          <CardTile name="Arcane Wisp" cost={1} attack={1} health={2} rarity="common" artUrl={wispUrl} compact count={2} className={styles.small} />
         </div>
       </Section>
       <Section title="Round buttons & END TURN">
