@@ -12,6 +12,7 @@ import type { AnchorProjector } from '../../hud/projection/projector';
 import { CONNECTION_TEXT } from '../../hud/text';
 import type { MatchController } from '../../match/MatchController';
 import { createMatchController, useMatchController } from '../../match/react/createMatch';
+import { getCardArtUrl } from '../../lib/cardAssets';
 import { useQuality } from '../../quality/qualityStore';
 import { prefersReducedMotion, useSettings } from '../../settings/settingsStore';
 import { LoadingScreen, toastError, useShellSlots } from '../../ui';
@@ -46,6 +47,8 @@ function useSceneModules(): SceneModules | null {
 }
 
 const voiceSeconds = (heroImage: string): number | undefined => VOICE_LINE_SECONDS[heroImage];
+/** Card art for the inspect panel (the large card is ~340 design px wide). */
+const artUrl = (image: string): string | undefined => getCardArtUrl(image, 512);
 
 const PREVIEW: Partial<Record<'master' | 'music' | 'sfx' | 'voice' | 'ui' | 'ambience', SoundId>> = { master: 'meta.gold', sfx: 'meta.gold', ui: 'ui.click', voice: 'voice.intro.mage' };
 
@@ -107,6 +110,7 @@ function MatchSession({ start, mod, onNewGame }: SessionProps) {
       selfRank: isAIGame ? null : ranks.self,
       opponentRank: isAIGame ? null : ranks.opponent,
       voiceSeconds,
+      artUrl,
       detectedTier: detected,
       legal: legalLinks,
     }),

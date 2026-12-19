@@ -1,6 +1,7 @@
 import type { Side } from '../../domain/types';
 import { useMatchState } from '../../match/react/matchContext';
 import { cx, Icon } from '../../ui';
+import { PlateEmotes } from '../emotes/EmotePicker';
 import { useAnchored, useHud } from '../hudContext';
 import { aiLabel } from '../text';
 import { PLATE_OFFSET } from './layout';
@@ -37,12 +38,13 @@ function Plate({ side }: { side: Side }) {
             <Icon name="soundOff" size="100%" title="Muted" />
           </span>
         )}
+        {side === 'self' && !over && <PlateEmotes />}
       </div>
     </div>
   );
 }
 
-/** Player names (and rank or AI difficulty) beside both heroes; the active side glows. */
+/** Player names (and rank or AI difficulty) beside both heroes; the active side glows. The own plate opens the emotes. */
 export function NamePlates() {
   return (
     <>
