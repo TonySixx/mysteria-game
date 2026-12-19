@@ -93,9 +93,45 @@ export type EmitterDirection =
   | 'random';
 
 /** Shared by every layer. */
+/**
+ * What happened to one target of a play (`fx.effect.outcomes`, parallel to `targets`). Mirrors
+ * `FxOutcome` in `match/cues` (kept in sync by a type check in `vfx/runtime/VfxStage`).
+ */
+export type VfxOutcome =
+  | 'damage'
+  | 'lethal'
+  | 'shieldPop'
+  | 'heal'
+  | 'buff'
+  | 'debuff'
+  | 'freeze'
+  | 'keyword'
+  | 'summon'
+  | 'transform'
+  | 'control'
+  | 'bounce'
+  | 'draw'
+  | 'mana'
+  | 'swap'
+  | 'counter'
+  | 'none';
+
+/** How the play picked its targets (`fx.effect.targetMode`). */
+export type VfxTargetMode = 'chosen' | 'random';
+
 interface LayerBase {
   /** Start time in seconds from the effect start. */
   at: number;
+  /**
+   * Per-target variants: the layer fires for a target only when that target's outcome is in the
+   * list (e.g. Holy Nova: damage layers `when: ['damage', 'lethal']`, heal layers
+   * `when: ['heal']`). Per-target layers (`allTargets`, `target`) test their own target; other
+   * layers fire when ANY target matches. A play without outcomes fires every `when` layer
+   * (information is never removed).
+   */
+  when?: readonly VfxOutcome[];
+  /** Only for plays whose targets were `chosen` by the player or picked at `random`. A play without a mode fires both. */
+  mode?: VfxTargetMode;
   /** Offset from the anchor in world units (y up). Entity anchors already sit on the token top. */
   offset?: Vec3;
   /** Re-resolve the anchor every frame so the layer follows a moving token. Default true for overlays/auras. */
