@@ -63,12 +63,16 @@ function tokenRect(side: Side, index: number, count: number, sc: Screen = HD): R
 
 function propRects(sc: Screen = HD): Rect[] {
   const prop = ([x, , z]: P3, hx: number, hz: number, h: number) => sc.rect(box(x - hx, x + hx, 0, h, z - hz, z + hz));
-  // end-turn.glb ±0.85 × ±0.73 (PROPS.endTurnWidth / Depth), deck.glb x −0.76…0.60, z −0.84…0.92
-  // (taken symmetric, either side may face it), both with room for the label / count on top.
+  // End Turn: a hexagonal slab lying on the table (pointy left/right, PROPS.endTurnWidth ×
+  // endTurnDepth), with room for the label on top.
+  const hexagon = ([x, , z]: P3, hx: number, hz: number, h: number) =>
+    sc.rect(([[-hx, 0], [-hx / 2, -hz], [hx / 2, -hz], [hx, 0], [hx / 2, hz], [-hx / 2, hz]] as const).flatMap(([dx, dz]) => [[x + dx, 0, z + dz] as const, [x + dx, h, z + dz] as const]));
+  // Decks lie flat: deck.glb x −0.76…0.60, z −0.84…0.92 (taken symmetric, either side may face
+  // it; ×0.8 deckScale, ×1.2 drawn longer along the table, DeckPile), stack + count up to 0.5.
   return [
-    prop(endTurnPosition(), PROPS.endTurnWidth / 2, PROPS.endTurnDepth / 2, 0.35),
-    prop(deckPosition('self'), 0.76, 0.92, 0.4),
-    prop(deckPosition('opponent'), 0.76, 0.92, 0.4),
+    hexagon(endTurnPosition(), PROPS.endTurnWidth / 2, PROPS.endTurnDepth / 2, 0.35),
+    prop(deckPosition('self'), 0.76, 0.92, 0.5),
+    prop(deckPosition('opponent'), 0.76, 0.92, 0.5),
   ];
 }
 
