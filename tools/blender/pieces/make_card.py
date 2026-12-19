@@ -143,8 +143,8 @@ def build_panel(mb: L.MeshBuilder):
     def shade(i, j):
         u, v = i / nx, j / ny
         edge = min(u, 1 - u, v, 1 - v)
-        k = 0.36 + 0.18 * min(1.0, edge * 4)
-        k *= 1.0 - 0.3 * max(0.0, v - 0.6) / 0.4  # ribbon shadow at the top
+        k = 0.2 + 0.12 * min(1.0, edge * 4)
+        k *= 1.0 - 0.35 * max(0.0, v - 0.6) / 0.4  # ribbon shadow at the top
         return (k, k, k * 1.04)
 
     for j in range(ny):
@@ -259,31 +259,29 @@ KITE = [(0.0, 0.17), (0.11, 0.035), (0.075, -0.09), (0.0, -0.125), (-0.075, -0.0
 # Legendary crest: a dragon head in profile facing left with swept horns and neck spikes, as on
 # the legendary frame in pack-opening.png. Origin = card top centre; clockwise from the snout.
 DRAGON = [
-    (-0.28, 0.205),
-    (-0.2, 0.238),
-    (-0.12, 0.272),
-    (-0.06, 0.308),
-    (-0.01, 0.335),
-    (0.18, 0.45),
-    (0.05, 0.3),
-    (0.09, 0.288),
-    (0.29, 0.345),
-    (0.125, 0.232),
-    (0.145, 0.172),
-    (0.29, 0.165),
-    (0.175, 0.104),
-    (0.215, 0.034),
-    (0.32, 0.002),
-    (0.195, -0.04),
-    (0.13, -0.095),
-    (-0.08, -0.095),
-    (-0.055, 0.03),
-    (-0.095, 0.1),
-    (-0.26, 0.112),
-    (-0.15, 0.156),
-    (-0.25, 0.182),
+    (-0.32, 0.12),
+    (-0.25, 0.155),
+    (-0.2, 0.168),
+    (-0.12, 0.2),
+    (-0.06, 0.235),
+    (-0.02, 0.25),
+    (0.2, 0.312),
+    (0.06, 0.222),
+    (0.3, 0.24),
+    (0.12, 0.168),
+    (0.3, 0.13),
+    (0.15, 0.1),
+    (0.27, 0.03),
+    (0.14, 0.0),
+    (0.1, -0.09),
+    (-0.06, -0.09),
+    (-0.08, 0.0),
+    (-0.12, 0.04),
+    (-0.28, 0.035),
+    (-0.17, 0.085),
+    (-0.3, 0.095),
 ]
-DRAGON_EYE = (-0.085, 0.24)
+DRAGON_EYE = (-0.1, 0.168)
 
 
 def mirrored(half):
@@ -336,11 +334,11 @@ def build_ornaments(rarity: str, mb_frame: L.MeshBuilder, mb_gem: L.MeshBuilder)
         side_spikes(mb_frame, 2, 0.07, [0.45, 0.1], GOLD)
         return (0.0, top_y + 0.02, HT + 0.032)
     # legendary: dragon crest on top, spikes along the sides, pointed flare at the bottom
-    crest = L.ensure_cw([(x * 0.95, top_y - 0.1 + y * 0.92) for x, y in DRAGON])
+    crest = L.ensure_cw([(x, top_y - 0.02 + y) for x, y in DRAGON])
     L.relief(mb_frame, crest, z0=HT - 0.01, z1=HT + 0.022, ridge=0.012, inset=0.026, mat=GOLD, bevel=0.01)
     # the dragon's eye: a small rarity gem
-    eye = L.polygon_regular(6, 0.028, 0.0, sx=1.3, sy=0.8)
-    L.faceted_gem(mb_gem, eye, z0=HT + 0.03, girdle=0.004, height=0.016, mat="M_Gem_Rarity", center=(DRAGON_EYE[0] * 0.95, top_y - 0.1 + DRAGON_EYE[1] * 0.92), table=0.4, star=0.85)
+    eye = L.polygon_regular(6, 0.034, 0.0, sx=1.4, sy=0.75)
+    L.faceted_gem(mb_gem, eye, z0=HT + 0.03, girdle=0.004, height=0.016, mat="M_Gem_Rarity", center=(DRAGON_EYE[0], top_y - 0.02 + DRAGON_EYE[1]), table=0.4, star=0.85)
     side_spikes(mb_frame, 4, 0.085, [0.72, 0.42, 0.12, -0.6], GOLD)
     flare = [(0.0, -HH - 0.22), (0.12, -HH - 0.06), (0.24, -HH + 0.02), (0.1, -HH + 0.08), (0.0, -HH + 0.2), (-0.1, -HH + 0.08), (-0.24, -HH + 0.02), (-0.12, -HH - 0.06)]
     L.relief(mb_frame, L.ensure_cw(flare), z0=HT - 0.012, z1=HT + 0.012, ridge=0.008, inset=0.02, mat=GOLD, bevel=0.006)
