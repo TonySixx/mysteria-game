@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { createPortal } from 'react-dom';
 import { routeTable, navigate } from '../../app/router';
-import { useShellScene } from '../../app/sceneStore';
+import { useSceneStore, useShellScene } from '../../app/sceneStore';
 import { audio, type SoundId } from '../../audio';
 import { bindMatchAudio, VOICE_LINE_SECONDS } from '../../audio/match';
 import { useAudioScene } from '../../audio/react';
@@ -27,24 +27,65 @@ interface SceneModules {
 }
 
 /** The 3D board and the anchor projector load lazily (screens never import src/scene eagerly). */
-function useSceneModules(): SceneModules | null {
+function useSceneModules(onFailed: () => void): SceneModules | null {
   const [modules, setModules] = useState<SceneModules | null>(null);
   useEffect(() => {
     let alive = true;
-    void Promise.all([import('../../scene/board/MatchScene'), import('../../scene/anchors/projector')]).then(([scene, anchors]) => {
-      if (!alive) return;
-      setModules({
-        MatchScene: scene.MatchScene,
-        // The live camera, after every rendered frame (shake and focus included).
-        projector: { project: (key, out, lift) => anchors.projectAnchor(key, out, lift), onFrame: anchors.onAnchorFrame },
-      });
-    });
+    Promise.all([import('../../scene/board/MatchScene'), import('../../scene/anchors/projector')]).then(
+      ([scene, anchors]) => {
+        if (!alive) return;
+        setModules({
+          MatchScene: scene.MatchScene,
+          // The live camera, after every rendered frame (shake and focus included).
+          projector: { project: (key, out, lift) => anchors.projectAnchor(key, out, lift), onFrame: anchors.onAnchorFrame },
+        });
+      },
+      () => {
+        if (alive) onFailed();
+      },
+    );
     return () => {
       alive = false;
     };
+    // Once per mount (`onFailed` is a fresh closure every render).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return modules;
 }
+
+/** Frames the scene must stay loaded before the opening plays (first frame rendered, no late loads). */
+const SCENE_SETTLE_FRAMES = 3;
+
+/**
+ * Opens the controller's presentation gate once the match scene is on screen: the shell's canvas is
+ * ready, no model / texture load is running (the loader is hidden) and that held for a few frames.
+ * Without WebGL there is nothing to wait for. One store read per frame until then, no React renders.
+ */
+function useSceneReadyGate(controller: MatchController, mounted: boolean): void {
+  useEffect(() => {
+    if (!mounted) return;
+    let settled = 0;
+    let raf = 0;
+    const check = () => {
+      const s = useSceneStore.getState();
+      if (s.status === 'unavailable') {
+        controller.setSceneReady(true);
+        return;
+      }
+      const loaded = s.status === 'ready' && s.progress === null && s.owner === 'match.game';
+      settled = loaded ? settled + 1 : 0;
+      if (settled >= SCENE_SETTLE_FRAMES) {
+        controller.setSceneReady(true);
+        return;
+      }
+      raf = requestAnimationFrame(check);
+    };
+    raf = requestAnimationFrame(check);
+    return () => cancelAnimationFrame(raf);
+  }, [controller, mounted]);
+}
+
+const SCENE_FAILED = 'The battlefield could not be loaded. Check your connection and reload.';
 
 const voiceSeconds = (heroImage: string): number | undefined => VOICE_LINE_SECONDS[heroImage];
 /** Card art for the inspect panel (the large card is ~340 design px wide). */
@@ -66,7 +107,7 @@ interface SessionProps {
 
 /** One running game: controller, board, audio and HUD. Remounted (new key) for a new game. */
 function MatchSession({ start, mod, onNewGame }: SessionProps) {
-  const [controller] = useState(() => createMatchController({ connection: start.connection, initial: start.snapshot }));
+  const [controller] = useState(() => createMatchController({ connection: start.connection, initial: start.snapshot, sceneReady: false }));
   const [restarting, setRestarting] = useState(false);
 
   // Runs while mounted, disposed after the real unmount (StrictMode-safe); the page's visibility
@@ -82,9 +123,15 @@ function MatchSession({ start, mod, onNewGame }: SessionProps) {
   useEffect(() => controller.setReducedMotion(reduced), [controller, reduced]);
   useEffect(() => controller.setAnimationSpeed(speed), [controller, speed]);
 
-  const scene = useSceneModules();
+  // The opening waits for the board (\"Summoning the arena…\" shows meanwhile); if the board cannot
+  // load at all, the HUD still plays the game.
+  const scene = useSceneModules(() => {
+    toastError(SCENE_FAILED);
+    controller.setSceneReady(true);
+  });
   const element = useMemo(() => (scene ? <scene.MatchScene controller={controller} reducedMotion={reduced} /> : null), [scene, controller, reduced]);
   useShellScene('match.game', element);
+  useSceneReadyGate(controller, element !== null);
   const projector = scene?.projector ?? null;
 
   // Cue → sound for this match (MatchAudio owns every game sound; the HUD only its UI clicks).
