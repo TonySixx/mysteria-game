@@ -68,7 +68,7 @@ BAND_LO, BAND_HI = -0.08, 0.08
 GROOVE_LO, GROOVE_HI = BAND_INNER[0] + BAND_INNER[1], BAND_OUTER[0] - BAND_OUTER[1]
 RING_HALF = 0.016  # thin gold ring round the hero daises
 
-LIGHT_DIR = np.array([-0.45, -0.89], np.float32)  # painted light comes from the back, a bit left
+LIGHT_DIR = np.array([-0.6, -0.8], np.float32)  # painted light from the upper left (toward -x, -z)
 LIGHT_DIR /= np.linalg.norm(LIGHT_DIR)
 
 
@@ -173,6 +173,9 @@ def band_nodes(poly, inside_test):
                 merged[-1][1] = r[1]
             else:
                 merged.append(list(r))
+        if len(merged) > 1 and merged[0][0] + perim - merged[-1][1] < 1.3:  # a corner across the wrap
+            merged[0][0] = merged[-1][0] - perim
+            merged.pop()
         runs = [(a + sv[start], b + sv[start]) for a, b in merged if b - a > 0.4]
 
     flourishes = [at(0.5 * (a + b)) for a, b in runs]
@@ -192,7 +195,7 @@ def band_nodes(poly, inside_test):
         if (az < 0) != (bz < 0):
             t = az / (az - bz)
             gems.append(at(cum[i] + t * sl[i]))
-        for hz in (-L.HERO_Z, L.HERO_Z):
+        for hz in L.HERO_ZS:
             da = math.hypot(ax, az - hz) - L.HERO_RING_R
             db = math.hypot(bx, bz - hz) - L.HERO_RING_R
             if (da < 0) != (db < 0):
@@ -203,7 +206,7 @@ def band_nodes(poly, inside_test):
         return all(math.hypot(p[0] - o[0], p[1] - o[1]) > r for o in others)
 
     def off_dais(p, margin):
-        return all(math.hypot(p[0], p[1] - hz) > L.HERO_RING_R + margin for hz in (-L.HERO_Z, L.HERO_Z))
+        return all(math.hypot(p[0], p[1] - hz) > L.HERO_RING_R + margin for hz in L.HERO_ZS)
 
     keep = [p for p in straight_mids if far(p, gems, 1.0) and off_dais(p, 0.4)]
     nodes = [p for p in nodes if off_dais(p, 0.3) and far(p, gems, 0.5)]
@@ -235,8 +238,8 @@ def paint_floor(width: int = 2048, detail: np.ndarray | None = None, seed: int =
     gold_poly = L.gold_outline()
     s_floor = upsample(sd_polygon(Xc, Zc, floor_poly), H, W, f)
     s_play = upsample(sd_polygon(Xc, Zc, gold_poly), H, W, f)
-    s_opp = sd_circle(X, Z, 0.0, -L.HERO_Z, L.HERO_RING_R)
-    s_self = sd_circle(X, Z, 0.0, L.HERO_Z, L.HERO_RING_R)
+    s_opp = sd_circle(X, Z, 0.0, L.HERO_ZS[0], L.HERO_RING_R)
+    s_self = sd_circle(X, Z, 0.0, L.HERO_ZS[1], L.HERO_RING_R)
     s_heroes = np.minimum(s_opp, s_self)
     s_band = np.minimum(s_play, s_heroes)  # the band runs round the outer half of each dais
 
@@ -260,7 +263,8 @@ def paint_floor(width: int = 2048, detail: np.ndarray | None = None, seed: int =
 
     # Calm zone: the two unit rows (tokens, rune rings, effects read on top of it).
     row_reach = L.RING_R + 0.45
-    calm_z = np.maximum(1 - smoothstep(row_reach - 0.5, row_reach + 0.35, np.abs(np.abs(Z) - L.ROW_Z)), 0)
+    d_row = np.minimum.reduce([np.abs(Z - rz) for rz in L.ROW_ZS])  # rows are asymmetric
+    calm_z = np.maximum(1 - smoothstep(row_reach - 0.5, row_reach + 0.35, d_row), 0)
     calm_x = 1 - smoothstep(L.ROW_EXTENT_X - 0.4, L.ROW_EXTENT_X + 0.6, np.abs(X))
     calm = (calm_z * calm_x).astype(np.float32)
 
@@ -284,7 +288,7 @@ def paint_floor(width: int = 2048, detail: np.ndarray | None = None, seed: int =
         th = frng.uniform(1.25, 1.9) * (0.78 if rim else 1.0)
         if w <= tw and h <= th:
             # a leaf: now and then clip one corner off (a small wedge stone), away from the rows
-            if frng.random() < 0.3 and (rim or abs(abs(czm) - L.ROW_Z) > 1.2):
+            if frng.random() < 0.3 and (rim or min(abs(czm - rz) for rz in L.ROW_ZS) > 1.2):
                 win = (
                     slice(max(0, int((bz0 - 0.5 - L.TEX_Z0) * ppu)), min(H, int((bz1 + 0.5 - L.TEX_Z0) * ppu) + 1)),
                     slice(max(0, int((bx0 - 0.5 - L.TEX_X0) * ppu)), min(W, int((bx1 + 0.5 - L.TEX_X0) * ppu) + 1)),
@@ -371,7 +375,7 @@ def paint_floor(width: int = 2048, detail: np.ndarray | None = None, seed: int =
     sid[strip] = np.where(in_b, 6000 + ib, 5000 + ia)
 
     # Hero daises: a round stone with radial slabs.
-    for k, cz in enumerate((-L.HERO_Z, L.HERO_Z)):
+    for k, cz in enumerate(L.HERO_ZS):
         mask = inside_floor & (sd_circle(X, Z, 0.0, cz, L.HERO_RING_R) < 0)
         r = L.HERO_RING_R * 0.62
         ds = [(0.0, cz)] + [(math.cos(a) * r * 1.4, cz + math.sin(a) * r * 1.4) for a in np.linspace(0, 2 * math.pi, 9, endpoint=False) + 0.3]
@@ -387,14 +391,18 @@ def paint_floor(width: int = 2048, detail: np.ndarray | None = None, seed: int =
     edge = np.minimum(edge, border)
     # rounded slab corners: blur lowers the field only where it is concave (corners), min() keeps
     # the straight joints crisp
+    edge_sharp = edge
     edge = np.minimum(edge, blur(np.minimum(edge, 0.5), 0.07 * ppu))
+    corner = edge_sharp - edge  # > 0 only just inside a stone's corners
     edge_n = edge + (fbm(X.shape, max(2, int(26 * sc)), 3, nrng) - 0.5) * 0.024
-    # a few small chips on the stone edges, away from the rows
+    # chipped stone corners (faint and rare under the rows)
     chips = np.zeros(X.shape, np.float32)
-    cand = np.argwhere((edge < 0.02) & inside_floor & (s_floor < -0.3) & (calm < 0.3))
-    for k in nrng.choice(len(cand), size=min(70, len(cand)), replace=False):
+    cand = np.argwhere((corner > 0.012) & (edge < 0.05) & inside_floor & (s_floor < -0.3))
+    for k in nrng.choice(len(cand), size=min(260, len(cand)), replace=False):
         cy, cx = cand[k]
-        r = nrng.uniform(0.04, 0.1)
+        if calm[cy, cx] > 0.5 and nrng.random() < 0.75:
+            continue
+        r = nrng.uniform(0.05, 0.11) * (0.6 if calm[cy, cx] > 0.5 else 1.0)
         rp = int(r * ppu) + 2
         y0, y1 = max(0, cy - rp), min(H, cy + rp + 1)
         x0, x1 = max(0, cx - rp), min(W, cx + rp + 1)
@@ -403,7 +411,7 @@ def paint_floor(width: int = 2048, detail: np.ndarray | None = None, seed: int =
         ang = np.arctan2(sz, sx)
         rr = r * (0.75 + 0.25 * np.sin(ang * 3 + nrng.uniform(0, 6)))
         chips[y0:y1, x0:x1] = np.maximum(chips[y0:y1, x0:x1], rr - np.sqrt(sx * sx + sz * sz))
-    edge_n = edge_n - np.minimum(np.clip(chips, 0, None) * 0.4, 0.01)
+    edge_n = edge_n - np.minimum(np.clip(chips, 0, None) * 0.5, 0.018)
 
     # ---- base colour per stone ------------------------------------------------------------------
     n_ids = int(sid.max()) + 1
@@ -413,7 +421,11 @@ def paint_floor(width: int = 2048, detail: np.ndarray | None = None, seed: int =
     band = np.stack(BAND)
     pick = crng.integers(0, len(SLATE), n_ids)
     mixw = crng.random(n_ids).astype(np.float32)[:, None]
-    val = crng.normal(0, 0.055, n_ids).astype(np.float32)
+    val = np.clip(crng.normal(0, 0.045, n_ids), -0.08, 0.08).astype(np.float32)
+    # per-stone hue: some a little warmer / pinker, some cooler / bluer
+    warm_cool = crng.uniform(-1, 1, n_ids).astype(np.float32)[:, None]
+    pinkish = crng.uniform(-1, 1, n_ids).astype(np.float32)[:, None]
+    stone_tint = 1 + warm_cool * np.array([0.028, 0.005, -0.024], np.float32) + pinkish * np.array([0.022, -0.015, 0.015], np.float32)
     c_main = slate[pick] * (1 - 0.4 * mixw) + slate[(pick + 1) % len(SLATE)] * (0.4 * mixw)
     c_band = band[pick % len(BAND)]
     c_dais = np.stack(DAIS)[ids % 2]
@@ -421,7 +433,9 @@ def paint_floor(width: int = 2048, detail: np.ndarray | None = None, seed: int =
     is_dais = ids >= 7000
     table = np.where(is_band[:, None], c_band, np.where(is_dais[:, None], c_dais, c_main))
     val = np.where(is_dais, val * 0.4, val)
-    base = table[sid] * (1 + val[sid] * (1.0 - 0.4 * calm))[..., None]
+    stone_tint = np.where(is_dais[:, None], 1.0, stone_tint)
+    tint_px = 1 + (stone_tint[sid] - 1) * (1.0 - 0.3 * calm)[..., None]
+    base = table[sid] * tint_px * (1 + val[sid] * (1.0 - 0.3 * calm))[..., None]
     # each stone carries a soft painted gradient (one side catches more light)
     fl = inside_floor.ravel()
     sidf = sid.ravel()[fl]
@@ -452,28 +466,46 @@ def paint_floor(width: int = 2048, detail: np.ndarray | None = None, seed: int =
     pillow = smoothstep(0.0, 0.45, edge_n)  # a touch darker toward the joints
     col = base * (0.95 + 0.05 * pillow)[..., None]
 
-    # ---- a very few faint hairlines, never under the rows ------------------------------------------
-    crack_d = np.full(X.shape, np.inf, np.float32)
-    hair = np.argwhere((edge > 0.25) & (s_floor < -0.5) & (calm < 0.05))
-    for _ in range(6 if len(hair) else 0):
-        cy, cx = hair[prng.randrange(0, len(hair))]
-        x, z = float(X[cy, cx]), float(Z[cy, cx])
-        a = prng.uniform(0, 2 * math.pi)
-        pts = [(x, z)]
-        for _s in range(prng.randint(2, 4)):
-            a += prng.uniform(-0.6, 0.6)
-            step = prng.uniform(0.1, 0.22)
-            x += math.cos(a) * step
-            z += math.sin(a) * step
-            pts.append((x, z))
-        j0 = max(0, int((min(p[0] for p in pts) - L.TEX_X0) * ppu) - 4)
-        j1 = min(W, int((max(p[0] for p in pts) - L.TEX_X0) * ppu) + 5)
-        i0 = max(0, int((min(p[1] for p in pts) - L.TEX_Z0) * ppu) - 4)
-        i1_ = min(H, int((max(p[1] for p in pts) - L.TEX_Z0) * ppu) + 5)
-        dpart, _ = d_polyline(X[i0:i1_, j0:j1], Z[i0:i1_, j0:j1], pts)
-        crack_d[i0:i1_, j0:j1] = np.minimum(crack_d[i0:i1_, j0:j1], dpart)
-    crack_a = line_alpha(crack_d, 0.006, px) * 0.32
-    col = col * (1 - crack_a * 0.35)[..., None]
+    # ---- hairline cracks: 1-2 on some of the large stones, faint in the calm zones ----------------
+    hrng = random.Random(seed + 31)
+    area = cnt_ * (px * px)
+    for st in range(n_ids):
+        if is_band[st] or is_dais[st] or area[st] < 2.0 or hrng.random() > 0.4:
+            continue
+        ccx, ccz = float(cx_[st]), float(cz_[st])
+        for _c in range(hrng.randint(1, 2)):
+            th = hrng.uniform(0, 2 * math.pi)
+            r = 0.0
+            while r < 2.5:  # walk out from the centre to the stone's edge
+                i = int((ccz + math.sin(th) * r - L.TEX_Z0) * ppu)
+                j = int((ccx + math.cos(th) * r - L.TEX_X0) * ppu)
+                if not (0 <= i < H and 0 <= j < W) or sid[i, j] != st or edge[i, j] < 0.04:
+                    break
+                r += 0.03
+            x, z = ccx + math.cos(th) * max(r - 0.02, 0), ccz + math.sin(th) * max(r - 0.02, 0)
+            a_ = th + math.pi + hrng.uniform(-0.5, 0.5)
+            pts = [(x, z)]
+            for _s in range(hrng.randint(3, 5)):
+                a_ += hrng.uniform(-0.45, 0.45)
+                step = hrng.uniform(0.12, 0.22)
+                x += math.cos(a_) * step
+                z += math.sin(a_) * step
+                pts.append((x, z))
+            j0 = max(0, int((min(p[0] for p in pts) - L.TEX_X0) * ppu) - 4)
+            j1 = min(W, int((max(p[0] for p in pts) - L.TEX_X0) * ppu) + 5)
+            i0 = max(0, int((min(p[1] for p in pts) - L.TEX_Z0) * ppu) - 4)
+            i1_ = min(H, int((max(p[1] for p in pts) - L.TEX_Z0) * ppu) + 5)
+            win = (slice(i0, i1_), slice(j0, j1))
+            dpart, arcp = d_polyline(X[win], Z[win], pts)
+            total = sum(math.hypot(q[0] - p[0], q[1] - p[1]) for p, q in zip(pts[:-1], pts[1:]))
+            fade = np.clip(1 - arcp / total, 0, 1) ** 0.6  # tapers toward its tip
+            own = (sid[win] == st) & (edge[win] > 0.02)
+            strength = (0.5 - 0.3 * calm[win]) * fade * own
+            dark = line_alpha(dpart, 0.005, px) * strength
+            lite = line_alpha(np.abs(dpart - 0.013), 0.004, px) * strength * 0.5
+            sub = col[win]
+            sub = sub * (1 - dark[..., None] * 0.4)
+            col[win] = sub + (lite * 0.05)[..., None]
 
     # ---- soft joints: low-contrast bevel, faint lit lip, light occlusion ---------------------------
     gy, gx = np.gradient(blur(np.minimum(edge, 0.4), 1.2 * sc + 0.4))
@@ -482,15 +514,20 @@ def paint_floor(width: int = 2048, detail: np.ndarray | None = None, seed: int =
     lit = nx * LIGHT_DIR[0] + nz * LIGHT_DIR[1]
     jw = 0.011
     contrast = 1.0 - 0.35 * calm
-    bevel_prof = 1 - smoothstep(jw, jw + 0.06, edge_n)
-    col = col * (1 + (np.where(lit > 0, lit * 0.12, lit * 0.07) * bevel_prof * contrast)[..., None])
+    brush = 0.55 + 0.9 * fbm(X.shape, max(2, int(40 * sc)), 3, nrng, aspect=3.0)  # painted, broken
+    hi_prof = (1 - smoothstep(jw, jw + 0.14, edge_n)) ** 1.5
+    sh_prof = 1 - smoothstep(jw, jw + 0.09, edge_n)
+    hl = np.clip(lit, 0, 1) * hi_prof * brush * 0.26 * contrast
+    col = mix(col, LILAC_HI, np.clip(hl, 0, 1))
+    shade = np.clip(-lit, 0, 1) * sh_prof * 0.11 * contrast
+    col = col * (1 - shade[..., None] * np.array([1.0, 1.0, 0.75], np.float32))
     lip = (1 - smoothstep(jw, jw + 0.03, edge_n)) * smoothstep(jw - px, jw + 1.5 * px, edge_n)
     col = col + (np.clip(lit + 0.2, 0, 1) * lip * 0.06 * contrast)[..., None]
     wear = smoothstep(0.4, 0.8, fbm(X.shape, max(2, int(30 * sc)), 3, nrng))
     col = mix(col, SAND, np.clip(lit, 0, 1) * lip * wear * 0.22 * contrast)
     ao = (1 - smoothstep(jw, jw + 0.05, edge_n)) * 0.08 * contrast
     col = col * (1 - ao[..., None])
-    joint_a = (1 - smoothstep(jw - 1.5 * px, jw + 2.0 * px, edge_n)) * (0.62 - 0.12 * calm)
+    joint_a = (1 - smoothstep(jw - 1.5 * px, jw + 2.0 * px, edge_n)) * (0.58 - 0.12 * calm) * (1 + 0.35 * np.clip(-lit, 0, 1))
     col = col * (1 - joint_a[..., None] * (1 - JOINT_MUL))
 
     # ---- painted light -------------------------------------------------------------------------------
@@ -514,7 +551,7 @@ def paint_floor(width: int = 2048, detail: np.ndarray | None = None, seed: int =
         return 1 - (1 - c) * (1 - amount[..., None] * colour)
 
     # warm light ringing the hero daises (the token covers the centre; rows stay calm)
-    for cz in (-L.HERO_Z, L.HERO_Z):
+    for cz in L.HERO_ZS:
         dh = np.sqrt(X * X + (Z - cz) ** 2)
         warm = np.exp(-(((dh - L.HERO_RING_R - 0.15) / 0.75) ** 2)) * 0.15 * (1 - 0.7 * calm)
         col = screen(col, warm, WARM * 0.75)
