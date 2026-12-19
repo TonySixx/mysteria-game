@@ -4,6 +4,7 @@ import { CanvasHost } from '../../scene/canvas/CanvasHost';
 import {
   MATERIAL_MODES,
   RARITY_OPTIONS,
+  SAMPLE_ART_KEY,
   SIDES,
   VIEWS,
   formatViewerOptions,
@@ -130,6 +131,21 @@ export default function ModelsViewer() {
                 </option>
               ))}
             </select>
+          </label>
+          <label className={styles.row}>
+            <span className={styles.label}>Art</span>
+            <input
+              key={options.art ?? ''}
+              type="text"
+              defaultValue={options.art ?? ''}
+              placeholder={SAMPLE_ART_KEY}
+              spellCheck={false}
+              disabled={options.mode !== 'toon'}
+              onBlur={(e) => update({ art: e.target.value.trim() || null })}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') update({ art: e.currentTarget.value.trim() || null });
+              }}
+            />
           </label>
           <div className={styles.row}>
             <span className={styles.label}>Side</span>
