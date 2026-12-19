@@ -51,9 +51,9 @@ export const n = (count: number, scale = 1): number => Math.max(1, Math.round(co
  * moved to a `sound` layer 0.32 s ahead of the impact.
  */
 export function fx(d: EffectDescriptor): EffectDescriptor {
-  if (!d.sound) return d;
+  const layers: Layers = d.layers.map(budgeted);
+  if (!d.sound) return { ...d, layers };
   const { start, impact } = d.sound;
-  const layers = [...d.layers];
   let late = impact;
   if (impact === 'spell.shadow.impact') {
     layers.push({ kind: 'sound', at: Math.max(0, Math.round((d.impactAt - SHADOW_BUILDUP) * 1000) / 1000), id: impact });
@@ -63,6 +63,24 @@ export function fx(d: EffectDescriptor): EffectDescriptor {
   const { sound: _drop, ...rest } = d;
   return { ...rest, layers, ...(sound.start || sound.impact ? { sound } : {}) };
 }
+
+/**
+ * House limits applied to every layer: flash radius ≤ 1.2 (registry readability limit); ground
+ * decals fade quickly (they are tails the quad pool reclaims last); per-target rune circles are a
+ * medium-tier luxury (on low the caster's circle and the hits carry the read).
+ */
+function budgeted(l: EffectLayer): EffectLayer {
+  if (l.kind === 'flash' && l.size !== undefined && l.size > FLASH_MAX) return { ...l, size: FLASH_MAX };
+  if (l.kind === 'decal' && l.fadeAfter > DECAL_FADE_MAX) return { ...l, fadeAfter: DECAL_FADE_MAX };
+  if (l.kind === 'castCircle' && l.on === 'allTargets' && !l.minTier) return { ...l, minTier: 'medium' };
+  return l;
+}
+
+/** Longest a ground decal holds before fading (s). */
+const DECAL_FADE_MAX = 0.55;
+
+/** Largest flash radius (registry readability limit). */
+const FLASH_MAX = 1.2;
 
 /** Build-up of `spell.shadow.impact` before its transient (audio README). */
 const SHADOW_BUILDUP = 0.32;

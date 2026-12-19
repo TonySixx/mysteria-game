@@ -39,11 +39,12 @@ const HERO_SWAP: EffectDescriptor = fx({
     { kind: 'castCircle', at: 0, on: 'allTargets', duration: 1.2, scale: 1.0, style: 'star', color: INK.magenta, spin: -0.8 },
     { kind: 'ribbon', at: 0, on: 'allTargets', duration: 0.4, turns: 2, height: 2.0, radius: 1.2, width: 0.22, ramp: 'runeMagenta', runes: true },
     { kind: 'burst', at: 0.05, on: 'allTargets', particles: 'glowMotes', count: 14, shape: 'token', direction: 'up', speed: 1.6, orbit: 3, life: 0.5, color: INK.violet, emitFor: 0.2 },
-    // (A projectile cannot start at every target, so the souls gather as a vortex over the centre.)
-    { kind: 'burst', at: 0.25, on: 'boardCenter', offset: [0, 1.2, 0], particles: 'glowMotes', count: 22, shape: 'ring', radius: 2.6, direction: 'inward', attract: 0.95, orbit: 4, life: 0.3, color: INK.violet, emitFor: 0.2 },
-    { kind: 'burst', at: 0.3, on: 'boardCenter', offset: [0, 1.2, 0], particles: 'skulls', count: 2, shape: 'sphere', radius: 0.3, direction: 'random', speed: 0.6, life: 0.4, size: 0.4 },
-    { kind: 'flash', at: 0.5, on: 'boardCenter', offset: [0, 1.2, 0], style: 'ring', size: 1.0, duration: 0.2, color: INK.magenta },
-    { kind: 'projectile', at: 0.52, from: 'boardCenter', offset: [0, 1.2, 0], to: 'allTargets', travel: 0.23, arc: 0.8, curve: -1.2, model: 'orb', trail: 'ribbon', ease: 'accelerate', scale: 0.8, color: INK.violet, trailRamp: 'runeMagenta' },
+    // Each hero's soul is torn out and flies to the centre (per-source stream), they whirl, then fly back crossed.
+    { kind: 'projectile', at: 0.1, from: 'allTargets', offset: [0, 0.3, 0], to: 'boardCenter', travel: 0.36, arc: 1.6, curve: 0.9, model: 'orb', trail: 'ribbon', ease: 'decelerate', scale: 0.7, color: INK.violet, trailRamp: 'runeMagenta' },
+    { kind: 'burst', at: 0.36, on: 'boardCenter', offset: [0, 0.6, 0], particles: 'glowMotes', count: 18, shape: 'ring', radius: 1.4, direction: 'inward', attract: 0.95, orbit: 5, life: 0.3, color: INK.violet, emitFor: 0.14 },
+    { kind: 'burst', at: 0.38, on: 'boardCenter', offset: [0, 0.6, 0], particles: 'skulls', count: 2, shape: 'sphere', radius: 0.3, direction: 'random', speed: 0.6, life: 0.4, size: 0.4 },
+    { kind: 'flash', at: 0.5, on: 'boardCenter', offset: [0, 0.6, 0], style: 'ring', size: 1.0, duration: 0.2, color: INK.magenta },
+    { kind: 'projectile', at: 0.52, from: 'boardCenter', offset: [0, 0.6, 0], to: 'allTargets', travel: 0.23, arc: 0.8, curve: -1.2, model: 'orb', trail: 'ribbon', ease: 'accelerate', scale: 0.8, color: INK.violet, trailRamp: 'runeMagenta' },
     ...hit('shadow', { at: 0.75, stagger: 0, scale: 1.15 }),
     { kind: 'burst', at: 0.75, on: 'allTargets', particles: 'starMotes', count: 12, direction: 'radial', speed: 3, life: 0.6, color: '#FF9BEA' },
   ],

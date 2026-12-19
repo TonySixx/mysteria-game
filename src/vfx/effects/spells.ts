@@ -213,7 +213,7 @@ const MYSTIC_REVERSAL = fx({
     { kind: 'flash', at: 0.45, on: 'allTargets', style: 'cross', size: 0.55, duration: 0.14, color: 'highlight', ...st },
     { kind: 'burst', at: 0.45, on: 'allTargets', particles: 'starMotes', count: 8, shape: 'token', direction: 'radial', speed: 2, life: 0.5, orbit: 4, ...st },
   ],
-  sound: { start: spellSound('arcane', 'cast') },
+  sound: { start: spellSound('arcane', 'cast'), impact: spellSound('arcane', 'impact') },
 });
 
 const POLYMORPH_WAVE = fx({
@@ -326,7 +326,7 @@ const DIVINE_FORMATION = fx({
     gift('holy', { at: 0.1, travel: 0.3 }),
     ...bless({ at: 0.4, ramp: 'shieldGold', particles: 'starMotes', color: INK.goldPale, lite: true }),
   ],
-  sound: { start: spellSound('holy', 'cast') },
+  sound: { start: spellSound('holy', 'cast'), impact: spellSound('holy', 'impact') },
 });
 
 // ─────────────────────────────────────────────────────────────── shadow
@@ -371,7 +371,7 @@ const PHANTOM_MIRAGE = fx({
     { kind: 'ribbon', at: 0.05, on: 'allTargets', duration: 0.35, turns: 2, height: 1.6, radius: 0.95, width: 0.18, ramp: 'runeMagenta', runes: true, ...st },
     { kind: 'flash', at: 0.4, on: 'allTargets', style: 'ring', size: 0.8, duration: 0.24, color: INK.magenta, ...st },
   ],
-  sound: { start: spellSound('shadow', 'cast') },
+  sound: { start: spellSound('shadow', 'cast'), impact: spellSound('shadow', 'impact') },
 });
 
 /** Sacrifice Pact (and other self-wounds): a blood sigil and a skull bite the own hero. */

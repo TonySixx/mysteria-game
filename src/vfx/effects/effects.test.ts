@@ -3,7 +3,7 @@ import { SOUND_IDS } from '../../audio/soundIds';
 import { ELEMENTS } from '../../domain/types';
 import { DIRECTOR_EFFECTS } from '../../match/cues';
 import { TIMINGS } from '../../match/presenters/timings';
-import { getEffect, listEffects, validateEffect } from '../registry';
+import { getEffect, listEffects, registryIssues, validateEffect } from '../registry';
 import { DESCRIPTOR_SOUND } from './kit';
 import type { EffectDescriptor, EffectLayer } from '../types';
 
@@ -55,13 +55,17 @@ describe('vfx content: descriptors are sound', () => {
   });
 
   it('every spell, hero power and aimed effect sounds on cast and (unless physical) on impact', () => {
+    const silent: string[] = [];
+    const noImpact: string[] = [];
     for (const effect of all) {
       if (!/^(spell|power|projectile|chill|drain|curse|heal\.transfer|shield\.give|support)\./.test(effect.id)) continue;
       const ids = layerSounds(effect);
-      expect(ids.length, `${effect.id} is silent`).toBeGreaterThan(0);
+      if (ids.length === 0) silent.push(effect.id);
       const aimed = /^(spell|power|projectile)\./.test(effect.id) && effect.element !== 'physical';
-      if (aimed) expect(ids.some((id) => /\.(impact|aoe)$/.test(id)), `${effect.id} has no impact sound`).toBe(true);
+      if (aimed && !ids.some((id) => /\.(impact|aoe)$/.test(id))) noImpact.push(effect.id);
     }
+    expect(silent, 'silent').toEqual([]);
+    expect(noImpact, 'no impact sound').toEqual([]);
   });
 
   it('no descriptor adds camera shake, hit-stop or slow motion (the director owns accents)', () => {
@@ -79,15 +83,18 @@ describe('vfx content: descriptors are sound', () => {
     }
   });
 
-  it('readability: flashes stay compact (≤ 1.3 world radius; only the big moments may reach 1.6)', () => {
-    const big = new Set(['hero.defeat']);
+  it('readability: flashes stay compact (radius ≤ 1.2, full brightness ≤ 0.3 s)', () => {
     for (const effect of all) {
       for (const layer of effect.layers) {
         if (layer.kind !== 'flash') continue;
-        expect(layer.size ?? 1.2, `${effect.id} flash`).toBeLessThanOrEqual(big.has(effect.id) ? 1.6 : 1.3);
+        expect(layer.size ?? 1.2, `${effect.id} flash`).toBeLessThanOrEqual(1.2);
         expect(layer.duration ?? 0.42, `${effect.id} flash duration`).toBeLessThanOrEqual(0.3);
       }
     }
+  });
+
+  it('the registry reports no issues over the whole catalogue (known ids, cycles, limits)', () => {
+    expect(registryIssues()).toEqual([]);
   });
 });
 
