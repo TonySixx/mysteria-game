@@ -225,7 +225,7 @@ export class FakeBackend {
       getLeaderboard: () => this.read('getLeaderboard', () => ({ entries: [], totalPlayers: 0, minGamesForWinRate: 10, me: null })),
     },
     cosmetics: {
-      getMyCardBacks: () => this.read('getMyCardBacks', () => ({ equippedId: 1, backs: [] })),
+      getMyCardBacks: () => this.read('getMyCardBacks', () => ({ equippedId: 1, backs: [], available: false, canBuy: false, canEquip: false })),
       equipCardBack: async () => undefined,
       buyCardBack: () => Promise.reject(new DataError('unavailable')),
     },
