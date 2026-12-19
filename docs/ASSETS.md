@@ -91,6 +91,13 @@ token.export(args)              # validates, writes <out>/token.glb, fails the b
 operators (the library is bmesh/data based; `uv.smart`, `uv.lightmap` and `bake` use
 operators that are deterministic). Same script → byte-identical GLB (verified by `selftest` on
 Blender 5.2.1, including a baked WebP texture).
+Some bmesh operators (`bisect_plane`, `holes_fill`, `remove_doubles`, …) return elements in an
+order that depends on memory addresses, so the same triangles can come out permuted between
+runs. The library fixes this for you: `mesh.object_from_bmesh`, the outline hulls and
+`Asset.export` (every mesh part) put vertices and faces in `mesh.canonical_order` (by rounded
+position, normal, material and centroid). Building your own mesh from a BMesh? Go through
+`mesh.object_from_bmesh`, or call `mesh.canonical_order(bm)` before `bm.to_mesh`. The
+`selftest-chipped` sample in `selftest` guards this.
 
 ## 4. Units, axes, pivots
 
