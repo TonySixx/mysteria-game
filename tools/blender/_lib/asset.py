@@ -245,6 +245,10 @@ class Asset:
             if not getattr(args, "keep_going", False):
                 raise AssetError(f"[asset] {self.name}: validation failed:\n{msg}")
             print(f"[asset] {self.name}: validation errors (exporting anyway, --keep-going):\n{msg}")
+        # Reproducible index buffers whatever operators built the parts (mesh.canonical_order).
+        for obj in self.objects:
+            if obj.type == "MESH":
+                mesh.canonicalize(obj)
         out_dir = Path(args.out)
         out_dir.mkdir(parents=True, exist_ok=True)
         path = out_dir / f"{self.name}.glb"

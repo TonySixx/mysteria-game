@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
-import { AdditiveBlending, BoxGeometry, Color, MeshBasicMaterial, type BufferGeometry, type Group, type Mesh, type MeshToonMaterial } from 'three';
+import { AdditiveBlending, BoxGeometry, Color, CylinderGeometry, MeshBasicMaterial, type BufferGeometry, type Group, type Mesh, type MeshToonMaterial } from 'three';
 import { useMatch, useMatchState } from '../../../match/react/matchContext';
 import { selectHasPlayableAction, selectInputLocked, selectIsMyTurn } from '../../../match/selectors';
 import { useAnchor } from '../../anchors/anchors';
@@ -21,7 +21,10 @@ const SQUASH = PROPS.endTurnDepth / PROPS.endTurnWidth;
 const frameGeometry = hexFrameGeometry(RADIUS, 0.2, SQUASH, 0.16);
 const crystalGeometry = hexCrystalGeometry(RADIUS - 0.17, SQUASH, 0.16);
 const plinthGeometry = new BoxGeometry(1.2, 0.18, 0.5);
-const proxyGeometry = new BoxGeometry(RADIUS * 2.1, RADIUS * 2 * SQUASH * 1.1, 0.6);
+/** Collider = the hexagonal face itself (review H3), pointy left/right like the frame. */
+const proxyGeometry = new CylinderGeometry(RADIUS, RADIUS, 0.4, 6, 1, false, Math.PI / 2);
+proxyGeometry.rotateX(Math.PI / 2);
+proxyGeometry.scale(1, SQUASH, 1);
 /** Faces the camera (upright crystal leaning back with the view). */
 const FACE_TILT = -0.78;
 /** The standing crystal's face centre: over the footprint (PROPS.endTurnX/Z solved against the reference). */
