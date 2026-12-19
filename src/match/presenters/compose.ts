@@ -357,6 +357,8 @@ export function composeChain(events: readonly GameEvent[], opts: ChainOptions, c
   const reactions = new Map<string, Reaction>();
   let lastCommit: number | null = null;
   let prev: { e: GameEvent; time: number; outer: boolean } | null = null;
+  /** The last outer hit (the ripple continues from it across the deaths it caused). */
+  let prevOuter: { e: GameEvent; time: number } | null = null;
   let interrupted = false;
   let end = opts.start;
   const damaged = new Set<string>();
@@ -398,6 +400,9 @@ export function composeChain(events: readonly GameEvent[], opts: ChainOptions, c
       time = after(prev && isDeathEvent(prev.e) ? TIMINGS.death.gap : TIMINGS.death.afterHit);
     } else if (outer) {
       if (prev === null || lastCommit === null) time = opts.start;
+      // A death of an earlier target does not interrupt an area spell (engine order, PROTOCOL
+      // §5.3: hit, death, next hit): the ripple goes on, just after the death's commit.
+      else if (!interrupted && prevOuter && isDeathEvent(prev.e)) time = Math.max(prevOuter.time + outerGap(prevOuter.e, e, opts.spacing), lastCommit + TIMINGS.death.gap);
       else if (interrupted || !prev.outer) time = Math.max(opts.start, lastCommit + c.resume);
       else time = Math.max(prev.time + outerGap(prev.e, e, opts.spacing), lastCommit);
       if (isBoardEffect(e)) {
@@ -452,6 +457,7 @@ export function composeChain(events: readonly GameEvent[], opts: ChainOptions, c
         break;
     }
     prev = { e, time, outer };
+    if (outer) prevOuter = { e, time };
   }
 
   const segment: Segment = {
@@ -475,21 +481,33 @@ function reactionFor(e: GameEvent, reactions: ReadonlyMap<string, Reaction>): Re
   return source ? reactions.get(entityKey(source)) : undefined;
 }
 
+const isStrike = (e: GameEvent): boolean => e.type === 'damage' || e.type === 'heal';
+
+function spacingGap(spacing: Spacing): number {
+  const c = TIMINGS.cascade;
+  switch (spacing) {
+    case 'together':
+      return 0;
+    case 'area':
+      return c.area;
+    case 'sequential':
+      return c.sequential;
+    case 'calm':
+      return c.calm;
+  }
+}
+
 function outerGap(prev: GameEvent, e: GameEvent, spacing: Spacing): number {
   const c = TIMINGS.cascade;
   if (e.type === 'damage' && e.cursed) return TIMINGS.attack.cursedGap;
   if (isBoardEffect(e)) {
-    if (isBoardEffect(prev) && sameEntity(primaryTarget(prev), primaryTarget(e))) return 0;
-    switch (spacing) {
-      case 'together':
-        return 0;
-      case 'area':
-        return c.area;
-      case 'sequential':
-        return c.sequential;
-      case 'calm':
-        return c.calm;
+    if (isBoardEffect(prev) && sameEntity(primaryTarget(prev), primaryTarget(e))) {
+      // A second hit / heal on the same target is its own sub-impact (its own number and flinch,
+      // review M1); anything else on it (shield pop, stats, keyword) is a consequence of the hit.
+      if (isStrike(prev) && isStrike(e)) return Math.max(spacingGap(spacing), c.sequential);
+      return 0;
     }
+    return spacingGap(spacing);
   }
   switch (e.type) {
     case 'cardDrawn':

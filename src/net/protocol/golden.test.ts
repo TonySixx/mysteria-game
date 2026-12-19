@@ -255,6 +255,11 @@ describe('golden logs (real server code, in-process)', () => {
       expect(result.clients.flatMap((c) => c.messages).some((m) => m.type === 'opponentConnection')).toBe(true);
       if (viewer === 1) expect(result.facts).toMatchObject({ reloads: 1, gaps: 1 });
       else expect(result.facts.drops).toBe(1);
+      // Emotes and chat both ways, with the server's wire names (well_played → wellPlayed).
+      const all = result.clients.flatMap((c) => c.messages);
+      expect(all.filter((m) => m.type === 'emote').length).toBeGreaterThan(0);
+      for (const m of all) if (m.type === 'emote') expect(m.emote).toBe('wellPlayed');
+      expect(all.some((m) => m.type === 'chat')).toBe(true);
     }
   });
 

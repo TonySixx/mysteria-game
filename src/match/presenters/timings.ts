@@ -17,7 +17,7 @@
  * - AI pauses ~0.6–2 s between actions, so one ordinary action should be over in ≈ 1–1.5 s.
  */
 export const TIMINGS = {
-  intro: { firstLineAt: 0.8, secondLineAt: 2.4, bannerAt: 3.2, duration: 4.1, hold: 3.6 },
+  intro: { firstLineAt: 0.8, secondLineAt: 2.4, lineGap: 0.2, bannerAt: 3.2, duration: 4.1, hold: 3.6 },
   turn: {
     self: { duration: 1.05, hold: 0.5, banner: 1.15 },
     opponent: { duration: 0.8, hold: 0.38, banner: 0.9 },

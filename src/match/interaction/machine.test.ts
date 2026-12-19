@@ -4,7 +4,7 @@ import type { GameSnapshot, Targeting } from '../../domain/snapshot';
 import { createPlayer, createSnapshot } from '../../domain/snapshot';
 import { devCard, devUnit } from '../../dev/scripts/scriptBuilder';
 import { unitFromCard } from '../../domain/reducer';
-import { IDLE, highlightedTargets, interact, type InteractionContext, type InteractionInput, type InteractionState } from './machine';
+import { IDLE, highlightedTargets, interact, revalidate, type InteractionContext, type InteractionInput, type InteractionState } from './machine';
 
 const recruit = devCard('Recruit', 'recruit', { cost: 2, attack: 2, health: 2 });
 const bolt = devCard('Arcane Bolt', 'arcaneBolt', { cost: 1 });
@@ -226,5 +226,94 @@ describe('interaction machine', () => {
     const held = run([press(recruit.instanceId)]);
     expect(interact(held.state, { type: 'hurry', on: true }, ctx()).state).toBe(held.state);
     expect(interact(held.state, { type: 'inspect', target: { kind: 'hand', id: bolt.instanceId } }, ctx()).state).toBe(held.state);
+  });
+
+  describe('held gestures against a newer authoritative snapshot (review M4)', () => {
+    const theirTurn = () => snapshot({ activeSide: 'opponent' });
+    const held: Array<[string, InteractionInput[]]> = [
+      ['a unit card', [press(recruit.instanceId)]],
+      ['an aimed spell', [press(fireball.instanceId)]],
+      ['an armed attack', [{ type: 'pressUnit', id: mine.instanceId, side: 'self' }]],
+    ];
+
+    it.each(held)('completing %s after the turn passed sends nothing', (_name, inputs) => {
+      const state = run(inputs).state;
+      const r = interact(state, { type: 'pressUnit', id: guard.instanceId, side: 'opponent' }, ctx({ snapshot: theirTurn() }));
+      expect(r.intent).toBeUndefined();
+      expect(r.state).toBe(IDLE);
+      expect(r.feedback).toMatchObject({ kind: 'blocked', reason: 'notYourTurn' });
+    });
+
+    it.each(held)('revalidate cancels %s when the turn passes or the game ends', (_name, inputs) => {
+      const state = run(inputs).state;
+      expect(revalidate(state, ctx({ snapshot: theirTurn() }))).toMatchObject({ state: IDLE, feedback: { kind: 'blocked', reason: 'notYourTurn' } });
+      expect(revalidate(state, ctx({ snapshot: snapshot({ result: { winner: 'opponent', reason: 'heroDefeated' } }) }))).toMatchObject({ state: IDLE, feedback: { kind: 'blocked', reason: 'gameOver' } });
+    });
+
+    it('revalidate keeps an unchanged gesture as the same object and refreshes changed targets', () => {
+      const aiming = run([press(fireball.instanceId)]).state;
+      expect(revalidate(aiming, ctx()).state).toBe(aiming);
+      const fewer = snapshot({ hints: { targeting: { [fireball.instanceId]: chosen([heroRef('opponent')]) } } });
+      expect(revalidate(aiming, ctx({ snapshot: fewer })).state).toMatchObject({ mode: 'card', targets: [heroRef('opponent')] });
+    });
+
+    it('a card that became unaffordable or left the hand is cancelled; a used hero power too', () => {
+      const holding = run([press(recruit.instanceId)]).state;
+      const poor = snapshot();
+      const broke = { ...poor, players: { ...poor.players, self: { ...poor.players.self, mana: 0 } } };
+      expect(revalidate(holding, ctx({ snapshot: broke })).feedback).toMatchObject({ kind: 'blocked', reason: 'notEnoughMana' });
+      const gone = { ...poor, players: { ...poor.players, self: { ...poor.players.self, hand: [] } } };
+      expect(revalidate(holding, ctx({ snapshot: gone })).state).toBe(IDLE);
+      const aimingPower = run([{ type: 'pressHeroPower' }], ctx({ snapshot: snapshot({ hints: { heroPowerTargeting: chosen([heroRef('opponent')]) } }) })).state;
+      expect(aimingPower.mode).toBe('heroPower');
+      const used = snapshot({ hints: { heroPowerTargeting: chosen([heroRef('opponent')]) } });
+      used.players.self.hero.ability.usedThisTurn = true;
+      expect(revalidate(aimingPower, ctx({ snapshot: used })).feedback).toMatchObject({ kind: 'blocked', reason: 'alreadyUsed' });
+    });
+  });
+
+  describe('no input is silently ignored (review L9)', () => {
+    it('cancel while a sent intent is pending says it cannot be taken back', () => {
+      const pending = run([{ type: 'endTurn' }]).state;
+      expect(interact(pending, { type: 'cancel' }, ctx())).toMatchObject({ state: pending, feedback: { kind: 'blocked', reason: 'pending' } });
+    });
+
+    it('confirm without a hot target, and cycling with nothing to cycle, give feedback', () => {
+      const aiming = run([press(fireball.instanceId)]).state;
+      expect(interact(aiming, { type: 'confirm' }, ctx()).feedback).toEqual({ kind: 'invalidTarget' });
+      const attack = run([{ type: 'pressUnit', id: mine.instanceId, side: 'self' }]).state;
+      expect(interact(attack, { type: 'confirm' }, ctx()).feedback).toEqual({ kind: 'invalidTarget' });
+      const spell = run([press(bolt.instanceId)]).state;
+      expect(interact(spell, { type: 'cycleTarget', direction: 1 }, ctx()).feedback).toEqual({ kind: 'invalidTarget' });
+    });
+
+    it('cycleTarget moves the insertion slot of a unit being placed', () => {
+      const r = run([press(recruit.instanceId), { type: 'cycleTarget', direction: 1 }, { type: 'cycleTarget', direction: 1 }, { type: 'cycleTarget', direction: 1 }]);
+      expect(r.out.map((x) => (x.state.mode === 'card' ? x.state.slot : null))).toEqual([null, 0, 1, 1]);
+      expect(interact(r.state, { type: 'confirm' }, ctx()).intent).toMatchObject({ type: 'playCard', position: 1 });
+    });
+  });
+
+  describe('server targeting details (PROTOCOL §9)', () => {
+    it('a battlecry whose target is optional (required: false) may be played without one', () => {
+      const optional = snapshot({ hints: { targeting: { [healer.instanceId]: { mode: 'chosen', required: false, validTargets: [heroRef('self')] } } } });
+      const c = ctx({ snapshot: optional });
+      const placed = run([press(healer.instanceId), releaseOn(null, true, 0)], c);
+      expect(placed.state).toMatchObject({ mode: 'card', phase: 'aim', position: 0 });
+      expect(interact(placed.state, { type: 'confirm' }, c).intent).toMatchObject({ type: 'playCard', cardId: healer.instanceId, position: 0 });
+      expect(interact(placed.state, { type: 'confirm' }, c).intent).not.toHaveProperty('target');
+    });
+
+    it('a required target cannot be skipped', () => {
+      const placed = run([press(healer.instanceId), releaseOn(null, true, 0)]);
+      const r = interact(placed.state, { type: 'confirm' }, ctx());
+      expect(r.intent).toBeUndefined();
+      expect(r.feedback).toEqual({ kind: 'invalidTarget' });
+    });
+
+    it('the insertion slot is clamped to the board', () => {
+      const r = run([press(recruit.instanceId), releaseOn(null, true, 9)]);
+      expect(r.last.intent).toMatchObject({ type: 'playCard', position: 1 });
+    });
   });
 });

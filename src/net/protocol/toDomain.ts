@@ -23,7 +23,7 @@ import type {
 } from '../../domain/snapshot';
 import { log } from '../../core/log';
 import { RARITIES, type CardType, type GameOverReason, type Keyword, type Rarity, type Side } from '../../domain/types';
-import type { MatchMessage, MatchRewards } from '../GameConnection';
+import type { CombatLogLine, MatchMessage, MatchRewards } from '../GameConnection';
 import type { RejectionReason } from '../rejections';
 import { classifyServerText } from './serverText';
 import type {
@@ -767,16 +767,19 @@ export function readGameState(state: WireGameState, opts: ReadOptions): ReadResu
   const base = { notification, context, unreadable };
 
   if (lastSeq === null) {
-    const reason = opts.reconnect ? 'reconnect' : 'join';
-    const intro = reason === 'join' && all.some((e) => e.type === 'gameStarted') ? all : null;
-    const message: MatchMessage = { type: 'snapshot', snapshot, reason, ...(intro ? { intro } : {}) };
+    // A join is a game seen from its start (review item 7): the opening events, no turn ended
+    // yet. Anything else without a base (reload, resume, another tab) is a mid-game snapshot.
+    const fresh = !opts.reconnect && all.some((e) => e.type === 'gameStarted') && !all.some((e) => e.type === 'turnEnded') && all.length <= MAX_INTRO_EVENTS;
+    const message: MatchMessage = fresh ? { type: 'snapshot', snapshot, reason: 'join', intro: all } : { type: 'snapshot', snapshot, reason: 'reconnect' };
     return { ...base, kind: 'adopt', messages: [message], lastSeq: snapshot.seq, newEvents: [], unchanged: false, snapshot };
   }
   if (snapshot.seq < lastSeq) {
     return { ...base, kind: 'late', messages: [], lastSeq, newEvents: [], unchanged: true, notification: null, snapshot: null, context: opts.context ?? {}, unreadable: [] };
   }
   if (fresh.length > 0 && fresh[0].seq === lastSeq + 1 && isContiguous(fresh) && fresh[fresh.length - 1].seq === snapshot.seq) {
-    return { ...base, kind: 'batch', messages: [{ type: 'batch', events: fresh, snapshot }], lastSeq: snapshot.seq, newEvents: fresh, unchanged: false, snapshot };
+    const combatLog = combatLogOf(state);
+    const batch: MatchMessage = { type: 'batch', events: fresh, snapshot, ...(combatLog ? { combatLog } : {}) };
+    return { ...base, kind: 'batch', messages: [batch], lastSeq: snapshot.seq, newEvents: fresh, unchanged: false, snapshot };
   }
   if (fresh.length === 0 && snapshot.seq === lastSeq) {
     return { ...base, kind: 'unchanged', messages: [{ type: 'batch', events: [], snapshot }], lastSeq, newEvents: [], unchanged: true, snapshot };
@@ -790,6 +793,24 @@ export function readGameState(state: WireGameState, opts: ReadOptions): ReadResu
     unchanged: false,
     snapshot,
   };
+}
+
+/** A first state with more events than this is not a game start (no intro). */
+const MAX_INTRO_EVENTS = 60;
+
+/** v2 combat-log lines as data (`{ message, segments }`); null for legacy HTML strings or none. */
+function combatLogOf(state: WireGameState): CombatLogLine[] | null {
+  const lines: CombatLogLine[] = [];
+  for (const raw of list(state.combatLogMessages)) {
+    if (!isObj(raw) || !Array.isArray(raw.segments)) continue;
+    const segments = raw.segments
+      .filter(isObj)
+      .filter((g) => typeof g.text === 'string')
+      .map((g) => ({ text: g.text as string, style: typeof g.style === 'string' && /^[a-z]+(-[a-z]+)*$/.test(g.style) ? g.style.replace(/-([a-z])/g, (_m, c: string) => c.toUpperCase()) : null }));
+    const text = typeof raw.message === 'string' ? raw.message : segments.map((g) => g.text).join('');
+    lines.push({ text, segments });
+  }
+  return lines.length > 0 ? lines : null;
 }
 
 function isContiguous(events: readonly GameEvent[]): boolean {
@@ -831,6 +852,7 @@ export function rewardsFromWire(raw: WireRewards): MatchRewards {
     rewards.rank = { before: r.rankBefore, after: r.rankAfter, delta: typeof r.rankDelta === 'number' ? r.rankDelta : r.rankAfter - r.rankBefore };
   }
   if (r.delayed === true) rewards.delayed = true;
+  if (typeof r.recorded === 'boolean') rewards.recorded = r.recorded;
   const backs = list(r.unlockedCardBacks)
     .filter(isObj)
     .filter((b) => typeof b.slug === 'string' && b.slug)

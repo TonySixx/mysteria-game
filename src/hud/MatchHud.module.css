@@ -1,0 +1,15 @@
+/*
+ * The HUD layer: full viewport, transparent to the pointer except for its own controls, so every
+ * click on the table reaches the canvas. Children opt in with `pointer-events: auto`.
+ */
+.root {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-hud);
+  pointer-events: none;
+  overflow: hidden;
+  color: var(--color-white);
+  font-family: var(--font-body);
+  -webkit-user-select: none;
+  user-select: none;
+}

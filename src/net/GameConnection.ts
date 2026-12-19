@@ -7,14 +7,42 @@ import type { RejectionReason } from './rejections';
 
 export type { RejectionReason } from './rejections';
 
+/** A combat-log style from the server, camelCased: `selfName`, `opponentName`, `spellName`, `damage`, `heal`, `buff`, `draw`, `mana`, `freeze`, `attack`, `health`… (unknown words pass through; null = plain). */
+export type CombatLogStyle = string;
+
+/** One server combat-log line as data (never HTML): the plain text and its styled pieces. */
+export interface CombatLogLine {
+  text: string;
+  segments: Array<{ text: string; style: CombatLogStyle | null }>;
+}
+
 /**
  * What a running match hears from the server, in DOMAIN terms. Produced by
  * `src/net/protocol` (real server), `MockGameConnection` (scripts) or a recording replayer.
+ *
+ * Ordering guarantees of the real connection (`SocketGameConnection`):
+ *  - `snapshot.seq` never goes back: an older or repeated server state is dropped;
+ *  - a `batch` always continues the previous message: its events run from the previous
+ *    `snapshot.seq + 1` to its own `snapshot.seq` without holes (no events: same seq);
+ *  - missing events are fetched before anything newer is delivered; when they cannot be had,
+ *    a `snapshot` with reason `resync` comes instead. A consumer never sees a gap;
+ *  - every event is delivered once, except after `requestResync(lastSeq)` with a lower
+ *    `lastSeq`, which re-sends from `lastSeq + 1` on purpose.
  */
 export type MatchMessage =
-  /** A server push: the events since the previous push and the authoritative state after them. */
-  | { type: 'batch'; events: GameEvent[]; snapshot: GameSnapshot }
-  /** Full state without animation (join, reconnect without usable events). */
+  /**
+   * A server push: the events since the previous push and the authoritative state after them.
+   * `accepted`: our intents (`intentId`s) this push answers with ok. Present, possibly empty,
+   * once the server echoes request ids (protocol v2), so a pending intent can be resolved
+   * strictly by id; absent on a server without request ids. `combatLog`: the server's log
+   * lines of this push as data (v2 servers with segments).
+   */
+  | { type: 'batch'; events: GameEvent[]; snapshot: GameSnapshot; accepted?: string[]; combatLog?: CombatLogLine[] }
+  /**
+   * Full state, start over. `join`: a new game from its start (`intro` = its opening events);
+   * `reconnect`: a game joined or rejoined mid-way (page reload, resume, another tab) — never
+   * an intro; `resync`: the state after events that could not be fetched.
+   */
   | {
       type: 'snapshot';
       snapshot: GameSnapshot;
@@ -24,7 +52,8 @@ export type MatchMessage =
     }
   /**
    * Server said no (invalid move), or the intent could not be sent / was not answered.
-   * `intentId` when it can be correlated with the intent; `code` (domain, PROTOCOL §2.2) for
+   * `intentId` when it answers one of our intents in flight; without it the refusal is not
+   * for a move in flight (show it, don't bounce anything); `code` (domain, PROTOCOL §2.2) for
    * icons, sounds and which piece shakes; `reason` the finer net-level cause (offline, stale…);
    * `message` is plain English text for a toast. Build it with `rejectedMessage`.
    */
@@ -66,6 +95,8 @@ export interface MatchRewards {
   unlockedCardBacks?: Array<{ id: number; slug: string; name: string; rarity: string }>;
   /** The result was recorded late (after the game screen may have closed). */
   delayed?: boolean;
+  /** False: the result could not be recorded yet (it is retried; `delayed` rewards follow). */
+  recorded?: boolean;
 }
 
 /**
@@ -75,7 +106,11 @@ export interface MatchRewards {
 export interface GameConnection {
   subscribe(listener: (message: MatchMessage) => void): Unsubscribe;
   send(intent: Intent): void;
-  /** Ask for the state + events missed since `lastSeq` (after a desync or tab wake-up). */
+  /**
+   * Ask for the state + events missed since `lastSeq` (own gap, answer timeout, tab wake-up).
+   * Idempotent: calls while a resync or a reconnect is under way are merged into it. The
+   * connection itself resyncs after a reconnect; don't call it for `connection: connected`.
+   */
   requestResync(lastSeq: number): void;
   close(): void;
 }
