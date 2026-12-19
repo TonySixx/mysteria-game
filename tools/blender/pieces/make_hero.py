@@ -61,17 +61,18 @@ PROFILE = [
 ]
 PROFILE_MATS = [FRAME] * 10 + [GOLD] * 3
 PROFILE_SHADE = [0.28, 0.3, 0.32, 0.42, 0.52, 0.62, 0.8, 0.96, 1.0, 0.9, 0.42, 1.0, 0.62, 0.3]
-GEM_C = (0.0, -0.8)
-GEM_S = 0.29
+GEM_C = (0.0, -0.78)
+GEM_S = 0.25
 GEM_TOP = 0.42
 
 # Blades per side: (root angle on the rim from the top, heading above the horizontal, length,
-# root width). Mirrored for the left side.
+# root width). Mirrored for the left side. battlefield.png: three long, mostly horizontal blades
+# per side sweeping outwards; nothing reaches above or below the round frame (the tilted
+# medallion must stay clear of the unit row).
 BLADES = [
-    (58, 30, 0.95, 0.42),
-    (77, 11, 1.32, 0.5),
-    (97, -7, 1.16, 0.46),
-    (116, -26, 0.82, 0.38),
+    (56, 14, 0.98, 0.26),
+    (84, -2, 1.24, 0.3),
+    (113, -20, 1.0, 0.26),
 ]
 
 
@@ -80,13 +81,13 @@ def blade_outline(length: float, width: float):
     w = width
     pts = [
         (0.0, -w * 0.5),
-        (length * 0.3, -w * 0.42),
-        (length * 0.62, -w * 0.26),
+        (length * 0.38, -w * 0.46),
+        (length * 0.7, -w * 0.28),
         (length, 0.0),
-        (length * 0.78, w * 0.12),
-        (length * 0.55, w * 0.3),
-        (length * 0.25, w * 0.5),
-        (0.0, w * 0.48),
+        (length * 0.82, w * 0.16),
+        (length * 0.55, w * 0.4),
+        (length * 0.25, w * 0.52),
+        (0.0, w * 0.5),
     ]
     return L.ensure_cw(pts)
 
@@ -106,11 +107,6 @@ def build_frame():
     L.slot(FRAME)
     L.slot(GOLD)
     L.lathe(mb, PROFILE, PROFILE_MATS, SEGMENTS, color_fn=shade_fn(PROFILE_SHADE, R))
-    # rivets on the shoulder, spaced around the ring away from the gem
-    for deg in (0, 40, 80, 120, 240, 280, 320):
-        a = math.radians(deg)
-        c = (math.sin(a) * 0.83, math.cos(a) * 0.83)
-        L.faceted_gem(mb, L.polygon_regular(4, 0.04, a), z0=0.265, girdle=0.01, height=0.06, mat=GOLD, center=c, table=0.25, star=0.75, base_col=(0.6, 0.52, 0.42))
     return mb
 
 
