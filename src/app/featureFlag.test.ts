@@ -1,49 +1,32 @@
-import { describe, expect, it } from 'vitest';
-import { V2_STORAGE_KEY, requestedDevTool, resolveAppVersion } from './featureFlag';
-
-function memory() {
-  const map = new Map<string, string>();
-  return {
-    getItem: (k: string) => map.get(k) ?? null,
-    setItem: (k: string, v: string) => void map.set(k, v),
-    removeItem: (k: string) => void map.delete(k),
-    map,
-  };
-}
+import { afterEach, describe, expect, it } from 'vitest';
+import { requestedDevTool, resolveAppVersion } from './featureFlag';
 
 describe('feature flag', () => {
-  it('defaults to legacy', () => {
-    expect(resolveAppVersion('', () => memory(), undefined, true)).toBe('legacy');
+  afterEach(() => window.localStorage.clear());
+
+  it('boots 2.0 by default', () => {
+    expect(resolveAppVersion('')).toBe('v2');
+    expect(resolveAppVersion('?step=new')).toBe('v2');
+    expect(resolveAppVersion('?next=%2Fstore')).toBe('v2');
   });
-  it('?v2=1 switches and is sticky, ?v2=0 forgets', () => {
-    const storage = memory();
-    expect(resolveAppVersion('?v2=1', () => storage, undefined, true)).toBe('v2');
-    expect(storage.map.get(V2_STORAGE_KEY)).toBe('1');
-    expect(resolveAppVersion('', () => storage, undefined, true)).toBe('v2');
-    expect(resolveAppVersion('?v2=0', () => storage, undefined, true)).toBe('legacy');
-    expect(resolveAppVersion('', () => storage, undefined, true)).toBe('legacy');
+  it('keeps ?v2=1 working', () => {
+    expect(resolveAppVersion('?v2=1')).toBe('v2');
+    expect(resolveAppVersion('?v2=1&dev=ui')).toBe('v2');
   });
-  it('build default flips it; ?v2=0 still opts out', () => {
-    expect(resolveAppVersion('', () => memory(), 'v2', false)).toBe('v2');
-    expect(resolveAppVersion('?v2=0', () => memory(), 'v2', false)).toBe('legacy');
+  it('?v2=0 opens the legacy app for that load only', () => {
+    expect(resolveAppVersion('?v2=0')).toBe('legacy');
+    expect(resolveAppVersion('?foo=1&v2=0')).toBe('legacy');
+    expect(resolveAppVersion('')).toBe('v2');
+    expect(window.localStorage.length).toBe(0);
   });
-  it('ignores ?v2=1 and clears the remembered choice where 2.0 may not be previewed (F2)', () => {
-    const storage = memory();
-    storage.setItem(V2_STORAGE_KEY, '1');
-    expect(resolveAppVersion('', () => storage, undefined, false)).toBe('legacy');
-    expect(storage.map.has(V2_STORAGE_KEY)).toBe(false);
-    expect(resolveAppVersion('?v2=1', () => storage, undefined, false)).toBe('legacy');
-    expect(storage.map.has(V2_STORAGE_KEY)).toBe(false);
-  });
-  it('survives disabled storage', () => {
-    const broken = () => {
-      throw new Error('SecurityError');
-    };
-    expect(resolveAppVersion('?v2=1', broken, undefined, true)).toBe('v2');
-    expect(resolveAppVersion('', broken, undefined, true)).toBe('legacy');
+  it('ignores a choice remembered by the preview builds', () => {
+    window.localStorage.setItem('mysteria.v2', '1');
+    expect(resolveAppVersion('')).toBe('v2');
+    window.localStorage.removeItem('mysteria.v2');
+    expect(resolveAppVersion('?v2=yes')).toBe('v2');
   });
   it('reads the requested dev tool name', () => {
-    expect(requestedDevTool('?v2=1&dev=playground')).toBe('playground');
+    expect(requestedDevTool('?dev=playground')).toBe('playground');
     expect(requestedDevTool('?v2=1&dev=models')).toBe('models');
     expect(requestedDevTool('?v2=1')).toBeNull();
     expect(requestedDevTool('?dev=../etc')).toBeNull();

@@ -13,12 +13,13 @@ applyTokens();
 
 const AppShell = lazy(() => import('./AppShell'));
 
-// Resolved once per page load (the query string picks the app before React starts).
-const devTool = requestedDevTool(window.location.search);
+// Resolved once per page load (the query string picks the app before React starts). Builds
+// without dev tools (production) ignore `?dev=` and boot the app.
+const devTool = __MYSTERIA_3D_SANDBOX__ ? requestedDevTool(window.location.search) : null;
 const DevTool = devTool ? devToolComponent(devTool) : null;
 
 /**
- * Root of the 2.0 client, loaded lazily by `src/index.jsx` when the v2 flag is on. Keeps the
+ * Root of the 2.0 client, loaded lazily by `src/index.jsx` (the default; `?v2=0` boots legacy 1.x instead). Keeps the
  * shell light: everything 3D (three, R3F, the canvas) lives in lazily imported chunks.
  * `?dev=<name>` opens a dev tool from `src/dev/<name>/index.tsx` (see `devTools.ts`; compiled
  * only into sandbox-enabled builds).

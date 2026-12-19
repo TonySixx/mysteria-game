@@ -8,7 +8,6 @@ import privacyMd from '../../docs/legal/privacy-policy.md?raw';
 import termsMd from '../../docs/legal/terms-of-service.md?raw';
 import { BACK_LABEL, buildPage, DOCUMENTS, releaseProblems } from '../../tools/legal/build-legal.mjs';
 import { SETTINGS_STORAGE_KEY } from '../settings/settingsStore';
-import { V2_STORAGE_KEY } from '../app/featureFlag';
 import { BACK_TO_GAME_LABEL } from './copy';
 import { renderLegalPage } from './legalHtml';
 import { LEGAL_PAGE_PATHS, LEGAL_SHORT_PATHS } from './links';
@@ -161,7 +160,7 @@ describe('browser storage disclosure (Privacy Policy §7, ARCHITECTURE §10.6)',
   );
 
   it('the known keys are found and listed (guards the check above)', () => {
-    for (const key of [V2_STORAGE_KEY, SETTINGS_STORAGE_KEY, 'mysteria:preload-reload:', 'tutorial_completed_', 'mysteria.packs.v1']) expect(section).toContain(key.replace(/[:_]$/, ''));
+    for (const key of [SETTINGS_STORAGE_KEY, 'mysteria:preload-reload:', 'tutorial_completed_', 'mysteria.packs.v1']) expect(section).toContain(key.replace(/[:_]$/, ''));
     expect(keysIn("localStorage.setItem(`mysteria:preload-reload:${file}`, '1'); sessionStorage.getItem('mysteria.packs.v1')")).toEqual(['mysteria:preload-reload:', 'mysteria.packs.v1']);
     expect(section).toContain('-auth-token');
   });

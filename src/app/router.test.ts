@@ -1,6 +1,6 @@
 import { renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { RouteTable, back, navigate, resolveRoute, setRouteTable, useLocation, useNavigationGuard } from './router';
+import { RouteTable, back, href, navigate, resolveRoute, setRouteTable, useLocation, useNavigationGuard } from './router';
 import type { RouteDef } from './routeTypes';
 
 const screen = () => Promise.resolve({ default: () => null });
@@ -34,13 +34,14 @@ describe('route table', () => {
 
 describe('navigation', () => {
   afterEach(() => setRouteTable(null));
-  it('pushes, keeps the v2 switch, and goes back to the fallback from an entry page', () => {
+  it('pushes without carrying the old v2 switch, and goes back to the fallback from an entry page', () => {
     setRouteTable(new RouteTable(defs));
     window.history.replaceState(null, '', '/?v2=1&dev=ui');
     useLocation.setState({ pathname: '/', search: '?v2=1&dev=ui', depth: 0 });
+    expect(href('decks.edit', { deckId: '7' })).toBe('/decks/7');
     navigate('decks.edit', { deckId: '7' });
     expect(window.location.pathname).toBe('/decks/7');
-    expect(window.location.search).toBe('?v2=1');
+    expect(window.location.search).toBe('');
     expect(useLocation.getState().depth).toBe(1);
     expect(resolveRoute('/decks/7', '').params).toEqual({ deckId: '7' });
     useLocation.setState({ depth: 0 });

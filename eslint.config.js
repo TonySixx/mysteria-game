@@ -243,7 +243,6 @@ export default defineConfig([
       globals: {
         ...globals.browser,
         __MYSTERIA_3D_SANDBOX__: 'readonly',
-        __MYSTERIA_V2_OPT_IN__: 'readonly',
         __APP_VERSION__: 'readonly',
       },
       parserOptions: { ecmaFeatures: { jsx: true } },

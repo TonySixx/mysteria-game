@@ -9,12 +9,17 @@ const search = window.location.search;
 
 /**
  * The one app this page boots, as a lazy chunk, so neither client ships inside the other's
- * bundle: Mysteria 2.0 (src/app/featureFlag.ts) or the legacy 1.x app. The legacy global styles
- * (src/index.css, including its portrait "rotate your device" gate) belong to 1.x only and load
- * with it; 2.0 supports portrait and brings its own (src/ui/global.css).
+ * bundle: Mysteria 2.0 (the default, src/app/featureFlag.ts) or the legacy 1.x app (`?v2=0`).
+ * The legacy global styles (src/index.css, including its portrait "rotate your device" gate) and
+ * its self-hosted fonts belong to 1.x only and load with it; 2.0 supports portrait and brings
+ * its own (src/ui/global.css, src/ui/fonts.css).
  */
 function loadApp() {
   if (resolveAppVersion(search) === 'v2') return import('./app/V2Root');
+  const fonts = document.createElement('link');
+  fonts.rel = 'stylesheet';
+  fonts.href = '/fonts/legacy/fonts.css';
+  document.head.append(fonts);
   return Promise.all([import('./index.css'), import('./App')]).then(([, app]) => app);
 }
 

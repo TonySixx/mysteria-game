@@ -78,7 +78,6 @@ class Client {
       serverUrl: 'http://golden',
       timers: this.clock,
       environment: null,
-      getUsername: () => Promise.resolve(this.userId),
       socketFactory: (_url, options) => {
         const socket = new FakeSocket(options);
         this.sockets.push(socket);

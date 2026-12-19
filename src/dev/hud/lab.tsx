@@ -120,7 +120,6 @@ async function runGolden(name: string, viewerIndex: number, paceMs: number, publ
       {
         serverUrl: 'http://golden',
         environment: null,
-        getUsername: () => Promise.resolve(userId),
         socketFactory: (_url, options) => {
           io.socket = new FakeSocket(options);
           return io.socket;
