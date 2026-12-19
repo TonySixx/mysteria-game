@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Session } from '../../data/types';
+import type { Session, SessionEvent } from '../../data/types';
 import type { MatchMessage } from '../GameConnection';
 import { FakeClock, FakeSocket } from '../testing/fakes';
 import { wev, wireState } from '../testing/wire';
@@ -13,18 +13,26 @@ const flush = async () => {
 
 class FakeAuth implements SessionAuth {
   session: Session | null;
-  private listeners = new Set<(s: Session | null) => void>();
+  refreshes = 0;
+  private listeners = new Set<(s: Session | null, event: SessionEvent) => void>();
   constructor(userId: string | null = 'user-1', token = 'token-1') {
-    this.session = userId ? ({ userId, accessToken: token } as Session) : null;
+    this.session = userId ? ({ userId, accessToken: token, username: null } as Session) : null;
   }
   getSession = () => Promise.resolve(this.session);
-  onSessionChange = (listener: (s: Session | null) => void) => {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+  refreshSession = () => {
+    this.refreshes += 1;
+    return Promise.resolve(this.session);
   };
-  change(session: Session | null) {
+  onSessionChange = (listener: (s: Session | null, event: SessionEvent) => void) => {
+    this.listeners.add(listener);
+    listener(this.session, 'initial');
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+  change(session: Session | null, event: SessionEvent = 'tokenRefreshed') {
     this.session = session;
-    for (const l of this.listeners) l(session);
+    for (const l of this.listeners) l(session, event);
   }
 }
 
@@ -84,6 +92,7 @@ afterEach(() => {
 describe('session: connection', () => {
   it('connects with a fresh handshake and asks for players and a running game', async () => {
     const t = await setup();
+    expect(t.sockets).toHaveLength(1); // the `initial` session event does not open a second socket
     expect(t.socket().handshakes[0]).toEqual({ token: 'token-1', userId: 'user-1', username: 'test_remake_1', clientVersion: CLIENT_VERSION, protocolVersion: 2 });
     expect(t.session.status$.get()).toMatchObject({ connection: 'connected', problem: null, userId: 'user-1', activity: { kind: 'idle' } });
     expect(t.socket().sentNames()).toEqual(['request_online_players', 'attemptReconnect']);
@@ -95,7 +104,7 @@ describe('session: connection', () => {
     expect(t.sockets).toHaveLength(0);
     expect(t.session.status$.get()).toMatchObject({ connection: 'idle', problem: 'noSession' });
     expect(await t.session.findGame()).toMatchObject({ ok: false, error: { code: 'notSignedIn' } });
-    t.auth.change({ userId: 'user-2', accessToken: 'tok' } as Session);
+    t.auth.change({ userId: 'user-2', accessToken: 'tok' } as Session, 'signedIn');
     await flush();
     expect(t.session.status$.get()).toMatchObject({ connection: 'connected', userId: 'user-2' });
   });
@@ -123,13 +132,14 @@ describe('session: connection', () => {
     await flush();
     expect(t.session.status$.get()).toMatchObject({ connection: 'closed', problem: 'authFailed' });
     expect(t.socket().handshakes.length).toBe(3);
+    expect(t.auth.refreshes).toBe(2);
   });
 
   it('hands a refreshed token to the live socket and drops everything on sign-out', async () => {
     const t = await setup();
     t.auth.change({ userId: 'user-1', accessToken: 'token-2' } as Session);
     expect(t.socket().sentOf('auth:refresh')).toEqual([{ token: 'token-2' }]);
-    t.auth.change(null);
+    t.auth.change(null, 'signedOut');
     expect(t.socket().disconnectCalls).toBe(1);
     expect(t.session.status$.get()).toMatchObject({ connection: 'idle', problem: 'noSession', userId: null });
   });

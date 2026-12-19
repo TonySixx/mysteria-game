@@ -58,8 +58,11 @@ import type {
 import { WritableValueStream } from './valueStream';
 import { CLIENT_VERSION } from './version';
 
-/** What the session needs from WP-DATA's `AuthService` (only these two; it never signs in). */
-export type SessionAuth = Pick<AuthService, 'getSession' | 'onSessionChange'>;
+/**
+ * What the session needs from WP-DATA's `AuthService`: the session and its changes, and — when
+ * the server refuses our token — a forced refresh. It never signs in or out itself.
+ */
+export type SessionAuth = Pick<AuthService, 'getSession' | 'onSessionChange'> & Partial<Pick<AuthService, 'refreshSession'>>;
 
 /** Browser hooks (visibility, network). Tests and Node pass their own or null. */
 export interface SessionEnvironment {
@@ -236,6 +239,8 @@ class GameSessionImpl implements GameSession {
   private gameStartListeners = new Set<GameStartListener>();
   private teardown: Unsubscribe[] = [];
   private retryTimer: unknown = null;
+  /** An `openSocket` in progress (one at a time). */
+  private opening: Promise<void> | null = null;
 
   constructor(
     private readonly auth: SessionAuth,
@@ -266,7 +271,7 @@ class GameSessionImpl implements GameSession {
   // ── public API ────────────────────────────────────────────────────────────
 
   connect(): void {
-    if (this.closed) return;
+    if (this.closed || this.opening) return;
     if (this.socket?.connected) return;
     if (this.socket && this.socket.active) return; // socket.io is already retrying
     this.authFailures = 0;
@@ -357,7 +362,15 @@ class GameSessionImpl implements GameSession {
 
   // ── socket lifecycle ──────────────────────────────────────────────────────
 
-  private async openSocket(): Promise<void> {
+  private openSocket(): Promise<void> {
+    if (this.opening) return this.opening;
+    this.opening = this.doOpenSocket().finally(() => {
+      this.opening = null;
+    });
+    return this.opening;
+  }
+
+  private async doOpenSocket(): Promise<void> {
     this.clearRetry();
     const session = await this.auth.getSession().catch(() => null);
     if (this.closed) return;
@@ -395,16 +408,18 @@ class GameSessionImpl implements GameSession {
       return {};
     }
     this.user = { userId: session.userId, token: session.accessToken };
-    const username = await this.usernameOf(session.userId);
+    const username = await this.usernameOf(session);
     return handshakeAuth({ token: session.accessToken, userId: session.userId, username, clientVersion: this.clientVersion });
   }
 
-  private async usernameOf(userId: string): Promise<string> {
-    const known = this.usernames.get(userId);
+  /** The handshake username (1.x server): `getUsername` (the profile), else the sign-up name. */
+  private async usernameOf(session: Session): Promise<string> {
+    const known = this.usernames.get(session.userId);
     if (known) return known;
-    const name = await (this.options.getUsername?.(userId) ?? Promise.resolve(null)).catch(() => null);
-    if (name) this.usernames.set(userId, name);
-    return name ?? '';
+    const name = await (this.options.getUsername?.(session.userId) ?? Promise.resolve(null)).catch(() => null);
+    const chosen = name || session.username || '';
+    if (name) this.usernames.set(session.userId, name);
+    return chosen;
   }
 
   private attachSocket(socket: SessionSocket): void {
@@ -509,7 +524,9 @@ class GameSessionImpl implements GameSession {
       return;
     }
     this.patch({ attempts, connection: this.everConnected ? 'reconnecting' : 'connecting' });
-    // The token may have expired between refreshes: the handshake asks AuthService again.
+    // The token may have expired between refreshes: force a new one, then the handshake asks
+    // AuthService again.
+    void (this.auth.refreshSession?.() ?? Promise.resolve(null)).catch(() => null);
     this.scheduleRetry(1000 * this.authFailures);
   }
 
@@ -550,6 +567,11 @@ class GameSessionImpl implements GameSession {
       return;
     }
     const previous = this.user;
+    if (!previous && this.opening) {
+      // The first session (`initial`) while the socket is being opened for it: nothing to redo.
+      this.user = { userId: session.userId, token: session.accessToken };
+      return;
+    }
     if (!previous || previous.userId !== session.userId) {
       // Another account: a new socket (and nothing of the old account's games).
       this.dropSocket();
