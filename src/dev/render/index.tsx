@@ -6,6 +6,7 @@
  *   &view=game      the real piece GLBs (tokens, heroes, hero powers) in the reference layout (default)
  *   &view=scene     battlefield stand-in built from primitives
  *   &view=gallery   every material slot on a primitive, outlines on
+ *   &view=text      stat digits / End Turn label in each text style under review
  *   &tier=low|medium|high   force a quality tier
  *   &loseContext=1  lose the WebGL context after 2 s and restore it 1 s later (once): the
  *                   "Restoring graphics…" overlay must clear and the scene come back
@@ -18,7 +19,7 @@ import { TIER_SETTINGS, type QualityTier } from '../../quality/tiers';
 import { CameraRig } from '../../scene/camera/CameraRig';
 import { CanvasHost } from '../../scene/canvas/CanvasHost';
 import { COLORS } from '../../ui/tokens';
-import { BattlefieldTest, GameModels, MaterialGallery } from './LabScenes';
+import { BattlefieldTest, GameModels, MaterialGallery, TextLab } from './LabScenes';
 
 let contextProbed = false;
 
@@ -40,8 +41,8 @@ function ContextLossProbe() {
   return null;
 }
 
-type View = 'game' | 'scene' | 'gallery';
-const VIEWS: readonly View[] = ['game', 'scene', 'gallery'];
+type View = 'game' | 'scene' | 'gallery' | 'text';
+const VIEWS: readonly View[] = ['game', 'scene', 'gallery', 'text'];
 
 export default function RenderLab() {
   const params = new URLSearchParams(window.location.search);
@@ -59,7 +60,7 @@ export default function RenderLab() {
         <color attach="background" args={[COLORS.voidIndigo]} />
         <CameraRig />
         {params.get('loseContext') === '1' && <ContextLossProbe />}
-        {view === 'gallery' ? <MaterialGallery /> : view === 'scene' ? <BattlefieldTest /> : <GameModels />}
+        {view === 'gallery' ? <MaterialGallery /> : view === 'scene' ? <BattlefieldTest /> : view === 'text' ? <TextLab /> : <GameModels />}
       </CanvasHost>
       <div
         style={{
