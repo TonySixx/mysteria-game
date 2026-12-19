@@ -96,7 +96,7 @@ Mysteria **does not use cookies**. It uses your browser's local storage (and, fo
 | `mysteria.settings.v1` | Your game settings: sound volumes and mute, graphics quality, reduced motion, colour-blind palette, animation speed and whether the combat log is shown | Until you clear your browser data |
 | `mysteria.v2` | That you have switched to the new version of the game while both versions are available | Until you clear your browser data |
 | `mysteria:preload-reload:<file name>` (session storage) | That the page was reloaded once because a game file failed to load after an update, so it is not reloaded again and again | Until you close the browser tab |
-| `mysteria.packs.v1` (session storage) | The card pack you are opening, if the page is reloaded before you have seen all of it: the cards you got, your new gold balance, a card back you got and which cards you have already turned over, so the summary can still be shown | Until you have seen the summary, at the latest until you close the browser tab |
+| `mysteria.packs.v1` (session storage) | The card pack you are opening, if the page is reloaded before you have seen all of it: the cards you got (and how many copies you now own), the pack's name and price, your new gold balance, a card back you got, which cards you have already turned over, and your account ID so the entry is only ever shown to the account that bought the pack | Until you have seen the summary, at the latest until you close the browser tab |
 
 Your browser may also cache the game's files (images, 3D models, sounds and music) so that the game loads faster. These files contain no information about you.
 
