@@ -4,3 +4,4 @@ export { CLIENT_VERSION } from './version';
 export type { SessionSocket, SocketFactory } from './socket';
 export type { ValueStream } from './valueStream';
 export type * from './types';
+export { SESSION_PROBLEM_MESSAGES } from './types';

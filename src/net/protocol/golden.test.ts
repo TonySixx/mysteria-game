@@ -1,7 +1,8 @@
 // @vitest-environment node
 /**
- * Golden wire logs from the real game server (GameManager driven in-process with fake sockets
- * and an in-memory database; recorder: `__fixtures__/record-golden.cjs`, see its header). Every
+ * Golden wire logs from the real game server, protocol v2 (GameManager driven in-process with
+ * fake sockets and in-memory providers; recorder and server commit: `__fixtures__/record-golden.cjs`
+ * and each file's `meta.server`). Every
  * recorded message goes through the real session, SocketGameConnection and MatchController:
  * zero desyncs, every batch replays purely (reducer + compare), reloads start from a snapshot
  * (A1), dropped sockets come back with their lastEventSeq, a lost state is recovered from the
@@ -26,6 +27,7 @@ type Recorded =
   | { mark: 'drop'; lastSeq: number }
   | { mark: 'lost' }
   | { mark: 'resync'; lastSeq: number }
+  | { mark: 'gone' }
   | { mark: 'intent'; name: string; payload: unknown };
 
 interface GoldenLog {
@@ -33,7 +35,7 @@ interface GoldenLog {
   viewers: Array<{ viewer: number; messages: Recorded[] }>;
 }
 
-export const GOLDEN_LOGS = ['ai-easy', 'ai-medium', 'ai-hard', 'pvp', 'pvp-draw'] as const;
+export const GOLDEN_LOGS = ['ai-easy', 'ai-medium', 'ai-hard', 'pvp', 'pvp-draw', 'pvp-disconnect'] as const;
 
 const load = (name: string): GoldenLog => JSON.parse(readFileSync(new URL(`./__fixtures__/golden-${name}.json`, import.meta.url), 'utf8')) as GoldenLog;
 
@@ -135,12 +137,8 @@ async function replay(log: GoldenLog, viewerIndex: number) {
   await client.open();
   const facts = { reloads: 0, drops: 0, gaps: 0 };
 
-  // The game request the recorded server answered.
-  if (meta.kind === 'ai') void client.session.startAIGame((meta.difficulty ?? 'medium') as 'easy');
-  else {
-    void client.session.findGame();
-    client.socket.serverEmit('joinGameResponse', { status: 'joined', gameId: {} });
-  }
+  // The game request the recorded server answered (its joinGameResponse is in the log).
+  const request = meta.kind === 'ai' ? client.session.startAIGame((meta.difficulty ?? 'medium') as 'easy') : client.session.findGame();
 
   let skipNextState = false;
   for (const entry of viewer.messages) {
@@ -161,6 +159,10 @@ async function replay(log: GoldenLog, viewerIndex: number) {
         await client.open();
         // A fresh page asks whether the server holds a game for it.
         expect(client.socket.sentOf('attemptReconnect').at(-1)).toEqual({});
+      } else if (entry.mark === 'gone') {
+        client.drain();
+        client.socket.drop();
+        break; // this player never comes back
       } else if (entry.mark === 'lost') {
         skipNextState = true;
       } else if (entry.mark === 'resync') {
@@ -178,6 +180,7 @@ async function replay(log: GoldenLog, viewerIndex: number) {
     client.drain();
   }
   client.drain();
+  expect((await request).ok).toBe(true);
   return { client, clients, facts };
 }
 
@@ -255,7 +258,19 @@ describe('golden logs (real server code, in-process)', () => {
     }
   });
 
-  it('a real draw is a draw for both viewers (A4), whatever the legacy winner field says', async () => {
+  it('a player who never comes back loses by disconnect', async () => {
+    const log = load('pvp-disconnect');
+    const stayed = await replay(log, 0);
+    const final = expectClean(stayed);
+    expect(final.result).toMatchObject({ winner: 'self', reason: 'disconnect' });
+    expect(stayed.client.messages).toContainEqual(expect.objectContaining({ type: 'opponentConnection', status: 'disconnected' }));
+    expect(stayed.client.messages.some((m) => m.type === 'rewards')).toBe(true);
+    const left = await replay(log, 1);
+    expectClean(left);
+    expect(left.client.messages.at(-1)).toEqual({ type: 'connection', status: 'reconnecting' });
+  });
+
+  it('a real draw is a draw for both viewers (A4)', async () => {
     const log = load('pvp-draw');
     for (const viewer of [0, 1]) {
       const result = await replay(log, viewer);
