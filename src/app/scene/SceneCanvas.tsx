@@ -1,13 +1,16 @@
+import { addAfterEffect } from '@react-three/fiber';
 import { Component, Suspense, lazy, useEffect, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
-import { DefaultLoadingManager } from 'three';
 import { log } from '../../core/log';
 import { CanvasHost } from '../../scene/canvas/CanvasHost';
+import { ReadyGate } from '../../scene/canvas/ReadyGate';
+import { trackLoadActivity } from '../../scene/canvas/readyTasks';
 import { useSceneStore } from '../sceneStore';
 
 /**
  * Lazy 3D chunk of the shell: the one CanvasHost, the menu backdrop when the route wants it,
- * and the content screens register with `useShellScene`. Reports load progress and WebGL
- * failure to `sceneStore` (the DOM shows the painted fallback / loading / no-WebGL screens).
+ * and the content screens register with `useShellScene`. Reports load progress, readiness
+ * (`ReadyGate`: first complete frame) and WebGL failure to `sceneStore` (the DOM shows the
+ * painted fallback / loading / no-WebGL screens).
  */
 type BackdropModule = { default: ComponentType };
 const backdropModules = import.meta.glob<BackdropModule>('../../scene/backdrops/MenuBackdrop.tsx');
@@ -15,32 +18,35 @@ const loadMenuBackdrop = Object.values(backdropModules)[0];
 
 const MenuBackdrop = loadMenuBackdrop ? lazy(loadMenuBackdrop) : null;
 
-function ProgressReporter() {
+/**
+ * Loader progress of the content being readied (`gateId`): loads finished / started since that
+ * content appeared. Never goes back (requests joining later only slow it down), stays below 1
+ * until the gate reports ready, which clears it.
+ */
+function ProgressReporter({ gateId }: { gateId: string | null }) {
   useEffect(() => {
-    const manager = DefaultLoadingManager;
-    const prev = { onStart: manager.onStart, onProgress: manager.onProgress, onLoad: manager.onLoad, onError: manager.onError };
-    manager.onStart = (url, loaded, total) => {
-      useSceneStore.setState({ progress: total > 0 ? loaded / total : 0 });
-      prev.onStart?.(url, loaded, total);
-    };
-    manager.onProgress = (url, loaded, total) => {
-      useSceneStore.setState({ progress: total > 0 ? loaded / total : null });
-      prev.onProgress?.(url, loaded, total);
-    };
-    manager.onLoad = () => {
+    if (!gateId) {
       useSceneStore.setState({ progress: null });
-      prev.onLoad?.();
-    };
-    manager.onError = (url) => {
-      log.warn('scene', `failed to load ${url}`);
-      prev.onError?.(url);
-    };
-    return () => {
-      Object.assign(manager, prev);
-    };
-  }, []);
+      return;
+    }
+    const activity = trackLoadActivity();
+    const base = { started: activity.started, finished: activity.finished };
+    let best = 0;
+    useSceneStore.setState({ progress: 0, readyOwner: null });
+    return addAfterEffect(() => {
+      if (useSceneStore.getState().readyOwner === gateId) return;
+      const total = activity.started - base.started;
+      const done = activity.finished - base.finished;
+      const progress = total > 0 ? Math.min(0.95, done / total) : 0;
+      if (progress < best + 0.01) return;
+      best = progress;
+      useSceneStore.setState({ progress });
+    });
+  }, [gateId]);
   return null;
 }
+
+const markReady = (id: string) => useSceneStore.setState({ readyOwner: id, progress: null });
 
 function Ready() {
   useEffect(() => {
@@ -71,13 +77,20 @@ export interface SceneCanvasProps {
 
 export default function SceneCanvas({ backdrop }: SceneCanvasProps) {
   const content = useSceneStore((s) => s.content);
+  const owner = useSceneStore((s) => s.owner);
   const show = content ?? (backdrop && MenuBackdrop ? <MenuBackdrop /> : null);
+  // One gate per shown content: the match, a pack opening, or the menu backdrop.
+  const gateId = content ? (owner ?? 'content') : show ? 'backdrop' : null;
   return (
     <GlBoundary>
       <CanvasHost lostFallback="Restoring graphics…">
-        <ProgressReporter />
+        <ProgressReporter gateId={gateId} />
         <Suspense fallback={null}>
-          {show}
+          {show && gateId && (
+            <ReadyGate key={gateId} id={gateId} onReady={markReady}>
+              {show}
+            </ReadyGate>
+          )}
           <Ready />
         </Suspense>
       </CanvasHost>
