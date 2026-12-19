@@ -1,0 +1,28 @@
+.form {
+  display: grid;
+  gap: max(6px, calc(10 * var(--u)));
+  min-width: min(100%, max(280px, calc(520 * var(--u))));
+}
+
+.count {
+  font: 700 max(12px, calc(18 * var(--u))) / 1 var(--font-label);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.status {
+  margin: 0;
+  min-height: 1.4em;
+  font: 600 max(13px, calc(20 * var(--u))) / 1.4 var(--font-body);
+}
+
+.free {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  color: var(--color-life-green);
+}
+
+.free > svg { width: 1.1em; height: 1.1em; }
+
+.checking { color: var(--color-text-muted); }

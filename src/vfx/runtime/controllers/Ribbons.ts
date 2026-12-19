@@ -32,6 +32,9 @@ interface Ribbon {
  * the base to the top over the first 60 % of the time while the tail follows, motes trail the
  * head. `down` reverses it for debuffs.
  */
+/** Reused override for the head motes (no per-frame literals). */
+const MOTE_TUNING = { life: 0.6 } as const;
+
 export class Ribbons {
   private readonly recs: Ribbon[] = [];
   private readonly c = new Vector3();
@@ -69,7 +72,13 @@ export class Ribbons {
     ctx: EmitContext,
     seed: number,
   ): boolean {
-    const rec = this.recs.find((r) => !r.strip);
+    let rec: Ribbon | null = null;
+    for (let i = 0; i < this.recs.length; i += 1) {
+      if (!this.recs[i].strip) {
+        rec = this.recs[i];
+        break;
+      }
+    }
     if (!rec) return false;
     const strip = this.strips.acquire('ribbon');
     if (!strip) return false;
@@ -140,7 +149,7 @@ export class Ribbons {
       rec.emitAcc += step * 26 * rec.ctx.countScale;
       while (rec.emitAcc >= 1 && head < 1) {
         rec.emitAcc -= 1;
-        emitOne(this.particles, 'glowMotes', hx, hy, hz, rec.rng.range(-0.3, 0.3), rec.rng.range(0.2, 0.8), rec.rng.range(-0.3, 0.3), rec.ctx, { life: 0.6 });
+        emitOne(this.particles, 'glowMotes', hx, hy, hz, rec.rng.range(-0.3, 0.3), rec.rng.range(0.2, 0.8), rec.rng.range(-0.3, 0.3), rec.ctx, MOTE_TUNING);
       }
     }
   }
