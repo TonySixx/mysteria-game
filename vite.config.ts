@@ -102,6 +102,13 @@ export default defineConfig(({ command, mode }) => {
       // node environment with a `// @vitest-environment node` first line.
       include: ['src/**/*.{test,spec}.{js,jsx,ts,tsx}', 'tools/**/*.test.mjs'],
       css: false,
+      // Guards against a loaded machine (many worktrees running gates at once), so it makes the
+      // gates slower, never red. Not a budget: a test that needs more than about a second on an
+      // idle machine is a defect to fix (docs/DEV.md §3). Per-test/hook timeouts still override.
+      testTimeout: 20_000,
+      hookTimeout: 20_000,
+      // Half the cores instead of all but one; `npx vitest run --maxWorkers=N` overrides.
+      maxWorkers: '50%',
     },
   };
 });
