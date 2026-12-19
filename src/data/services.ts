@@ -1,51 +1,80 @@
 /**
- * Service boundary of the meta game. Screens depend on these interfaces only; implementations
- * live in `src/data/supabase/` today and may move behind server endpoints per service.
+ * Service boundary of the meta game. Screens depend on these interfaces only (`getServices()`);
+ * implementations live in `src/data/supabase/` today.
  *
- * Security model (remake-design/SECURITY-AUDIT.md §4): clients READ; every valuable write is an
- * RPC that takes the user from `auth.uid()` — so no method here takes a user id for writes,
- * and reads of "my" data use the session user. Transitional implementations that still use
- * the 1.x write paths are marked TRANSITIONAL and switch to the §4.4 RPCs in Phase 2–3.
+ * Security model (remake-design/SECURITY-AUDIT.md §4, mysteria-server docs/BACKEND-DESIGN.md §7):
+ * clients READ; every valuable write is an RPC that takes the player from `auth.uid()`, so no
+ * method here takes a user id. Each write uses its 2.0 RPC when the database has it and falls
+ * back to the 1.x path (marked TRANSITIONAL in the implementation) until then.
+ *
+ * Errors: every method rejects with a `DataError` (`src/data/errors.ts`) whose `message` can be
+ * shown to the player as is.
  */
 import type { Unsubscribe } from '../core/emitter';
 import type {
-  CardBack,
+  Account,
+  CardBackCollection,
+  CardBackPurchase,
   CardDef,
   CardPack,
+  Challenge,
+  ChallengeBoard,
+  ChallengeClaim,
   Deck,
-  DeckCard,
+  DeckDeleteResult,
+  DeckSaveInput,
+  DeckSaveResult,
   HeroDef,
-  LeaderboardEntry,
+  LeaderboardPage,
+  LeaderboardQuery,
   LegalConsent,
   MatchRecord,
   OwnedCard,
+  PackPurchase,
   Page,
   PlayerChallenge,
-  Challenge,
   Profile,
   Session,
+  SessionEvent,
+  SignUpInput,
+  SignUpResult,
+  UsernameCheck,
 } from './types';
 
 export interface AuthService {
+  /** The stored session (refreshed by supabase-js when expired), or `null` when signed out. */
   getSession(): Promise<Session | null>;
-  onSessionChange(listener: (session: Session | null) => void): Unsubscribe;
+  /** Fires once with the restored session (`initial`), then on every change (incl. token refresh). */
+  onSessionChange(listener: (session: Session | null, event: SessionEvent) => void): Unsubscribe;
+  /** Signs in and makes sure the account is complete (profile, gold, starter deck). */
   signIn(email: string, password: string): Promise<Session>;
-  /** Creates the account with the consent record in user metadata (one request). */
-  signUp(input: { email: string; password: string; username: string; consent: LegalConsent }): Promise<Session | null>;
-  /** Existing accounts / changed terms: records acceptance and refreshes the token. */
-  acceptLegal(consent: LegalConsent): Promise<void>;
+  /** Creates the account with the consent record in user metadata (one request), then completes it. */
+  signUp(input: SignUpInput): Promise<SignUpResult>;
+  /** Rules + availability (ignoring case) for the registration form. Works signed out. */
+  checkUsername(username: string): Promise<UsernameCheck>;
+  /** Login prompt: records the acceptance on the server and in metadata, then refreshes the token. */
+  acceptLegal(consent: LegalConsent): Promise<Session | null>;
+  /** Privacy Policy changed: remember the version the player has seen. */
   markPrivacySeen(version: string): Promise<void>;
+  /** New access token now (e.g. the game server said the token expired). */
+  refreshSession(): Promise<Session | null>;
+  /** Signs out on this device. */
   signOut(): Promise<void>;
 }
 
 export interface ProfileService {
+  /** Profile + gold + legal status; creates a missing profile (`ensure_my_profile`). Call after sign-in. */
+  getMyAccount(): Promise<Account>;
   getMyProfile(): Promise<Profile>;
+  /** PvP history, newest first. `page` is 0-based. */
   getMatchHistory(page: number, pageSize: number): Promise<Page<MatchRecord>>;
-  /** §4.4 `set_hero` (TRANSITIONAL: column update `hero_id`). */
   setHero(heroId: number): Promise<void>;
+  /** One rename per 30 days. Returns the new username. Needs the 2.0 backend. */
+  setUsername(username: string): Promise<string>;
 }
 
 export interface CatalogService {
+  /** All collectible cards, by mana cost then name. */
   getCards(): Promise<CardDef[]>;
   getHeroes(): Promise<HeroDef[]>;
   getPacks(): Promise<CardPack[]>;
@@ -58,35 +87,38 @@ export interface CollectionService {
 }
 
 export interface DeckService {
+  /** Active deck first, then most recently changed. */
   getMyDecks(): Promise<Deck[]>;
-  /** §4.4 `save_deck` (validated server side). TRANSITIONAL: table writes. Returns the deck id. */
-  saveDeck(input: { id: string | null; name: string; cards: DeckCard[] }): Promise<string>;
-  deleteDeck(id: string): Promise<void>;
+  /** Checked with the server's rules first (`validateDeck`); rejects with `validation` + `details.issues`. */
+  saveDeck(input: DeckSaveInput): Promise<DeckSaveResult>;
+  deleteDeck(id: string): Promise<DeckDeleteResult>;
   setActiveDeck(id: string): Promise<void>;
 }
 
 export interface StoreService {
-  /** §4.4 `buy_pack`. Returns the cards rolled. TRANSITIONAL: `purchase_card_pack`. */
-  buyPack(packId: number): Promise<CardDef[]>;
+  /** Pays and opens a pack. `insufficientGold` carries `details.missing` when known. */
+  buyPack(packId: number): Promise<PackPurchase>;
 }
 
 export interface ChallengeService {
   getMyChallenges(): Promise<PlayerChallenge[]>;
+  /** Active + available challenges in display order. */
+  getBoard(): Promise<ChallengeBoard>;
   accept(challengeId: number): Promise<void>;
-  /** §4.4 `claim_challenge`; returns gold awarded. */
-  claim(challengeId: number): Promise<number>;
+  /** Pays a completed challenge once. */
+  claim(challengeId: number): Promise<ChallengeClaim>;
 }
 
 export interface LeaderboardService {
-  getTop(sort: 'rank' | 'wins' | 'winRate'): Promise<LeaderboardEntry[]>;
+  /** Top 100 by the chosen column plus the total number of players. */
+  getLeaderboard(query: LeaderboardQuery): Promise<LeaderboardPage>;
 }
 
-/** Card backs (SECURITY-AUDIT §4.7). Not backed by the database until Phase 2. */
+/** Card backs (BACKEND-DESIGN §5). Only the default back exists until migration a30. */
 export interface CosmeticsService {
-  getCardBacks(): Promise<CardBack[]>;
-  getMyCardBacks(): Promise<number[]>;
+  getMyCardBacks(): Promise<CardBackCollection>;
   equipCardBack(id: number): Promise<void>;
-  buyCardBack(id: number): Promise<void>;
+  buyCardBack(id: number): Promise<CardBackPurchase>;
 }
 
 export interface Services {
