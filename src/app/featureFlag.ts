@@ -44,9 +44,11 @@ export function resolveAppVersion(
   return envDefault === 'v2' ? 'v2' : 'legacy';
 }
 
-/** Dev tools inside the 2.0 shell (`?dev=playground`); only honoured in sandbox-enabled builds. */
-export type DevTool = 'playground';
-
-export function requestedDevTool(search: string): DevTool | null {
-  return new URLSearchParams(search).get('dev') === 'playground' ? 'playground' : null;
+/**
+ * Dev tool requested with `?dev=<name>` (lower-case letters, digits, dashes), or null. Which tools
+ * exist is decided by `app/devTools.ts` (folder registry, sandbox-enabled builds only).
+ */
+export function requestedDevTool(search: string): string | null {
+  const name = new URLSearchParams(search).get('dev');
+  return name && /^[a-z0-9][a-z0-9-]*$/.test(name) ? name : null;
 }
