@@ -518,6 +518,34 @@ describe('session: handshake and session contract (server meta)', () => {
     expect(t.session.status$.get()).toMatchObject({ connection: 'connected', problem: null });
   });
 
+  it('keeps retrying, with jitter and a banner, while the server is busy or rate-limits us', async () => {
+    for (const code of ['SERVER_BUSY', 'RATE_LIMITED']) {
+      const t = await setup({ connect: refuse(code) });
+      // A temporary state at once: a banner (never a blocking screen), and no token refresh.
+      expect(t.session.status$.get()).toMatchObject({ connection: 'connecting', problem: 'serverUnavailable' });
+      expect(SESSION_PROBLEM_MESSAGES.serverUnavailable.length).toBeLessThanOrEqual(40);
+      t.clock.advance(999);
+      await flush();
+      expect(t.socket().handshakes).toHaveLength(1);
+      t.clock.advance(1001); // the first retry comes within 1–2 s
+      await flush();
+      expect(t.socket().handshakes).toHaveLength(2);
+      // Many refusals in a row never count as a sign-in failure.
+      for (let i = 3; i <= 8; i++) {
+        t.clock.advance(60_000);
+        await flush();
+        expect(t.socket().handshakes).toHaveLength(i);
+        expect(t.session.status$.get()).toMatchObject({ connection: 'connecting', problem: 'serverUnavailable' });
+      }
+      expect(t.auth.refreshes).toBe(0);
+      t.socket().nextConnect = 'ok';
+      t.clock.advance(60_000);
+      await flush();
+      expect(t.session.status$.get()).toMatchObject({ connection: 'connected', problem: null });
+      t.session.close();
+    }
+  });
+
   it('refreshes once more when the server refuses a rotated token', async () => {
     const t = await setup();
     t.auth.change({ userId: 'user-1', accessToken: 'token-2' } as Session);
