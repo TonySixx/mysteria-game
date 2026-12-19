@@ -75,10 +75,11 @@ vec3 outgoingLight = aAlbedo * ( aTint * uKeyColor + aFill );
 	vec3 aXL = normalize( vec3( -0.45, 0.55, 0.7 ) );
 	float aXd = dot( aN, aXL );
 	float aXv = clamp( 0.7 * aXd + 0.3 * aFacing, 0.0, 1.0 );
-	vec3 aBody = aAlbedo * mix( 0.22, 0.95, aXv ) * mix( 0.85, 1.1, aInner );
+	// Shadow facets go deeper and more saturated (albedo × albedo), lit facets stay the hue.
+	vec3 aBody = mix( aAlbedo * ( 0.11 + 0.5 * aAlbedo ), aAlbedo * 0.98, aXv ) * mix( 0.85, 1.1, aInner );
 	aBody = mix( aBody, vec3( 1.0 ), smoothstep( 0.86, 0.97, aXd ) * 0.55 );
 	float aCrystalGlow = 0.55 * ( 0.25 + 0.75 * aInner ) * pow( aFacing, 2.5 );
-	float aCrystalEdge = 0.9;
+	float aCrystalEdge = 0.5;
 	#ifdef ARCANE_CRYSTAL_CUT
 		// Hexagonal face cut lying in object XZ (end-turn__crystal: pointy along X, apothem 0.433),
 		// as the reference: a deep teal middle (the label sits on it) with faint inner streaks,
