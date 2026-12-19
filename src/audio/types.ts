@@ -113,7 +113,13 @@ export interface VoiceInfo {
   bus: Bus;
   variant: number;
   priority: number;
+  /** Manager time (ms) of the start. */
   startedAt: number;
+  rate: number;
+  /** Seconds into the file it started at. */
+  offset: number;
+  /** Length of the file (seconds at 1×). */
+  duration: number;
   loop: boolean;
   /** Current target gain sent to the backend (bus, ducking, fades included). */
   gain: number;

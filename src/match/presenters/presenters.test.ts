@@ -220,21 +220,22 @@ describe('presenters: every event type', () => {
 });
 
 describe('presenters: grouping by cause (A6)', () => {
-  it('a 4-target AoE with deaths and a deathrattle is ONE readable beat under 1.8 s', () => {
+  it('a 4-target AoE in engine order with deaths and a deathrattle is ONE readable beat under 2.2 s', () => {
     const src = cardRef('self', flamestrike.instanceId);
     const events = [
       ev('cardPlayed', { side: 'self', card: flamestrike, handIndex: 2, cost: 7, extraCost: 0 }),
       ev('manaChanged', { side: 'self', mana: 3, maxMana: 10, delta: -7, pendingOverload: 0, reason: 'cardPlayed', source: src }),
       ev('spellCast', { side: 'self', card: flamestrike, targets: [I, O, W, OH] }),
+      // Engine order (PROTOCOL §5.3): unit by unit, each hit followed by its death and on-death.
       ev('damage', { target: I, amount: 4, health: -3, lethal: true, source: src }),
-      ev('damage', { target: O, amount: 4, health: 0, lethal: true, source: src }),
-      ev('damage', { target: W, amount: 4, health: -2, lethal: true, source: src }),
-      ev('damage', { target: OH, amount: 4, health: 26, lethal: false, source: src }),
       ev('unitDied', { unit: I, card: imp, cause: 'damage' }),
+      ev('damage', { target: O, amount: 4, health: 0, lethal: true, source: src }),
       ev('unitDied', { unit: O, card: ogre, cause: 'damage' }),
-      ev('unitDied', { unit: W, card: wisp, cause: 'damage' }),
       ev('triggered', { source: O, name: 'Ogre', trigger: 'onDeath' }),
       ev('damage', { target: SH, amount: 2, health: 28, lethal: false, source: O }),
+      ev('damage', { target: W, amount: 4, health: -2, lethal: true, source: src }),
+      ev('unitDied', { unit: W, card: wisp, cause: 'damage' }),
+      ev('damage', { target: OH, amount: 4, health: 26, lethal: false, source: src }),
     ];
     const r = play(events);
     expect(r.desyncs).toEqual([]);
@@ -245,11 +246,104 @@ describe('presenters: grouping by cause (A6)', () => {
     expect(inSpell.filter((t) => t === 'damage')).toHaveLength(5);
     expect(inSpell.filter((t) => t === 'unitDied')).toHaveLength(3);
     expect(inSpell).toContain('triggered');
-    expect(spell[0].duration).toBeLessThan(1.8);
+    expect(spell[0].duration).toBeLessThan(2.2);
     // Each death shows a crack + rune collapse; the AoE gets an accent.
     expect(cuesOf(r, 'unit.die')).toHaveLength(3);
     expect(cuesOf(r, 'rune.collapse')).toHaveLength(3);
     expect(spell[0].accents).toContain('aoe');
+  });
+
+  it('a 4-target AoE in engine order with deaths but no reaction stays under 1.8 s', () => {
+    const src = cardRef('self', flamestrike.instanceId);
+    const r = play([
+      ev('cardPlayed', { side: 'self', card: flamestrike, handIndex: 2, cost: 7, extraCost: 0 }),
+      ev('spellCast', { side: 'self', card: flamestrike, targets: [I, O, W, OH] }),
+      ev('damage', { target: I, amount: 4, health: -3, lethal: true, source: src }),
+      ev('unitDied', { unit: I, card: imp, cause: 'damage' }),
+      ev('damage', { target: O, amount: 4, health: 0, lethal: true, source: src }),
+      ev('unitDied', { unit: O, card: ogre, cause: 'damage' }),
+      ev('damage', { target: W, amount: 4, health: -2, lethal: true, source: src }),
+      ev('unitDied', { unit: W, card: wisp, cause: 'damage' }),
+      ev('damage', { target: OH, amount: 4, health: 26, lethal: false, source: src }),
+    ]);
+    const spell = r.beats.filter((b) => b.events.some((e) => e.type === 'spellCast'));
+    expect(spell).toHaveLength(1);
+    expect(spell[0].duration).toBeLessThan(1.8);
+  });
+
+  it('random missiles hitting the same target twice land one after another (review M1)', () => {
+    const arrows = devCard('Magic Arrows', 'magicArrows', { cost: 1 });
+    const src = cardRef('self', arrows.instanceId);
+    const events = [
+      ev('cardPlayed', { side: 'self', card: arrows, handIndex: 0, cost: 1, extraCost: 0 }),
+      ev('spellCast', { side: 'self', card: arrows, targets: [O, W], targetMode: 'random' }),
+      ev('damage', { target: O, amount: 1, health: 3, lethal: false, source: src }),
+      ev('damage', { target: O, amount: 1, health: 2, lethal: false, source: src }),
+      ev('damage', { target: W, amount: 1, health: 1, lethal: false, source: src }),
+    ];
+    const commits: number[] = [];
+    const hits: Array<{ health: number; board: number; t: number }> = [];
+    let t = 0;
+    const initial = base();
+    const seqd = events.map((e, i) => ({ ...e, seq: initial.seq + 1 + i }));
+    const director: Director = new Director({
+      rules: DEFAULT_BEAT_RULES,
+      initial,
+      onCommit: (e) => e.type === 'damage' && commits.push(t),
+      onCue: (c) => {
+        if (c.name === 'entity.hit' && c.params.target.kind === 'unit' && c.params.target.id === ogre.instanceId) {
+          const unit = director.presented.players.opponent.board.find((u) => u.instanceId === ogre.instanceId);
+          hits.push({ health: c.params.health, board: unit?.health ?? -1, t });
+        }
+      },
+    });
+    director.ingest(seqd, applyEvents(initial, seqd));
+    for (let i = 0; i < 600 && director.status.busy; i += 1) {
+      director.tick(1 / 120);
+      t += 1 / 120;
+    }
+    expect(commits).toHaveLength(3);
+    expect(commits[1] - commits[0]).toBeGreaterThan(0.2);
+    // Each hit cue shows the health the board has at that moment.
+    expect(hits.map((h) => h.health)).toEqual([3, 2]);
+    for (const h of hits) expect(h.board).toBe(h.health);
+  });
+
+  it("a continuation beat finishes a cause whose effects came in a later push", () => {
+    const src = cardRef('self', flamestrike.instanceId);
+    const first = [
+      ev('cardPlayed', { side: 'self', card: flamestrike, handIndex: 2, cost: 7, extraCost: 0 }),
+      ev('spellCast', { side: 'self', card: flamestrike, targets: [I, OH] }),
+      ev('damage', { target: I, amount: 4, health: -3, lethal: true, source: src }),
+    ];
+    const initial = base();
+    const s1 = applyEvents(initial, first);
+    const rest = [{ ...ev('unitDied', { unit: I, card: imp, cause: 'damage' }) }, { ...ev('damage', { target: OH, amount: 4, health: 26, lethal: false, source: src }) }];
+    const beats: BeatInfo[] = [];
+    const desyncs: DesyncInfo[] = [];
+    const director = new Director({ rules: DEFAULT_BEAT_RULES, initial, onBeatStart: (b) => beats.push(b), onDesync: (d) => desyncs.push(d) });
+    director.ingest(first, s1);
+    for (let i = 0; i < 600 && director.status.busy; i += 1) director.tick(1 / 60);
+    director.ingest(rest, applyEvents(s1, rest));
+    for (let i = 0; i < 600 && director.status.busy; i += 1) director.tick(1 / 60);
+    expect(desyncs).toEqual([]);
+    expect(beats.map((b) => b.rule)).toContain('continuation');
+  });
+
+  it('the second intro line starts after the first one ended (injected voice lengths)', () => {
+    const initial = base();
+    initial.players.self.hero.image = 'mage';
+    const events = [{ ...ev('gameStarted', { firstSide: 'self' }), seq: initial.seq + 1 }];
+    const lines: Array<{ side: string; t: number }> = [];
+    let t = 0;
+    const director = new Director({ rules: DEFAULT_BEAT_RULES, initial, effects: { voiceSeconds: (image) => (image === 'mage' ? 3.84 : 2) }, onCue: (c) => c.name === 'voice.line' && lines.push({ side: c.params.side, t }) });
+    director.ingest(events, applyEvents(initial, events));
+    for (let i = 0; i < 600 && director.status.busy; i += 1) {
+      director.tick(1 / 60);
+      t += 1 / 60;
+    }
+    expect(lines.map((l) => l.side)).toEqual(['self', 'opponent']);
+    expect(lines[1].t - lines[0].t).toBeGreaterThanOrEqual(3.84 + 0.2 - 1 / 60);
   });
 
   it('a 10-event chain commits strictly in server order', () => {

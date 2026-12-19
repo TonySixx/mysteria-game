@@ -21,17 +21,19 @@ export class GameClock {
 
   /** Freeze-frame for `ms` real milliseconds (impact feel). */
   hitStop(ms: number, scale = 0.02): void {
+    if (!Number.isFinite(ms) || !Number.isFinite(scale) || ms <= 0) return;
     this.holds.push({ scale, remaining: ms / 1000 });
   }
 
   /** Slow motion for `ms` real milliseconds (legendary summon). */
   slowMotion(ms: number, scale = 0.35): void {
+    if (!Number.isFinite(ms) || !Number.isFinite(scale) || ms <= 0) return;
     this.holds.push({ scale, remaining: ms / 1000 });
   }
 
   /** Global multiplier (pause = 0). */
   setBaseScale(scale: number): void {
-    this.baseScale = Math.max(0, scale);
+    this.baseScale = Number.isFinite(scale) ? Math.max(0, scale) : 1;
   }
 
   get scale(): number {
@@ -41,7 +43,8 @@ export class GameClock {
   }
 
   advance(realDt: number): number {
-    const dt = Math.min(Math.max(realDt, 0), this.maxRealDelta);
+    // A NaN / infinite dt (broken timer) counts as no time, so it can never poison the clock (L3).
+    const dt = Number.isFinite(realDt) ? Math.min(Math.max(realDt, 0), this.maxRealDelta) : 0;
     const scale = this.scale;
     this.realDelta = dt;
     this.delta = dt * scale;

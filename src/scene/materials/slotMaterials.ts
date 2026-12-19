@@ -35,8 +35,13 @@ import { SLOT_COLOR_HEX, SLOT_SPECS, slotColor, slotOf, type SlotExtras, type Sl
 export interface SlotMaterialOptions {
   /** Owner of the object (owner rim on `M_Frame` and other `ownerRim` slots). */
   side?: Side | null;
-  /** Card rarity: recolours `M_Frame` and `M_Gem_Rarity`. */
+  /** Card rarity: recolours `M_Gem_Rarity` (and `M_Frame` with `frameByRarity`). */
   rarity?: Rarity | null;
+  /**
+   * Recolour `M_Frame` by rarity too (silver / sapphire / amethyst / sun gold). Off by default:
+   * the reference keeps every board frame gold and shows rarity on the gem and ornament.
+   */
+  frameByRarity?: boolean;
   /** Geometry has COLOR_0 (multiplies). */
   vertexColors?: boolean;
   /** Geometry has COLOR_1 (emissive mask). */
@@ -108,7 +113,7 @@ function cacheKey(slot: SlotName, o: SlotMaterialOptions): string {
   return [
     slot,
     spec.ownerRim ? (o.side ?? '-') : '-',
-    slot === 'M_Frame' || slot === 'M_Gem_Rarity' ? (o.rarity ?? '-') : '-',
+    slot === 'M_Gem_Rarity' || (slot === 'M_Frame' && o.frameByRarity) ? (o.rarity ?? '-') : '-',
     o.vertexColors ? 'vc' : '',
     o.emissiveMask ? 'em' : '',
     spec.map !== 'ignored' && o.map ? o.map.uuid : '',
@@ -156,15 +161,18 @@ function build(slot: SlotName, o: SlotMaterialOptions): Material {
     }
     case 'metal': {
       if (slot === 'M_Holo') break;
-      const m = slot === 'M_Frame' ? { ramp: rarityRamp(o.rarity), shine: 0.1, spec: 0.6 } : (METAL[slot] ?? { ramp: RAMPS.gold, shine: 0.1, spec: 0.6 });
+      const frameRamp = o.frameByRarity ? rarityRamp(o.rarity) : RAMPS.gold;
+      const m = slot === 'M_Frame' ? { ramp: frameRamp, shine: 0.16, spec: 0.6 } : (METAL[slot] ?? { ramp: RAMPS.gold, shine: 0.1, spec: 0.6 });
       return createArcaneMaterial({
         ...common,
         family: 'metal',
         ramp: m.ramp,
         map, // detail: multiplies the palette colour (greyscale engraving)
         shine: clampKnob(k.shine, 0, 1, m.shine),
-        // Metals: the painted streak is the highlight; the lit band only on faces square to the key.
-        bandEdges: [0.1, 0.95],
+        // Metals: tops stay mid (the painted streak is the highlight, the lit band only on faces
+        // square to the key); walls turned from the key (outer near wall, far inner bevel) drop
+        // into the dark bronze band.
+        bandEdges: [0.25, 0.95],
         spec: m.ramp.lit,
         specStrength: m.spec,
         side: owner,
@@ -178,10 +186,13 @@ function build(slot: SlotName, o: SlotMaterialOptions): Material {
         ...common,
         family: 'gem',
         ramp,
+        // Faceted two-tone: facets split between the shadow and mid colour, few lit.
+        bandEdges: [0.3, 0.8],
         core: ramp.mid,
         edge: ramp.lit,
-        glow: clampKnob(k.intensity, 0, 4, 0.6),
-        stageRim: 0.5,
+        // Small inner glow for depth only: board gems do not bloom in the reference.
+        glow: clampKnob(k.intensity, 0, 4, 0.15),
+        stageRim: 0.35,
       });
     }
     case 'crystal': {
@@ -256,7 +267,8 @@ function build(slot: SlotName, o: SlotMaterialOptions): Material {
       // Placeholder only: real backs come from src/scene/cardBacks (useCardBackMaterial).
       return new MeshBasicMaterial({ name: slot, color: map ? '#FFFFFF' : COLORS.deepViolet, map });
     case 'art':
-      return createArtMaterial({ name: slot });
+      // GLB art parts carry glTF UVs (see artMaterial.ts `uvOrigin`).
+      return createArtMaterial({ name: slot, uvOrigin: 'gltf' });
   }
   // M_Holo
   return createArcaneMaterial({
@@ -308,7 +320,9 @@ export function clearSlotMaterials(): void {
 
 export interface ApplySlotOptions {
   side?: Side | null;
+  /** Recolours `M_Gem_Rarity` (and `M_Frame` with `frameByRarity`). */
   rarity?: Rarity | null;
+  frameByRarity?: boolean;
   /** Show the `__outline` hulls (quality tier). Default true. */
   outlines?: boolean;
   /** World thickness hint for the outline width (see outline.ts). */
@@ -367,13 +381,14 @@ export function applySlotMaterials(root: Object3D, opts: ApplySlotOptions = {}):
     const base = {
       side: opts.side ?? null,
       rarity: opts.rarity ?? null,
+      frameByRarity: opts.frameByRarity ?? false,
       vertexColors: Boolean(geometry.getAttribute('color')),
       emissiveMask: Boolean(geometry.getAttribute('color_1')),
     };
     const convert = (m: Material): Material => {
       const slot = slotOf(m.name) ?? m.name;
       if (slot === 'M_Art') {
-        const material = createArtMaterial({ name: 'M_Art', shape: opts.artShape ?? 'circle', aspect: opts.artAspect ?? 1 });
+        const material = createArtMaterial({ name: 'M_Art', shape: opts.artShape ?? 'circle', aspect: opts.artAspect ?? 1, uvOrigin: 'gltf' });
         material.userData.slot = 'M_Art';
         return material;
       }

@@ -1,0 +1,149 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: max(10px, calc(16 * var(--u)));
+}
+
+.waiting {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: max(8px, calc(12 * var(--u)));
+  min-height: max(44px, calc(70 * var(--u)));
+  color: var(--color-text-muted);
+}
+
+.note {
+  margin: 0;
+  text-align: center;
+  font-size: max(13px, calc(19 * var(--u)));
+  color: var(--color-text-muted);
+}
+
+.blocked {
+  display: flex;
+  align-items: flex-start;
+  gap: max(6px, calc(10 * var(--u)));
+  margin: 0;
+  padding: max(6px, calc(10 * var(--u))) max(10px, calc(14 * var(--u)));
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-ember-amber) 14%, transparent);
+  font-size: max(13px, calc(19 * var(--u)));
+  color: var(--color-text-body);
+}
+
+.headline {
+  display: flex;
+  justify-content: center;
+  gap: max(18px, calc(48 * var(--u)));
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: max(2px, calc(6 * var(--u)));
+}
+
+.label {
+  font: 700 max(11px, calc(16 * var(--u))) / 1 var(--font-label);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.gold,
+.rank {
+  display: flex;
+  align-items: center;
+  gap: max(4px, calc(8 * var(--u)));
+}
+
+.plus {
+  font: 400 max(20px, calc(34 * var(--u))) / 1 var(--font-numbers);
+  color: var(--color-halo-gold);
+}
+
+.rankValue {
+  font: 400 max(22px, calc(40 * var(--u))) / 1 var(--font-numbers);
+  color: var(--color-white);
+  text-shadow: 0 max(1px, calc(2 * var(--u))) 0 var(--color-text-outline);
+}
+
+.up,
+.down {
+  padding: max(2px, calc(3 * var(--u))) max(6px, calc(10 * var(--u)));
+  border-radius: var(--radius-pill);
+  font: 400 max(14px, calc(22 * var(--u))) / 1 var(--font-numbers);
+}
+
+.up {
+  background: color-mix(in srgb, var(--color-life-green) 22%, transparent);
+  color: var(--color-life-green);
+}
+
+.down {
+  background: color-mix(in srgb, var(--color-heart-ruby) 22%, transparent);
+  color: var(--color-white);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: max(6px, calc(10 * var(--u)));
+}
+
+.heading {
+  margin: 0;
+  font: 700 max(12px, calc(17 * var(--u))) / 1 var(--font-label);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-halo-gold);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: max(6px, calc(10 * var(--u)));
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.challenge {
+  display: flex;
+  align-items: center;
+  gap: max(6px, calc(10 * var(--u)));
+  font-size: max(13px, calc(19 * var(--u)));
+}
+
+.challengeName {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-text-body);
+}
+
+.reward {
+  flex: none;
+  font: 400 max(13px, calc(19 * var(--u))) / 1 var(--font-numbers);
+  color: var(--color-halo-gold);
+}
+
+.progress {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  align-items: center;
+  gap: max(8px, calc(14 * var(--u)));
+}
+
+.progressName {
+  order: -1;
+  overflow: hidden;
+  font-size: max(12px, calc(18 * var(--u)));
+  color: var(--color-text-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

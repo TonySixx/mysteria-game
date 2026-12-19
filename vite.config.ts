@@ -51,9 +51,9 @@ function vercelRoutes(): Plugin {
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
 
-  // The 3D sandbox (?sandbox=3d) is a dev tool. It is compiled in for `vite` (dev server)
-  // and for builds made with VITE_ENABLE_3D_SANDBOX=true; in a normal production build the
-  // constant is `false`, so the sandbox code and its assets are tree-shaken away entirely.
+  // Dev tools (?v2=1&dev=…, src/app/devTools.ts) are compiled in for `vite` (dev server) and
+  // for builds made with VITE_ENABLE_3D_SANDBOX=true; in a normal production build the constant
+  // is `false`, so the dev tools and their assets are tree-shaken away entirely.
   const enable3dSandbox = command === 'serve' || env.VITE_ENABLE_3D_SANDBOX === 'true';
 
   // Opting into 2.0 with ?v2=1 before the flip (ARCHITECTURE §14.2, review F2) is honoured only
@@ -102,6 +102,15 @@ export default defineConfig(({ command, mode }) => {
       // node environment with a `// @vitest-environment node` first line.
       include: ['src/**/*.{test,spec}.{js,jsx,ts,tsx}', 'tools/**/*.test.mjs'],
       css: false,
+      // Guards against a loaded machine (many worktrees running gates at once), so it makes the
+      // gates slower, never red. Not a budget: a test that needs more than about a second on an
+      // idle machine is a defect to fix (docs/DEV.md §3). Per-test/hook timeouts still override.
+      testTimeout: 20_000,
+      hookTimeout: 20_000,
+      // A quarter of the cores instead of all but one: with ~25 worktrees running gates at once,
+      // half the cores per run still starved forks past Vitest's fixed 60 s worker start timeout.
+      // `npx vitest run --maxWorkers=N` overrides.
+      maxWorkers: '25%',
     },
   };
 });

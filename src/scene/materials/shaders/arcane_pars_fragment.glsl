@@ -38,3 +38,12 @@ uniform float uDensity;
 vec3 arcaneSideColor( float owner ) {
 	return owner < 0.5 ? uSideColors[ 0 ] : uSideColors[ 1 ];
 }
+
+// Bloom thresholds luminance, so a saturated magenta/blue/ruby glow would never bloom while teal
+// does. Glow terms are lifted until their luminance matches their peak channel (×0.8, at most
+// ×3); the hue-preserving tone curve keeps the colour, bloom adds the halo.
+vec3 arcaneGlow( vec3 c ) {
+	float peak = max( c.r, max( c.g, c.b ) );
+	float lum = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
+	return peak > 0.0 ? c * clamp( peak / max( lum, 1e-4 ) * 0.8, 1.0, 3.0 ) : c;
+}

@@ -1,0 +1,121 @@
+/* The tracker moves .anchor (translate3d to the projected point); .plate aligns itself to it. */
+.anchor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  will-change: transform;
+}
+
+.plate {
+  --accent: var(--color-arcane-teal);
+  --accent-deep: var(--color-tide-teal);
+  position: absolute;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: max(6px, calc(12 * var(--u)));
+  max-width: max(150px, calc(300 * var(--u)));
+  min-height: max(30px, calc(54 * var(--u)));
+  padding: max(4px, calc(7 * var(--u))) max(10px, calc(20 * var(--u))) max(4px, calc(7 * var(--u))) max(8px, calc(14 * var(--u)));
+  border: max(1px, calc(2 * var(--u))) solid color-mix(in srgb, var(--color-gilded-gold) 75%, transparent);
+  border-radius: max(16px, calc(30 * var(--u)));
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--color-deep-violet) 92%, transparent), color-mix(in srgb, var(--color-void-indigo) 92%, transparent));
+  box-shadow:
+    inset 0 0 0 max(1px, calc(1.5 * var(--u))) color-mix(in srgb, var(--accent) 35%, transparent),
+    0 max(2px, calc(4 * var(--u))) max(6px, calc(12 * var(--u))) color-mix(in srgb, var(--color-void-indigo) 70%, transparent);
+  transform: translateY(-50%);
+  transition: box-shadow calc(var(--motion-base) * var(--motion-scale)) var(--motion-out), border-color calc(var(--motion-base) * var(--motion-scale)) var(--motion-out);
+}
+
+/* Own plate ends at the anchor (left of the hero), the opponent's starts there. */
+.self {
+  right: 0;
+}
+.opponent {
+  --accent: var(--color-hex-magenta);
+  --accent-deep: var(--color-plum);
+  left: 0;
+}
+:global(html[data-colorblind]) .self {
+  --accent: var(--cb-self);
+}
+:global(html[data-colorblind]) .opponent {
+  --accent: var(--cb-opponent);
+}
+
+.gem {
+  flex: none;
+  width: max(10px, calc(16 * var(--u)));
+  height: max(10px, calc(16 * var(--u)));
+  border-radius: 2px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-deep));
+  box-shadow: 0 0 0 max(1px, calc(1.5 * var(--u))) var(--color-outline-gold);
+  transform: rotate(45deg);
+  opacity: 0.55;
+  transition: opacity calc(var(--motion-base) * var(--motion-scale)) var(--motion-out);
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.1;
+}
+
+.name {
+  overflow: hidden;
+  font: 800 max(13px, calc(24 * var(--u))) / 1.15 var(--font-body);
+  color: var(--color-white);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow:
+    0 max(1px, calc(2 * var(--u))) 0 var(--color-text-outline),
+    0 0 max(2px, calc(4 * var(--u))) var(--color-text-outline);
+}
+
+.detail {
+  overflow: hidden;
+  font: 700 max(10px, calc(16 * var(--u))) / 1.2 var(--font-label);
+  letter-spacing: 0.04em;
+  color: var(--color-halo-gold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.muted {
+  flex: none;
+  width: max(14px, calc(22 * var(--u)));
+  height: max(14px, calc(22 * var(--u)));
+  color: var(--color-text-muted);
+}
+
+/* Whose turn it is: the plate lights up in its side's colour. */
+.active {
+  border-color: var(--color-halo-gold);
+  box-shadow:
+    inset 0 0 0 max(1px, calc(1.5 * var(--u))) var(--accent),
+    0 0 max(8px, calc(18 * var(--u))) color-mix(in srgb, var(--accent) 65%, transparent),
+    0 max(2px, calc(4 * var(--u))) max(6px, calc(12 * var(--u))) color-mix(in srgb, var(--color-void-indigo) 70%, transparent);
+}
+.active .gem {
+  opacity: 1;
+  animation: pulse 1600ms var(--motion-in-out) infinite;
+}
+:global(html[data-motion='reduce']) .active .gem {
+  animation: none;
+}
+
+@keyframes pulse {
+  50% {
+    box-shadow: 0 0 0 max(1px, calc(1.5 * var(--u))) var(--color-outline-gold), 0 0 max(6px, calc(12 * var(--u))) var(--accent);
+  }
+}
+
+/* The result banner takes over the table at the end. */
+.gone {
+  opacity: 0;
+  transition: opacity calc(var(--motion-slow) * var(--motion-scale)) var(--motion-out);
+}

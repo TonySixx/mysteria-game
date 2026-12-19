@@ -8,9 +8,8 @@ function prefs(): QualityPrefs {
   return { quality, autoTierFloor };
 }
 
-/** Tier settings the persisted preference resolves to, without touching the store (pure read). */
-export function preferredTierSettings(): TierSettings {
-  const p = prefs();
+/** Tier settings the preference (default: the persisted one) resolves to; does not touch the store. */
+export function preferredTierSettings(p: QualityPrefs = prefs()): TierSettings {
   return TIER_SETTINGS[resolveTier(p, p.quality === 'auto' ? deviceTierOnce() : null)];
 }
 

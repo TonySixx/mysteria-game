@@ -1,0 +1,6 @@
+.form {
+  display: grid;
+  gap: max(8px, calc(12 * var(--u)));
+  min-width: min(100%, max(260px, calc(460 * var(--u))));
+  text-align: left;
+}

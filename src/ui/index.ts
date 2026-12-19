@@ -34,6 +34,8 @@ export { RarityGem, RarityChip } from './components/RarityGem';
 export { StatGem } from './components/StatGem';
 export { ManaBar } from './components/ManaBar';
 export { ListRow } from './components/ListRow';
+export { ScrollArea } from './components/ScrollArea';
+export { Drawer } from './components/Drawer';
 export { Skeleton } from './components/Skeleton';
 export { EmptyState } from './components/EmptyState';
 export { Logo } from './components/Logo';

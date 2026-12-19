@@ -1,0 +1,209 @@
+import { useEffect, useMemo, useState, type ComponentType } from 'react';
+import { createPortal } from 'react-dom';
+import { routeTable, navigate } from '../../app/router';
+import { useShellScene } from '../../app/sceneStore';
+import { audio, type SoundId } from '../../audio';
+import { bindMatchAudio, VOICE_LINE_SECONDS } from '../../audio/match';
+import { useAudioScene } from '../../audio/react';
+import { refreshAfterMatch } from '../../data';
+import { MatchHud } from '../../hud/MatchHud';
+import type { HudActions, HudInfo } from '../../hud/hudContext';
+import type { AnchorProjector } from '../../hud/projection/projector';
+import { CONNECTION_TEXT } from '../../hud/text';
+import type { MatchController } from '../../match/MatchController';
+import { createMatchController } from '../../match/react/createMatch';
+import { useQuality } from '../../quality/qualityStore';
+import { prefersReducedMotion, useSettings } from '../../settings/settingsStore';
+import { LoadingScreen, toastError, useShellSlots } from '../../ui';
+import { claimGame, gameSessionModule, type AIDifficulty, type GameSessionModule, type StartedGame } from './gameSource';
+import styles from './MatchScreen.module.css';
+
+type SceneComponent = ComponentType<{ controller: MatchController; reducedMotion?: boolean }>;
+
+interface SceneModules {
+  MatchScene: SceneComponent;
+  projector: AnchorProjector;
+}
+
+/** The 3D board and the anchor projector load lazily (screens never import src/scene eagerly). */
+function useSceneModules(): SceneModules | null {
+  const [modules, setModules] = useState<SceneModules | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void Promise.all([import('../../scene/board/MatchScene'), import('../../scene/anchors/projector')]).then(([scene, anchors]) => {
+      if (!alive) return;
+      setModules({
+        MatchScene: scene.MatchScene,
+        // The live camera, after every rendered frame (shake and focus included).
+        projector: { project: (key, out, lift) => anchors.projectAnchor(key, out, lift), onFrame: anchors.onAnchorFrame },
+      });
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return modules;
+}
+
+const voiceSeconds = (heroImage: string): number | undefined => VOICE_LINE_SECONDS[heroImage];
+
+const PREVIEW: Partial<Record<'master' | 'music' | 'sfx' | 'voice' | 'ui' | 'ambience', SoundId>> = { master: 'meta.gold', sfx: 'meta.gold', ui: 'ui.click', voice: 'voice.intro.mage' };
+
+function normaliseDifficulty(value: string | null | undefined): AIDifficulty | null {
+  if (value === 'easy' || value === 'medium' || value === 'hard') return value;
+  if (value === 'normal') return 'medium';
+  return null;
+}
+
+interface SessionProps {
+  start: StartedGame;
+  mod: GameSessionModule;
+  onNewGame: (start: StartedGame) => void;
+}
+
+/** One running game: controller, board, audio and HUD. Remounted (new key) for a new game. */
+function MatchSession({ start, mod, onNewGame }: SessionProps) {
+  const [controller] = useState(() => createMatchController({ connection: start.connection, initial: start.snapshot }));
+  const [restarting, setRestarting] = useState(false);
+
+  useEffect(
+    () => () => {
+      controller.dispose();
+      refreshAfterMatch();
+    },
+    [controller],
+  );
+
+  // Settings the match itself honours: reduced motion, animation speed; hidden tab.
+  const reducedSetting = useSettings((s) => s.reducedMotion);
+  const speed = useSettings((s) => s.animationSpeed);
+  const reduced = prefersReducedMotion(reducedSetting);
+  useEffect(() => controller.setReducedMotion(reduced), [controller, reduced]);
+  useEffect(() => controller.setAnimationSpeed(speed), [controller, speed]);
+  useEffect(() => {
+    const apply = () => controller.setVisible(document.visibilityState !== 'hidden');
+    apply();
+    document.addEventListener('visibilitychange', apply);
+    return () => document.removeEventListener('visibilitychange', apply);
+  }, [controller]);
+
+  const scene = useSceneModules();
+  const element = useMemo(() => (scene ? <scene.MatchScene controller={controller} reducedMotion={reduced} /> : null), [scene, controller, reduced]);
+  useShellScene('match.game', element);
+  const projector = scene?.projector ?? null;
+
+  // Cue → sound for this match (MatchAudio owns every game sound; the HUD only its UI clicks).
+  useEffect(() => bindMatchAudio(controller), [controller]);
+  useAudioScene('match');
+  const detected = useQuality((s) => s.detected);
+  const { legalLinks } = useShellSlots();
+
+  const session = mod.getGameSession();
+  const isAIGame = start.info.isAIGame ?? start.snapshot.isAIGame ?? null;
+  const difficulty = normaliseDifficulty(start.info.difficulty ?? start.snapshot.aiDifficulty);
+  const ranks = useMemo(() => {
+    const players = session?.onlinePlayers$?.get() ?? [];
+    const self = players.find((p) => p.isSelf);
+    const opponent = players.find((p) => !p.isSelf && p.username === start.snapshot.players.opponent.username);
+    return { self: self?.rank ?? null, opponent: opponent?.rank ?? null };
+  }, [session, start]);
+
+  const info: HudInfo = useMemo(
+    () => ({
+      isAIGame,
+      aiDifficulty: start.info.difficulty ?? start.snapshot.aiDifficulty ?? null,
+      selfRank: isAIGame ? null : ranks.self,
+      opponentRank: isAIGame ? null : ranks.opponent,
+      voiceSeconds,
+      detectedTier: detected,
+      legal: legalLinks,
+    }),
+    [isAIGame, start, ranks, detected, legalLinks],
+  );
+
+  const actions: HudActions = useMemo(() => {
+    const leave = () => navigate('menu.home', undefined, { replace: true });
+    let playAgain: (() => void) | undefined;
+    if (isAIGame && difficulty && session?.startAIGame) {
+      const startAI = session.startAIGame.bind(session);
+      playAgain = () => {
+        if (restarting) return;
+        setRestarting(true);
+        void startAI(difficulty).then((result) => {
+          setRestarting(false);
+          if (result.ok) {
+            const announced = mod.takeStartedGame();
+            if (announced && announced.connection !== result.start.connection) announced.connection.close();
+            onNewGame(result.start);
+          } else {
+            toastError(result.error.message);
+          }
+        });
+      };
+    } else if (isAIGame && routeTable().has('play.ai')) {
+      playAgain = () => navigate('play.ai');
+    } else if (isAIGame === false && routeTable().has('play.online')) {
+      playAgain = () => navigate('play.online');
+    }
+    return {
+      leave,
+      playAgain,
+      openChallenges: routeTable().has('challenges.home') ? () => navigate('challenges.home') : undefined,
+      previewVolume: (bus) => {
+        const id = PREVIEW[bus];
+        if (id === 'voice.intro.mage') void audio().loadPack('match');
+        if (id) audio().play(id);
+      },
+    };
+  }, [isAIGame, difficulty, session, mod, onNewGame, restarting]);
+
+  return (
+    <div className={styles.screen}>
+      <MatchHud controller={controller} actions={actions} info={info} projector={projector} />
+    </div>
+  );
+}
+
+type ScreenState = { phase: 'claiming' } | { phase: 'rejoining' } | { phase: 'ready'; start: StartedGame; mod: GameSessionModule };
+
+/**
+ * `match.game` (/match): claims the started game (or rejoins a running one after a reload) and
+ * shows it; with no game to show it returns to the main menu.
+ */
+export default function MatchScreen() {
+  const [state, setState] = useState<ScreenState>({ phase: 'claiming' });
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const mod = gameSessionModule();
+      const result = await claimGame(mod, {
+        onRejoining: () => {
+          if (!cancelled) setState({ phase: 'rejoining' });
+        },
+      });
+      if (cancelled) {
+        // The screen is gone: let go of the game (the session keeps it running for a resume).
+        if (result.kind === 'game') result.start.connection.close();
+        return;
+      }
+      if (result.kind === 'none') {
+        navigate('menu.home', undefined, { replace: true });
+        return;
+      }
+      setState({ phase: 'ready', start: result.start, mod });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (state.phase === 'ready') {
+    const { mod } = state;
+    return <MatchSession key={state.start.info.gameId} start={state.start} mod={mod} onNewGame={(start) => setState({ phase: 'ready', start, mod })} />;
+  }
+  // While claiming, the shell's scene overlay ("Summoning the arena…") covers the screen; a
+  // rejoin says so on top of it.
+  if (state.phase === 'rejoining' && typeof document !== 'undefined') return createPortal(<LoadingScreen overlay label={CONNECTION_TEXT.rejoining} />, document.body);
+  return null;
+}
