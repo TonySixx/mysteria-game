@@ -12,7 +12,7 @@ import type { ArtMaterial } from '../../materials/artMaterial';
 import { TargetRing, type TargetMark } from '../aim/TargetRing';
 import { useBoardUi, useLayoutProfile, useProxies } from '../hooks';
 import { useProxyRef } from '../input/proxies';
-import { tintArt } from '../shared/art';
+import { DIM_AMOUNT, DIM_DESAT, tintArt } from '../shared/art';
 import { idPhase } from '../shared/hash';
 import { TokenSeal } from '../pieces/TokenSeal';
 import { flatQuadGeometry } from '../shared/geometry';
@@ -291,8 +291,8 @@ export const Token = memo(function Token({ unit, side, x, z, mark, dimmed, canAt
     a.dim = damp(a.dim, p.dimmed ? 1 : 0, 10, real);
     const artMaterial = artRef.current;
     if (a.dying >= 0) tintArt(artMaterial, DEATH, clamp01(a.dying / 0.3) * 0.8, 0.3);
-    else if (a.flash > 0.01) tintArt(artMaterial, a.flashColor, a.flash * 0.65, a.dim * 0.5);
-    else tintArt(artMaterial, DIM, a.dim * 0.55, a.dim * 0.6);
+    else if (a.flash > 0.01) tintArt(artMaterial, a.flashColor, a.flash * 0.65, a.dim * DIM_DESAT);
+    else tintArt(artMaterial, DIM, a.dim * DIM_AMOUNT, a.dim * DIM_DESAT);
 
     // Rune ring.
     const u = ring.uniforms;
