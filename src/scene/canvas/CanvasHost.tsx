@@ -4,10 +4,12 @@ import { CustomToneMapping, SRGBColorSpace } from 'three';
 import { log } from '../../core/log';
 import { useQuality } from '../../quality/qualityStore';
 import { useSettings } from '../../settings/settingsStore';
+import { AnchorView } from '../anchors/AnchorView';
 import { StageLights } from '../materials/StageLights';
 import { PostFX } from '../post/PostFX';
 import { installToneCurve } from '../post/toneCurve';
 import { cardArtCache } from '../textures/useCardArt';
+import { watchContext } from './contextRecovery';
 import { preferredTierSettings, useQualitySync } from './useQualitySync';
 import styles from './CanvasHost.module.css';
 
@@ -63,24 +65,25 @@ export function CanvasHost({ children, lostFallback, paused = false, post = true
           gl.outputColorSpace = SRGBColorSpace;
           gl.toneMapping = CustomToneMapping;
           gl.toneMappingExposure = 1;
-          const canvas = gl.domElement;
-          const onLost = (event: Event) => {
-            // R3F forces a context loss on the canvas it unmounts (epoch / tier remount): ignore.
-            if (!canvas.isConnected) return;
-            event.preventDefault(); // allow the browser to restore the context
-            log.warn('gl', 'WebGL context lost');
-            setLost(true);
+          // Loss → overlay; restore → retire this canvas and remount (contextRecovery.ts).
+          const retire = () => {
+            if (!gl.getContext().isContextLost()) gl.forceContextLoss();
           };
-          const onRestored = () => {
-            cardArtCache().disposeAll();
-            setLost(false);
-            setEpoch((e) => e + 1);
-          };
-          canvas.addEventListener('webglcontextlost', onLost);
-          canvas.addEventListener('webglcontextrestored', onRestored);
+          watchContext(gl.domElement, retire, {
+            lost: () => {
+              log.warn('gl', 'WebGL context lost');
+              setLost(true);
+            },
+            restored: () => {
+              cardArtCache().disposeAll();
+              setLost(false);
+              setEpoch((e) => e + 1);
+            },
+          });
         }}
       >
         <StageLights />
+        <AnchorView />
         {children}
         {post && <PostFX />}
       </Canvas>

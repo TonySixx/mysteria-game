@@ -53,19 +53,62 @@ the drawing-buffer size and the side palette (colour-blind aware, live). Presets
 
 ## Brightness rules (ARCHITECTURE §6.7)
 
-### Art orientation (one convention)
+Lit surfaces and art stay ≤ 1; emissive accents are authored at 1.5–4 and are the only thing
+above the bloom threshold (1.0). The tone curve (`../post/toneCurve.ts`) is the identity up to
+0.88 and compresses above, hue-preserving, on every tier. Art and text are never tone-mapped.
+
+## Art orientation (one convention)
 
 Art parts of GLBs use glTF UV0 as Blender exports it (paint the art upright in Blender's UV
 editor). Runtime textures (art cache, video, canvas) keep three's default `flipY = true`. The art
 material reconciles the two (`uvOrigin: 'gltf'`, set by `materialForSlot('M_Art')` and
 `applySlotMaterials`), so art shows upright. Code-built geometry (three's `CircleGeometry`,
 `PlaneGeometry`) uses `createArtMaterial` with the default `uvOrigin: 'three'`. Nobody flips
-geometry or textures for art. Checked by `slotMaterials.test.ts` against the real
+geometry or textures for art. Checked by `artOrientation.test.ts` against the real
 `pieces.token` / `pieces.hero` / `pieces.card` GLBs.
 
-Lit surfaces and art stay ≤ 1; emissive accents are authored at 1.5–4 and are the only thing
-above the bloom threshold (1.0). The tone curve (`../post/toneCurve.ts`) is the identity up to
-0.88 and compresses above, hue-preserving, on every tier. Art and text are never tone-mapped.
+## Frame pipeline (both paths)
+
+- **medium / high:** the scene renders into a HalfFloat, linear render target (`PostFX`; while the
+  composer is mounted the renderer's tone mapping is `NoToneMapping`) → bloom (threshold 1.0) and
+  the Arcane grade (tone curve + vignette; pixels with alpha 0 = card art are skipped) → SMAA →
+  sRGB on screen.
+- **low:** no composer. The renderer draws straight to the sRGB canvas; each material applies
+  `CustomToneMapping` (= the same Arcane curve) and the sRGB encode itself.
+
+## How to author a custom shader (VFX, card backs, rune rings, backdrops)
+
+One recipe is correct on both paths, because three decides per draw what the two closing
+chunks do: into the composer's linear target they are no-ops (the grade tone-maps later), onto
+the canvas (low tier) they apply the curve and the sRGB encode.
+
+1. `ShaderMaterial` (not `RawShaderMaterial`), `toneMapped: true` (the default). Only art, text
+   and UI use `toneMapped: false`, and they stay ≤ 1.
+2. Work in **linear** colour, HDR allowed. Colour textures (sprites, gradients, albedo):
+   `colorSpace = SRGBColorSpace` (decoded on sampling). Data textures (noise, masks, flow maps):
+   `NoColorSpace`. Colour uniforms: `new Color('#RRGGBB')` (converted to linear); never raw sRGB
+   numbers in a `vec3`.
+3. End the fragment shader with exactly:
+
+   ```glsl
+   gl_FragColor = vec4( color, alpha );
+   #include <tonemapping_fragment>
+   #include <colorspace_fragment>
+   #include <premultiplied_alpha_fragment>  // only does something with premultipliedAlpha: true
+   ```
+
+4. Brightness: what should bloom (cores, sparks, runes) 1.5–4; smoke, dust, ash, dark magic ≤ 1.
+   Low has no bloom: pair bloom-dependent looks with a glow card (`createGlowMaterial`) when
+   `useBloomActive()` (`scene/post/postSettings.ts`) is false.
+5. Alpha: opaque materials write alpha 1 (alpha 0 marks card art; the grade would skip the pixel).
+   Smoke/dust: `NormalBlending` (dark colours darken). Light: `AdditiveBlending`. Both with
+   `transparent: true, depthWrite: false`.
+6. Time and screen: share `STAGE.uTime` / `STAGE.uResolution` and the side colours from
+   `stage.ts` (`uniforms: { ...mine, uTime: STAGE.uTime }`) instead of a private clock.
+7. Check both paths: `&tier=low` and `&tier=high` in your dev tool. The classic trap is
+   `toneMapped: false` without `colorspace_fragment`: it looks right through the composer (the last
+   pass encodes sRGB) and too dark on low (linear 0.2 shown as 0.2 instead of 0.48: smoke turns into
+   black blobs).
 
 ## Outlines
 

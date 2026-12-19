@@ -7,14 +7,38 @@
  *   &view=scene     battlefield stand-in built from primitives
  *   &view=gallery   every material slot on a primitive, outlines on
  *   &tier=low|medium|high   force a quality tier
+ *   &loseContext=1  lose the WebGL context after 2 s and restore it 1 s later (once): the
+ *                   "Restoring graphics…" overlay must clear and the scene come back
  */
+import { useThree } from '@react-three/fiber';
 import { useEffect, useState } from 'react';
+import { log } from '../../core/log';
 import { useQuality } from '../../quality/qualityStore';
 import { TIER_SETTINGS, type QualityTier } from '../../quality/tiers';
 import { CameraRig } from '../../scene/camera/CameraRig';
 import { CanvasHost } from '../../scene/canvas/CanvasHost';
 import { COLORS } from '../../ui/tokens';
 import { BattlefieldTest, GameModels, MaterialGallery } from './LabScenes';
+
+let contextProbed = false;
+
+/** `&loseContext=1`: one simulated GPU reset through WEBGL_lose_context. */
+function ContextLossProbe() {
+  const gl = useThree((s) => s.gl);
+  useEffect(() => {
+    if (contextProbed) return;
+    contextProbed = true;
+    const ext = gl.getContext().getExtension('WEBGL_lose_context');
+    if (!ext) return;
+    const lose = window.setTimeout(() => {
+      log.warn('render-lab', 'simulating context loss');
+      ext.loseContext();
+      window.setTimeout(() => ext.restoreContext(), 1000);
+    }, 2000);
+    return () => window.clearTimeout(lose);
+  }, [gl]);
+  return null;
+}
 
 type View = 'game' | 'scene' | 'gallery';
 const VIEWS: readonly View[] = ['game', 'scene', 'gallery'];
@@ -34,6 +58,7 @@ export default function RenderLab() {
       <CanvasHost>
         <color attach="background" args={[COLORS.voidIndigo]} />
         <CameraRig />
+        {params.get('loseContext') === '1' && <ContextLossProbe />}
         {view === 'gallery' ? <MaterialGallery /> : view === 'scene' ? <BattlefieldTest /> : <GameModels />}
       </CanvasHost>
       <div
