@@ -3,6 +3,7 @@ import heroUrl from '../../assets/images/fire-mage-hero.png';
 import { AvatarBadge } from '../components/AvatarBadge';
 import { Button, type ButtonTone } from '../components/Button';
 import { Checkbox } from '../components/Checkbox';
+import { Drawer } from '../components/Drawer';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { CountBadge } from '../components/CountBadge';
 import { CrystalHexButton } from '../components/CrystalHexButton';
@@ -68,6 +69,7 @@ function ComponentsView() {
   const [deck, setDeck] = useState('fire');
   const [modal, setModal] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [drawer, setDrawer] = useState(false);
   const [gold, setGold] = useState(1250);
   const [selected, setSelected] = useState(1);
   const [loading, setLoading] = useState(false);
@@ -266,6 +268,9 @@ function ComponentsView() {
           <Button variant="cta" size="sm" tone="ruby" onClick={() => setConfirm(true)}>
             Concede…
           </Button>
+          <Button variant="cta" size="sm" tone="violet" onClick={() => setDrawer(true)}>
+            Drawer
+          </Button>
           <Tooltip content="Opens the toast demo">
             <Button variant="plain" onClick={() => toast({ title: 'Deck saved', message: 'Inferno is ready for battle.', tone: 'success' })}>
               Toast
@@ -298,6 +303,9 @@ function ComponentsView() {
             <GoldCounter amount={150} animate={false} />
           </div>
         </Modal>
+        <Drawer open={drawer} onClose={() => setDrawer(false)} title="Filters">
+          <Toggle label="Owned only" checked={on} onChange={setOn} />
+        </Drawer>
         <ConfirmDialog open={confirm} title="Concede?" message="The match counts as a loss." confirmLabel="Concede" danger onCancel={() => setConfirm(false)} onConfirm={() => setConfirm(false)} />
       </Section>
       <Section title="Panels & banners" wide>

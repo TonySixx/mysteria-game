@@ -6,7 +6,7 @@ const seen = new Set<string>();
 
 export const log = {
   debug(scope: string, ...args: unknown[]): void {
-    if (import.meta.env.DEV) console.debug(`[${scope}]`, ...args);
+    if (import.meta.env?.DEV) console.debug(`[${scope}]`, ...args);
   },
   warn(scope: string, ...args: unknown[]): void {
     console.warn(`[${scope}]`, ...args);
