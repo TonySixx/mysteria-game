@@ -73,8 +73,8 @@ render with a DRAFT banner).
 
 | URL (dev server on your port) | What |
 |---|---|
-| `http://localhost:<port>/` | legacy 1.x app (default until the flag flips) |
-| `http://localhost:<port>/?v2=1` | Mysteria 2.0 shell (sticky: stored in `localStorage['mysteria.v2']`; `?v2=0` clears it) |
+| `http://localhost:<port>/` | Mysteria 2.0 (the default on every route; `?v2=1` from older links and scripts is accepted and changes nothing) |
+| `http://localhost:<port>/?v2=0` | legacy 1.x app, for that page load only (nothing is stored; removal pending) |
 | `http://localhost:<port>/?v2=1&dev=playground` | **match playground**: scripted matches through the real `MatchController` + director + scene, no server needed |
 | `http://localhost:<port>/?v2=1&dev=playground&script=<id>` | start a specific script (`src/dev/scripts/*.ts`, e.g. `basic-combat`) |
 
@@ -305,10 +305,10 @@ Notes:
 **Locally:** `vite.config.ts` mirrors these routes. `npx vite preview --port <port> --strictPort`
 serves a build with the same headers and rewrites (use it to check CSP: `npm run shot` reports
 violations as console errors); the dev server only applies the rewrites — a CSP would break
-Vite's inline HMR scripts. To preview a build that contains the dev tools and accepts `?v2=1`:
+Vite's inline HMR scripts. To preview a build that contains the dev tools:
 
 ```
-VITE_ENABLE_3D_SANDBOX=true VITE_V2_OPT_IN=true npx vite build --outDir <scratch>/dist --emptyOutDir
+VITE_ENABLE_3D_SANDBOX=true npx vite build --outDir <scratch>/dist --emptyOutDir
 npx vite preview --port <port> --strictPort --outDir <scratch>/dist
 ```
 
@@ -320,7 +320,6 @@ start. Prefer the dev server unless you need the production headers.
 | Constant | True when | Used by |
 |---|---|---|
 | `__MYSTERIA_3D_SANDBOX__` | dev server, or build with `VITE_ENABLE_3D_SANDBOX=true` | dev tools are compiled in (`src/app/devTools.ts`) |
-| `__MYSTERIA_V2_OPT_IN__` | dev server, or build with `VITE_V2_OPT_IN=true` (preview/staging) | `src/app/featureFlag.ts`: `?v2=1` opt-in before the flip (ARCHITECTURE §14.2, review F2) |
 | `__APP_VERSION__` | always: the `version` of `package.json` (string, semver) | `net/session`: `clientVersion` in the Socket.IO handshake; the server refuses versions below its `MIN_CLIENT_VERSION` with `CLIENT_OUTDATED` |
 
 **Boot (`src/index.jsx`).** The entry chunk is ~6 kB: it picks the app (2.0 or legacy; the legacy app also

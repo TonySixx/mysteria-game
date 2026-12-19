@@ -121,13 +121,7 @@ export class GameSessionHolder {
     const services = this.services();
     let session: GameSession;
     try {
-      session = this.factory(services.auth, {
-        getUsername: () =>
-          services.profile
-            .getMyProfile()
-            .then((p) => p.username)
-            .catch(() => null),
-      });
+      session = this.factory(services.auth);
     } catch (error) {
       log.error('session', 'could not create the game session', error);
       return;

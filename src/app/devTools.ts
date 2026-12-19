@@ -1,10 +1,10 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
 
 /**
- * Dev-tool registry of the 2.0 shell: `?v2=1&dev=<name>` opens a developer tool instead of the
+ * Dev-tool registry of the 2.0 shell: `?dev=<name>` opens a developer tool instead of the
  * app. Tools are discovered, nobody edits a list:
  *
- *   src/dev/<name>/index.tsx   →   `export default function MyTool() { … }`   →   ?v2=1&dev=<name>
+ *   src/dev/<name>/index.tsx   →   `export default function MyTool() { … }`   →   ?dev=<name>
  *
  * `<name>` is the folder name (lower-case letters, digits, dashes). The module is lazy-loaded,
  * so a tool's three.js/GLB weight never touches the app chunk. Everything here is compiled only

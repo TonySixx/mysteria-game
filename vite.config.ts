@@ -51,15 +51,10 @@ function vercelRoutes(): Plugin {
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
 
-  // Dev tools (?v2=1&dev=…, src/app/devTools.ts) are compiled in for `vite` (dev server) and
+  // Dev tools (?dev=…, src/app/devTools.ts) are compiled in for `vite` (dev server) and
   // for builds made with VITE_ENABLE_3D_SANDBOX=true; in a normal production build the constant
   // is `false`, so the dev tools and their assets are tree-shaken away entirely.
   const enable3dSandbox = command === 'serve' || env.VITE_ENABLE_3D_SANDBOX === 'true';
-
-  // Opting into 2.0 with ?v2=1 before the flip (ARCHITECTURE §14.2, review F2) is honoured only
-  // in the dev server and in builds made with VITE_V2_OPT_IN=true (preview/staging); in a normal
-  // production build the constant is `false` and src/app/featureFlag.ts ignores the parameter.
-  const allowV2OptIn = command === 'serve' || env.VITE_V2_OPT_IN === 'true';
 
   // The client version the Socket.IO handshake sends as `clientVersion` (the server refuses
   // versions below MIN_CLIENT_VERSION). Single source: the `version` field of package.json.
@@ -71,7 +66,6 @@ export default defineConfig(({ command, mode }) => {
     plugins: [react(), vercelRoutes()],
     define: {
       __MYSTERIA_3D_SANDBOX__: JSON.stringify(enable3dSandbox),
-      __MYSTERIA_V2_OPT_IN__: JSON.stringify(allowV2OptIn),
       __APP_VERSION__: JSON.stringify(appVersion),
     },
     // 3D asset formats are not in Vite's default asset list; this lets code `import url from './x.glb'`

@@ -29,8 +29,7 @@ It never signs in or out itself. It connects as soon as there is a session (`aut
 default `true`). The handshake carries only `{ token, clientVersion, protocolVersion: 2 }`
 (PROTOCOL §1.1): no user id or name ever leaves the client; the server takes both from the
 token. `clientVersion` is `package.json`'s `version`; the release server refuses anything below
-its `MIN_CLIENT_VERSION` (2.0.0, pinned by `session/version.test.ts`). The `getUsername` option
-is ignored (deprecated).
+its `MIN_CLIENT_VERSION` (2.0.0, pinned by `session/version.test.ts`).
 
 | Member | What it does |
 |---|---|

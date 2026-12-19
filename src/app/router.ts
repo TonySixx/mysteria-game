@@ -252,17 +252,6 @@ export interface NavigateOptions {
   force?: boolean;
 }
 
-/** Keeps preview/dev switches when moving between screens. */
-function keptQuery(): URLSearchParams {
-  const current = new URLSearchParams(useLocation.getState().search);
-  const kept = new URLSearchParams();
-  for (const key of ['v2']) {
-    const value = current.get(key);
-    if (value !== null) kept.set(key, value);
-  }
-  return kept;
-}
-
 /** Goes to a route id (with params) or an absolute path ('/settings'). */
 export function navigate(to: string, params?: Record<string, string | number>, options: NavigateOptions = {}): void {
   let pathname: string;
@@ -272,8 +261,9 @@ export function navigate(to: string, params?: Record<string, string | number>, o
     log.error('router', 'navigate failed', error);
     return;
   }
-  const query = keptQuery();
-  if (options.query) new URLSearchParams(options.query).forEach((v, k) => query.set(k, v));
+  // Nothing of the current query is carried over: 2.0 is the default app (app/featureFlag.ts),
+  // so a `?v2=1` from an old link stays on the page it was opened with.
+  const query = new URLSearchParams(options.query);
   const search = query.toString() ? `?${query.toString()}` : '';
   guarded(() => {
     const { depth } = useLocation.getState();
@@ -299,8 +289,7 @@ export function back(fallback = 'menu.home', options: { force?: boolean } = {}):
 
 /** href for links (`RouteLink` handles the click without a reload). */
 export function href(id: string, params?: Record<string, string | number>): string {
-  const query = keptQuery().toString();
-  return `${routeTable().path(id, params)}${query ? `?${query}` : ''}`;
+  return routeTable().path(id, params);
 }
 
 export interface CurrentRoute {

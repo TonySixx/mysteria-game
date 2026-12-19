@@ -63,7 +63,6 @@ async function setup(opts: { auth?: FakeAuth; connect?: FakeSocket['nextConnect'
     serverUrl: 'http://test',
     timers: clock,
     environment: env,
-    getUsername: () => Promise.resolve('test_remake_1'),
     socketFactory: (_url, options) => {
       const socket = new FakeSocket(options);
       if (opts.connect) socket.nextConnect = opts.connect;

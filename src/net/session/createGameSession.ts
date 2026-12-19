@@ -83,11 +83,6 @@ export interface GameSessionOptions {
   /** Game server URL. Default `VITE_SERVER_URL`, else `http://localhost:3001`. */
   serverUrl?: string;
   clientVersion?: string;
-  /**
-   * @deprecated Ignored: the 2.0 client sends no user id or name; the server takes both from
-   * the token and `profiles` (PROTOCOL §1.1). Kept so existing callers still compile.
-   */
-  getUsername?: (userId: string) => Promise<string | null>;
   socketFactory?: SocketFactory;
   timers?: Timers;
   /** Random source for retry jitter (tests). Default `Math.random`. */

@@ -47,8 +47,9 @@ the default until 2.0 reaches parity.
   engineer runs the client and server on the ports from their brief
   (`npx vite --port <port> --strictPort`, server with `PORT` / `CORS_ORIGIN`); see TEAM-RULES §3
   and `docs/DEV.md` §1.
-- **Legacy coexistence:** 1.x (`src/App.jsx`, `src/components`, `src/services`, …) keeps working
-  unchanged and stays the default until the flag flips (§14).
+- **Legacy coexistence:** 2.0 is the default app since the flip (§14). 1.x (`src/App.jsx`,
+  `src/components`, `src/services`, …) is still in the repo, unchanged, reachable only with
+  `?v2=0` until its removal.
 
 ---
 
@@ -127,7 +128,7 @@ Rules:
 | Sound packs | `src/audio/packs/<pack>.ts` | pack definition (`ui`, `menu`, `match`, `store`, …) | `audio/registry.ts` (lazy glob) | WP-AUDIO only |
 | Card backs | `src/scene/cardBacks/backs/<slug>.ts` | `CardBackDef` | `scene/cardBacks/registry.ts` (glob) | WP-ASSET-CARDBACKS only (slugs fixed by the catalogue, §10.5) |
 | Screens/routes | `src/screens/<area>/routes.ts` | `routes: RouteDef[]` | `app/router.ts` (glob) | the WP that owns `screens/<area>` |
-| Dev tools | `src/dev/<name>/index.tsx` | default export (React component) | dev-tool loader in `app/` (`?v2=1&dev=<name>`, §13) | the WP that owns `src/dev/<name>/` (WORK-PACKAGES) |
+| Dev tools | `src/dev/<name>/index.tsx` | default export (React component) | dev-tool loader in `app/` (`?dev=<name>`, §13) | the WP that owns `src/dev/<name>/` (WORK-PACKAGES) |
 | Dev scripts | `src/dev/scripts/<wp>-<name>.ts` | `script: MatchScript` | playground (glob) | **any WP** (folder owned by WP-MATCH; open registry — prefix the file with your WP name) |
 
 Registries use `import.meta.glob(..., { eager: true })` for pure-data files and lazy glob for
@@ -137,8 +138,8 @@ sets, dev scripts); everything else goes to the owner (WORK-PACKAGES §5).
 
 ### 2.3 Chunks and loading
 
-- `src/index.jsx` picks one app: dev sandbox (`?sandbox=3d`), 2.0 (`resolveAppVersion` = `v2`)
-  or legacy. Both apps are dynamic imports, so neither ships in the other's bundle and only one
+- `src/index.jsx` picks one app: 2.0 (`resolveAppVersion` = `v2`, the default) or legacy
+  (`?v2=0`). Both apps are dynamic imports, so neither ships in the other's bundle and only one
   Supabase/GoTrue client exists per page.
 - 2.0 entry chunk (`app/V2Root`) = React shell, tokens, router, auth screens, footer, legal.
   **No three.js in it.** `scene/canvas/CanvasHost` and everything under `scene/`, `vfx/runtime/`,
@@ -923,9 +924,10 @@ Implements `remake-design/legal/LEGAL-NOTES.md` §6 and `registration-consent.md
   to decide access. A privacy-only change is a dismissible notice
   (`privacy_version_seen`). If the server refuses `joinGame`/`startAIGame` with
   `legal_acceptance_required`, the play screen opens the same prompt and retries.
-- **Storage disclosure (LEGAL-NOTES C11):** 2.0 writes only `mysteria.settings.v1`,
-  `mysteria.v2` (flag), Supabase `sb-<project>-auth-token`, and legacy
-  `tutorial_completed_<userId>`. Any new key must be added to the privacy policy table by the WP
+- **Storage disclosure (LEGAL-NOTES C11):** 2.0 writes only `mysteria.settings.v1`, Supabase
+  `sb-<project>-auth-token`, legacy `tutorial_completed_<userId>` and the session-storage keys
+  `mysteria:preload-reload:<file>` and `mysteria.packs.v1` (the flag stores nothing since the
+  flip; `legal/legalPages.test.tsx` checks the policy against the code). Any new key must be added to the privacy policy table by the WP
   that introduces it.
 - **Account deletion** UI comes with SECURITY-AUDIT Phase 3 (`delete_my_account()`); until the
   RPC exists the profile shows "Contact us to delete your account" (mailto).
@@ -1014,7 +1016,7 @@ Implements `remake-design/legal/LEGAL-NOTES.md` §6 and `registration-consent.md
 - **Golden event logs:** WP-SRV-GAME exports recorded `gameState` sequences
   (`mysteria-server` test harness) into `src/net/protocol/__fixtures__/*.json`; a test replays
   each through `SocketGameConnection` → `MatchController` and asserts **0 desyncs**.
-- **Dev tools** (dev server or `VITE_ENABLE_3D_SANDBOX=true` builds only): `?v2=1&dev=<name>`
+- **Dev tools** (dev server or `VITE_ENABLE_3D_SANDBOX=true` builds only): `?dev=<name>`
   lazy-loads the default export of `src/dev/<name>/index.tsx` (loader in `src/app`, WP-UI).
   Tools: `playground` (WP-BOARD), `ui` (component gallery, WP-UI), `models` (WP-ASSET-PIPELINE),
   `cardbacks` (WP-ASSET-CARDBACKS), `render` (materials, perf, WP-RENDER), `backdrops`
@@ -1054,8 +1056,11 @@ Implements `remake-design/legal/LEGAL-NOTES.md` §6 and `registration-consent.md
    implements it in `src/app/featureFlag.ts`; the build flag comes from the tooling engineer.
 3. **Parity:** WP-QA runs the PARITY §8 checklist (1–111) on 2.0 and records results in
    `docs/PARITY-RESULTS.md`. All "keep" and "fix" items pass; owner signs off.
-4. **Flip:** `VITE_DEFAULT_APP=v2` in Vercel production env (owner action); `?v2=0` remains an
-   escape hatch for one release. SECURITY-AUDIT Phase 3 (new RPCs, revoked direct writes) ships
+4. **Flip (done, wp/release):** 2.0 is the default in every build; `?v2=1` still boots 2.0
+   (old links), `?v2=0` boots legacy 1.x for that page load only (nothing is stored) and remains
+   an escape hatch until legacy deletion. The build switches `VITE_DEFAULT_APP`,
+   `VITE_V2_OPT_IN` / `__MYSTERIA_V2_OPT_IN__` and the `mysteria.v2` key are gone; internal
+   navigation carries no query parameter. SECURITY-AUDIT Phase 3 (new RPCs, revoked direct writes) ships
    together with this flip; the server's version gate rejects 1.x clients after Phase 4.
 5. **Legacy deletion order** (one commit each, gates green after each):
    1. `src/components/GameScene` + `inGameComponents/` + `CombatLog` + `Animation` overlay;

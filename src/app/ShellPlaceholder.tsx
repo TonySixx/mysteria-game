@@ -5,8 +5,9 @@ import { navigate, routeTable } from './router';
 import styles from './ShellPlaceholder.module.css';
 
 /**
- * Home of the 2.0 shell until WP-MENUS-A registers `menu.home`; also answers an unknown
- * `?dev=` name. Lists the dev tools compiled into this build.
+ * Answers an unknown `?dev=` name in sandbox-enabled builds (production ignores `?dev=`, see
+ * V2Root) and stands in for `menu.home` if no screen registers it. Lists the dev tools compiled
+ * into this build.
  */
 export function ShellPlaceholder({ unknownDevTool = null }: { unknownDevTool?: string | null }) {
   const tools = devToolNames();
@@ -16,12 +17,11 @@ export function ShellPlaceholder({ unknownDevTool = null }: { unknownDevTool?: s
       title="Mysteria 2.0"
       message={
         <>
-          <p>The new client is under construction.</p>
           {unknownDevTool && <p role="alert">There is no dev tool called “{unknownDevTool}” in this build.</p>}
           {tools.length > 0 && (
             <nav aria-label="Dev tools" className={styles.tools}>
               {tools.map((name) => (
-                <a key={name} href={`/?v2=1&dev=${name}`}>
+                <a key={name} href={`/?dev=${name}`}>
                   {name}
                 </a>
               ))}
@@ -32,7 +32,7 @@ export function ShellPlaceholder({ unknownDevTool = null }: { unknownDevTool?: s
       actions={
         <>
           <Button variant="cta" size="sm" tone="violet" onClick={() => window.location.assign('/?v2=0')}>
-            Current game
+            Legacy 1.x client
           </Button>
           {hasSettings && !unknownDevTool && (
             <Button variant="cta" size="sm" onClick={() => navigate('settings')}>
