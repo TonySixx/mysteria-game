@@ -59,23 +59,15 @@ export function resultReasonText(result: GameResult, names: Names): string {
 }
 
 /** Why the rewards did not count (server `blockedReason`), or a generic line. */
-export function notCountedText(reason: string | null | undefined): string {
+export function notCountedText(reason: string | null | undefined, aiGame = false): string {
   switch (reason) {
-    case 'shortGame':
-      return 'The game ended before turn 4, so it does not count for rewards.';
     case 'leftEarly':
-    case 'left_early':
-      return 'You left before turn 4: it counts as a loss and pays no rewards.';
+      return aiGame ? 'You left before turn 4, so the game pays no rewards.' : 'You left before turn 4: it counts as a loss and pays no rewards.';
     case 'opponentLeftEarly':
-    case 'opponent_left_early':
-      return 'Your opponent left before turn 4, so the game does not count for rewards.';
+      return 'Your opponent left before turn 4, so the game does not count: no win, no rank change, no rewards.';
     case 'sameOpponentCap':
-    case 'same_opponent_cap':
       return 'You have played this opponent 5 times today. More games against them count again tomorrow.';
     case 'aiDailyCap':
-    case 'ai_daily_cap':
-    case 'aiWinCap':
-    case 'aiDailyWinCap':
       return 'You reached today\u2019s limit of 20 rewarded wins against the AI. AI games count again tomorrow.';
     default:
       return 'This game does not count for rewards.';
@@ -212,3 +204,33 @@ export function socialRefusalText(code: string, message: string | null | undefin
   if (code === 'GAME_OVER') return 'The game is over.';
   return message || 'That could not be sent.';
 }
+
+/** Hero class by hero image key. */
+export const HERO_CLASS: Readonly<Record<string, string>> = {
+  mage: 'Fire Mage',
+  priest: 'Priest',
+  seer: 'Seer',
+  defender: 'Defender',
+  warrior: 'Warrior',
+  frostmage: 'Frost Mage',
+};
+
+export const INSPECT_TEXT = {
+  hero: 'Hero',
+  heroPower: 'Hero power',
+  used: 'Used this turn',
+  secret: 'Secret',
+  secretOwner: 'Opponent\u2019s secret',
+  secretHidden: 'Hidden until it is triggered.',
+  health: (health: number, max: number) => `${health} / ${max} health`,
+  mana: (cost: number) => `${cost} mana`,
+  taunt: 'Taunt',
+  divineShield: 'Divine Shield',
+  frozen: 'Frozen',
+  sleeping: 'Can\u2019t attack this turn',
+  cursed: 'Takes double damage',
+  blind: '50% chance to miss',
+  attackTwice: 'Attacks twice',
+  cannotAttack: 'Never attacks',
+  returnsIn: (n: number) => `Returns in ${n} ${n === 1 ? 'turn' : 'turns'}`,
+} as const;

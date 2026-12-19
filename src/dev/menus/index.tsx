@@ -96,7 +96,7 @@ const STATES: readonly StateDef[] = [
   { id: 'home-welcome', screen: HomeScreen, welcome: true, note: true, session: { connection: 'connected' }, players: 3 },
   { id: 'home-loading', screen: HomeScreen, world: { hang: ['profile.getMyAccount', 'catalog.getHeroes'] } },
   { id: 'home-error', screen: HomeScreen, world: { failures: { 'profile.getMyAccount': 'network' } } },
-  { id: 'home-long', screen: HomeScreen, world: { account: LONG, board: { active: [claimable(1), claimable(2), claimable(3)], available: [] } }, session: { connection: 'connected' }, players: 187 },
+  { id: 'home-long', screen: HomeScreen, world: { account: LONG, board: { active: [claimable(1), claimable(2), claimable(3)], available: [], canClaim: true } }, session: { connection: 'connected' }, players: 187 },
   { id: 'home-asleep', screen: HomeScreen, session: { connection: 'reconnecting', problem: 'serverUnavailable' } },
   { id: 'home-ingame', screen: HomeScreen, session: IN_GAME },
   { id: 'tutorial', screen: TutorialScreen },

@@ -4,15 +4,20 @@
  * (dimensions.ts) moves the dressing with it. Pure: tested in environmentLayout.test.ts.
  */
 import { createRng } from '../../core/rng';
-import { slotX } from '../layout/boardLayout';
 import { BOARD, CARD, HERO, PROPS, TOKEN } from '../layout/dimensions';
 import type { QualityTier } from '../../quality/tiers';
 
-// Mirrors tools/blender/board/board_layout.py (gold border → floor edge → rim blocks).
-const goldX = Math.max(BOARD.halfWidth, slotX(BOARD.maxUnits - 1, BOARD.maxUnits) + TOKEN.ringDiameter / 2) + 0.12;
+// Mirrors tools/blender/board/board_layout.py (gold border → floor edge → rim blocks): rows reach
+// at most `rowReach*` (token frame edge) plus the rune ring's overhang.
+const rowExtent = Math.max(BOARD.rowReachSelf, BOARD.rowReachOpponent) + (TOKEN.ringDiameter - TOKEN.diameter) / 2;
+const goldX = Math.max(BOARD.halfWidth, rowExtent) + 0.12;
 const floorSide = goldX + 0.5;
 const propsRight = Math.max(PROPS.deckOpponentX, PROPS.deckX) + (CARD.width / 2) * PROPS.deckScale + 0.35;
-const floorDepth = HERO.z + HERO.diameter / 2 + 0.47;
+/** Hero dais radius (HERO_RING_R): clear of a full-size centre token's rune ring. */
+const daisR = Math.min(HERO.diameter / 2 + 0.12, HERO.z - BOARD.rowZ - TOKEN.ringDiameter / 2 - 0.02);
+/** Floor edge behind each hero: dais + 0.25. */
+const floorFront = HERO.z + daisR + 0.25;
+const floorBack = HERO.zOpponent + daisR + 0.25;
 const RIM = 1.2;
 /** The long sides bow outward by this much at the centre line (board_layout.py FLOOR_BULGE). */
 const BULGE = 0.35;
@@ -21,8 +26,8 @@ const BULGE = 0.35;
 export const PLATFORM = {
   left: -floorSide - BULGE - RIM,
   right: Math.max(floorSide, propsRight, PROPS.endTurnX + PROPS.endTurnWidth / 2 + 0.35) + BULGE + RIM,
-  back: -floorDepth - RIM - 0.6,
-  front: floorDepth + RIM,
+  back: -floorBack - RIM - 0.6,
+  front: floorFront + RIM,
 } as const;
 
 export type ShardKind = 'rock' | 'crystal';

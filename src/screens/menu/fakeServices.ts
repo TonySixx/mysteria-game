@@ -52,7 +52,7 @@ export function fakeWorld(overrides: Partial<FakeWorld> = {}): FakeWorld {
     account: { profile: fakeProfile(), gold: 1250, legal: null, created: false, usernameAdjusted: false },
     heroes: FAKE_HEROES,
     decks: [fakeDeck()],
-    board: { active: [], available: [] },
+    board: { active: [], available: [], canClaim: true },
     taken: ['taken', 'admin'],
     confirmEmail: false,
     adjustUsername: null,
@@ -151,6 +151,9 @@ export function createFakeServices(overrides: Partial<FakeWorld> = {}, extraAuth
           return { username, available: !taken, problem: taken ? 'taken' : null };
         }),
       acceptLegal: (consent) => call('auth.acceptLegal', [consent], () => world.session),
+      // Not offered by this fake (the screen then shows the e-mail path); tests pass their own.
+      requestPasswordReset: unavailable('auth.requestPasswordReset') as Services['auth']['requestPasswordReset'],
+      updatePassword: unavailable('auth.updatePassword') as Services['auth']['updatePassword'],
       markPrivacySeen: (version) => call('auth.markPrivacySeen', [version], () => undefined),
       refreshSession: () => call('auth.refreshSession', [], () => world.session),
       requestPasswordReset: (email) => call('auth.requestPasswordReset', [email], () => undefined),
@@ -200,6 +203,10 @@ export function createFakeServices(overrides: Partial<FakeWorld> = {}, extraAuth
       getMyCardBacks: unavailable('cosmetics.getMyCardBacks') as Services['cosmetics']['getMyCardBacks'],
       equipCardBack: unavailable('cosmetics.equipCardBack') as Services['cosmetics']['equipCardBack'],
       buyCardBack: unavailable('cosmetics.buyCardBack') as Services['cosmetics']['buyCardBack'],
+    },
+    features: {
+      getFeatures: () => call('features.getFeatures', [], () => ({ buyPacks: true, claimChallenges: true, buyCardBacks: false, equipCardBacks: false, changeUsername: false })),
+      legalRecord: () => 'unknown',
     },
   };
 

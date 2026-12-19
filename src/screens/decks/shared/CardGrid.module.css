@@ -76,7 +76,7 @@
 .cell:focus-within .inspect { opacity: 1; transform: none; }
 .inspect:hover { color: var(--color-white); border-color: var(--color-arcane-teal); }
 @media (hover: none) {
-  .inspect { opacity: 0.9; transform: none; min-width: 32px; }
+  .inspect { opacity: 0.9; transform: none; min-width: 44px; } /* touch target (review M3) */
 }
 
 .empty {
