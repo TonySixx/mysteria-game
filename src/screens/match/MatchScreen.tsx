@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ComponentType } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { createPortal } from 'react-dom';
 import { routeTable, navigate } from '../../app/router';
 import { useShellScene } from '../../app/sceneStore';
@@ -11,11 +11,11 @@ import type { HudActions, HudInfo } from '../../hud/hudContext';
 import type { AnchorProjector } from '../../hud/projection/projector';
 import { CONNECTION_TEXT } from '../../hud/text';
 import type { MatchController } from '../../match/MatchController';
-import { createMatchController } from '../../match/react/createMatch';
+import { createMatchController, useMatchController } from '../../match/react/createMatch';
 import { useQuality } from '../../quality/qualityStore';
 import { prefersReducedMotion, useSettings } from '../../settings/settingsStore';
 import { LoadingScreen, toastError, useShellSlots } from '../../ui';
-import { claimGame, gameSessionModule, type AIDifficulty, type GameSessionModule, type StartedGame } from './gameSource';
+import { claimGame, gameSessionModule, type AIDifficulty, type ClaimResult, type GameSessionModule, type StartedGame } from './gameSource';
 import styles from './MatchScreen.module.css';
 
 type SceneComponent = ComponentType<{ controller: MatchController; reducedMotion?: boolean }>;
@@ -66,26 +66,18 @@ function MatchSession({ start, mod, onNewGame }: SessionProps) {
   const [controller] = useState(() => createMatchController({ connection: start.connection, initial: start.snapshot }));
   const [restarting, setRestarting] = useState(false);
 
-  useEffect(
-    () => () => {
-      controller.dispose();
-      refreshAfterMatch();
-    },
-    [controller],
-  );
+  // Runs while mounted, disposed after the real unmount (StrictMode-safe); the page's visibility
+  // is wired by createMatchController.
+  useMatchController(controller);
+  // Gold, rank, stats and challenges may have changed: re-read them for the menu.
+  useEffect(() => () => refreshAfterMatch(), []);
 
-  // Settings the match itself honours: reduced motion, animation speed; hidden tab.
+  // Settings the match itself honours: reduced motion, animation speed.
   const reducedSetting = useSettings((s) => s.reducedMotion);
   const speed = useSettings((s) => s.animationSpeed);
   const reduced = prefersReducedMotion(reducedSetting);
   useEffect(() => controller.setReducedMotion(reduced), [controller, reduced]);
   useEffect(() => controller.setAnimationSpeed(speed), [controller, speed]);
-  useEffect(() => {
-    const apply = () => controller.setVisible(document.visibilityState !== 'hidden');
-    apply();
-    document.addEventListener('visibilitychange', apply);
-    return () => document.removeEventListener('visibilitychange', apply);
-  }, [controller]);
 
   const scene = useSceneModules();
   const element = useMemo(() => (scene ? <scene.MatchScene controller={controller} reducedMotion={reduced} /> : null), [scene, controller, reduced]);
@@ -172,29 +164,29 @@ type ScreenState = { phase: 'claiming' } | { phase: 'rejoining' } | { phase: 're
  */
 export default function MatchScreen() {
   const [state, setState] = useState<ScreenState>({ phase: 'claiming' });
+  // One claim per mount, kept across StrictMode's effect re-run (the started game is taken once).
+  const claim = useRef<Promise<ClaimResult> | null>(null);
+  const mounted = useRef(false);
 
   useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      const mod = gameSessionModule();
-      const result = await claimGame(mod, {
-        onRejoining: () => {
-          if (!cancelled) setState({ phase: 'rejoining' });
-        },
-      });
-      if (cancelled) {
-        // The screen is gone: let go of the game (the session keeps it running for a resume).
+    mounted.current = true;
+    const mod = gameSessionModule();
+    claim.current ??= claimGame(mod, {
+      onRejoining: () => {
+        if (mounted.current) setState({ phase: 'rejoining' });
+      },
+    });
+    void claim.current.then((result) => {
+      if (!mounted.current) {
+        // The screen is really gone: let go of the game (the session keeps it for a resume).
         if (result.kind === 'game') result.start.connection.close();
         return;
       }
-      if (result.kind === 'none') {
-        navigate('menu.home', undefined, { replace: true });
-        return;
-      }
-      setState({ phase: 'ready', start: result.start, mod });
-    })();
+      if (result.kind === 'none') navigate('menu.home', undefined, { replace: true });
+      else setState((s) => (s.phase === 'ready' ? s : { phase: 'ready', start: result.start, mod }));
+    });
     return () => {
-      cancelled = true;
+      mounted.current = false;
     };
   }, []);
 
