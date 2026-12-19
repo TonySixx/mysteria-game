@@ -109,6 +109,10 @@ summons add a camera push and slow motion.
   action starts (or a skip), `unit.attackCancel { reason: 'interrupted' | <skip reason> }`.
 - A join intro longer than 24 events is cut to its last action (or dropped); the snapshot is
   already shown.
+- Nothing is emitted before the scene is ready (`MatchController` option `sceneReady: false`,
+  then `setSceneReady(true)` from the scene's ready signal): the clock stands still and pushes
+  wait. On ready the opening plays from its start. If more than 24 events piled up, the newest
+  state is adopted like a join (the rule above).
 - Same-target hits (Magic Arrows twice on one unit) are 0.27 s apart, each with its own number
   and flinch; a shield pop, stat change or keyword on the hit target follows its hit at once.
 - Input during a blocking beat is not refused: the completed action is queued (`queued`

@@ -126,9 +126,13 @@ const LIGHTNING_BOLT = fx({
   layers: [
     ...charge('lightning', { duration: 0.42, scale: 1.05 }),
     { kind: 'burst', at: 0, on: 'source', particles: 'lightningSparks', count: 10, shape: 'sphere', radius: 0.7, direction: 'random', life: 0.2, emitFor: 0.26 },
-    { kind: 'beam', at: 0.14, from: 'source', to: 'allTargets', duration: 0.12, style: 'lightning', width: 0.1, branches: 1, ...st, minTier: 'medium' },
-    { kind: 'beam', at: 0.3, from: 'allTargets', offset: [0.9, 4.4, 0.7], to: 'allTargets', duration: 0.3, style: 'lightning', width: 0.52, branches: 5, ...st },
-    { kind: 'beam', at: 0.36, from: 'allTargets', offset: [-0.8, 4.2, 0.4], to: 'allTargets', duration: 0.16, style: 'lightning', width: 0.26, branches: 2, ...st, minTier: 'medium' },
+    // The strike reads on screen from the caster (an enemy target sits at the top edge, where a bolt
+    // from straight above would start off-frame): a thin leader, then the thick forked main bolt,
+    // a re-strike, and a short sky fork just above the target.
+    { kind: 'beam', at: 0.14, from: 'source', to: 'allTargets', duration: 0.1, style: 'lightning', width: 0.1, branches: 1, ...st, minTier: 'medium' },
+    { kind: 'beam', at: 0.29, from: 'source', to: 'allTargets', duration: 0.26, style: 'lightning', width: 0.55, branches: 5, ...st },
+    { kind: 'beam', at: 0.36, from: 'source', to: 'allTargets', duration: 0.14, style: 'lightning', width: 0.3, branches: 2, color: INK.white, ...st, minTier: 'medium' },
+    { kind: 'beam', at: 0.3, from: 'allTargets', offset: [0.5, 2.4, 1.0], to: 'allTargets', duration: 0.22, style: 'lightning', width: 0.32, branches: 3, ...st },
     ...hit('lightning', { at: 0.32, scale: 1.2 }),
   ],
   sound: { start: spellSound('lightning', 'cast'), impact: spellSound('lightning', 'impact') },

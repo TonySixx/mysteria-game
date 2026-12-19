@@ -13,10 +13,47 @@ import { describe, expect, it } from 'vitest';
 import { createArtMaterial, isArtMaterial, type ArtMaterial } from './artMaterial';
 import { applySlotMaterials, materialForSlot } from './slotMaterials';
 
+type Json = Record<string, unknown>;
+const TEXTURE_KEYS = ['baseColorTexture', 'metallicRoughnessTexture', 'normalTexture', 'occlusionTexture', 'emissiveTexture'];
+
+/**
+ * The GLB without its images: node has no image decoding (GLTFLoader's texture path needs
+ * browser globals), and orientation only depends on geometry and UV0, which stay byte-identical.
+ * Drops `images` / `textures` / `samplers`, every material texture reference and the texture
+ * extensions from `extensionsUsed` / `extensionsRequired`; the BIN chunk is kept as is.
+ */
+function withoutImages(glb: Uint8Array): ArrayBuffer {
+  const view = new DataView(glb.buffer, glb.byteOffset, glb.byteLength);
+  const jsonLength = view.getUint32(12, true);
+  const json = JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + jsonLength))) as Json;
+  delete json.images;
+  delete json.textures;
+  delete json.samplers;
+  for (const m of (json.materials ?? []) as Json[]) {
+    for (const holder of [m, (m.pbrMetallicRoughness ?? {}) as Json]) for (const key of TEXTURE_KEYS) delete holder[key];
+  }
+  for (const list of ['extensionsUsed', 'extensionsRequired']) {
+    const used = json[list] as string[] | undefined;
+    if (used) json[list] = used.filter((e) => !/texture/i.test(e));
+  }
+  const encoded = new TextEncoder().encode(JSON.stringify(json));
+  const text = new Uint8Array(Math.ceil(encoded.length / 4) * 4).fill(0x20);
+  text.set(encoded);
+  const rest = glb.subarray(20 + jsonLength); // BIN chunk header + data, untouched
+  const out = new Uint8Array(12 + 8 + text.length + rest.length);
+  const w = new DataView(out.buffer);
+  out.set(glb.subarray(0, 12));
+  w.setUint32(8, out.length, true);
+  w.setUint32(12, text.length, true);
+  w.setUint32(16, 0x4e4f534a, true); // 'JSON'
+  out.set(text, 20);
+  out.set(rest, 20 + text.length);
+  return out.buffer;
+}
+
 function loadPiece(file: string): Promise<GLTF> {
   const bytes = readFileSync(fileURLToPath(new URL(`../../assets/models/pieces/${file}.glb`, import.meta.url)));
-  const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-  return new Promise((resolve, reject) => new GLTFLoader().parse(buffer, '', resolve, reject));
+  return new Promise((resolve, reject) => new GLTFLoader().parse(withoutImages(bytes), '', resolve, reject));
 }
 
 /** v the shader samples (v up = image up with `flipY = true` textures) at the vertex furthest along `up`. */
