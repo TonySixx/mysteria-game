@@ -258,6 +258,7 @@ export class VfxRuntime {
   /** Scheduled token bursts (the `shatter` layer waits for `unit.die`). */
   private readonly shatters: ShatterRecord[] = [];
   private artProvider: ArtProvider | null = null;
+  private overlayHandler: VfxHost['overlay'] | null = null;
   /** Units whose real `unit.die` burst is done or scheduled (key → runtime time): the `shatter` layer's fallback skips them. */
   private readonly diedAt = new Map<string, number>();
   readonly shards: ShatterSystem;
@@ -460,6 +461,11 @@ export class VfxRuntime {
     this.strips.dispose();
     this.numbers.dispose();
     this.shards.dispose();
+  }
+
+  /** Board hook for persistent overlays (the board may remount with a new handler). */
+  setOverlayHandler(handler: VfxHost['overlay'] | null): void {
+    this.overlayHandler = handler ?? null;
   }
 
   /** The loaded `pieces.token.shatter` scene (null: procedural fracture). */
@@ -1211,7 +1217,7 @@ export class VfxRuntime {
 
   private overlay(inst: Instance, layer: Layer<'overlay'>, k: number): void {
     const slot = this.slotOf(inst, layer.on, k);
-    if (slot?.ref) this.host.overlay?.(slot.ref, layer.overlay, layer.action);
+    if (slot?.ref) (this.overlayHandler ?? this.host.overlay)?.(slot.ref, layer.overlay, layer.action);
     // `quiet`: the overlay itself (board material) is the whole visual; content adds the rest.
     if (layer.quiet || !this.resolve(inst, layer.on, k, this.tmpA, false, layer.offset)) return;
     const gold = layer.overlay === 'divineShield';

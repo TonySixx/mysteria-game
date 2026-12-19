@@ -1,5 +1,5 @@
 import { useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { Object3D } from 'three';
 import type { GameClock } from '../../core/clock';
 import type { CueBus, CueMap, FxOutcome } from '../../match/cues';
@@ -58,11 +58,6 @@ export function VfxStage({ cues, clock, reducedMotion, colorBlind, crackFor, hos
   const calm = reducedMotion;
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
-  // The runtime outlives prop changes (it is rebuilt per tier only): read the host's hooks live.
-  const hostRef = useRef(host);
-  useEffect(() => {
-    hostRef.current = host;
-  }, [host]);
 
   // Pools are sized per tier: a tier change rebuilds the runtime (rare, between screens).
   const runtime = useMemo(
@@ -78,7 +73,6 @@ export function VfxStage({ cues, clock, reducedMotion, colorBlind, crackFor, hos
           sound: (id, at) => cues.emit({ name: 'sfx.play', params: { id, at } }, META),
           // Loop beds (`sound.loop`) need a start/stop cue pair from WP-MATCH; until it exists
           // looping effects play their one-shots only.
-          overlay: (target, overlay, action) => hostRef.current?.overlay?.(target, overlay, action),
         },
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- settings below are applied live
@@ -88,6 +82,12 @@ export function VfxStage({ cues, clock, reducedMotion, colorBlind, crackFor, hos
   useEffect(() => {
     runtime.configure({ particleBudget, maxEffects, reducedMotion: calm, colorBlind });
   }, [runtime, particleBudget, maxEffects, calm, colorBlind]);
+
+  // The runtime outlives prop changes (rebuilt per tier only): hooks are applied live.
+  const overlay = host?.overlay;
+  useEffect(() => {
+    runtime.setOverlayHandler(overlay ?? null);
+  }, [runtime, overlay]);
 
   useEffect(() => {
     runtime.setShatterTemplate(shatterTemplate);

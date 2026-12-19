@@ -122,7 +122,6 @@ describe('1. soak: thousands of effects return every pool to baseline', () => {
       let maxEffects = 0;
       let maxFull = 0;
       let maxQuads = 0;
-      let exhausted = 0;
       const clock = { t: 0 };
       const trace = traceQuads(rt, clock);
       const dt = 1 / 60;
@@ -140,7 +139,7 @@ describe('1. soak: thousands of effects return every pool to baseline', () => {
         maxFull = Math.max(maxFull, s.effects - s.lean);
         maxQuads = Math.max(maxQuads, s.quads);
       }
-      exhausted = trace.filter((x) => x.mode.endsWith('(EXHAUSTED)')).length;
+      const exhausted = trace.filter((x) => x.mode.endsWith('(EXHAUSTED)')).length;
       const failBy = new Map<string, number>();
       for (const x of trace) if (x.mode.endsWith('(EXHAUSTED)')) failBy.set(x.mode, (failBy.get(x.mode) ?? 0) + 1);
       if (exhausted > 0) say(`soak ${tier} quad acquire failures by mode: ${JSON.stringify(Object.fromEntries(failBy))}`);
