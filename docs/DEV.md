@@ -1,0 +1,198 @@
+# Developer guide — Mysteria 2.0 client
+
+Practical companion to `docs/ARCHITECTURE.md` (binding) and `docs/WORK-PACKAGES.md`. Owner of
+this file and of every config file named below: the tooling engineer. Ask through the
+orchestrator for changes.
+
+## 1. Ports — read this first
+
+- **Port 3000 belongs to another project of the owner. Never use it, never stop it.**
+  `vite.config.ts` still says 3000 (the production game server's CORS list expects it), so
+  `npm run dev` / `npm start` are **not** for remake work. Always start Vite with your own port
+  from your brief:
+
+  ```
+  npx vite --port <clientPort> --strictPort
+  ```
+
+  `--strictPort` makes Vite fail instead of silently taking another port someone else owns.
+- A game server you start for yourself also uses the server port from your brief
+  (`PORT=<serverPort> CORS_ORIGIN=http://localhost:<clientPort> node server.js`, then start the
+  client with `VITE_SERVER_URL=http://localhost:<serverPort> VITE_API_URL=http://localhost:<serverPort>`).
+- Stop the processes you started (by PID) when you are done; never stop anyone else's.
+
+## 2. Worktree workflow (short version of TEAM-RULES §2)
+
+```
+git -C D:\git\mysteria\mysteria-game worktree add D:\git\mysteria\wt\<name> -b wp/<name> remake-2.0
+cd D:\git\mysteria\wt\<name>
+npm ci
+```
+
+- Never edit the main checkout `D:\git\mysteria\mysteria-game` (it stays on `remake-2.0`, clean).
+- Commit only on your branch, staging files by explicit path (`git add path/a path/b`; never
+  `git add -A` or `git add .`).
+- Deliver: `git merge remake-2.0` into your branch → `npm ci` if `package-lock.json` changed →
+  `npm run gates` → `git -C D:\git\mysteria\mysteria-game merge --no-ff wp/<name> -m "Merge wp/<name>: <what>"`.
+  On a merge conflict in the main checkout: `git -C D:\git\mysteria\mysteria-game merge --abort`
+  and merge `remake-2.0` into your branch first.
+- Config files (`package.json`, `package-lock.json`, `vite.config.ts`, `eslint.config.js`,
+  `tsconfig*.json`, `vercel.json`, `src/index.jsx`, `src/vite-env.d.ts`,
+  `src/lib/preloadRecovery.*`, `tools/shot.mjs`, this file) are owned by tooling: request
+  changes and dependencies with a reason, do not edit them.
+
+## 3. Gates
+
+| Command | What |
+|---|---|
+| `npm run lint` | ESLint (strict TS rules for new code, relaxed rules for legacy JS) |
+| `npm run typecheck` | `tsc -b` |
+| `npm test` | Vitest (jsdom) |
+| `npm run build` | production Vite build into `dist/` |
+
+All four must pass before every delivery.
+
+## 4. Running the 2.0 client
+
+| URL (dev server on your port) | What |
+|---|---|
+| `http://localhost:<port>/` | legacy 1.x app (default until the flag flips) |
+| `http://localhost:<port>/?v2=1` | Mysteria 2.0 shell (sticky: stored in `localStorage['mysteria.v2']`; `?v2=0` clears it) |
+| `http://localhost:<port>/?v2=1&dev=playground` | **match playground**: scripted matches through the real `MatchController` + director + scene, no server needed |
+| `http://localhost:<port>/?v2=1&dev=playground&script=<id>` | start a specific script (`src/dev/scripts/*.ts`, e.g. `basic-combat`) |
+| `http://localhost:<port>/?sandbox=3d` | old 3D sandbox (GLB + bloom + vignette smoke test) |
+
+The playground panel (top left) has Pause/Resume, Next push, Skip, Restart, Server pace
+(slow/normal/burst), **Time scale** (1×, 0.5×, 0.2×, 0.05× — use 0.05× to review VFX frame by
+frame), Hurry, and the director status (`data-testid="director-status"`: turn, seq, queued,
+beats, rate, input, desyncs). Dev tools exist only in the dev server and in builds made with
+`VITE_ENABLE_3D_SANDBOX=true`; production bundles do not contain them.
+
+## 5. Screenshots (`npm run shot`)
+
+Headless Chromium (Playwright) with **real GPU WebGL2**, so 3D, textures, bloom and other
+post-processing look exactly like a normal Chrome window. Use it for every visual check
+(TEAM-RULES §4), then open the PNG with your Read tool.
+
+```
+npm run shot -- <url> <out.png> [options]          # full list: npm run shot -- --help
+```
+
+Put the PNGs in your scratchpad (or under `D:\git\mysteria\remake-design\` if they must be
+kept); never commit them.
+
+### Common recipes
+
+```bash
+# Desktop 1920×1080, 2 s after load + network idle
+npm run shot -- "http://localhost:3110/?v2=1&dev=playground" C:/…/scratchpad/pg.png --wait 2000
+
+# Phone landscape (844×390, touch + mobile emulation, DPR 3 → 2532×1170 PNG)
+npm run shot -- "http://localhost:3110/?v2=1&dev=playground" C:/…/scratchpad/pg-phone.png --viewport 844x390
+#   smaller file: add --dpr 2 (or 1); a named device: --device "Pixel 7 landscape"
+
+# Animation review: one PNG per time (ms after ready) → anim-0.png, anim-250.png, …
+npm run shot -- "<url>" C:/…/anim.png --times 0,250,500,1000,2000
+npm run shot -- "<url>" C:/…/anim.png --every 100 --count 20        # 20 frames, 100 ms apart
+
+# Click / tap, hover, drag, keys — run in the order given, after --wait
+npm run shot -- "<url>" C:/…/after.png --click 52,102 --pause 300 --move 960,600 --drag 960,1000,960,600 --press Escape
+
+# Only one element
+npm run shot -- "<url>" C:/…/status.png --selector "[data-testid=director-status]"
+
+# Anything more complex: a script (runs after the actions; shot(name) → <out>-<name>.png)
+npm run shot -- "<url>" C:/…/flow.png --script C:/…/scratchpad/flow.mjs
+```
+
+```js
+// flow.mjs — page is a Playwright Page
+export default async ({ page, shot, sleep, log }) => {
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await shot('paused');                       // → flow-paused.png
+  await page.getByRole('button', { name: 'Next push' }).click();
+  await sleep(1200);
+  log(await page.getByTestId('director-status').innerText());
+};                                            // the final flow.png is taken afterwards
+```
+
+### Timeline of one run
+
+1. Navigate, wait for `load`, then for network idle (no http(s) request in flight for 500 ms;
+   gives up after `--idle-timeout`, default 15 s, and lists what was still loading).
+2. `--wait-for <css>` (optional) until the element is visible.
+3. `--wait <ms>` (default 1000).
+4. Actions (`--click`, `--click-selector`, `--move`, `--drag`, `--press`, `--pause`) in the order
+   given. With touch emulation `--click` is a tap and `--drag` a touch drag.
+5. `--script` (optional).
+6. Single mode: wait `--after` (default 500 ms if there were actions or a script, else 0) and save
+   `<out.png>`. Sequence mode (`--times` / `--every`+`--count`): frames at the given offsets from
+   the end of step 5. A 1080p screenshot takes roughly 50–150 ms, so frames closer together than
+   that are taken late (the tool says so); for frame-by-frame VFX review use the playground's
+   Time scale 0.05× instead of tiny intervals.
+
+### Report and exit code
+
+After the paths of the saved PNGs the tool prints, deduplicated with counts:
+console errors (incl. uncaught exceptions), console warnings, failed requests (network errors
+and HTTP ≥ 400), and **third-party requests** (any http/ws request whose host is neither
+localhost nor the page's own host).
+
+| Exit | Meaning |
+|---|---|
+| 0 | screenshots saved, no console errors |
+| 1 | console errors or uncaught exceptions (use `--allow-errors` to accept them); with `--strict` also warnings, failed and third-party requests |
+| 2 | bad arguments, navigation failed, `--wait-for` timed out, or an action/script/screenshot failed (the page report is still printed) |
+
+Known noise today (not caused by your work): `THREE.Clock: This module has been deprecated`
+(from @react-three/fiber) and the Google Fonts stylesheet request of the legacy `index.html`
+(removed when the fonts are self-hosted, ARCHITECTURE §10.3).
+
+### WebGL / GPU
+
+The first lines of every run say what you got, e.g.
+
+```
+browser: Chromium 161.0.8219.4  gl=hw  headless
+webgl2: ANGLE (AMD, AMD Radeon RX 6700 XT (0x000073DF) Direct3D11 vs_5_0 ps_5_0, D3D11)
+```
+
+| `--gl` | Chromium flags | Use |
+|---|---|---|
+| `hw` (default) | `--enable-gpu --ignore-gpu-blocklist --use-angle=d3d11` (Windows; macOS uses `metal`, Linux `vulkan`) | normal checks: the real GPU, fast, same pixels as a Chrome window |
+| `swiftshader` | `--use-angle=swiftshader --enable-unsafe-swiftshader` | CPU rendering, slower; the same pixels on any machine (CI-style comparisons) |
+| `default` | none | whatever Playwright picks — on Windows headless that is SwiftShader |
+
+Plain headless Chromium on Windows silently renders WebGL with SwiftShader. The game's quality
+detection (`src/quality/detect.ts`) treats SwiftShader as a weak GPU and picks tier `low`, so
+without `--gl hw` you would review the low-quality look. If `hw` is unavailable the tool prints
+`warning: hardware WebGL is not available`. All runs also pass
+`--disable-background-timer-throttling --disable-renderer-backgrounding
+--disable-backgrounding-occluded-windows --autoplay-policy=no-user-gesture-required` (animations
+never stall; howler does not log autoplay warnings).
+
+Phone emulation turns on `(pointer: coarse)` and mobile viewport handling, so tier detection
+treats the page as a phone (tier `low` on this desktop GPU) — that is the look phone players get.
+
+Verified (2026-12-19, Windows 11, AMD RX 6700 XT, Playwright 1.66.1 / Chromium 161): the 3D
+sandbox (`?sandbox=3d`: GLB, ACES tone mapping, mipmap bloom, vignette) renders the same in
+headless `--gl hw`, in a headed Chromium window (`--headed`) and in `--gl swiftshader`; the
+playground renders card-art textures and troika text at 1920×1080 and 844×390@3x.
+
+### Setup
+
+`npm ci` installs Playwright with the other devDependencies. The browser binary lives outside
+the repo (`%LOCALAPPDATA%\ms-playwright`, shared by all worktrees). If the tool reports
+`Executable doesn't exist`, run once:
+
+```
+npx playwright install chromium
+```
+
+## 6. Assets and legal tooling (scripts owned by other WPs)
+
+| Command | Owner | What |
+|---|---|---|
+| `npm run assets:build -- <set> [<set>…] [--only <make_x>] [--preview]` | WP-ASSET-PIPELINE | rebuild GLB sets headless with Blender (`tools/build-assets.mjs`, see `docs/ASSETS.md`) |
+| `npm run assets:check [-- <set>…]` | WP-ASSET-PIPELINE | budgets, naming, no external files |
+| `npm run assets:preview -- <path/to.glb\|set>` | WP-ASSET-PIPELINE | preview render of a model or set |
