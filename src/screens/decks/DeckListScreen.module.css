@@ -1,0 +1,138 @@
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: max(10px, calc(20 * var(--u)));
+  margin: 0 0 max(12px, calc(26 * var(--u)));
+  padding: max(8px, calc(12 * var(--u))) max(10px, calc(18 * var(--u)));
+  border-radius: max(10px, calc(14 * var(--u)));
+  background: linear-gradient(90deg, color-mix(in srgb, var(--color-void-indigo) 80%, transparent), color-mix(in srgb, var(--color-deep-violet) 55%, transparent));
+  box-shadow: inset 0 0 0 max(1px, calc(1 * var(--u))) color-mix(in srgb, var(--color-gilded-gold) 35%, transparent);
+}
+.lead {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font: 600 max(13px, calc(20 * var(--u))) / 1.35 var(--font-body);
+  color: var(--color-text-body);
+}
+.lead strong { color: var(--color-arcane-teal); font-weight: 800; }
+.counter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  flex: none;
+  font: 400 max(15px, calc(24 * var(--u))) / 1 var(--font-numbers);
+  color: var(--color-halo-gold);
+  text-shadow: 0 1px 0 var(--color-text-outline);
+}
+.counterFull { color: var(--color-heart-ruby); }
+.counter > svg { color: var(--color-gilded-gold); }
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(max(240px, calc(340 * var(--u))), 1fr));
+  gap: max(14px, calc(28 * var(--u)));
+  margin: 0;
+  padding: max(4px, calc(6 * var(--u))) 0 max(18px, calc(30 * var(--u)));
+  list-style: none;
+}
+.cell { display: flex; min-width: 0; }
+.cell > * { flex: 1; min-width: 0; }
+
+.skeletonTile {
+  height: max(240px, calc(380 * var(--u)));
+  border-radius: max(10px, calc(16 * var(--u)));
+  background:
+    linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--color-moonstone) 12%, transparent) 50%, transparent 70%) 0 0 / 200% 100%,
+    linear-gradient(180deg, var(--color-deep-violet), var(--color-void-indigo));
+  box-shadow: inset 0 0 0 max(2px, calc(2.5 * var(--u))) color-mix(in srgb, var(--color-gilded-gold) 28%, transparent);
+  animation: shimmer 1.4s linear infinite;
+}
+:global(html[data-motion='reduce']) .skeletonTile { animation: none; }
+@keyframes shimmer { to { background-position: -200% 0, 0 0; } }
+
+.newTile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: max(8px, calc(14 * var(--u)));
+  min-height: max(240px, calc(380 * var(--u)));
+  padding: max(14px, calc(24 * var(--u)));
+  border: max(2px, calc(3 * var(--u))) dashed color-mix(in srgb, var(--color-gilded-gold) 65%, transparent);
+  border-radius: max(10px, calc(16 * var(--u)));
+  background: radial-gradient(80% 60% at 50% 40%, color-mix(in srgb, var(--color-tide-teal) 22%, transparent), color-mix(in srgb, var(--color-void-indigo) 55%, transparent) 75%);
+  color: var(--color-text-body);
+  cursor: pointer;
+  transition: transform calc(var(--motion-scale) * 200ms) var(--motion-out), border-color calc(var(--motion-scale) * 200ms) linear, background-color calc(var(--motion-scale) * 200ms) linear;
+}
+.newTile:hover { transform: translateY(calc(-5 * var(--u))); border-color: var(--color-arcane-teal); }
+.newTileFull { cursor: not-allowed; filter: saturate(0.3); }
+.newTileFull:hover { transform: none; border-color: color-mix(in srgb, var(--color-gilded-gold) 65%, transparent); }
+.plus {
+  position: relative;
+  width: max(56px, calc(96 * var(--u)));
+  aspect-ratio: 1;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--color-arcane-teal) 80%, var(--color-white)), var(--color-tide-teal) 55%, var(--color-outline-teal));
+  box-shadow: inset 0 0 0 4px var(--color-gilded-gold);
+  filter: drop-shadow(0 0 calc(14 * var(--u)) color-mix(in srgb, var(--color-arcane-teal) 70%, transparent));
+}
+.plus::before,
+.plus::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 46%;
+  height: 12%;
+  border-radius: 99px;
+  background: var(--color-white);
+  transform: translate(-50%, -50%);
+  box-shadow: 0 1px 0 var(--color-outline-teal);
+}
+.plus::after { transform: translate(-50%, -50%) rotate(90deg); }
+.newLabel {
+  font: 800 max(16px, calc(28 * var(--u))) / 1 var(--font-label);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-white);
+  text-shadow: 0 2px 0 var(--color-text-outline);
+}
+.newSub {
+  max-width: 22em;
+  font: 600 max(12px, calc(17 * var(--u))) / 1.35 var(--font-body);
+  color: var(--color-text-muted);
+  text-align: center;
+}
+.newTileFull .newSub { color: var(--color-halo-gold); }
+.newBubble {
+  position: absolute;
+  bottom: max(10px, calc(18 * var(--u)));
+  left: 50%;
+  width: max-content;
+  max-width: 88%;
+  padding: 0.5em 0.9em;
+  border-radius: max(8px, calc(12 * var(--u)));
+  font: 700 max(13px, calc(18 * var(--u))) / 1.3 var(--font-body);
+  color: var(--color-white);
+  background: color-mix(in srgb, var(--color-void-indigo) 94%, transparent);
+  box-shadow: inset 0 0 0 max(1px, calc(2 * var(--u))) var(--color-heart-ruby);
+  transform: translateX(-50%);
+}
+
+.dialogText { margin: 0 0 0.6em; }
+.dialogNote {
+  margin: 0;
+  font-size: 0.92em;
+  color: var(--color-halo-gold);
+}
+
+@media (max-height: 520px) {
+  .toolbar { margin-bottom: 8px; padding: 4px 10px; }
+  .lead { font-size: 12px; }
+  .counter { margin-left: auto; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+  .newTile, .skeletonTile { min-height: 200px; }
+}

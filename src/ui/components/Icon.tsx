@@ -32,7 +32,8 @@ export function Icon({ name, size = '1em', tone = 'current', title, className }:
     >
       {tone !== 'current' && (
         <defs>
-          <linearGradient id={`${id}g`} x1="0" y1="0" x2="0" y2="1">
+          {/* user space: a straight stroke (plus, minus) has a zero-height box, where an objectBoundingBox gradient paints nothing */}
+          <linearGradient id={`${id}g`} gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22">
             {tone === 'gold' ? (
               <>
                 <stop offset="0" stopColor="#FFF3C8" />

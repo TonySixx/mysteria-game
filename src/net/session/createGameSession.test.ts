@@ -163,10 +163,36 @@ describe('session: connection', () => {
     t.session.refreshOnlinePlayers();
     expect(t.socket().sentOf('request_online_players')).toHaveLength(2);
   });
+
+  it('applies v2 presence deltas to the full list and asks for the full list again after a reconnect', async () => {
+    const t = await setup();
+    expect(t.socket().sentOf('request_online_players')).toHaveLength(1);
+    t.socket().serverEmit('online_players_update', [
+      { id: 'user-1', username: 'test_remake_1', rank: 1000, status: 'online' },
+      { id: 'user-2', username: 'test_remake_2', rank: 990, status: 'online' },
+    ]);
+    t.socket().serverEmit('online_players_delta', {
+      changed: [
+        { id: 'user-2', username: 'test_remake_2', rank: 995, status: 'searching' },
+        { id: 'user-3', username: 'newcomer', rank: 1000, status: 'online' },
+        { id: 4, username: 'broken' },
+      ],
+      removed: ['user-1', 'nobody'],
+    });
+    expect(t.session.onlinePlayers$.get()).toEqual([
+      { userId: 'user-2', username: 'test_remake_2', rank: 995, status: 'searching', isSelf: false },
+      { userId: 'user-3', username: 'newcomer', rank: 1000, status: 'online', isSelf: false },
+    ]);
+    t.socket().serverEmit('online_players_delta', null);
+    expect(t.session.onlinePlayers$.get()).toHaveLength(2);
+    t.socket().drop();
+    t.socket().acceptConnect();
+    expect(t.socket().sentOf('request_online_players')).toHaveLength(2);
+  });
 });
 
 describe('session: matchmaking and AI games', () => {
-  it('finds a PvP game, acknowledges gameStarted and hands the game over', async () => {
+  it('finds a PvP game and hands the game over (no gameStarted acknowledgement: v2 sets presence)', async () => {
     const t = await setup();
     t.socket().serverEmit('reconnectFailed');
     const result = t.session.findGame();
@@ -174,7 +200,7 @@ describe('session: matchmaking and AI games', () => {
     expect(t.socket().sentOf('joinGame')).toEqual([{ userId: 'user-1', username: 'test_remake_1' }]);
     t.socket().serverEmit('joinGameResponse', { status: 'joined', gameId: {} });
     t.socket().serverEmit('gameStarted', 'g1');
-    expect(t.socket().sentOf('gameStarted')).toEqual(['g1']);
+    expect(t.socket().sentOf('gameStarted')).toEqual([]);
     t.socket().serverEmit('gameState', state(2, started));
     const r = await result;
     expect(r.ok).toBe(true);
@@ -219,14 +245,12 @@ describe('session: matchmaking and AI games', () => {
     expect(t.session.status$.get().activity).toEqual({ kind: 'idle' });
   });
 
-  it('asks again while the server still holds the finished game', async () => {
+  it('ends a search the server cancelled (the account searched from another socket)', async () => {
     const t = await setup();
-    const result = t.session.startAIGame('medium');
-    t.socket().serverEmit('error', { message: 'Failed to start AI game', details: 'Player already in game' });
-    t.clock.advance(1000);
-    expect(t.socket().sentOf('startAIGame')).toHaveLength(2);
-    t.socket().serverEmit('gameState', state(2, started));
-    expect((await result).ok).toBe(true);
+    const result = t.session.findGame();
+    t.socket().serverEmit('searchCancelled');
+    expect(await result).toMatchObject({ ok: false, error: { code: 'cancelled' } });
+    expect(t.session.status$.get().activity).toEqual({ kind: 'idle' });
   });
 
   it('maps join refusals to typed errors', async () => {
@@ -237,6 +261,19 @@ describe('session: matchmaking and AI games', () => {
     const again = t.session.findGame();
     t.socket().serverEmit('joinGameResponse', { status: 'error', code: 'profile_missing' });
     expect(await again).toMatchObject({ ok: false, error: { code: 'profileMissing' } });
+    // PROTOCOL §3.1: the fixed sentences; an AI start while the account searches elsewhere.
+    const ai = t.session.startAIGame('easy');
+    t.socket().serverEmit('joinGameResponse', { status: 'error', code: 'already_searching', message: 'You are already searching for a game.' });
+    expect(await ai).toMatchObject({ ok: false, error: { code: 'busy' } });
+    const inWindow = t.session.startAIGame('easy');
+    t.socket().serverEmit('joinGameResponse', { status: 'error', code: 'already_in_game', message: 'You are already in a game.' });
+    expect(await inWindow).toMatchObject({ ok: false, error: { code: 'alreadyInGame' } });
+    const unknown = t.session.findGame();
+    t.socket().serverEmit('joinGameResponse', { status: 'error', code: 'server_error', message: 'The game could not be started. Please try again.' });
+    expect(await unknown).toMatchObject({ ok: false, error: { code: 'serverError', message: 'The game could not be started. Please try again.' } });
+    const anonymous = t.session.findGame();
+    t.socket().serverEmit('joinGameResponse', { status: 'error', code: 'not_authenticated', message: 'Not authenticated.' });
+    expect(await anonymous).toMatchObject({ ok: false, error: { code: 'notSignedIn' } });
   });
 
   it('refuses a second request and a request during a game', async () => {
@@ -247,7 +284,7 @@ describe('session: matchmaking and AI games', () => {
     expect(await t.session.startAIGame('easy')).toMatchObject({ ok: false, error: { code: 'alreadyInGame' } });
   });
 
-  it('sends gameEnded at the end and waits out the server cooldown before the next game', async () => {
+  it('starts the next game right after the end (the server frees the account at once, no gameEnded)', async () => {
     const t = await setup();
     const first = await (async () => {
       const p = t.session.startAIGame('easy');
@@ -256,14 +293,13 @@ describe('session: matchmaking and AI games', () => {
     })();
     if (!first.ok) throw new Error('no game');
     t.socket().serverEmit('gameState', finalState(3));
-    expect(t.socket().sentOf('gameEnded')).toEqual(['g1']);
+    expect(t.socket().sentOf('gameEnded')).toEqual([]);
     expect(t.session.status$.get().activity).toMatchObject({ kind: 'inGame', over: true });
     first.start.connection.close();
     expect(t.session.status$.get().activity).toEqual({ kind: 'idle' });
     void t.session.startAIGame('easy');
-    expect(t.socket().sentOf('startAIGame')).toHaveLength(1);
-    t.clock.advance(5500);
     expect(t.socket().sentOf('startAIGame')).toHaveLength(2);
+    expect(t.clock.pending).toBe(1); // only the AI start timeout
   });
 });
 
@@ -279,19 +315,22 @@ describe('session: reconnect, resume, surrender', () => {
     return { ...t, start: r.start, messages };
   }
 
-  it('returns to the game after a drop with its lastEventSeq, retrying while the server lags', async () => {
+  it('returns to the game after a drop with one attemptReconnect carrying its lastEventSeq', async () => {
     const t = await inGame();
     t.socket().drop();
     expect(t.session.status$.get().connection).toBe('reconnecting');
     expect(t.messages.at(-1)).toEqual({ type: 'connection', status: 'reconnecting' });
     t.socket().acceptConnect();
     expect(t.socket().sentOf('attemptReconnect').at(-1)).toEqual({ lastEventSeq: 2 });
-    t.socket().serverEmit('reconnectFailed');
-    t.clock.advance(1000);
-    expect(t.socket().sentOf('attemptReconnect')).toHaveLength(3);
+    const asked = t.socket().sentOf('attemptReconnect').length;
+    t.clock.advance(10_000);
+    expect(t.socket().sentOf('attemptReconnect')).toHaveLength(asked); // no retries: the server takes the game over
     t.socket().serverEmit('reconnectedToGame', { gameId: 'g1', gameState: state(4, [wev(3, 'turnEnded', { player: 'self' }), wev(4, 'turnStarted', { player: 'opponent', turnNumber: 2 })]) });
     expect(t.messages.slice(-2).map((m) => m.type)).toEqual(['batch', 'connection']);
     expect(t.messages.at(-1)).toEqual({ type: 'connection', status: 'connected' });
+    // The reconnect answer was the resync: the match layer's own request adds nothing.
+    t.start.connection.requestResync(4);
+    expect(t.socket().sentOf('resync')).toEqual([]);
   });
 
   it('leaves a game the server no longer has (PARITY 82)', async () => {
@@ -342,11 +381,11 @@ describe('session: reconnect, resume, surrender', () => {
     expect(t.socket().sentNames()).toContain('surrender');
   });
 
-  it('notices the end of a game no screen holds (presence)', async () => {
+  it('notices the end of a game no screen holds', async () => {
     const t = await inGame();
     t.start.connection.close();
     t.socket().serverEmit('gameState', finalState(3));
-    expect(t.socket().sentOf('gameEnded')).toEqual(['g1']);
+    expect(t.socket().sentOf('gameEnded')).toEqual([]);
     expect(t.session.status$.get().activity).toEqual({ kind: 'idle' });
   });
 

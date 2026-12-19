@@ -36,6 +36,7 @@ import {
   heroPowerBlockReason,
   isMyTurn,
   playBlockReason,
+  validateIntent,
   type HeroPowerBlockReason,
   type PlayBlockReason,
 } from '../../domain/rules/targets';
@@ -72,14 +73,11 @@ export interface CardInteraction {
   overBoard: boolean;
   /** Valid target under the pointer / picked by keyboard. */
   hoverTarget: TargetRef | null;
-  /** @deprecated Scaffold alias of `cardType === 'unit'`; removed once WP-BOARD reads `cardType`. */
-  isUnit: boolean;
-  /** @deprecated Scaffold alias of `aims`; removed once WP-BOARD reads `aims` / `phase`. */
-  requiresTarget: boolean;
+  /** @deprecated Never set any more; read `cardType`. Kept optional only until WP-BOARD's test fixture drops it. */
+  isUnit?: boolean;
+  /** @deprecated Never set any more; read `aims` / `phase`. Kept optional only until WP-BOARD's test fixture drops it. */
+  requiresTarget?: boolean;
 }
-
-/** Fields the scaffold did not have: optional in the stored type only so scaffold-era literals still compile. */
-type CardFieldsSinceFreeze = 'phase' | 'cardType' | 'aims' | 'position';
 
 export type AttackInteraction = { mode: 'attack'; attackerId: InstanceId; armed: boolean; targets: TargetRef[]; hoverTarget: TargetRef | null };
 export type HeroPowerInteraction = { mode: 'heroPower'; targets: TargetRef[]; hoverTarget: TargetRef | null };
@@ -89,13 +87,13 @@ export type HeroPowerInteraction = { mode: 'heroPower'; targets: TargetRef[]; ho
  */
 export type PendingInteraction = { mode: 'pending'; intent: Intent; since: number; queued: boolean };
 
-/** The interaction as the machine produces it (use `fullInteraction` to read a stored state). */
-export type FullInteractionState = { mode: 'idle' } | CardInteraction | AttackInteraction | HeroPowerInteraction | PendingInteraction;
+/** Card fields added at the freeze: optional in the STORED type only, while two other teams' test fixtures still build scaffold-era literals. */
+type CardFieldsSinceFreeze = 'phase' | 'cardType' | 'aims' | 'position';
 
 /**
  * Interaction state in the match store (FROZEN 2026-12-20). The machine always sets every field;
- * the card fields added at the freeze and `pending.queued` are optional in this stored type only
- * for scaffold-era literals — read through `fullInteraction` to get them filled.
+ * the card fields added at the freeze and `pending.queued` are optional here only for
+ * scaffold-era literals in other teams' tests — read through `fullInteraction` to get them filled.
  */
 export type InteractionState =
   | { mode: 'idle' }
@@ -104,7 +102,10 @@ export type InteractionState =
   | HeroPowerInteraction
   | (Omit<PendingInteraction, 'queued'> & { queued?: boolean });
 
-/** Fills the fields a scaffold-era state may lack (no-op for states the machine produced). */
+/** The interaction as the machine produces it: every field set. */
+export type FullInteractionState = { mode: 'idle' } | CardInteraction | AttackInteraction | HeroPowerInteraction | PendingInteraction;
+
+/** Reads a stored state with every field set (no-op for states the machine produced). */
 export function fullInteraction(state: InteractionState): FullInteractionState {
   if (state.mode === 'card') {
     if (state.phase !== undefined && state.cardType !== undefined && state.aims !== undefined && state.position !== undefined) return state as CardInteraction;
@@ -112,7 +113,7 @@ export function fullInteraction(state: InteractionState): FullInteractionState {
       ...state,
       phase: state.phase ?? (state.requiresTarget && !state.isUnit ? 'aim' : 'place'),
       cardType: state.cardType ?? (state.isUnit ? 'unit' : 'spell'),
-      aims: state.aims ?? state.requiresTarget,
+      aims: state.aims ?? state.requiresTarget ?? false,
       position: state.position ?? null,
     };
   }
@@ -204,12 +205,33 @@ function pick(targets: readonly TargetRef[], over: Pointable | null): TargetRef 
   return targets.find((t) => sameEntity(t, over)) ?? null;
 }
 
+/** Where a refused intent is shown (the card in the hand, the attacker, the hero power). */
+function pointOf(intent: Intent): Pointable | undefined {
+  switch (intent.type) {
+    case 'playCard':
+      return { kind: 'hand', id: intent.cardId };
+    case 'attack':
+      return { kind: 'unit', side: 'self', id: intent.attackerId };
+    case 'heroPower':
+      return { kind: 'hero', side: 'self' };
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * Completes a gesture. The intent is checked against the CURRENT authoritative snapshot first:
+ * the gesture may have started before the turn passed, the game ended or mana changed (M4).
+ */
 function complete(intent: Intent, ctx: InteractionContext): InteractionResult {
+  const reason = validateIntent(ctx.snapshot, intent);
+  if (reason) return { state: IDLE, feedback: { kind: 'blocked', reason, on: pointOf(intent) } };
   if (ctx.locked) return { state: { mode: 'pending', intent, since: ctx.now, queued: true }, feedback: { kind: 'queued', intent: intent.type } };
   return { state: { mode: 'pending', intent, since: ctx.now, queued: false }, intent };
 }
 
-function bounceOf(intent: Intent, code: RejectionCode | BlockReason, message: string | null): Feedback {
+/** The `bounce` feedback for an intent that came back. */
+export function bounceOf(intent: Intent, code: RejectionCode | BlockReason, message: string | null): Feedback {
   return {
     kind: 'bounce',
     intent: intent.type,
@@ -230,7 +252,9 @@ export function interact(stored: InteractionState, input: InteractionInput, ctx:
     case 'inspect':
       return { state };
     case 'cancel':
-      return state.mode === 'idle' || (state.mode === 'pending' && !state.queued)
+      // A sent intent cannot be taken back: say so instead of ignoring the key (L9).
+      if (state.mode === 'pending' && !state.queued) return { state, feedback: { kind: 'blocked', reason: 'pending' } };
+      return state.mode === 'idle'
         ? { state }
         : state.mode === 'pending'
           ? { state: IDLE, feedback: bounceOf(state.intent, 'locked', null) }
@@ -321,8 +345,6 @@ function fromIdle(input: InteractionInput, ctx: InteractionContext): Interaction
           position: null,
           overBoard: false,
           hoverTarget: null,
-          isUnit: cardType === 'unit',
-          requiresTarget: aims,
         },
       };
     }
@@ -351,13 +373,15 @@ function fromIdle(input: InteractionInput, ctx: InteractionContext): Interaction
 
 type CardState = CardInteraction;
 
-function playIntent(state: CardState, position: number | null, target: TargetRef | null): Intent {
+function playIntent(state: CardState, position: number | null, target: TargetRef | null, ctx: InteractionContext): Intent {
+  const board = ctx.snapshot.players.self.board.length;
+  const slot = position === null ? null : Math.min(Math.max(0, Math.round(position)), board);
   return {
     type: 'playCard',
     intentId: nextIntentId(),
     cardId: state.cardId,
     handIndex: state.handIndex,
-    ...(state.cardType === 'unit' && position !== null ? { position } : {}),
+    ...(state.cardType === 'unit' && slot !== null ? { position: slot } : {}),
     ...(target ? { target } : {}),
   };
 }
@@ -367,17 +391,22 @@ function place(state: CardState, position: number | null, ctx: InteractionContex
   if (state.cardType === 'unit' && state.aims) {
     return { state: { ...state, phase: 'aim', armed: true, position, slot: null, hoverTarget: null } };
   }
-  return complete(playIntent(state, position, null), ctx);
+  return complete(playIntent(state, position, null, ctx), ctx);
 }
+
+/** The card's target may be left out (PROTOCOL §9 `required: false`). */
+const optionalAim = (state: CardState, ctx: InteractionContext): boolean => !cardAim(ctx.snapshot, state.cardId).required;
 
 function aimAt(state: CardState, over: Pointable | null, ctx: InteractionContext): InteractionResult {
   const target = pick(state.targets, over);
   if (!target) {
+    // Optional target: a tap on nothing plays it without one.
+    if (!isTarget(over) && optionalAim(state, ctx)) return complete(playIntent(state, state.position, null, ctx), ctx);
     // Unit already placed: a miss keeps aiming (the card stays on its slot); cancel takes it back.
     if (state.cardType === 'unit') return { state: { ...state, hoverTarget: null }, feedback: isTarget(over) ? { kind: 'invalidTarget', on: over } : undefined };
     return { state: IDLE, feedback: isTarget(over) ? { kind: 'invalidTarget', on: over } : { kind: 'cancelled' } };
   }
-  return complete(playIntent(state, state.position, target), ctx);
+  return complete(playIntent(state, state.position, target, ctx), ctx);
 }
 
 function fromCard(state: CardState, input: InteractionInput, ctx: InteractionContext): InteractionResult {
@@ -402,10 +431,20 @@ function fromCard(state: CardState, input: InteractionInput, ctx: InteractionCon
       return place(state, state.cardType === 'unit' ? (state.slot ?? board) : null, ctx);
     }
     case 'cycleTarget':
-      if (state.phase !== 'aim' || state.targets.length === 0) return { state };
+      if (state.phase === 'place') {
+        // Keyboard placement: move the insertion slot of a unit; nothing to cycle for a spell (L9).
+        if (state.cardType !== 'unit') return { state, feedback: { kind: 'invalidTarget' } };
+        const current = state.slot ?? (input.direction === 1 ? -1 : board + 1);
+        return { state: { ...state, overBoard: true, slot: Math.min(Math.max(0, current + input.direction), board) } };
+      }
+      if (state.targets.length === 0) return { state, feedback: { kind: 'invalidTarget' } };
       return { state: { ...state, hoverTarget: cycle(state.targets, state.hoverTarget, input.direction) } };
     case 'confirm':
-      if (state.phase === 'aim') return state.hoverTarget ? aimAt(state, state.hoverTarget, ctx) : { state };
+      if (state.phase === 'aim') {
+        if (state.hoverTarget) return aimAt(state, state.hoverTarget, ctx);
+        if (optionalAim(state, ctx)) return complete(playIntent(state, state.position, null, ctx), ctx);
+        return { state, feedback: { kind: 'invalidTarget' } };
+      }
       return place(state, state.cardType === 'unit' ? (state.slot ?? board) : null, ctx);
     case 'pressHandCard':
       // Tapping the same card again puts it back; another card switches to it.
@@ -447,7 +486,7 @@ function fromAttack(state: AttackState, input: InteractionInput, ctx: Interactio
     case 'cycleTarget':
       return { state: { ...state, hoverTarget: cycle(state.targets, state.hoverTarget, input.direction) } };
     case 'confirm':
-      return state.hoverTarget ? strike(state, state.hoverTarget, ctx) : { state };
+      return state.hoverTarget ? strike(state, state.hoverTarget, ctx) : { state, feedback: { kind: 'invalidTarget' } };
     case 'pressHandCard':
     case 'pressHeroPower':
       return fromIdle(input, ctx);
@@ -479,13 +518,61 @@ function fromHeroPower(state: HeroPowerState, input: InteractionInput, ctx: Inte
     case 'cycleTarget':
       return { state: { ...state, hoverTarget: cycle(state.targets, state.hoverTarget, input.direction) } };
     case 'confirm':
-      return state.hoverTarget ? castHeroPowerOn(state, state.hoverTarget, ctx) : { state };
+      return state.hoverTarget ? castHeroPowerOn(state, state.hoverTarget, ctx) : { state, feedback: { kind: 'invalidTarget' } };
     case 'pressHeroPower':
       return { state: IDLE, feedback: { kind: 'cancelled' } };
     case 'pressHandCard':
       return fromIdle(input, ctx);
     default:
       return { state };
+  }
+}
+
+const sameTargets = (a: readonly TargetRef[], b: readonly TargetRef[]): boolean => a.length === b.length && a.every((t, i) => sameEntity(t, b[i]));
+const keepHover = (hover: TargetRef | null, targets: readonly TargetRef[]): TargetRef | null => (hover && targets.some((t) => sameEntity(t, hover)) ? hover : null);
+
+/**
+ * Re-checks a held gesture (card, attack, hero-power aim) against a NEW authoritative snapshot
+ * (MatchController calls it on every change, review M4). An action that became illegal (the turn
+ * passed, the game ended, the card or attacker is gone, mana changed) is cancelled with `blocked`
+ * feedback; changed valid targets are refreshed. Returns the same state object when nothing changed.
+ */
+export function revalidate(stored: InteractionState, ctx: InteractionContext): InteractionResult {
+  const s = ctx.snapshot;
+  const state = fullInteraction(stored);
+  switch (state.mode) {
+    case 'card': {
+      const on: Pointable = { kind: 'hand', id: state.cardId };
+      const reason = playBlockReason(s, state.cardId);
+      if (reason) return { state: IDLE, feedback: { kind: 'blocked', reason, on } };
+      if (!state.aims) return { state: stored };
+      const aim = cardAim(s, state.cardId);
+      const targets = aim.chosen ? aim.targets : [];
+      if (targets.length === 0) {
+        // A battlecry with nothing left to aim at is played plainly: back to placing it.
+        return { state: { ...state, phase: 'place', aims: false, targets: [], hoverTarget: null, slot: state.position ?? state.slot } };
+      }
+      if (sameTargets(targets, state.targets)) return { state: stored };
+      return { state: { ...state, targets, hoverTarget: keepHover(state.hoverTarget, targets) } };
+    }
+    case 'attack': {
+      const on: Pointable = { kind: 'unit', side: 'self', id: state.attackerId };
+      const guard = turnGuard(ctx, on);
+      if (guard) return { state: IDLE, feedback: guard };
+      const targets = attackTargets(s, state.attackerId);
+      if (targets.length === 0) return { state: IDLE, feedback: { kind: 'blocked', reason: 'cannotAttack', on } };
+      if (sameTargets(targets, state.targets)) return { state: stored };
+      return { state: { ...state, targets, hoverTarget: keepHover(state.hoverTarget, targets) } };
+    }
+    case 'heroPower': {
+      const reason = heroPowerBlockReason(s);
+      if (reason) return { state: IDLE, feedback: { kind: 'blocked', reason, on: { kind: 'hero', side: 'self' } } };
+      const targets = heroPowerAim(s).targets;
+      if (sameTargets(targets, state.targets)) return { state: stored };
+      return { state: { ...state, targets, hoverTarget: keepHover(state.hoverTarget, targets) } };
+    }
+    default:
+      return { state: stored };
   }
 }
 

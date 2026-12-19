@@ -149,8 +149,14 @@ describe('1. soak: thousands of effects return every pool to baseline', () => {
       say(`soak ${tier}: plays=${plays} maxActiveEffects=${maxEffects} full=${maxFull} (maxEffects ${TIER_SETTINGS[tier].maxEffects}) maxQuads=${maxQuads} quadAcquireFailures=${exhausted} after-drain: effects=${s.effects} quads=${s.quads} projectiles=${s.projectiles} timed=${rt.timed.active} strips=${visibleStrips(rt)} particlesVisible=${rt.particles.mesh.visible} objects ${objectsBefore}->${countObjects(rt.group)}`);
       // Budget (M4): full effects never exceed maxEffects (the rest play lean, impacts only).
       expect(maxFull).toBeLessThanOrEqual(TIER_SETTINGS[tier].maxEffects);
-      // H2c: impact quads are never refused (tails give way).
-      expect(exhausted).toBe(0);
+      // H2c: impact quads are never refused (tails give way). Cosmetic tails (decals, sigils,
+      // columns, light pools, god-rays) may be refused under this synthetic load (QuadPool: the
+      // caller skips the layer), but only rarely, so a regression still shows.
+      const IMPACT_MODES = new Set(['starburst', 'glow', 'cross', 'ring', 'shockwave', 'orb', 'sprite']); // = QuadPool IMPACT_MODES
+      const refusedImpacts = trace.filter((x) => x.mode.endsWith('(EXHAUSTED)') && IMPACT_MODES.has(x.mode.replace('(EXHAUSTED)', ''))).length;
+      say(`soak ${tier}: refused impacts=${refusedImpacts} refused tails=${exhausted - refusedImpacts} of ${trace.length} acquires`);
+      expect(refusedImpacts).toBe(0);
+      expect(exhausted - refusedImpacts).toBeLessThan(trace.length * 0.05);
       expect(s.effects).toBe(0);
       expect(s.quads).toBe(0);
       expect(s.projectiles).toBe(0);
