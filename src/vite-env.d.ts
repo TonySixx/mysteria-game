@@ -3,6 +3,12 @@
 /** Build-time flag from vite.config.ts: true in dev and in builds made with VITE_ENABLE_3D_SANDBOX=true. */
 declare const __MYSTERIA_3D_SANDBOX__: boolean;
 
+/**
+ * Build-time flag from vite.config.ts: true in the dev server and in builds made with
+ * VITE_V2_OPT_IN=true. Only then may `?v2=1` opt a browser into 2.0 before the flip (§14.2).
+ */
+declare const __MYSTERIA_V2_OPT_IN__: boolean;
+
 interface ImportMetaEnv {
   /** Socket.IO game server, e.g. http://localhost:3001 */
   readonly VITE_SERVER_URL?: string;
@@ -14,6 +20,8 @@ interface ImportMetaEnv {
   readonly VITE_ENABLE_3D_SANDBOX?: string;
   /** "v2" boots the 2.0 client by default (launch switch); anything else keeps the legacy app. */
   readonly VITE_DEFAULT_APP?: string;
+  /** "true" lets `?v2=1` opt into 2.0 in this build (preview/staging); see __MYSTERIA_V2_OPT_IN__. */
+  readonly VITE_V2_OPT_IN?: string;
 }
 
 interface ImportMeta {

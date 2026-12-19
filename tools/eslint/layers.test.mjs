@@ -54,6 +54,8 @@ const cases = [
   ['src/vfx/runtime/x.ts', "import { Director } from '../../match/director/Director';\nexport const b = Director;", [LAYERS]],
   ['src/vfx/runtime/x.ts', "import { useMatch } from '../../match/react/matchContext';\nimport { BOARD } from '../../scene/layout/dimensions';\nexport const b = [useMatch, BOARD];", []],
   ['src/vfx/runtime/x.ts', "import { cue } from '../../match/cues';\nexport const b = cue;", [LAYERS]],
+  ['src/vfx/runtime/x.ts', "import { useSettings } from '../../settings/settingsStore';\nexport const b = useSettings;", []],
+  ['src/vfx/runtime/x.ts', "import { getServices } from '../../data';\nexport const b = getServices;", [LAYERS]],
   ['src/vfx/runtime/x.ts', "import type { CueMeta } from '../../match/cues';\nimport { Group } from 'three';\nexport const b: CueMeta | Group | null = null;", []],
   // scene
   ['src/scene/x.ts', "import { tokens } from '../ui/tokens';\nexport const b = tokens;", []],
