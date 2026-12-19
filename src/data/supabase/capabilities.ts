@@ -8,14 +8,17 @@
  * (relationship). A function that exists but is not granted to clients yet (`42501`
  * "permission denied for function", e.g. RPCs whose EXECUTE grant waits for the release
  * migration) counts as missing too. Errors raised inside an existing function never do.
+ *
+ * "Absent" is remembered for 10 minutes, but the lock-down migration (b20) grants the 2.0
+ * functions and revokes the 1.x paths at the same moment: when a 1.x path is refused or gone,
+ * the 2.0 path is tried again at once (review M1).
  */
-import { log } from '../../core/log';
 import { SupabaseFailure, type RawError } from './raw';
 
 export type ObjectKind = 'function' | 'table' | 'column';
 
 const MISSING_CODES: Readonly<Record<ObjectKind, readonly string[]>> = {
-  function: ['PGRST202'],
+  function: ['PGRST202', '42883'],
   table: ['PGRST205', '42P01'],
   column: ['42703', 'PGRST204', 'PGRST200'],
 };
@@ -29,9 +32,18 @@ export function isMissingObject(error: unknown, kind: ObjectKind): boolean {
   return MISSING_CODES[kind].includes(raw.code);
 }
 
-/** The database refused the call (permission / RLS), as the 1.x paths will be after the lock-down. */
-function isRefused(error: unknown): boolean {
-  return error instanceof SupabaseFailure && (error.raw.code === '42501' || error.raw.code === 'PGRST301' || error.raw.status === 403);
+/** The 1.x path was refused or removed, as it is after the lock-down migration. */
+function isRetired(error: unknown): boolean {
+  if (!(error instanceof SupabaseFailure)) return false;
+  return error.raw.code === '42501' || error.raw.status === 403 || isMissingObject(error, 'function') || isMissingObject(error, 'table') || isMissingObject(error, 'column');
+}
+
+export interface PreferOptions {
+  /**
+   * Try the 2.0 path even when it is remembered as absent (for calls whose 1.x stand-in cannot
+   * notice the lock-down by failing, e.g. a no-op).
+   */
+  recheck?: boolean;
 }
 
 export type CapabilityState = 'present' | 'absent' | 'unknown';
@@ -69,15 +81,13 @@ export class Capabilities {
    * Runs `modern` (the 2.0 path) unless `name` is known to be missing; if the database answers
    * that the object does not exist, remembers that and runs `transitional` instead.
    */
-  async prefer<T>(name: string, kind: ObjectKind, modern: () => Promise<T>, transitional: () => Promise<T>): Promise<T> {
-    if (this.state(name) === 'absent') {
+  async prefer<T>(name: string, kind: ObjectKind, modern: () => Promise<T>, transitional: () => Promise<T>, options: PreferOptions = {}): Promise<T> {
+    if (this.state(name) === 'absent' && !options.recheck) {
       try {
         return await transitional();
       } catch (error) {
-        // The release migration may have landed since we looked (it revokes the 1.x writes and
-        // grants the RPCs at once): if the old path is refused, look again before failing.
-        if (!isRefused(error)) throw error;
-        this.absentSince.delete(name);
+        if (!isRetired(error)) throw error;
+        // The lock-down may have landed since we looked: try the 2.0 path once before failing.
         try {
           const result = await modern();
           this.markPresent(name);
@@ -98,7 +108,6 @@ export class Capabilities {
     } catch (error) {
       if (!isMissingObject(error, kind)) throw error;
       this.markAbsent(name);
-      log.debug('data', `${name} is not deployed yet; using the transitional path`);
       return transitional();
     }
   }

@@ -1,14 +1,14 @@
 import { useEffect, useState, type MouseEvent } from 'react';
 import { back } from '../../app/router';
 import { useAudioScene } from '../../audio/react';
-import { getServices, isClaimable, type CardBackRef, type Challenge, type PlayerChallenge } from '../../data';
+import { getServices, isClaimable, type CardBackCollection, type CardBackRef, type Challenge, type PlayerChallenge } from '../../data';
 import { useChallengeBoard, useMyCardBacks } from '../../data/react/hooks';
 import { CardBackPreview } from '../../scene/cardBacks/preview/CardBackPreview';
 import coinUrl from '../../ui/art/coin.webp';
 import { Button, cx, EmptyState, Icon, Panel, ProgressBar, RarityChip, ScreenFrame, Skeleton, toastError } from '../../ui';
 import { UnlockDialog } from '../cosmetics/UnlockDialog';
 import { unlockText } from '../cosmetics/unlockText';
-import { cardBackFeatures, type CardBackCollectionView } from '../profile/shared/dataExtras';
+import { cardBackFeatures } from '../profile/shared/dataExtras';
 import { formatCountdown, formatNumber } from '../profile/shared/format';
 import { HeaderGold } from '../profile/shared/HeaderGold';
 import { playSound } from '../profile/shared/sound';
@@ -53,16 +53,20 @@ function ActiveCard({
   now,
   pending,
   flash,
+  canClaim,
   onClaim,
 }: {
   entry: PlayerChallenge;
   now: number;
   pending: boolean;
   flash: boolean;
+  /** `ChallengeBoard.canClaim`: false hides the claim button (the data layer sets it). */
+  canClaim: boolean;
   onClaim: (entry: PlayerChallenge, event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   const { challenge } = entry;
-  const claimable = isClaimable(entry);
+  const finished = isClaimable(entry);
+  const claimable = finished && canClaim;
   const done = entry.rewardClaimed;
   return (
     <li className={cx(styles.card, claimable && styles.claimable, done && styles.done)}>
@@ -81,13 +85,17 @@ function ActiveCard({
           max={challenge.conditionValue}
           label={`${challenge.name} progress`}
           text={`${formatNumber(entry.progress)} / ${formatNumber(challenge.conditionValue)}`}
-          tone={claimable || done ? 'gold' : 'teal'}
+          tone={finished || done ? 'gold' : 'teal'}
           size="sm"
           className={styles.bar}
         />
         {done ? (
           <span className={styles.claimed}>
             <Icon name="check" /> Claimed
+          </span>
+        ) : finished && !canClaim ? (
+          <span className={styles.claimed}>
+            <Icon name="check" /> Finished
           </span>
         ) : (
           <Button
@@ -133,7 +141,7 @@ function AvailableCard({ challenge, pending, onAccept }: { challenge: Challenge;
   );
 }
 
-function BackRewards({ collection }: { collection: CardBackCollectionView }) {
+function BackRewards({ collection }: { collection: CardBackCollection }) {
   const backs = collection.backs.filter((b) => b.unlockType === 'challenge');
   if (backs.length === 0) return null;
   return (
@@ -214,9 +222,10 @@ export default function ChallengesScreen() {
   const [unlocked, setUnlocked] = useState<CardBackRef[]>([]);
   const [announcement, setAnnouncement] = useState('');
 
-  const collection = cardBacks.data as CardBackCollectionView | undefined;
+  const collection = cardBacks.data;
   const features = cardBackFeatures(collection);
   const data = board.data;
+  const canClaim = data?.canClaim === true;
 
   // A daily/weekly period ended: the server resets progress on the next read.
   const expired = data?.active.some((e) => e.resetsAt !== null && Date.parse(e.resetsAt) <= now) ?? false;
@@ -285,7 +294,7 @@ export default function ChallengesScreen() {
       ) : (
         <ul className={styles.list}>
           {activeList.map((entry) => (
-            <ActiveCard key={entry.challenge.id} entry={entry} now={now} pending={pending === entry.challenge.id} flash={flashId === entry.challenge.id} onClaim={(e, ev) => void claim(e, ev)} />
+            <ActiveCard key={entry.challenge.id} entry={entry} now={now} pending={pending === entry.challenge.id} flash={flashId === entry.challenge.id} canClaim={canClaim} onClaim={(e, ev) => void claim(e, ev)} />
           ))}
         </ul>
       );
@@ -312,7 +321,7 @@ export default function ChallengesScreen() {
             <h2 id="active-title" className={styles.title}>
               Your challenges
             </h2>
-            {claimableCount > 0 && (
+            {claimableCount > 0 && canClaim && (
               <span className={styles.ready}>
                 <Icon name="sparkle" /> {claimableCount === 1 ? '1 reward ready' : `${claimableCount} rewards ready`}
               </span>

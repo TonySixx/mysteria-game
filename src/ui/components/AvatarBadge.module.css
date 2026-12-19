@@ -42,3 +42,36 @@
   color: #fff;
   text-shadow: 0 1px 0 rgb(4 30 34 / 0.95), 0 0 3px rgb(4 30 34 / 0.8);
 }
+
+/* wide hex plate for 3+ characters (rank points): same gold rim and teal glass as level-hex */
+.plate {
+  --tip: calc(var(--s) * 0.1);
+  position: absolute;
+  left: 50%;
+  bottom: -9%;
+  translate: -50% 0;
+  display: grid;
+  place-items: center;
+  min-width: 62%;
+  height: calc(var(--s) * 0.3);
+  padding: 0 calc(var(--s) * 0.13);
+  clip-path: polygon(var(--tip) 0, calc(100% - var(--tip)) 0, 100% 50%, calc(100% - var(--tip)) 100%, var(--tip) 100%, 0 50%);
+  background: linear-gradient(180deg, #ffe9a8, #f2c14e 45%, #9c6a24);
+  white-space: nowrap;
+}
+.plate::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--s) * 0.028);
+  clip-path: polygon(calc(var(--tip) * 0.85) 0, calc(100% - var(--tip) * 0.85) 0, 100% 50%, calc(100% - var(--tip) * 0.85) 100%, calc(var(--tip) * 0.85) 100%, 0 50%);
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.45), transparent 48%),
+    linear-gradient(180deg, #2ee6d6, #12808a 60%, #0b4f5a);
+}
+.plate > span {
+  position: relative;
+  font: 800 calc(var(--s) * 0.18) / 1 var(--font-title);
+  color: #fff;
+  text-shadow: 0 1px 0 rgb(4 30 34 / 0.95), 0 0 3px rgb(4 30 34 / 0.8);
+}
+.long > span { font-size: calc(var(--s) * 0.15); }

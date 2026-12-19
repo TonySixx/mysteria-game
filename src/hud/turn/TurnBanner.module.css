@@ -1,0 +1,89 @@
+/* A sweep across the table's centre line; `top` is set to the line between the rows. */
+.banner {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 44%;
+  display: grid;
+  place-items: center;
+  height: max(64px, calc(150 * var(--u)));
+  translate: 0 -50%;
+  pointer-events: none;
+  animation: banner-out calc(var(--motion-slow) * var(--motion-scale)) var(--motion-in-out) forwards;
+  animation-delay: calc(var(--banner-ms) - var(--motion-slow) * var(--motion-scale));
+}
+
+.band {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--band) 0%, transparent) 12%,
+    color-mix(in srgb, var(--band) 55%, transparent) 38%,
+    color-mix(in srgb, var(--band) 55%, transparent) 62%,
+    color-mix(in srgb, var(--band) 0%, transparent) 88%,
+    transparent 100%
+  );
+  border-block: 2px solid transparent;
+  border-image: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-gilded-gold) 85%, transparent), transparent) 1;
+  transform-origin: center;
+  animation: band-in calc(var(--motion-slow) * var(--motion-scale)) var(--motion-out) both;
+}
+
+.text {
+  position: relative;
+  font: 900 max(34px, calc(96 * var(--u))) / 1 var(--font-title);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-halo-gold);
+  background: linear-gradient(180deg, var(--color-white) 0%, var(--color-halo-gold) 45%, var(--color-gilded-gold) 100%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 max(2px, calc(4 * var(--u))) 0 var(--color-text-outline)) drop-shadow(0 0 max(8px, calc(18 * var(--u))) color-mix(in srgb, var(--band) 80%, transparent));
+  animation: text-in calc(var(--motion-slow) * var(--motion-scale)) var(--motion-spring) both;
+}
+
+.banner[data-side='self'] {
+  --band: var(--cb-self, var(--color-tide-teal));
+}
+
+.banner[data-side='opponent'] {
+  --band: var(--cb-opponent, var(--color-plum));
+}
+
+/* The opponent's turn and "who goes first" are quieter than your own turn. */
+.banner[data-side='opponent'] .text,
+.banner[data-kind='first'] .text {
+  font-size: max(24px, calc(64 * var(--u)));
+}
+
+.banner[data-kind='first'] {
+  height: max(48px, calc(110 * var(--u)));
+}
+
+@keyframes band-in {
+  from {
+    opacity: 0;
+    transform: scaleX(0.2);
+  }
+}
+
+@keyframes text-in {
+  from {
+    opacity: 0;
+    transform: translateX(-6%) scale(0.92);
+  }
+}
+
+@keyframes banner-out {
+  to {
+    opacity: 0;
+  }
+}
+
+html[data-motion='reduce'] .band,
+html[data-motion='reduce'] .text {
+  animation: none;
+}

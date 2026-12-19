@@ -10,10 +10,12 @@ remake-design/artgen/board/, TEAM-RULES §5):
                                upscaled 2x with realesr-animevideov3)
 - raw/wisps_v1.png             2x2 sheet of nebula wisps on black (additive sprites)
 
-Outputs (src/assets/textures/board/):
-- void-plate.webp   2560x1440, the screen-filling backdrop (cover fit at any aspect, VoidBackdrop)
-- nebula-wisps.webp 1024x1024, wisp sprites for parallax layers
-Saturation is pulled down ~12 % (style bible risk 8: the void must not fight the card art).
+Outputs (src/assets/textures/board/), sized for the GPU texture budget (RGBA8, no mipmaps: both
+are only ever magnified):
+- void-plate.webp     1280x720, the screen-filling backdrop on low/medium (3.7 MB on the GPU)
+- void-plate-hi.webp  2048x1152, the same plate on high (9.4 MB)
+- nebula-wisps.webp   512x512, wisp sprites for parallax layers (1 MB)
+Saturation stays as painted; VoidBackdrop darkens the corners and adds the stars.
 """
 
 from __future__ import annotations
@@ -54,10 +56,10 @@ def main():
     os.makedirs(OUT, exist_ok=True)
 
     plate = load(os.path.join(args.src, "processed", "void_plate_x2.png"))
-    plate = desaturate(resize(plate, 2560, 1440), 0.12)
-    save(os.path.join(OUT, "void-plate.webp"), plate, 84)
+    save(os.path.join(OUT, "void-plate-hi.webp"), resize(plate, 2048, 1152), 86)
+    save(os.path.join(OUT, "void-plate.webp"), resize(plate, 1280, 720), 88)
 
-    wisps = desaturate(resize(load(os.path.join(args.src, "raw", "wisps_v1.png")), 1024, 1024), 0.08)
+    wisps = desaturate(resize(load(os.path.join(args.src, "raw", "wisps_v1.png")), 512, 512), 0.08)
     wisps = np.clip((wisps - 0.02) / 0.98, 0, 1)  # true black background for additive blending
     save(os.path.join(OUT, "nebula-wisps.webp"), wisps, 85)
 

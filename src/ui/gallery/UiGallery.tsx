@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import heroUrl from '../../assets/images/fire-mage-hero.png';
 import { AvatarBadge } from '../components/AvatarBadge';
+import { CardsMock } from './CardsMock';
 import { Button, type ButtonTone } from '../components/Button';
 import { Checkbox } from '../components/Checkbox';
 import { Drawer } from '../components/Drawer';
@@ -39,8 +40,8 @@ import { HomeMock } from './HomeMock';
 import { HudMock, PackMock } from './SceneMocks';
 import styles from './UiGallery.module.css';
 
-type View = 'components' | 'home' | 'hud' | 'pack' | 'settings' | 'loading' | 'error';
-const VIEWS: readonly View[] = ['components', 'home', 'hud', 'pack', 'settings', 'loading', 'error'];
+type View = 'components' | 'cards' | 'home' | 'hud' | 'pack' | 'settings' | 'loading' | 'error';
+const VIEWS: readonly View[] = ['components', 'cards', 'home', 'hud', 'pack', 'settings', 'loading', 'error'];
 
 function readView(): View {
   const v = new URLSearchParams(window.location.search).get('view');
@@ -164,6 +165,8 @@ function ComponentsView() {
           </Button>
           <Pill size="sm">x3</Pill>
           <AvatarBadge imageUrl={heroUrl} name="Pyra" level={7} />
+          <AvatarBadge imageUrl={heroUrl} name="Pyra" level={1225} levelLabel="rank" />
+          <AvatarBadge imageUrl={heroUrl} name="Pyra" level="12 480" levelLabel="rank" size="lg" />
           <AvatarBadge name="Guest" level={1} size="sm" />
         </div>
         <div className={styles.row}>
@@ -407,6 +410,7 @@ export default function UiGallery() {
       {view === 'home' && <HomeMock />}
       {view === 'hud' && <HudMock />}
       {view === 'pack' && <PackMock />}
+      {view === 'cards' && <CardsMock />}
       {view === 'loading' && <LoadingScreen label="Summoning the arena…" progress={0.62} />}
       {view === 'error' && (
         <StatusScreen

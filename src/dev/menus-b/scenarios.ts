@@ -3,8 +3,7 @@
  * screenshots of a scenario are comparable between look–compare–fix rounds.
  */
 import { CARD_BACK_CATALOGUE } from '../../scene/cardBacks/catalog';
-import type { CardBack, Challenge, HeroDef, PlayerChallenge } from '../../data';
-import type { MatchRecordView } from '../../screens/profile/shared/dataExtras';
+import type { CardBack, Challenge, HeroDef, MatchRecord, PlayerChallenge } from '../../data';
 import type { BackendVersion, FakePlayer, FakeWorld } from './fakeServices';
 
 /** Fixed clock of every scenario: Sat 19 Dec 2026, 15:30 local. */
@@ -112,9 +111,9 @@ export function fakePlayers(count: number, seed = 7, sparse = false): FakePlayer
 const OPPONENTS = ['Starweaver', 'Moonblade42', 'Frostwarden', 'Emberfox', 'Runesage', 'Hexdrake7', 'Nightveil', 'Goldheart'];
 
 /** `count` history rows, newest first, with every result / reason kind in the first rows. */
-export function fakeHistory(count: number, seed = 11, now = SCENARIO_NOW): MatchRecordView[] {
+export function fakeHistory(count: number, seed = 11, now = SCENARIO_NOW): MatchRecord[] {
   const r = rng(seed);
-  const rows: MatchRecordView[] = [];
+  const rows: MatchRecord[] = [];
   let t = now - 40 * 60_000;
   for (let i = 0; i < count; i++) {
     const roll = r();
@@ -123,32 +122,44 @@ export function fakeHistory(count: number, seed = 11, now = SCENARIO_NOW): Match
     const ending = r();
     const endReason = ending < 0.8 ? 'heroDefeated' : ending < 0.93 ? 'surrender' : 'disconnect';
     const turns = 6 + Math.floor(r() * 18);
+    const username = mode === 'ai' ? null : r() < 0.03 ? null : OPPONENTS[Math.floor(r() * OPPONENTS.length)];
+    const rankDelta = mode === 'ai' ? null : result === 'win' ? 25 : result === 'loss' ? -25 : 0;
+    const rankBefore = mode === 'ai' ? null : 1400 + Math.floor(r() * 80);
     rows.push({
       id: `m${i + 1}`,
       createdAt: new Date(t).toISOString(),
-      opponentName: mode === 'ai' ? 'Hard AI' : r() < 0.03 ? null : OPPONENTS[Math.floor(r() * OPPONENTS.length)],
+      opponentName: username,
+      opponentId: username === null ? null : `p-${username}`,
       result,
       won: result === 'win',
       durationSeconds: turns * (40 + Math.floor(r() * 50)),
       endReason,
       turns,
       mode,
+      aiDifficulty: mode === 'ai' ? (['easy', 'medium', 'hard'] as const)[Math.floor(r() * 3)] : null,
+      heroId: 1,
       opponentHeroId: 1 + Math.floor(r() * 6),
-      rankDelta: mode === 'ai' ? null : result === 'win' ? 25 : result === 'loss' ? -25 : 0,
+      rankBefore,
+      rankAfter: rankBefore === null || rankDelta === null ? null : rankBefore + rankDelta,
+      rankDelta,
       gold: mode === 'ai' ? (result === 'win' ? 40 : result === 'draw' ? 15 : 0) : result === 'win' ? 50 : result === 'draw' ? 20 : 0,
+      unlockedCardBacks: [],
+      countsForStats: true,
       countsForRewards: true,
       rewardBlockedReason: null,
+      excludedReason: null,
     });
     t -= (20 + Math.floor(r() * 600)) * 60_000;
   }
   // Every special case near the top (PARITY 90 + 2.0 reasons).
-  const special: Partial<MatchRecordView>[] = [
-    {},
+  const special: Partial<MatchRecord>[] = [
+    // The 100th Hard AI win unlocks the milestone back (the only back a game itself unlocks).
+    { result: 'win', won: true, endReason: 'heroDefeated', mode: 'ai', aiDifficulty: 'hard', opponentName: null, opponentId: null, rankBefore: null, rankAfter: null, rankDelta: null, gold: 40, unlockedCardBacks: [{ id: 9, slug: 'crown-of-the-sanctum', name: 'Crown of the Sanctum', rarity: 'legendary' }] },
     { result: 'draw', won: false, endReason: 'heroDefeated', rankDelta: 0, gold: 20, mode: 'pvp' },
-    { result: 'win', won: true, endReason: 'surrender', mode: 'pvp', turns: 2, rankDelta: 0, gold: 0, countsForRewards: false, rewardBlockedReason: 'opponent_left_early' },
+    { result: 'win', won: true, endReason: 'surrender', mode: 'pvp', turns: 2, rankDelta: 0, gold: 0, countsForStats: false, countsForRewards: false, rewardBlockedReason: 'opponent_left_early' },
     { result: 'loss', won: false, endReason: 'disconnect', mode: 'pvp', rankDelta: -25, gold: 0 },
-    { result: 'win', won: true, endReason: 'heroDefeated', mode: 'pvp', rankDelta: 0, gold: 0, countsForRewards: false, rewardBlockedReason: 'same_opponent_cap' },
-    { result: 'win', won: true, endReason: 'heroDefeated', mode: 'ai', opponentName: 'Hard AI', rankDelta: null, gold: 0, countsForRewards: false, rewardBlockedReason: 'ai_daily_cap' },
+    { result: 'win', won: true, endReason: 'heroDefeated', mode: 'pvp', rankDelta: 0, gold: 0, countsForStats: false, countsForRewards: false, rewardBlockedReason: 'same_opponent_cap' },
+    { result: 'win', won: true, endReason: 'heroDefeated', mode: 'ai', aiDifficulty: 'hard', opponentName: null, opponentId: null, rankBefore: null, rankAfter: null, rankDelta: null, gold: 0, countsForRewards: false, rewardBlockedReason: 'ai_daily_cap' },
     { result: 'loss', won: false, endReason: 'surrender', mode: 'pvp', turns: 3, rankDelta: -25, gold: 0, countsForRewards: false, rewardBlockedReason: 'left_early' },
   ];
   special.forEach((patch, i) => {
@@ -188,6 +199,8 @@ export interface ScenarioInput {
   equipped?: number;
   /** [challenge id, progress, claimed] */
   mine?: [number, number, boolean?][];
+  /** Release lock-down: card-back buy / equip closed. */
+  releaseLocked?: boolean;
 }
 
 export function makeWorld(input: ScenarioInput = {}): FakeWorld {
@@ -220,10 +233,11 @@ export function makeWorld(input: ScenarioInput = {}): FakeWorld {
     minGamesForWinRate: 10,
     takenUsernames: ['Starweaver', 'Moonblade42', 'Frostwarden'],
     lastRenameAt: null,
+    releaseLocked: input.releaseLocked ?? false,
   };
 }
 
-export type ScenarioId = 'veteran' | 'newPlayer' | 'sparse' | 'longNames' | 'legacy' | 'rich' | 'top';
+export type ScenarioId = 'veteran' | 'newPlayer' | 'sparse' | 'longNames' | 'legacy' | 'rich' | 'top' | 'locked';
 
 export const SCENARIOS: Readonly<Record<ScenarioId, { label: string; input: ScenarioInput }>> = {
   veteran: {
@@ -266,4 +280,8 @@ export const SCENARIOS: Readonly<Record<ScenarioId, { label: string; input: Scen
   legacy: { label: '1.x backend', input: { backend: '1.x', username: 'Aurelia', rank: 1225, wins: 61, losses: 52, heroId: 3, gold: 640, history: 40, mine: [[2, 3], [1, 3]] } },
   rich: { label: 'Rich, claimable', input: { username: 'Brannoc', rank: 1180, wins: 48, losses: 41, draws: 2, heroId: 4, gold: 12_400, history: 12, progress: { 'ley-line-conduit': 6, 'astral-astrolabe': 3, 'crown-of-the-sanctum': 99 }, mine: [[2, 5], [3, 10], [4, 20], [1, 3]] } },
   top: { label: 'Top of the board', input: { username: 'Seraphine', rank: 2950, wins: 890, losses: 170, draws: 12, heroId: 2, gold: 5400, history: 20, equipped: 2, owned: ['moonstone-ward'] } },
+  locked: {
+    label: 'Release lock-down (buy / equip closed)',
+    input: { username: 'Aurelia', rank: 1475, wins: 412, losses: 318, draws: 9, gold: 2350, history: 30, owned: ['moonstone-ward', 'ember-sigil'], equipped: 4, mine: [[2, 5]], releaseLocked: true },
+  },
 };
