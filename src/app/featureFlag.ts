@@ -5,6 +5,11 @@
  *   ?v2=0  → legacy, and forgets the choice
  *   VITE_DEFAULT_APP=v2 at build time flips the default (the launch switch)
  *
+ * Until the flip, `?v2=1` works only where 2.0 may be previewed: the dev server and builds
+ * made with VITE_V2_OPT_IN=true (`__MYSTERIA_V2_OPT_IN__`, preview/staging). A normal
+ * production build ignores it and clears a remembered choice, so real players can never land
+ * on a half-built 2.0 that writes real data (architecture review F2).
+ *
  * Plain TS without React so `src/index.jsx` can import it without pulling 2.0 code.
  */
 export type AppVersion = 'legacy' | 'v2';
@@ -25,8 +30,17 @@ export function resolveAppVersion(
   search: string,
   getStorage: () => FlagStorage | null = () => window.localStorage,
   envDefault: string | undefined = import.meta.env.VITE_DEFAULT_APP,
+  previewAllowed: boolean = __MYSTERIA_V2_OPT_IN__,
 ): AppVersion {
   const storage = safeStorage(getStorage);
+  if (envDefault !== 'v2' && !previewAllowed) {
+    try {
+      storage?.removeItem(V2_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    return 'legacy';
+  }
   const param = new URLSearchParams(search).get('v2');
   try {
     if (param === '1') {

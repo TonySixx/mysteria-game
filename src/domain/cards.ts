@@ -46,4 +46,8 @@ export interface UnitCard extends CardFace {
   taunt: boolean;
   divineShield: boolean;
   frozen: boolean;
+  /** Takes double damage (Cursed Warrior); final at summon, never changes on the board. */
+  cursed?: boolean;
+  /** Misses 50 % of its hits (Blind Assassin); final at summon. */
+  blind?: boolean;
 }

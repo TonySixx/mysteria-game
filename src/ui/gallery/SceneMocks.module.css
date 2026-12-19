@@ -1,0 +1,8 @@
+/* Positions measured on battlefield.png / pack-opening.png (1672×941) → 1920×1080 grid. */
+.layer { position: absolute; inset: 0; overflow: hidden; }
+.flag { position: absolute; left: calc(32 * var(--u)); top: calc(21 * var(--u)); --s: max(48px, calc(83 * var(--u))) !important; }
+.endTurn { position: absolute; right: calc(25 * var(--u)); top: calc(385 * var(--u)); }
+.mana { position: absolute; right: calc(48 * var(--u)); bottom: calc(41 * var(--u)); --h: max(36px, calc(75 * var(--u))) !important; }
+.backArrow { position: absolute; left: calc(34 * var(--u)); top: calc(29 * var(--u)); --s: max(48px, calc(98 * var(--u))) !important; }
+.packs { position: absolute; right: calc(31 * var(--u)); top: calc(34 * var(--u)); }
+.reveal { position: absolute; left: 0; right: 0; bottom: calc(18 * var(--u)); display: flex; justify-content: center; }
