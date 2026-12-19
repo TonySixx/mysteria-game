@@ -377,6 +377,32 @@ describe('VfxRuntime', () => {
     runtime.dispose();
   });
 
+  it('draws one bounded low-tier glow card per hit: inked shapes stay tight, a hit\'s later flashes add little', () => {
+    const runtime = new VfxRuntime(textures, settings, {});
+    runtime.setBloom(false);
+    offs.push(anchorAt('unit:g', 0, 1));
+    registerEffects([
+      {
+        id: 'test.lowGlow',
+        element: 'fire',
+        impactAt: 0,
+        duration: 0.3,
+        layers: [
+          { kind: 'flash', at: 0, on: 'target', style: 'starburst', size: 1.4, duration: 0.2 },
+          { kind: 'flash', at: 0, on: 'target', style: 'rays', size: 1.6, duration: 0.2 },
+        ],
+      },
+    ]);
+    const spawn = vi.spyOn(runtime.glow, 'spawn');
+    runtime.play({ effect: 'test.lowGlow', targets: [{ kind: 'unit', side: 'self', id: 'g' }] });
+    runtime.update(0.01);
+    expect(spawn).toHaveBeenCalledTimes(2);
+    for (const call of spawn.mock.calls) expect(call[1]).toBeLessThanOrEqual(1.2);
+    expect(spawn.mock.calls[0][4]).toBeCloseTo(0.55, 5);
+    expect(spawn.mock.calls[1][4]).toBeCloseTo(0.55 * 0.45, 5);
+    runtime.dispose();
+  });
+
   it("resolves 'opposingHero' to the hero across from the source", () => {
     const runtime = new VfxRuntime(textures, settings, {});
     offs.push(anchorAt('hero:self', 0, 3));

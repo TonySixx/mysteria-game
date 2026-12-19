@@ -393,6 +393,8 @@ export class VfxRuntime {
   private readonly flashes = new Float32Array(RECENT_FLASHES * 3).fill(-1e6);
   /** Effect instance (serial) of each recent flash: one hit's own layers do not dim each other. */
   private readonly flashSerials = new Float64Array(RECENT_FLASHES).fill(-1);
+  /** Set by `flashStack`: any recent flash (from any effect) on this point — low tier's glow card is drawn once per hit. */
+  private flashHaloStacked = false;
   private flashCursor = 0;
   readonly shards: ShatterSystem;
 
@@ -1402,8 +1404,10 @@ export class VfxRuntime {
     if (size > FLASH_LIMITS.lightRadius) base = Math.min(base, FLASH_LIMITS.bigInkedDuration);
     this.timed.start(q, base * (calm ? 1.8 : 1), inst.rate);
     if (!this.bloom) {
-      // Low tier: the halo bloom would add around the hot core.
-      this.glow.spawn(this.tmpA, Math.min(size * 1.5, 1.8), this.color(inst, layer.color, 'core', 1), (base * 1.6) / inst.rate, 0.55 * opacity);
+      // Low tier: the halo bloom would add around the hot core. One glow card per hit point (a hit's
+      // own layered flashes do not sum into a wash); inked shapes carry the scale, so their card stays tight.
+      const halo = Math.min(size * 1.5, inked ? FLASH_LIMITS.lightRadius : 1.5);
+      this.glow.spawn(this.tmpA, halo, this.color(inst, layer.color, 'core', 1), (base * 1.6) / inst.rate, 0.55 * (this.flashHaloStacked ? VFX_LIMITS.stackOpacity : opacity));
     }
   }
 
@@ -1416,12 +1420,16 @@ export class VfxRuntime {
   private flashStack(at: Vector3, serial: number): number {
     const f = this.flashes;
     let stacked = false;
+    let any = false;
     for (let i = 0; i < RECENT_FLASHES; i += 1) {
-      if (this.flashSerials[i] === serial) continue;
       const dx = f[i * 3] - at.x;
       const dz = f[i * 3 + 1] - at.z;
-      if (this.time - f[i * 3 + 2] < VFX_LIMITS.stackWindow && dx * dx + dz * dz < VFX_LIMITS.stackDistance * VFX_LIMITS.stackDistance) stacked = true;
+      if (this.time - f[i * 3 + 2] < VFX_LIMITS.stackWindow && dx * dx + dz * dz < VFX_LIMITS.stackDistance * VFX_LIMITS.stackDistance) {
+        any = true;
+        if (this.flashSerials[i] !== serial) stacked = true;
+      }
     }
+    this.flashHaloStacked = any;
     const c = this.flashCursor;
     f[c * 3] = at.x;
     f[c * 3 + 1] = at.z;

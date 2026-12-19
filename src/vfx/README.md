@@ -122,7 +122,8 @@ All VFX shaders output linear HDR and end with `tonemapping_fragment` + `colorsp
 threshold 1.0 + Arcane grade) and without it (low: CustomToneMapping on screen). Authoring
 rule: hot cores 1.5–4, smoke ≤ 1, large additive areas ≤ 1.5. On low (no bloom,
 `settings.bloom` false) the runtime adds glow cards (`runtime/glow/GlowCards.ts`, one instanced
-draw, additive, alpha kept) behind impact flashes and shatters as the bloom stand-in; other code
+draw, additive, alpha kept) behind impact flashes and shatters as the bloom stand-in (one card per
+hit point — a hit's later flashes add theirs at 45 % — and ≤ 1.2 behind inked shapes, ≤ 1.5 otherwise); other code
 may use the class directly. The shatter's art face stays unlit art (no curve, alpha 0 = the
 grade's art marker).
 
