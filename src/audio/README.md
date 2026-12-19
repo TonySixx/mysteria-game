@@ -22,9 +22,9 @@ Who plays what (so nothing doubles):
   invalid action, chat from the opponent, opponent disconnect/reconnect, emotes, the low-health
   heartbeat. Board and HUD components do **not** play sounds for these.
 - **UI components** (menus, HUD buttons, panels) play `ui.*` and `meta.*` ids themselves.
-- **VFX effect descriptors** own spell / hero-power cast and impact sounds when they name them;
-  otherwise MatchAudio plays the element family. The split, and which ids a descriptor may name:
-  [`match/README.md`](match/README.md).
+- **VFX effect descriptors** own every effect sound (cast, travel, impact, area); the VFX runtime
+  sends them as `sfx.play` / `sfx.loopStart` and MatchAudio plays them — it never reads
+  descriptors. The split, and which ids a descriptor may name: [`match/README.md`](match/README.md).
 
 ## Rules the mixer enforces
 

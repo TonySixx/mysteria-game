@@ -7,8 +7,8 @@ import { AudioManager } from '../AudioManager';
 import { getSound, loadPack } from '../registry';
 import { FakeBackend } from '../testing/fakeBackend';
 import type { AudioLogEntry, BusVolumes } from '../types';
-import { registerEffects } from '../../vfx/registry';
-import { DOUBLE_START_MS, MatchAudio } from './MatchAudio';
+import { DOUBLE_START_MS, EFFECT_GRACE_MS, MatchAudio } from './MatchAudio';
+import { setPanResolver } from './pan';
 
 const FRAME = 1 / 60;
 const VOLUMES: BusVolumes = { master: 1, music: 1, sfx: 1, voice: 1, ui: 1, ambience: 1 };
@@ -50,30 +50,22 @@ function harness(snapshot: GameSnapshot = createSnapshot()) {
 
 beforeAll(async () => {
   await Promise.all([loadPack('match'), loadPack('ui'), loadPack('menu')]);
-  // A descriptor that owns its sounds (the content engineer's side of the split).
-  registerEffects([
-    {
-      id: 'test.owned.frostbolt',
-      element: 'frost',
-      impactAt: 0.5,
-      duration: 1,
-      hold: 0.5,
-      layers: [{ kind: 'projectile', at: 0.1, from: 'source', to: 'target', travel: 0.4, arc: 0.5, model: 'shard' }],
-      sound: { start: 'spell.frost.cast', impact: 'spell.frost.impact' },
-    },
-  ]);
 }, 60_000);
 
+/** What the VFX runtime sends when a sounding layer fires (VfxStage: beatId -1). */
+const RUNTIME = { beatId: -1 };
+
 describe('MatchAudio — bursts', () => {
-  it('an area spell sounds as ONE area hit; its per-target hits do not stack on top', () => {
+  it('an area spell whose effect sounds is ONE event: the runtime area sound, no per-target ticks on top', () => {
     const h = harness();
     const targets = ['a', 'b', 'c', 'd', 'e'].map((id) => unit('opponent', id));
     h.cues.emit('fx.effect', { effectId: 'spell.fireball', source: hero('self'), targets, element: 'fire' });
     h.step(0.75);
-    targets.forEach((t, i) => {
+    h.cues.emit('sfx.play', { id: 'spell.fire.aoe' }, RUNTIME);
+    targets.forEach((t) => {
       h.cues.emit('entity.hit', { target: t, amount: 3, health: 1, lethal: false, heavy: false, source: hero('self'), element: 'fire' });
       h.cues.emit('number.float', { target: t, value: -3, kind: 'damage' });
-      h.step(0.045 + i * 0);
+      h.step(0.045);
     });
     h.step(0.5);
     expect(h.played('spell.fire.aoe')).toHaveLength(1);
@@ -82,14 +74,16 @@ describe('MatchAudio — bursts', () => {
     expect(h.manager.log().filter((e) => e.outcome === 'limited')).toHaveLength(0);
   });
 
-  it('an area spell resolved as sub-cues per target ripples: clear first hit, decaying, capped — never clipped by the limiter', () => {
+  it('an area resolved as sub-cues per target, effect without sounds: the ticks ripple — clear first hit, decaying, capped, never clipped', () => {
     const h = harness();
     const targets = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => unit('opponent', id));
+    h.cues.emit('fx.effect', { effectId: 'spell.fireball', source: hero('self'), targets, element: 'fire' });
+    h.step(0.75);
     for (const t of targets) {
-      h.cues.emit('fx.effect', { effectId: 'spell.fireball', source: hero('self'), targets: [t], element: 'fire' });
+      h.cues.emit('entity.hit', { target: t, amount: 2, health: 1, lethal: false, heavy: false, source: hero('self'), element: 'fire' });
       h.step(0.045);
     }
-    h.step(1.2);
+    h.step(0.5);
     const impacts = h.played('spell.fire.impact');
     expect(impacts.length).toBe(4);
     const volumes = impacts.map((e) => e.volume ?? 0);
@@ -255,29 +249,49 @@ describe('MatchAudio — store driven', () => {
   });
 });
 
-describe('MatchAudio — ownership split and double-start guard', () => {
-  it('an effect whose descriptor names sounds plays them via sfx.play; the semantic side adds only the travel loop', () => {
+describe('MatchAudio — effect sounds (one path: sfx.play from the VFX runtime) and the double-start guard', () => {
+  it('effects make no sound of their own: cast, impact and travel come only from the runtime', () => {
     const h = harness();
     const target = unit('opponent', 'x');
-    h.cues.emit('fx.effect', { effectId: 'test.owned.frostbolt', source: hero('self'), targets: [target], element: 'frost' });
-    h.cues.emit('sfx.play', { id: 'spell.frost.cast' }, { beatId: -1 }); // the VFX runtime, effect start
-    h.step(0.5);
-    h.cues.emit('sfx.play', { id: 'spell.frost.impact', at: target }, { beatId: -1 }); // effect impact
+    h.cues.emit('fx.effect', { effectId: 'projectile.frost', source: hero('self'), targets: [target], element: 'frost' });
+    h.step(1.2);
+    expect(h.played('spell.')).toHaveLength(0);
+  });
+
+  it('a sounding effect carries its target\'s hit: the semantic tick stays quiet', () => {
+    const h = harness();
+    const target = unit('opponent', 'x');
+    h.cues.emit('fx.effect', { effectId: 'projectile.frost', source: hero('self'), targets: [target], element: 'frost' });
+    h.cues.emit('sfx.play', { id: 'spell.frost.cast', at: hero('self') }, RUNTIME);
+    h.step(0.35);
     h.cues.emit('entity.hit', { target, amount: 3, health: 1, lethal: false, heavy: false, source: hero('self'), element: 'frost' });
+    h.step(1 / 60);
+    h.cues.emit('sfx.play', { id: 'spell.frost.impact', at: target }, RUNTIME); // a frame after the commit
     h.step(0.5);
     expect(h.played('spell.frost.cast')).toHaveLength(1);
     expect(h.played('spell.frost.impact')).toHaveLength(1);
-    expect(h.played('spell.frost.travel')).toHaveLength(1);
     expect(h.played('unit.impact')).toHaveLength(0);
   });
 
-  it('a descriptor id that is not a sound id does not silence the element sounds', () => {
+  it(`an effect that stays silent at impact leaves the hit to the tick, ${EFFECT_GRACE_MS} ms late at most`, () => {
     const h = harness();
-    // spell.fireball names 'fx.fire.cast' / 'fx.fire.impact' (not sound ids) at the time of writing.
-    h.cues.emit('fx.effect', { effectId: 'spell.fireball', source: hero('self'), targets: [unit('opponent', 'x')], element: 'fire' });
-    h.step(1.2);
-    expect(h.played('spell.fire.cast')).toHaveLength(1);
-    expect(h.played('spell.fire.impact')).toHaveLength(1);
+    const target = unit('opponent', 'x');
+    h.cues.emit('fx.effect', { effectId: 'projectile.physical', source: hero('self'), targets: [target], element: 'physical' });
+    h.step(0.35);
+    const before = h.realMs();
+    h.cues.emit('entity.hit', { target, amount: 2, health: 1, lethal: false, heavy: false, source: hero('self'), element: null });
+    h.step(0.2);
+    const tick = h.played('unit.impact.light');
+    expect(tick).toHaveLength(1);
+    expect(tick[0].t - before).toBeLessThanOrEqual(EFFECT_GRACE_MS + 1000 / 60 + 1);
+  });
+
+  it('hits outside any effect (melee) are not held', () => {
+    const h = harness();
+    const before = h.realMs();
+    h.cues.emit('entity.hit', { target: unit('opponent', 'x'), amount: 2, health: 1, lethal: false, heavy: false, source: unit('self', 'a'), element: null });
+    h.step(1 / 60);
+    expect(h.played('unit.impact.light')[0]?.t).toBeLessThanOrEqual(before + 1000 / 60 + 0.5);
   });
 
   it(`never starts one id twice within ${DOUBLE_START_MS} ms for the same target, whichever source asked`, () => {
@@ -309,11 +323,37 @@ describe('MatchAudio — ownership split and double-start guard', () => {
     expect(h.manager.log().filter((e) => e.outcome === 'limited' || e.outcome === 'dropped')).toHaveLength(0);
   });
 
-  it('loops are not startable through sfx.play', () => {
+  it('loops are refused through sfx.play; sfx.loopStart/Stop run one by key, glide its pan and stop it', () => {
     const h = harness();
-    h.cues.emit('sfx.play', { id: 'spell.fire.travel' }, { beatId: -1 });
-    h.step(0.2);
+    h.cues.emit('sfx.play', { id: 'spell.fire.travel' }, RUNTIME);
+    h.step(0.1);
     expect(h.played('spell.fire.travel')).toHaveLength(0);
+
+    setPanResolver((ref) => (ref.kind === 'unit' ? (ref.id === 'left' ? -0.5 : 0.5) : null));
+    try {
+      h.cues.emit('sfx.loopStart', { key: 'fx7:1:0', id: 'spell.fire.travel', from: unit('self', 'left'), to: unit('opponent', 'right'), travel: 0.5 }, RUNTIME);
+      h.step(0.25);
+    } finally {
+      setPanResolver(null);
+    }
+    const loop = h.played('spell.fire.travel');
+    expect(loop).toHaveLength(1);
+    const handle = loop[0].handle ?? -1;
+    expect(loop[0].pan).toBeCloseTo(-0.5);
+    expect(h.backend.pans.get(handle)).toBeGreaterThan(-0.3); // gliding toward the target
+    expect(h.backend.pans.get(handle)).toBeLessThan(0.3);
+    h.cues.emit('sfx.loopStop', { key: 'fx7:1:0' }, RUNTIME);
+    h.step(0.05);
+    expect(h.backend.stops.some((s) => s.handle === handle)).toBe(true);
+  });
+
+  it('a loop whose stop never comes is faded out', () => {
+    const h = harness();
+    h.cues.emit('sfx.loopStart', { key: 'lost', id: 'spell.arcane.travel' }, RUNTIME);
+    h.step(0.1);
+    const handle = h.played('spell.arcane.travel')[0]?.handle ?? -1;
+    h.step(9);
+    expect(h.backend.stops.some((s) => s.handle === handle)).toBe(true);
   });
 
   it('the turn-start ley pulses of a full board make one soft sound', () => {

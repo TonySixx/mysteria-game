@@ -4,9 +4,7 @@ import type { GameSnapshot } from '../../domain/snapshot';
 import type { Side } from '../../domain/types';
 import type { CueBus } from '../../match/cues';
 import type { MatchState, MatchStore } from '../../match/store/matchStore';
-import { heroPowerEffects } from '../../vfx/catalog/cardEffects';
-import { getEffect } from '../../vfx/registry';
-import type { EffectDescriptor } from '../../vfx/types';
+import { effectTiming, getEffect } from '../../vfx/registry';
 import { audio } from '../index';
 import { getSound, isSoundId } from '../registry';
 import type { SoundId } from '../soundIds';
@@ -23,12 +21,8 @@ import {
   MAX_DEATHS_PER_BURST,
   SFX_COVERED,
   isDirectorEffect,
-  spellArea,
-  spellCast,
   spellElement,
   spellImpact,
-  spellTravel,
-  type SpellElement,
 } from './sounds';
 import { AudioTimeline, type Align, type TimelineClock, type TimelineSink } from './timeline';
 
@@ -72,13 +66,37 @@ type Fact =
 /** A fact whose target may be missing (malformed cue): dropped. */
 type LooseFact = Fact extends infer F ? (F extends Fact ? Omit<F, 'target'> & { target: EntityRef | null } : never) : never;
 
-interface Travel {
+/** A looping effect sound started by the VFX runtime (`sfx.loopStart` … `sfx.loopStop`). */
+interface EffectLoop {
+  key: string;
   handle: number | null;
+  /** Clock time the pan glide starts / ends (`from` → `to` over `travel`). */
   start: number;
   end: number;
   from: number;
   to: number;
-  started: boolean;
+  /** Real ms after which a loop whose stop never came is faded out. */
+  expires: number;
+}
+
+/**
+ * The impact moment of an effect on its targets. If the effect sounds there (a `sfx.play` from
+ * the VFX runtime at one of its targets, or without a position), that sound carries the hit and
+ * the targets' damage / heal / stat ticks stay quiet; otherwise the ticks play.
+ */
+interface EffectWindow {
+  targets: ReadonlySet<string>;
+  from: number;
+  until: number;
+  sounded: boolean;
+}
+
+/** A tick inside an effect window, waiting to learn whether the effect sounded. */
+interface HeldTick {
+  key: string;
+  list: Fact[];
+  window: EffectWindow;
+  decideAt: number;
 }
 
 const num = (v: unknown, fallback: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
@@ -115,15 +133,14 @@ export class MatchAudio {
   private facts: Fact[] = [];
   /** Targets about to take a heavy hit (attack ≥ 5, `impact.heavy`): clock time the hint expires. */
   private readonly heavyHint = new Map<string, number>();
-  /** Targets whose spell impact is already scheduled: clock window in which their hit is covered. */
-  private readonly covered = new Map<string, { from: number; until: number }>();
+  private windows: EffectWindow[] = [];
+  private held: HeldTick[] = [];
   private readonly bursts = new Map<string, { count: number; last: number }>();
   private readonly once = new Map<string, number>();
-  private travels: Travel[] = [];
+  private loops = new Map<string, EffectLoop>();
   private readonly windups = new Map<string, number>();
   private heartbeat: number | null = null;
   private lowHealth = false;
-  private heroPowerBeat = -1;
   private sawDefeatCue = false;
   private over = false;
   private directorVoices = false;
@@ -159,8 +176,9 @@ export class MatchAudio {
   update(): void {
     if (this.disposed) return;
     this.flushFacts();
+    this.releaseHeld();
     this.timeline.update();
-    this.updateTravels();
+    this.updateLoops();
   }
 
   dispose(): void {
@@ -169,7 +187,7 @@ export class MatchAudio {
     for (const fn of this.unsubscribe) fn();
     this.unsubscribe.length = 0;
     this.timeline.cancel();
-    this.stopTravels(60);
+    this.stopLoops(60);
     if (this.heartbeat !== null) this.sink.stop(this.heartbeat, 300);
     this.heartbeat = null;
     for (const handle of this.windups.values()) this.sink.stop(handle, 60);
@@ -299,13 +317,9 @@ export class MatchAudio {
     },
 
     // heroes
+    // The activation (button press); the power's effect sounds through its descriptor (`sfx.play`).
     'hero.ability': (p, meta) => {
-      this.heroPowerBeat = meta.beatId;
-      const heroId = num(p.heroId, 0);
-      // The hero power's own effect owns its sound when its descriptor names one.
-      const cast = heroPowerEffects(heroId).cast;
-      if (cast && hasOwnSound(getEffect(cast))) return;
-      const sound = HERO_POWER_SOUND[heroId] ?? 'hero.power.generic';
+      const sound = HERO_POWER_SOUND[num(p.heroId, 0)] ?? 'hero.power.generic';
       this.schedule(sound, this.at(meta), 'start', { pan: 0, tag: `hero:${sideOf(p.side) ?? 'self'}` });
     },
     'hero.healthSwap': (p, meta) => this.schedule('spell.shadow.impact', this.at(meta, num(p.swapAt, 0.5)), 'sync', { pan: 0 }),
@@ -346,7 +360,9 @@ export class MatchAudio {
     },
 
     'fx.effect': (p, meta) => this.onEffect(p, meta),
-    'sfx.play': (p, meta) => this.onSfx(p, meta),
+    'sfx.play': (p) => this.onSfx(p),
+    'sfx.loopStart': (p) => this.onLoopStart(p),
+    'sfx.loopStop': (p) => this.onLoopStop(p),
     'game.rewards': (p, meta) => this.onRewards(p, meta),
     'emote.show': (p) => this.emote(sideOf(p.side) ?? 'opponent'),
     'board.resync': () => this.resync(),
@@ -455,7 +471,11 @@ export class MatchAudio {
     }
   }
 
-  /** Spell effects: element cast, travel loop over projectiles/beams, impact or area hit. */
+  /**
+   * Effects make no sound here: their sounds arrive as `sfx.play` / `sfx.loopStart` from the VFX
+   * runtime at the moment each sounding layer fires (README: one path). An effect only opens an
+   * impact window on its targets so a sounding effect carries their hits.
+   */
   private onEffect(p: Params, meta: Meta): void {
     const effectId = str(p.effectId);
     if (!effectId) return;
@@ -464,57 +484,22 @@ export class MatchAudio {
       for (const t of targets) this.heavyHint.set(keyOf(t), this.at(meta, 0.1));
       return;
     }
-    if (isDirectorEffect(effectId)) return;
-    const desc = getEffect(effectId);
-    const raw = p.element ?? desc?.element;
-    const element = spellElement(raw);
-    const source = refOf(p.source);
-    const now = this.at(meta);
-    // Ownership (README): an effect whose descriptor names a sound plays it itself through the VFX
-    // runtime (`sfx.play`); MatchAudio then adds only the travel loop and keeps its targets'
-    // generic hits quiet. An effect without sounds gets the element family from here.
-    const owned = hasOwnSound(desc);
-
-    if (!owned && meta.beatId !== this.heroPowerBeat && this.onceIn(`cast:${meta.beatId}:${String(raw)}`, 0.6)) {
-      if (element) this.schedule(spellCast(element), now, 'start', { ...this.on(source), volume: 0.9 });
-      else if (raw === 'physical') this.schedule('spell.physical.cast', now, 'start', { ...this.on(source), volume: 0.9 });
-    }
-    if (!element || !desc) return; // unknown effect: its hits still sound (element impact on the hit)
-
-    const travel = desc.layers.find((l) => l.kind === 'projectile' || l.kind === 'beam');
-    if (travel) {
-      const length = travel.kind === 'projectile' ? travel.travel : Math.min(travel.duration, 1);
-      this.startTravel(element, this.at(meta, travel.at), this.at(meta, travel.at + length), this.pan.of(source), this.pan.of(targets[0]));
-    }
-
-    const impact = this.at(meta, desc.impactAt);
-    if (owned) {
-      for (const t of targets) this.covered.set(keyOf(t), { from: impact - 0.15, until: impact + 0.3 + 0.06 * targets.length });
-      return;
-    }
-    if (targets.length >= 3) {
-      if (this.onceIn(`area:${meta.beatId}:${effectId}`, 1)) this.schedule(spellArea(element), impact, 'sync', { pan: 0 });
-      const until = impact + 0.45 + 0.05 * targets.length;
-      for (const t of targets) this.covered.set(keyOf(t), { from: impact - 0.15, until });
-      return;
-    }
-    targets.slice(0, 2).forEach((t) => {
-      if (this.isCovered(keyOf(t), impact)) return;
-      const volume = this.burst(`fx:${meta.beatId}:${effectId}`, impact);
-      if (volume <= 0) return;
-      this.schedule(spellImpact(element), impact, 'sync', { ...this.on(t), volume, tag: keyOf(t) });
-      this.covered.set(keyOf(t), { from: impact - 0.15, until: impact + 0.3 });
+    if (isDirectorEffect(effectId) || targets.length === 0) return;
+    const impact = this.at(meta, effectTiming(effectId).impactAt);
+    this.windows.push({
+      targets: new Set(targets.map(keyOf)),
+      from: impact - WINDOW_BEFORE,
+      until: impact + WINDOW_AFTER + WINDOW_PER_TARGET * targets.length,
+      sounded: false,
     });
   }
 
   /**
-   * One-shots by id: the lethal stinger from the director, and the sounds effect descriptors
-   * name, which the VFX runtime sends back as `sfx.play` exactly when the effect fires them.
-   * They play as authored (file start), panned to `at`; repeats of one id in a burst (an area
-   * effect's per-target instances) thin out like hits; loops are refused (MatchAudio owns travel
-   * loops: a one-shot request has no stop).
+   * One-shots by id: the lethal stinger from the director (silent here), and effect sounds the
+   * VFX runtime sends when a layer fires. They play from the file start, panned to `at`; repeats
+   * of one id in a burst (an area effect's per-target instances) thin out like hits.
    */
-  private onSfx(p: Params, meta: Meta): void {
+  private onSfx(p: Params): void {
     const id = str(p.id);
     if (!id || SFX_COVERED.has(id)) return;
     if (!isSoundId(id)) {
@@ -522,14 +507,82 @@ export class MatchAudio {
       return;
     }
     if (getSound(id)?.loop) {
-      log.warnOnce('audio', `sfx-loop:${id}`, `sfx.play "${id}" is a loop; loops are started by audio/match, not by effect descriptors`);
+      log.warnOnce('audio', `sfx-loop:${id}`, `sfx.play "${id}" is a loop; start it with sfx.loopStart`);
       return;
     }
     const at = refOf(p.at);
     const now = this.source.clock.time;
+    this.markSounded(at, now);
     const volume = this.burst(`sfx:${id}`, now);
-    if (volume > 0) this.schedule(id, now, 'start', { ...this.on(at), volume, tag: at ? keyOf(at) : undefined });
-    void meta;
+    if (volume > 0) this.schedule(id, now, 'start', { ...this.on(at), volume });
+  }
+
+  private markSounded(at: EntityRef | null, now: number): void {
+    const key = at ? keyOf(at) : null;
+    for (const w of this.windows) if (now >= w.from && now <= w.until && (key === null || w.targets.has(key))) w.sounded = true;
+  }
+
+  // --- effect loops ---------------------------------------------------------------------------------
+
+  /** `sfx.loopStart { key, id, from?, to?, travel? }`: a loop that glides its pan from → to. */
+  private onLoopStart(p: Params): void {
+    const key = str(p.key);
+    const id = str(p.id);
+    if (!key || !id) return;
+    if (!isSoundId(id) || !getSound(id)?.loop) {
+      log.warnOnce('audio', `loop:${id}`, `sfx.loopStart "${id}" is not a looping sound id`);
+      return;
+    }
+    this.stopLoop(key, 60);
+    const now = this.source.clock.time;
+    const from = this.pan.of(refOf(p.from));
+    const to = p.to === undefined ? from : this.pan.of(refOf(p.to));
+    const loop: EffectLoop = { key, handle: null, start: now, end: now + Math.max(num(p.travel, 0), 0), from, to, expires: this.now() + LOOP_MAX_MS };
+    this.loops.set(key, loop);
+    this.timeline.schedule({
+      id,
+      at: now,
+      tag: `loop:${key}`,
+      opts: { pan: from, fadeInMs: 60 },
+      onStart: (handle) => {
+        if (this.loops.get(key) === loop) loop.handle = handle;
+        else if (handle !== null) this.sink.stop(handle, 0);
+      },
+    });
+  }
+
+  /** `sfx.loopStop { key, fadeMs? }`. */
+  private onLoopStop(p: Params): void {
+    const key = str(p.key);
+    if (key) this.stopLoop(key, num(p.fadeMs, 90));
+  }
+
+  private stopLoop(key: string, fadeMs: number): void {
+    const loop = this.loops.get(key);
+    if (!loop) return;
+    this.loops.delete(key);
+    this.timeline.cancel(`loop:${key}`);
+    if (loop.handle !== null) this.sink.stop(loop.handle, fadeMs);
+  }
+
+  private updateLoops(): void {
+    if (this.loops.size === 0) return;
+    const now = this.source.clock.time;
+    const real = this.now();
+    for (const loop of [...this.loops.values()]) {
+      if (real >= loop.expires) {
+        log.warnOnce('audio', `loop-expired:${loop.key}`, `effect loop "${loop.key}" got no sfx.loopStop; faded out`);
+        this.stopLoop(loop.key, 300);
+        continue;
+      }
+      if (loop.handle === null || loop.end <= loop.start) continue;
+      const k = Math.min(1, Math.max(0, (now - loop.start) / (loop.end - loop.start)));
+      this.sink.setPan(loop.handle, loop.from + (loop.to - loop.from) * k);
+    }
+  }
+
+  private stopLoops(fadeMs: number): void {
+    for (const key of [...this.loops.keys()]) this.stopLoop(key, fadeMs);
   }
 
   /** Gold and completed challenges, after the result sting. */
@@ -565,9 +618,10 @@ export class MatchAudio {
 
   private resync(): void {
     this.timeline.cancel();
-    this.stopTravels(80);
+    this.stopLoops(80);
     this.facts = [];
-    this.covered.clear();
+    this.windows = [];
+    this.held = [];
     this.bursts.clear();
     this.heavyHint.clear();
     this.pan.remember(this.presented());
@@ -593,31 +647,63 @@ export class MatchAudio {
       else byTarget.set(key, [f]);
     }
     for (const [key, list] of byTarget) {
-      const pop = list.find((f) => f.kind === 'shieldPop');
-      const hits = list.filter((f): f is Extract<Fact, { kind: 'hit' }> => f.kind === 'hit');
-      const hit = hits.find((f) => f.rich) ?? hits[0];
-      const heal = list.find((f) => f.kind === 'heal');
-      const stats = list.find((f): f is Extract<Fact, { kind: 'stats' }> => f.kind === 'stats');
-      const first = list[0];
-      const pan = this.pan.of(first.target);
-      const tag = key;
-      if (pop) {
-        const volume = this.burst(`hit:${pop.beat}`, pop.at);
-        if (volume > 0) this.schedule('unit.shield.break', pop.at, 'start', { pan, tag, volume });
-      } else if (hit) {
-        if (!this.isCovered(key, hit.at)) this.impact(hit, (this.heavyHint.get(key) ?? -Infinity) >= hit.at, pan, tag);
-      } else if (heal) {
-        if (!this.isCovered(key, heal.at)) {
-          const volume = this.burst(`heal:${heal.beat}`, heal.at);
-          if (volume > 0) this.schedule(heal.target.kind === 'hero' ? 'hero.heal' : 'unit.heal', heal.at, 'start', { pan, tag, volume });
-        }
-      } else if (stats) {
-        const volume = this.burst(`stats:${stats.beat}`, stats.at);
-        if (volume > 0) this.schedule(stats.up ? 'unit.buff' : 'unit.debuff', stats.at, 'start', { pan, tag, volume: 0.9 * volume });
-      }
+      // A shield pop is its own moment (semantic cue); hits, heals and stat changes inside an
+      // effect's impact window wait to learn whether the effect sounded there.
+      const window = list.some((f) => f.kind === 'shieldPop') ? undefined : this.windowFor(key, list[0].at);
+      if (window?.sounded) continue;
+      if (window) this.held.push({ key, list, window, decideAt: this.now() + EFFECT_GRACE_MS });
+      else this.tick(key, list, null);
     }
     const now = this.source.clock.time;
     for (const [key, until] of this.heavyHint) if (until < now) this.heavyHint.delete(key);
+    if (this.windows.length > 0) this.windows = this.windows.filter((w) => w.until > now - 1);
+  }
+
+  /** Held ticks: dropped once their effect sounded, played (now) when it stayed silent. */
+  private releaseHeld(): void {
+    if (this.held.length === 0) return;
+    const real = this.now();
+    this.held = this.held.filter((h) => {
+      if (h.window.sounded) return false;
+      if (real < h.decideAt) return true;
+      this.tick(h.key, h.list, this.source.clock.time);
+      return false;
+    });
+  }
+
+  private windowFor(key: string, at: number): EffectWindow | undefined {
+    for (let i = this.windows.length - 1; i >= 0; i -= 1) {
+      const w = this.windows[i];
+      if (w.targets.has(key) && at >= w.from && at <= w.until) return w;
+    }
+    return undefined;
+  }
+
+  /** The one sound of a target this tick: shield pop > hit > heal > stat change. `late` = now. */
+  private tick(key: string, list: Fact[], late: number | null): void {
+    const pop = list.find((f) => f.kind === 'shieldPop');
+    const hits = list.filter((f): f is Extract<Fact, { kind: 'hit' }> => f.kind === 'hit');
+    const hit = hits.find((f) => f.rich) ?? hits[0];
+    const heal = list.find((f) => f.kind === 'heal');
+    const stats = list.find((f): f is Extract<Fact, { kind: 'stats' }> => f.kind === 'stats');
+    const pan = this.pan.of(list[0].target);
+    const tag = key;
+    if (pop) {
+      const at = late ?? pop.at;
+      const volume = this.burst(`hit:${pop.beat}`, at);
+      if (volume > 0) this.schedule('unit.shield.break', at, 'start', { pan, tag, volume });
+    } else if (hit) {
+      const at = late ?? hit.at;
+      this.impact({ ...hit, at }, (this.heavyHint.get(key) ?? -Infinity) >= hit.at, pan, tag);
+    } else if (heal) {
+      const at = late ?? heal.at;
+      const volume = this.burst(`heal:${heal.beat}`, at);
+      if (volume > 0) this.schedule(heal.target.kind === 'hero' ? 'hero.heal' : 'unit.heal', at, 'start', { pan, tag, volume });
+    } else if (stats) {
+      const at = late ?? stats.at;
+      const volume = this.burst(`stats:${stats.beat}`, at);
+      if (volume > 0) this.schedule(stats.up ? 'unit.buff' : 'unit.debuff', at, 'start', { pan, tag, volume: 0.9 * volume });
+    }
   }
 
   private impact(hit: Extract<Fact, { kind: 'hit' }>, heavyHint: boolean, pan: number, tag: string): void {
@@ -626,20 +712,13 @@ export class MatchAudio {
     const element = spellElement(hit.element);
     const heavy = hit.heavy || heavyHint;
     if (element) {
-      // A zap nobody announced (reaction, unknown effect): land the element's transient now.
+      // An elemental hit whose effect made no sound (reaction, effect without sounds).
       this.schedule(spellImpact(element), hit.at, 'sync', { pan, tag, volume: 0.9 * volume });
       return;
     }
     const hero = hit.target.kind === 'hero';
     const id: SoundId = hero ? (heavy || hit.lethal ? 'hero.damage.heavy' : 'hero.damage.light') : heavy ? 'unit.impact.heavy' : 'unit.impact.light';
     this.schedule(id, hit.at, 'start', { pan, tag, volume });
-  }
-
-  private isCovered(key: string, at: number): boolean {
-    const c = this.covered.get(key);
-    if (!c) return false;
-    if (at > c.until + 1) this.covered.delete(key);
-    return at >= c.from && at <= c.until;
   }
 
   /**
@@ -670,45 +749,6 @@ export class MatchAudio {
     this.once.set(key, now);
     if (this.once.size > 128) for (const [k, t] of this.once) if (now - t > 5) this.once.delete(k);
     return true;
-  }
-
-  // --- travel loops ---------------------------------------------------------------------------------
-
-  private startTravel(element: SpellElement, start: number, end: number, from: number, to: number): void {
-    const travel: Travel = { handle: null, start, end, from, to, started: false };
-    this.travels.push(travel);
-    this.timeline.schedule({
-      id: spellTravel(element),
-      at: start,
-      tag: 'travel',
-      opts: { pan: from, fadeInMs: 60 },
-      onStart: (handle) => {
-        travel.started = true;
-        travel.handle = handle;
-      },
-    });
-  }
-
-  private updateTravels(): void {
-    if (this.travels.length === 0) return;
-    const now = this.source.clock.time;
-    this.travels = this.travels.filter((t) => {
-      if (!t.started) return now <= t.end + 0.5;
-      if (t.handle === null) return false;
-      if (now >= t.end) {
-        this.sink.stop(t.handle, 90);
-        return false;
-      }
-      const k = Math.min(1, Math.max(0, (now - t.start) / Math.max(t.end - t.start, 0.01)));
-      this.sink.setPan(t.handle, t.from + (t.to - t.from) * k);
-      return true;
-    });
-  }
-
-  private stopTravels(fadeMs: number): void {
-    this.timeline.cancel('travel');
-    for (const t of this.travels) if (t.handle !== null) this.sink.stop(t.handle, fadeMs);
-    this.travels = [];
   }
 
   // --- voices ---------------------------------------------------------------------------------------
@@ -862,13 +902,14 @@ export class MatchAudio {
 /** Same id, same target, within this many real ms = one sound. */
 export const DOUBLE_START_MS = 80;
 
-/** The descriptor names a sound of its own (start/impact or a `sound` layer). */
-function hasOwnSound(desc: EffectDescriptor | undefined): boolean {
-  if (!desc) return false;
-  const ids = [desc.sound?.start, desc.sound?.impact, ...desc.layers.map((l) => (l.kind === 'sound' ? l.id : undefined))];
-  // Only real sound ids count: a misspelt id must not silence the element sound family.
-  return ids.some((id) => id !== undefined && isSoundId(id));
-}
+/** An effect's impact window on its targets (clock seconds around `impactAt`, + per target for staggers). */
+const WINDOW_BEFORE = 0.15;
+const WINDOW_AFTER = 0.3;
+const WINDOW_PER_TARGET = 0.06;
+/** Real ms a tick inside an effect window waits for the effect's own sound before it plays. */
+export const EFFECT_GRACE_MS = 50;
+/** An effect loop without its stop cue is faded out after this long (real ms). */
+const LOOP_MAX_MS = 8000;
 
 function effectImpact(id: string, fallback: number): number {
   return getEffect(id)?.impactAt ?? fallback;
