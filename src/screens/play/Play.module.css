@@ -274,6 +274,8 @@
 
 /* Portrait. */
 @media (max-aspect-ratio: 4/5) {
+  .tr { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .presenceLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .opponents { grid-template-columns: 1fr; }
   .onlineLayout { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
   .duel { display: none; }
