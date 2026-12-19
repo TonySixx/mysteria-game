@@ -1,0 +1,106 @@
+import type { CardFace } from '../../domain/cards';
+import { isHiddenCard } from '../../domain/cards';
+import type { GameSnapshot, UnitState } from '../../domain/snapshot';
+import type { InspectTarget } from '../../match/interaction/machine';
+import type { CardTileCard } from '../../ui';
+import { HERO_CLASS, INSPECT_TEXT } from '../text';
+
+/** What the inspect panel shows: a large card, or a short info card for heroes, powers, hidden secrets. */
+export type InspectView =
+  | { kind: 'card'; card: CardTileCard; chips: string[] }
+  | { kind: 'info'; title: string; subtitle: string; lines: string[]; chips: string[] };
+
+/** Where the panel sits: beside the piece (side picked from its screen position), above a hand card. */
+export interface InspectPlace {
+  key: string;
+  above: boolean;
+}
+
+function cardOf(face: CardFace, live?: Pick<UnitState, 'attack' | 'health'>): CardTileCard {
+  return {
+    name: face.name,
+    type: face.type,
+    rarity: face.rarity,
+    manaCost: face.manaCost,
+    attack: live?.attack ?? face.attack ?? null,
+    health: live?.health ?? face.health ?? null,
+    effect: face.effect,
+    image: face.image,
+  };
+}
+
+/** Keywords and rules a unit has right now, in words (never colour alone). */
+export function unitChips(unit: UnitState): string[] {
+  const t = INSPECT_TEXT;
+  const chips: string[] = [];
+  if (unit.taunt) chips.push(t.taunt);
+  if (unit.divineShield) chips.push(t.divineShield);
+  if (unit.frozen) chips.push(t.frozen);
+  if (unit.sleeping) chips.push(t.sleeping);
+  if (unit.flags.cursed) chips.push(t.cursed);
+  if (unit.flags.blind) chips.push(t.blind);
+  if (unit.flags.attackTwice) chips.push(t.attackTwice);
+  if (unit.flags.cannotAttack) chips.push(t.cannotAttack);
+  if (unit.flags.returnsInTurns) chips.push(t.returnsIn(unit.flags.returnsInTurns));
+  return chips;
+}
+
+function findUnit(s: GameSnapshot, id: string): UnitState | undefined {
+  return s.players.self.board.find((u) => u.instanceId === id) ?? s.players.opponent.board.find((u) => u.instanceId === id);
+}
+
+export function inspectView(target: InspectTarget, s: GameSnapshot): InspectView | null {
+  switch (target.kind) {
+    case 'hand': {
+      const card = s.players.self.hand.find((c) => c.instanceId === target.id);
+      return card && !isHiddenCard(card) ? { kind: 'card', card: cardOf(card), chips: [] } : null;
+    }
+    case 'unit': {
+      const unit = findUnit(s, target.id);
+      return unit ? { kind: 'card', card: cardOf(unit.card, unit), chips: unitChips(unit) } : null;
+    }
+    case 'hero': {
+      const p = s.players[target.side];
+      const a = p.hero.ability;
+      return {
+        kind: 'info',
+        title: p.username,
+        subtitle: HERO_CLASS[p.hero.image] ?? INSPECT_TEXT.hero,
+        lines: [INSPECT_TEXT.health(p.hero.health, p.hero.maxHealth), `${a.name} (${INSPECT_TEXT.mana(a.cost)}): ${a.description}`],
+        chips: [],
+      };
+    }
+    case 'heroPower': {
+      const a = s.players[target.side].hero.ability;
+      return {
+        kind: 'info',
+        title: a.name,
+        subtitle: `${INSPECT_TEXT.heroPower} \u00b7 ${INSPECT_TEXT.mana(a.cost)}`,
+        lines: [a.description],
+        chips: a.usedThisTurn ? [INSPECT_TEXT.used] : [],
+      };
+    }
+    case 'secret': {
+      const secret = s.players[target.side].secrets[target.index];
+      if (!secret) return null;
+      if (secret.card) return { kind: 'card', card: cardOf(secret.card), chips: [] };
+      return { kind: 'info', title: INSPECT_TEXT.secret, subtitle: INSPECT_TEXT.secretOwner, lines: [INSPECT_TEXT.secretHidden], chips: [] };
+    }
+  }
+}
+
+/** The board anchor of an inspect target (`entityKey` naming, `card:<id>` for hand cards). */
+export function inspectPlace(target: InspectTarget): InspectPlace {
+  switch (target.kind) {
+    case 'hand':
+      return { key: `card:${target.id}`, above: true };
+    case 'unit':
+      return { key: `unit:${target.id}`, above: false };
+    case 'hero':
+      return { key: `hero:${target.side}`, above: false };
+    case 'heroPower':
+      return { key: `heroPower:${target.side}`, above: false };
+    case 'secret':
+      return { key: `secret:${target.side}:${target.index}`, above: false };
+  }
+}
