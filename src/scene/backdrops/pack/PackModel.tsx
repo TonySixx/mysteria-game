@@ -56,7 +56,7 @@ function packMaterial(slot: string, original: Material, uniforms: BackdropUnifor
       });
     case 'M_Metal':
       return bakedMetalMaterial(uniforms, {
-        color: '#9AA6C6',
+        color: '#565E78',
         shine: 0.9,
         lit: true,
       });
@@ -65,6 +65,13 @@ function packMaterial(slot: string, original: Material, uniforms: BackdropUnifor
         color: PACK_COLORS.gold,
         shine: 0.8,
         lit: true,
+      });
+    case 'M_Emissive_Cyan': // the medallion's rune disc, cut from the painted cover
+      return emissiveMaterial(uniforms, map, {
+        color: '#FFFFFF',
+        intensity: 1.4,
+        pulse: 0.3,
+        speed: 0.6,
       });
     case 'M_Crystal_Blue':
       return emissiveMaterial(uniforms, null, {

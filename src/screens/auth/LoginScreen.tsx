@@ -6,6 +6,7 @@ import { playUiSound, UI_SOUNDS } from '../../ui/sound';
 import { ROUTES } from '../menu/nav';
 import { RouteLink } from '../menu/RouteLink';
 import { AuthLayout } from './AuthLayout';
+import { keptNext } from './next';
 import { authProblem, SLOW_LOGIN_MS, SLOW_SERVER_MESSAGE } from './authErrors';
 import { FormMessage } from './FormMessage';
 import { PasswordField } from './PasswordField';
@@ -105,7 +106,7 @@ export default function LoginScreen() {
       </form>
       <p className={styles.switch}>
         New to Mysteria?{' '}
-        <RouteLink to={ROUTES.register} replace className={styles.link}>
+        <RouteLink to={ROUTES.register} replace query={keptNext()} className={styles.link}>
           Create an account
         </RouteLink>
       </p>

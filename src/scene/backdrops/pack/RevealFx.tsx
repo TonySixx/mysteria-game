@@ -115,9 +115,9 @@ function sweepRibbonGeometry(points: readonly (readonly [number, number, number]
 
 /** Ribbon paths relative to the tome (world units, three axes), and torn-cover shards (direction, phase, size). */
 const RIBBON_PATHS: readonly { width: number; marks: number; points: readonly (readonly [number, number, number])[] }[] = [
-  { width: 0.6, marks: 14, points: [[-0.9, 0.6, 0.3], [-2.0, 0.95, 0.7], [-3.2, 1.4, 0.5], [-4.2, 1.85, -0.2], [-4.8, 2.3, -1.0]] },
-  { width: 0.6, marks: 14, points: [[0.9, 0.8, 0.3], [2.0, 1.15, 0.6], [3.1, 1.5, 0.3], [4.1, 1.85, -0.3], [4.7, 2.2, -1.1]] },
-  { width: 0.42, marks: 8, points: [[-0.7, 0.6, 0.4], [-1.5, 0.95, 0.8], [-2.2, 1.4, 0.7], [-2.6, 1.9, 0.3]] },
+  // two broad rune ribbons curling out of the torn top edge in an S (pack-opening.png)
+  { width: 0.55, marks: 9, points: [[-0.7, 0.9, -0.7], [-1.3, 1.35, -0.4], [-1.95, 1.35, 0.1], [-2.25, 1.8, 0.2], [-1.95, 2.3, -0.1], [-2.4, 2.7, -0.5]] },
+  { width: 0.55, marks: 9, points: [[0.7, 0.95, -0.7], [1.35, 1.4, -0.3], [2.0, 1.45, 0.1], [2.3, 1.95, 0.1], [2.0, 2.4, -0.2], [2.5, 2.8, -0.6]] },
 ];
 const SHARDS: readonly { dir: readonly [number, number]; phase: number; size: number; page?: boolean }[] = [
   { dir: [-0.5, 0.3], phase: 0.08, size: 0.5, page: true },

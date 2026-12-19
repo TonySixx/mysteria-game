@@ -128,6 +128,11 @@ export type InteractionInput =
   | { type: 'resolved'; intentId: string }
   /** Server refused the pending intent. */
   | { type: 'rejected'; intentId?: string; code?: RejectionCode; message?: string }
+  /**
+   * The pending intent was sent, then the link dropped before the answer (net reason
+   * `unconfirmed`): not a refusal, the reconnect's events tell whether it was played.
+   */
+  | { type: 'unconfirmed'; intentId: string }
   /** The pending intent got no answer in time (MatchController's timer). */
   | { type: 'timeout'; intentId: string }
   /** A queued intent turned out invalid when the lock lifted (MatchController). */
@@ -147,7 +152,13 @@ export type Feedback =
   | { kind: 'bounce'; intent: IntentType; code: RejectionCode | BlockReason; message: string | null; cardId?: InstanceId; attackerId?: InstanceId }
   /** The action waits for the current animation; it will be sent when it ends. */
   | { kind: 'queued'; intent: IntentType }
-  | { kind: 'cancelled' };
+  | { kind: 'cancelled' }
+  /**
+   * The action was in flight when the connection dropped. This is NOT a refusal: no shake, no
+   * red flash, no refusal sound. The piece calmly leaves its optimistic pose (the card shows in
+   * the hand again, the attacker settles). The reconnect's events show whether it was played.
+   */
+  | { kind: 'unconfirmed'; intent: IntentType; cardId?: InstanceId; attackerId?: InstanceId };
 
 export interface InteractionContext {
   /** AUTHORITATIVE snapshot (latest server state). */
@@ -237,6 +248,19 @@ export function interact(stored: InteractionState, input: InteractionInput, ctx:
     case 'rejected':
       if (state.mode !== 'pending' || state.queued || (input.intentId !== undefined && input.intentId !== state.intent.intentId)) return { state };
       return { state: IDLE, feedback: bounceOf(state.intent, input.code ?? 'UNKNOWN', input.message ?? null) };
+    case 'unconfirmed': {
+      if (state.mode !== 'pending' || state.queued || state.intent.intentId !== input.intentId) return { state };
+      const { intent } = state;
+      return {
+        state: IDLE,
+        feedback: {
+          kind: 'unconfirmed',
+          intent: intent.type,
+          ...(intent.type === 'playCard' ? { cardId: intent.cardId } : {}),
+          ...(intent.type === 'attack' ? { attackerId: intent.attackerId } : {}),
+        },
+      };
+    }
     case 'timeout':
       if (state.mode !== 'pending' || state.intent.intentId !== input.intentId) return { state };
       return { state: IDLE, feedback: bounceOf(state.intent, state.queued ? 'locked' : 'TIMEOUT', null) };

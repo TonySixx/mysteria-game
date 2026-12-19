@@ -41,6 +41,18 @@ describe('TutorialScreen', () => {
     expect(screen.getByRole('button', { name: 'Play vs AI' })).toBeInTheDocument();
   });
 
+  it('pages with the arrow keys before anything has focus, but not inside a field', () => {
+    setServices(createFakeServices().services, { cached: true });
+    render(<TutorialScreen />);
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    expect(screen.getByRole('heading', { level: 2, name: 'Creating a Deck' })).toBeInTheDocument();
+    const field = document.createElement('input');
+    document.body.append(field);
+    fireEvent.keyDown(field, { key: 'ArrowRight' });
+    expect(screen.getByRole('heading', { level: 2, name: 'Creating a Deck' })).toBeInTheDocument();
+    field.remove();
+  });
+
   it('remembers that the player has seen it once finished', async () => {
     setServices(createFakeServices().services, { cached: true });
     render(<TutorialScreen />);

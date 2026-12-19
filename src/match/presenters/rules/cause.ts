@@ -195,6 +195,7 @@ export const causeRule: BeatRule = {
         perHit,
         impactEffectId: `impact.${look.element}`,
         heroSide: head.type === 'heroAbilityUsed' ? head.side : undefined,
+        spell: head.type === 'spellCast',
       },
       ctx,
     );
@@ -272,6 +273,7 @@ export const continuationRule: BeatRule = {
         element: open.element,
         impactEffectId: `impact.${open.element}`,
         heroSide: open.entity.kind === 'hero' ? open.entity.side : undefined,
+        spell: open.kind === 'spell',
       },
       ctx,
     );
