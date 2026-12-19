@@ -4,7 +4,15 @@ import { GameSessionHolder, sessionNotice } from './gameSession';
 
 function fakeSession() {
   let listener: GameStartListener | null = null;
+  const statusListeners = new Set<(s: SessionStatus) => void>();
   const session = {
+    status$: {
+      get: () => null,
+      subscribe: (l: (s: SessionStatus) => void) => {
+        statusListeners.add(l);
+        return () => statusListeners.delete(l);
+      },
+    },
     close: vi.fn(),
     onGameStart: vi.fn((l: GameStartListener) => {
       listener = l;
@@ -18,7 +26,11 @@ function fakeSession() {
     listener?.(connection as never, { gameId } as never, { gameId, isAIGame: true, reason: 'ai' });
     return connection;
   };
-  return { session: session as unknown as GameSession, raw: session, fire };
+  const activity = (kind: 'idle' | 'searching' | 'startingAI') => {
+    const a = kind === 'idle' ? { kind } : kind === 'searching' ? { kind, since: 0 } : { kind, difficulty: 'easy' as const, since: 0 };
+    for (const l of statusListeners) l({ connection: 'connected', activity: a, problem: null, attempts: 0, userId: 'a' });
+  };
+  return { session: session as unknown as GameSession, raw: session, fire, activity };
 }
 
 const services = () => ({ auth: {}, profile: { getMyProfile: () => Promise.resolve({ username: 'x' }) } }) as never;
@@ -107,5 +119,23 @@ describe('factory swap (dev ?mock=1)', () => {
     const { wantsMockSession } = await import('./gameSession');
     expect(wantsMockSession('?v2=1')).toBe(false);
     expect(wantsMockSession('?mock=1')).toBe(import.meta.env.DEV);
+  });
+});
+
+describe('match audio preload', () => {
+  it('prepares the match scene once when matchmaking or an AI start begins', () => {
+    const s = fakeSession();
+    const prepare = vi.fn();
+    const holder = new GameSessionHolder(() => s.session, services, prepare);
+    holder.sync(session('a'));
+    s.activity('searching');
+    s.activity('searching');
+    expect(prepare).toHaveBeenCalledOnce();
+    s.activity('idle');
+    s.activity('startingAI');
+    expect(prepare).toHaveBeenCalledTimes(2);
+    holder.sync(null);
+    s.activity('searching');
+    expect(prepare).toHaveBeenCalledTimes(2);
   });
 });

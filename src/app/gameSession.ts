@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { audio } from '../audio';
 import type { Unsubscribe } from '../core/emitter';
 import { log } from '../core/log';
 import { getServices, getSessionStore } from '../data';
@@ -35,6 +36,8 @@ export class GameSessionHolder {
   constructor(
     private factory: GameSessionFactory,
     private readonly services: () => ReturnType<typeof getServices>,
+    /** Called when matchmaking or an AI game start begins (preloads the match audio). */
+    private readonly onMatchPending: () => void = () => undefined,
   ) {}
 
   readonly get = (): HolderState => this.state;
@@ -93,7 +96,13 @@ export class GameSessionHolder {
       log.error('session', 'could not create the game session', error);
       return;
     }
+    let pending = false;
     this.detach.push(
+      session.status$.subscribe(({ activity }) => {
+        const now = activity.kind === 'searching' || activity.kind === 'startingAI';
+        if (now && !pending) this.onMatchPending();
+        pending = now;
+      }),
       session.onGameStart((connection, snapshot, info) => {
         const stale = this.pending;
         if (stale && stale.connection !== connection) stale.connection.close();
@@ -123,7 +132,7 @@ export class GameSessionHolder {
   }
 }
 
-const holder = new GameSessionHolder(createGameSession, getServices);
+const holder = new GameSessionHolder(createGameSession, getServices, () => audio().prepareScene('match'));
 let following: Unsubscribe | null = null;
 
 /** Dev only: `?mock=1` plays against `MockGameSession` (scripted games, no server). */
