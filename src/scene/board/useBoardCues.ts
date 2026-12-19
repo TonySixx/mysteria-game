@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Object3D, Vector3 } from 'three';
 import { isHiddenCard } from '../../domain/cards';
 import type { CueMeta, CueName } from '../../match/cues';
+import type { Side } from '../../domain/types';
 import { fullInteraction } from '../../match/interaction/machine';
 import { useMatch } from '../../match/react/matchContext';
 import { anchorPosition, registerAnchor } from '../anchors/anchors';
@@ -57,6 +58,21 @@ export function seedGhostAnchors(meta: CueMeta): void {
 }
 
 /**
+ * A unit that enters with this cue (summon, transform) has no token yet: the token mounts on the
+ * next React commit, but the same instant's effects (summon circle, ley pulse, rune) resolve its
+ * anchor now. Seed a "last known" anchor at its slot in the presented row; the token's own anchor
+ * takes over as soon as it mounts.
+ */
+export function seedEntryAnchor(id: string, side: Side, position: number, count: number): void {
+  const key = `unit:${id}`;
+  if (anchorPosition(key, probe)) return;
+  const at = new Object3D();
+  at.position.set(...unitPosition(side, Math.max(0, Math.min(position, count - 1)), Math.max(1, count)));
+  at.updateMatrixWorld(true);
+  registerAnchor(key, at)();
+}
+
+/**
  * Bridges cues to the board UI bookkeeping that pieces read when they mount: a token that
  * appears with a `unit.summon` cue slams in, a hand card that appears with `card.draw` flies in
  * from the deck. Also keeps the own-row gap open between an accepted unit play and its summon.
@@ -87,6 +103,7 @@ export function useBoardCues(): void {
     const offs = [
       ...ghostOffs,
       controller.cues.on('unit.summon', (p, meta) => {
+        seedEntryAnchor(p.unit.id, p.unit.side, p.position, controller.store.getState().presented.players[p.unit.side].board.length);
         ui.summons.set(p.unit.id, { legendary: p.legendary, rate: meta.rate });
         if (p.unit.side === 'self') clearGap();
         // Stale entries (unit never mounted, e.g. skipped) must not slam later.
@@ -107,6 +124,9 @@ export function useBoardCues(): void {
       }),
       controller.cues.on('card.play', (p) => {
         if (p.side === 'self' && !isHiddenCard(p.card) && p.card.type !== 'unit') clearGap();
+      }),
+      controller.cues.on('unit.transform', (p) => {
+        seedEntryAnchor(p.into, p.unit.side, p.position, controller.store.getState().presented.players[p.unit.side].board.length);
       }),
       controller.cues.on('board.resync', clearGap),
     ];
