@@ -42,7 +42,7 @@ is ignored (deprecated).
 | `resumeGame()` | The match screen was closed mid-game (navigation). This returns a new `GameStart` for the running game: a fresh connection whose first message is a snapshot. It returns `null` when there is no running game. Use it as the fallback when no started game was handed over. |
 | `attemptReconnect()` | Asks the server for a running game, e.g. after a page reload. The session already does this after every (re)connect, and the answer also arrives through `onGameStart`. The session owns reconnect and resync: one `attemptReconnect { lastEventSeq }` per reconnect, and its answer is the game's resync. |
 | `surrender()` | Concedes the running game, also without a screen. While offline, it is sent on return. |
-| `onRewards((rewards, gameId) => …)` | Every `rewardEarned`. `rewards.recorded === false`: the result is not saved yet; a late one (`rewards.delayed`) follows when it is. A late one names its game: it reaches only that game's screen (never the next game's), and a recorded result is passed on once per game id. `blockedReason` (`leftEarly`, `opponentLeftEarly`, `sameOpponentCap`, `aiDailyCap`) with `countsForStats` / `countsForRewards` says why a game did not count. |
+| `onRewards((rewards, gameId) => …)` | Every `rewardEarned`. `rewards.recorded === false`: the result is not saved yet; a late one (`rewards.delayed`) follows when it is. Every reward names its game (the 2.0 server always sends `gameId`): it reaches only that game's screen (never the next game's), and a recorded result is passed on once per game id (a reconnect that sends it again changes nothing). `blockedReason` (`leftEarly`, `opponentLeftEarly`, `sameOpponentCap`, `aiDailyCap`) with `countsForStats` / `countsForRewards` says why a game did not count. |
 | `connect()` | Reconnects after a terminal problem (see below), or retries early. |
 | `close()` | Idempotent. Releases the socket, every timer and all listeners. Pending requests resolve `{ ok: false, error: { code: 'closed' } }`. |
 
@@ -76,7 +76,7 @@ No listener error and no server message can throw into React.
 | `sessionReplaced` | "Opened in another tab or device" | `connect()` takes the session back. It never reconnects by itself. |
 | `authFailed` | "Sign in again" | The token was refused even after a refresh. Sign in again. |
 | `accountRequired` | "Finish your account" | The account is incomplete. Complete it, then call `connect()`. |
-| `serverUnavailable` | Banner: "server waking up, wait about a minute" | None needed. The session keeps retrying, and the banner stays until a connection succeeds. Also shown when the server's per-address connection limit refuses us (indistinguishable from the client). |
+| `serverUnavailable` | Banner: "Server busy or waking up — retrying…" (short enough for a phone) | None needed; never a blocking screen. The session keeps retrying with backoff, and the banner stays until a connection succeeds. Shown at once when the server refuses the handshake with `SERVER_BUSY` (flooded: only players with a running game get in) or `RATE_LIMITED` (retried with jitter, never counted as a sign-in failure); after two failed attempts when the server is asleep or unreachable, or `AUTH_UNAVAILABLE`. The per-address connection limit looks the same (a plain transport error). |
 | `offline` | Banner: "you are offline" | None needed. It recovers by itself. |
 | `noSession` | Sign-in screen | Sign in. |
 
@@ -95,7 +95,7 @@ Token rotation is automatic. A new token from `AuthService` goes to the server
 | `rejected` | `{ intentId?, code, reason, message }`. `code` is the domain `RejectionCode` (PROTOCOL §2.2, e.g. `NOT_ENOUGH_MANA`, `TIMEOUT`). `reason` is the finer net cause: `offline` = not sent; `unconfirmed` = sent, then the link dropped before the answer (the reconnect's events show whether it happened); `stale`, `rateLimited`, …. `message` is English text. Without `intentId` it answers no move in flight (e.g. the server's flood guard refusing chat): show it, bounce nothing. |
 | `notice` | Information for this player, shown once (deduplicated by the server's id; never repeated by a reconnect, a reload or a resume). When the server has no game to return to, "The game ended while you were away." comes just before `connection: reconnectFailed`. |
 | `chat` | `{ sender, text, own }`. |
-| `emote` | `{ side, emote }`. |
+| `emote` | `{ side, emote }`. After the end of the game emotes are refused (`gameOver`) and never sent; one still on its way when the game ends is settled silently (the server's later `GAME_OVER` refusal shows nothing). |
 | `opponentConnection` | `disconnected` (with `secondsLeft`), `reconnected` or `abandoned`. |
 | `connection` | Our own link: `reconnecting`, `connected`, `reconnectFailed` or `lost`. |
 | `rewards` | The game's rewards. |
@@ -125,8 +125,16 @@ screen's hold on the game. The session keeps the game for `resumeGame()`.
 
 ## Without a server
 
-- `MockGameConnection(script, { intents: 'validate', serverHints: true })` answers like the
-  server. It refuses with the same codes and texts and adds `playable` / `targeting` hints.
+- `MockGameConnection(script, { intents: 'validate', serverHints: true })` refuses moves like
+  the server: `mock/serverRules.validateIntent` follows the engine's checks in their order
+  (`getPlayError`, `getAttackError`, `getHeroAbilityError`, the targeting table), with the same
+  codes and our texts, and the hints (`playable` / `targeting`) come from the same rules. It has
+  no engine: an accepted move is not played (no batch, no `accepted` id); the script carries
+  on, or `respond` answers with events and a snapshot. No notices, rate limits, replies or reward
+  timing either. `session/__integration__/mockDiff.test.ts` (opt-in, below) compares the rules
+  with the real server.
+- `MockGameSession.serverBusy()` plays the `SERVER_BUSY` fault (the banner state of a refused
+  handshake) until `connect()`.
   Helpers: `pushBatch`, `pushSnapshot`, `pushRejected`, `pushChat`, `pushEmote`, `pushNotice`,
   `pushRewards`, `pushOpponent`, `setLink`.
 - `mock/MockGameSession` implements `GameSession` (search, AI start, resume, surrender). Use it
@@ -136,15 +144,17 @@ screen's hold on the game. The session keeps the game for `resumeGame()`.
 
 `protocol/__fixtures__/golden-<scenario>.json` (18 scenarios, list and provenance in
 `golden.index.json`) are the server's own golden logs: generated by the server's
-`scripts/golden-logs.js` (seeded, in-process, no database or network) at server 8585d3a (on
-`remake-2.0` since 30ce5be), byte-identical copies of `remake-design/handover/golden-logs-srv/`.
+`scripts/golden-logs.js` (seeded, in-process, no database or network) at server 42d2db3
+(`remake-2.0`; every `rewardEarned` with its `gameId`), byte-identical copies of `remake-design/handover/golden-logs-srv/`.
 They cover all event types, AI easy/medium/hard, PvP with chat and emotes, surrender,
 disconnect, reconnect with `lastEventSeq`, a real draw, secrets, rare events and a protocol 1
 game. `protocol/golden.test.ts` replays every viewer through the session, the connection and
 `MatchController`, and sends every recorded intent again through the real connection. It
 requires zero desyncs, pure batches (hand costs included), the recorded wire payload of each
 intent, each reply on its own intent by request id, each notification shown once and the
-recorded result. It also injects a lost push and a page reload into three scenarios.
+recorded result, every reward routed to the game it names and each chosen battlecry target
+(Mirror Entity included) shown as `triggered` with its target. It also injects a lost push and
+a page reload into three scenarios.
 
 To regenerate (the same games for the same seed; only random ids differ):
 
@@ -165,3 +175,12 @@ are set:
 IT_JWT_SECRET=<any 32+ characters> node src/net/session/__integration__/it-server.cjs <mysteria-server checkout> 3213
 MYSTERIA_IT_URL=http://localhost:3213 IT_JWT_SECRET=<the same> npx vitest run src/net/session/__integration__
 ```
+
+`mockDiff.test.ts` (the mock differential) also needs `MYSTERIA_MOCK_DIFF=<games>`. Two real
+sessions play PvP games with the six heroes and their tuned decks; at each step the player to
+move builds every candidate (each card with and without each target, each attack, the hero power,
+End Turn), the mock rules predict the answer, and one candidate is sent to the real server. Any
+difference fails the test; `MYSTERIA_MOCK_DIFF_OUT=<file>` writes the matrix as JSON. Last run:
+server 42d2db3, 30 games, 4,947 intents, 0 differences (accepted, `notEnoughMana`,
+`targetRequired`, `noValidTarget`, `invalidTarget`, `boardFull`, `heroPowerUsed`,
+`cannotAttack`, `frozen`, `mustAttackTaunt`).

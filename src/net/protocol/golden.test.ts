@@ -448,8 +448,11 @@ function expectClean(result: Awaited<ReturnType<typeof replay>>): GameSnapshot {
   return last;
 }
 
-describe('golden logs (real server, scripts/golden-logs.js)', () => {
-  const cases = INDEX.scenarios.flatMap((s) => load(s.name).viewers.map((v) => [s.name, v.viewer] as const));
+// Load-proof (a loaded machine runs many gates at once): nothing is parsed at collection (the
+// index says which viewers a log has: AI games one, PvP two), each test loads its own log, and
+// every test here has a generous timeout of its own (none needs more than ~0.4 s idle).
+describe('golden logs (real server, scripts/golden-logs.js)', { timeout: 120_000 }, () => {
+  const cases = INDEX.scenarios.flatMap((s) => (s.kind === 'ai' ? [0] : [0, 1]).map((viewer) => [s.name, viewer] as const));
 
   it.each(cases)('%s, viewer %i: clean replay, intents correlated by id', { timeout: 120_000 }, async (name, viewer) => {
     const result = await replay(load(name), viewer);
@@ -502,6 +505,39 @@ describe('golden logs (real server, scripts/golden-logs.js)', () => {
     expect(quitter.result).toMatchObject({ winner: 'opponent', reason: 'surrender', surrenderedBy: 'self' });
     const winner = expectClean(await replay(load('surrender'), 0));
     expect(winner.result).toMatchObject({ winner: 'self', reason: 'surrender', surrenderedBy: 'opponent' });
+  });
+
+  it.each([['coverage-1'], ['coverage-2'], ['secrets']])(
+    '%s: a chosen battlecry target (Mirror Entity) arrives as triggered onPlay with its target',
+    { timeout: 120_000 },
+    async (name) => {
+      for (const v of load(name).viewers) {
+        const wire = v.messages
+          .flatMap((m) => ('event' in m && m.event === 'gameState' ? (((m.data as WireStateLike).events ?? []) as Payload[]) : []))
+          .filter((e) => e.type === 'triggered' && e.targetMode === 'chosen');
+        const result = await replay(load(name), v.viewer);
+        expectClean(result);
+        const shown = result.clients
+          .flatMap((c) => c.boards)
+          .flatMap((b) => (b.type === 'batch' ? b.events : []))
+          .flatMap((e) => (e.type === 'triggered' && e.targetMode === 'chosen' ? [e] : []));
+        expect(shown.map((e) => [e.name, e.trigger, e.target?.kind])).toEqual(wire.map((e) => [e.name, e.trigger, (e.target as Payload).kind]));
+        expect(shown.some((e) => e.name === 'Mirror Entity' && e.trigger === 'onPlay' && e.target?.kind === 'unit')).toBe(true);
+      }
+    },
+  );
+
+  it('every reward names its game, and reaches the game it names', { timeout: 120_000 }, async () => {
+    for (const name of ['ai-easy', 'pvp', 'pvp-legacy']) {
+      for (const v of load(name).viewers) {
+        const rewards = v.messages.flatMap((m) => ('event' in m && m.event === 'rewardEarned' ? [m.data as Payload] : []));
+        const games = new Set(v.messages.flatMap((m) => ('event' in m && m.event === 'gameState' ? [(m.data as WireStateLike).gameId] : [])));
+        expect(rewards.length).toBeGreaterThan(0);
+        for (const r of rewards) expect(games.has(r.gameId as string)).toBe(true);
+        const result = await replay(load(name), v.viewer);
+        expect(result.clients.flatMap((c) => c.messages).filter((m) => m.type === 'rewards').length).toBe(rewards.length);
+      }
+    }
   });
 
   it('pvp: emotes with their wire names and chat, both ways', { timeout: 120_000 }, async () => {

@@ -466,7 +466,10 @@ export class SocketGameConnection implements GameConnection {
       this.counters.rejections += 1;
       this.emit(rejectedMessage(code, message, answer.pending.intentId));
     }
-    if (noticeText && !explained) {
+    // After the end, GAME_OVER refuses what was still on its way (an emote, PROTOCOL §2.4): the
+    // moves in flight were settled with the end and the result is on screen; nothing to show.
+    const late = this.over && noticeText?.code === 'gameOver';
+    if (noticeText && !explained && !late) {
       // A refusal reason without a move of ours in flight (e.g. answered after our timeout).
       if (noticeText.code && read.unchanged) this.emit(rejectedMessage(noticeText.code, noticeText.message));
     }
@@ -477,7 +480,7 @@ export class SocketGameConnection implements GameConnection {
         this.emit({ ...message, accepted });
       } else this.emit(message);
     }
-    if (noticeText && !explained && !(noticeText.code && read.unchanged)) this.emit({ type: 'notice', message: noticeText.message });
+    if (noticeText && !explained && !late && !(noticeText.code && read.unchanged)) this.emit({ type: 'notice', message: noticeText.message });
     if (mode === 'reconnect') this.onReconnectAnswer();
 
     if (read.snapshot.result && !this.over) {

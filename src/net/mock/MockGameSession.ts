@@ -143,6 +143,16 @@ export class MockGameSession implements GameSession {
     this.patch(partial);
   }
 
+  /**
+   * Fault scenario: the server refuses our handshake with `SERVER_BUSY` (or a rate limit), as the
+   * real session shows it: still (re)connecting, the `serverUnavailable` banner, one more attempt.
+   * Call it again for each refused retry; `connect()` ends it.
+   */
+  serverBusy(): void {
+    const s = this.status$.get();
+    this.patch({ connection: s.connection === 'idle' || s.connection === 'connecting' ? 'connecting' : 'reconnecting', problem: 'serverUnavailable', attempts: s.attempts + 1 });
+  }
+
   setPlayers(players: OnlinePlayer[]): void {
     this.onlinePlayers$.set(players);
   }

@@ -9,59 +9,15 @@
  * agreed protocol v2: handshake codes, request ids and replies, rejections with codes, emotes,
  * chat, surrender, rewards, session takeover and token refresh.
  */
-import { createHmac, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { Session } from '../../../data/types';
 import type { Intent } from '../../../domain/intents';
 import type { GameSnapshot } from '../../../domain/snapshot';
 import type { MatchMessage } from '../../GameConnection';
-import { createGameSession, type SessionAuth } from '../createGameSession';
-import type { GameSession, GameStart } from '../types';
+import type { GameStart } from '../types';
+import { closeAll, enabled, mint, open, TestAuth, until } from './itHelpers';
 
-const URL_ = process.env.MYSTERIA_IT_URL ?? '';
-const SECRET = process.env.IT_JWT_SECRET ?? '';
-const ISSUER = 'http://127.0.0.1:54321/auth/v1';
-const enabled = URL_ !== '' && SECRET.length >= 32;
-
-const b64 = (v: object | Buffer) => (Buffer.isBuffer(v) ? v : Buffer.from(JSON.stringify(v))).toString('base64url');
-function mint(sub: string, expiresInSeconds = 3600): string {
-  const now = Math.floor(Date.now() / 1000);
-  const head = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub, role: 'authenticated', aud: 'authenticated', iss: ISSUER, iat: now, exp: now + expiresInSeconds })}`;
-  return `${head}.${b64(createHmac('sha256', SECRET).update(head).digest())}`;
-}
-
-class TestAuth implements SessionAuth {
-  refreshes = 0;
-  constructor(
-    readonly userId: string,
-    private token = mint(userId),
-  ) {}
-  getSession = () => Promise.resolve({ userId: this.userId, accessToken: this.token, username: null } as Session);
-  onSessionChange = () => () => undefined;
-  refreshSession = () => {
-    this.refreshes += 1;
-    this.token = mint(this.userId);
-    return this.getSession();
-  };
-}
-
-const until = async (what: string, check: () => boolean, ms = 10_000) => {
-  const deadline = Date.now() + ms;
-  while (!check()) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((r) => setTimeout(r, 20));
-  }
-};
-
-const sessions: GameSession[] = [];
-function open(auth: SessionAuth): GameSession {
-  const s = createGameSession(auth, { serverUrl: URL_, environment: null });
-  sessions.push(s);
-  return s;
-}
-afterEach(() => {
-  for (const s of sessions.splice(0)) s.close();
-});
+afterEach(closeAll);
 
 /** The match as a screen sees it: messages and the latest authoritative board. */
 function watch(start: GameStart) {
