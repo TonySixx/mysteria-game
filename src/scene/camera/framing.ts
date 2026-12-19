@@ -17,7 +17,7 @@
  * (`PROPS_PORTRAIT`), pulled back when a full row of 7 would not fit the width.
  */
 import { BOARD, HERO, PROPS, PROPS_PORTRAIT, TOKEN } from '../layout/dimensions';
-import { slotX, type LayoutProfile } from '../layout/boardLayout';
+import { heroZ, rowZ, type LayoutProfile } from '../layout/boardLayout';
 
 export type FramingProfile = LayoutProfile;
 
@@ -58,8 +58,15 @@ export const PORTRAIT_BELOW = 0.9;
 /** Aspect the landscape composition is designed for. */
 export const DESIGN_ASPECT = 16 / 9;
 
-const ringR = TOKEN.ringDiameter / 2;
-const lastSlot = slotX(BOARD.maxUnits - 1, BOARD.maxUnits);
+/**
+ * Camera fit points: where battlefield.png has its two unit rows (token centres, 0.12 up) on
+ * screen. They pin the approved camera and do not follow `BOARD.rowZ*` (the rows are fitted to
+ * the reference separately, with this camera).
+ */
+export const FRAMING_ANCHOR_Z = 1.5;
+
+/** Outermost rune-ring edge a row can reach (`BOARD.rowReach*` + ring overhang). */
+const ringOverhang = (TOKEN.ringDiameter - TOKEN.diameter) / 2;
 const deckHalfW = 0.75 * PROPS.deckScale;
 const deckHalfD = 1.05 * PROPS.deckScale;
 
@@ -76,24 +83,24 @@ function propPoints(p: typeof PROPS | typeof PROPS_PORTRAIT): Point[] {
 }
 
 const rowPoints: Point[] = [
-  [lastSlot + ringR, 0.12, BOARD.rowZ],
-  [lastSlot + ringR, 0.12, -BOARD.rowZ],
+  [BOARD.rowReachSelf + ringOverhang, 0.12, rowZ('self')],
+  [BOARD.rowReachOpponent + ringOverhang, 0.12, rowZ('opponent')],
 ];
 
 export const PROFILES: Readonly<Record<FramingProfile, ProfileSpec>> = {
   landscape: {
     fov: 30,
     elevation: 50,
-    far: { z: -BOARD.rowZ, height: 0.12, screenY: 0.29 },
-    near: { z: BOARD.rowZ, height: 0.12, screenY: 0.535 },
+    far: { z: -FRAMING_ANCHOR_Z, height: 0.12, screenY: 0.29 },
+    near: { z: FRAMING_ANCHOR_Z, height: 0.12, screenY: 0.535 },
     width: [...rowPoints, ...propPoints(PROPS)],
     xMargin: 0.995,
   },
   portrait: {
     fov: 50,
     elevation: 64,
-    far: { z: -(HERO.z + HERO.diameter / 2), height: 0.15, screenY: 0.075 },
-    near: { z: HERO.z + HERO.diameter / 2, height: 0.15, screenY: 0.755 },
+    far: { z: heroZ('opponent') - HERO.diameter / 2, height: 0.15, screenY: 0.075 },
+    near: { z: heroZ('self') + HERO.diameter / 2, height: 0.15, screenY: 0.755 },
     width: [...rowPoints, ...propPoints(PROPS_PORTRAIT)],
     xMargin: 0.97,
   },

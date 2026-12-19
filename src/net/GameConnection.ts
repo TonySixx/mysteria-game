@@ -89,7 +89,15 @@ export interface MatchRewards {
   message?: string;
   /** False when the game paid nothing (`blockedReason` says why). */
   countsForRewards?: boolean;
-  blockedReason?: 'shortGame' | 'sameOpponentCap' | null;
+  /** False when the game did not count for rank / win-loss record (`blockedReason` says why). */
+  countsForStats?: boolean;
+  /**
+   * Why this player's game did not count fully (PROTOCOL §3.3): `leftEarly` (left a short game:
+   * a loss without rewards), `opponentLeftEarly` (nothing counts), `sameOpponentCap`,
+   * `aiDailyCap`. null: counted. `shortGame` is never produced (the server sends only the
+   * player's own code); it stays in the type for the HUD gallery until that moves to `leftEarly`.
+   */
+  blockedReason?: 'leftEarly' | 'opponentLeftEarly' | 'sameOpponentCap' | 'aiDailyCap' | 'shortGame' | null;
   /** PvP only. */
   rank?: { before: number; after: number; delta: number };
   unlockedCardBacks?: Array<{ id: number; slug: string; name: string; rarity: string }>;

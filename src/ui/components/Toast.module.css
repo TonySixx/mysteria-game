@@ -1,7 +1,8 @@
 .host {
   position: fixed;
   z-index: var(--z-toast, 40);
-  top: calc(max(10px, calc(24 * var(--u))) + var(--safe-top, 0px));
+  /* below the title-banner zone (ScreenFrame header), so a toast never covers the screen title */
+  top: calc(max(76px, calc(160 * var(--u))) + var(--safe-top, 0px));
   left: 50%;
   transform: translateX(-50%);
   display: flex;
