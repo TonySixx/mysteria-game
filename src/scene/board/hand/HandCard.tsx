@@ -16,6 +16,7 @@ import { StatGem, type StatTone } from '../shared/StatGem';
 import { damp } from '../shared/springs';
 import { HAND_DISTANCE, ndcToView, type CardPose, type HitRect } from './handFan';
 import type { HandGlow } from './handGlow';
+import type { HandPoses } from './handPoses';
 import { CARD_MODEL_H, HAND_ART_ASPECT, prepareHandModel, unitPlane } from './handModel';
 
 /** How a hand card is held right now (from the interaction machine). */
@@ -61,6 +62,10 @@ export interface HandCardProps {
   open: boolean;
   frame: RefObject<HandFrame>;
   glow: HandGlow;
+  /** Where every hand card was last drawn (played-card flights leave from there). */
+  poses: HandPoses;
+  /** The lifted card (hovered / pressed / tap-armed): the HUD's `hand:focus` anchor follows it. */
+  lifted: boolean;
 }
 
 const TEXT_ORDER = 86;
@@ -146,6 +151,20 @@ export const HandCard = memo(function HandCard(props: HandCardProps) {
       offRight();
     };
   }, [id]);
+
+  // The lifted card is the HUD's `hand:focus` (centre) / `hand:focus:right` (right edge, middle).
+  const lifted = props.lifted;
+  useEffect(() => {
+    const g = root.current;
+    const r = rightEdge.current;
+    if (!lifted || !g || !r) return;
+    const offCentre = registerAnchor('hand:focus', g);
+    const offRight = registerAnchor('hand:focus:right', r);
+    return () => {
+      offCentre();
+      offRight();
+    };
+  }, [lifted]);
 
   useEffect(() => {
     const a = anim.current;
@@ -242,6 +261,7 @@ export const HandCard = memo(function HandCard(props: HandCardProps) {
     g.position.set((a.x + shakeX) * vh, a.y * vh, -depth);
     g.rotation.set(0, 0, a.roll);
     b.scale.setScalar((a.h * vh) / CARD_MODEL_H);
+    p.poses.setOwn(id, a.x + shakeX, a.y, a.roll, a.h, a.z);
 
     // Pointer column (resting rect), on the hand plane.
     const px = proxy.current;

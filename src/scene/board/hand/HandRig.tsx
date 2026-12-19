@@ -8,7 +8,10 @@ import { selectIsMyTurn, selectPlayableCardIds } from '../../../match/selectors'
 import { useBoardUiState } from '../hooks';
 import { HandCard, type HandFrame } from './HandCard';
 import { followCamera, heldAs, heldSlot } from './handState';
-import { backSpecFor, castPose, fanPoses, fanSpecFor, handHitRects, liftPose } from './handFan';
+import { backSpecFor, castPose, fanPoses, fanSpecFor, fitFanToBar, handHitRects, liftPose } from './handFan';
+import { HandPoses } from './handPoses';
+import { PlayFlights } from './PlayFlights';
+import { manaBarRect } from '../mana/manaLayout';
 import { HandGlow } from './handGlow';
 import { DropGlow } from './DropGlow';
 import { OpponentHand } from './OpponentHand';
@@ -40,12 +43,14 @@ export function HandRig() {
 
   const cards = useMemo(() => self.filter((c): c is CardFace => !isHiddenCard(c) && c.instanceId !== null), [self]);
   const aspect = size.width / Math.max(1, size.height);
-  const spec = fanSpecFor(size.width, size.height);
+  // The resting fan stays left of the own mana bar (phones: the bar starts left of 0.63 W).
+  const spec = useMemo(() => fitFanToBar(fanSpecFor(size.width, size.height), manaBarRect(size.width, size.height).left / Math.max(1, size.width)), [size.width, size.height]);
+  const poses = useMemo(() => new HandPoses(), []);
   const i = fullInteraction(interaction);
   const idle = i.mode === 'idle';
   const focusIndex = idle && hovered ? cards.findIndex((c) => c.instanceId === hovered) : -1;
   const focus = focusIndex >= 0 ? focusIndex : null;
-  const poses = fanPoses(cards.length, aspect, spec, focus);
+  const fan = fanPoses(cards.length, aspect, spec, focus);
   const hits = handHitRects(cards.length, aspect, spec, focus);
   const cast = castPose(aspect, spec);
   const overBoard = i.mode === 'card' && i.overBoard;
@@ -63,8 +68,8 @@ export function HandRig() {
             <Suspense key={id} fallback={null}>
               <HandCard
                 card={card}
-                pose={poses[index]}
-                lift={liftPose(poses[index].x, aspect, spec, cards.length)}
+                pose={fan[index]}
+                lift={liftPose(fan[index].x, aspect, spec, cards.length)}
                 cast={cast}
                 hit={hits[index]}
                 held={held}
@@ -76,12 +81,15 @@ export function HandRig() {
                 open={index === focus || held === 'armed' || held === 'drag' || held === 'aim'}
                 frame={frame}
                 glow={glow}
+                poses={poses}
+                lifted={index === focus || held === 'armed'}
               />
             </Suspense>
           );
         })}
         <Suspense fallback={null}>
-          <OpponentHand count={opponent.hand.length} cardBack={opponent.cardBack} spec={backSpecFor(size.width, size.height)} frame={frame} />
+          <OpponentHand count={opponent.hand.length} cardBack={opponent.cardBack} spec={backSpecFor(size.width, size.height)} frame={frame} poses={poses} />
+          <PlayFlights poses={poses} frame={frame} spec={spec} />
         </Suspense>
       </group>
       <DropGlow />
