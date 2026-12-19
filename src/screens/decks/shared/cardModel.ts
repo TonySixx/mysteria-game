@@ -318,20 +318,48 @@ export interface DeckSummary {
   size: number;
   curve: number[];
   types: Record<CardType, number>;
-  /** Every rule the deck breaks (empty = playable). */
+  /**
+   * What keeps the deck out of matches: cards and size. The name is not part of it — the server
+   * activates and plays decks whatever their name (1.x had no name limit) (review M1).
+   */
   issues: DeckIssue[];
   playable: boolean;
+  /** The name breaks the 1–40 rule (legacy 1.x deck): it plays, but must be renamed before a save. */
+  nameProblem: boolean;
   cover: CardDef | null;
 }
 
+/** A deck's name for display: legacy decks may have an empty one (review L10). */
+export const deckDisplayName = (deck: Pick<Deck, 'name'>): string => deck.name.trim() || 'Untitled deck';
+
+/** Short tile status ("6 cards missing"); the full rule text goes to screen readers. */
+export function deckStatusShort(summary: Pick<DeckSummary, 'playable' | 'size' | 'issues'>): string {
+  if (summary.playable) return 'Ready to play';
+  const missing = DECK_SIZE - summary.size;
+  if (missing > 0) return `${missing} ${missing === 1 ? 'card' : 'cards'} missing`;
+  if (missing < 0) return `${-missing} too many ${missing === -1 ? 'card' : 'cards'}`;
+  const code = summary.issues[0]?.code;
+  return code === 'card_not_owned'
+    ? 'Has cards you do not own'
+    : code === 'too_many_copies'
+      ? 'Too many copies of a card'
+      : code === 'legendary_limit'
+        ? 'Too many legendary copies'
+        : code === 'unknown_card'
+          ? 'Has a card that no longer exists'
+          : 'Cannot be played yet';
+}
+
 export function summarizeDeck(deck: Pick<Deck, 'name' | 'cards'>, catalog: ReadonlyMap<number, CardDef>, owned: ReadonlyMap<number, number>): DeckSummary {
-  const issues = validateDeck(deck.name, deck.cards, { cards: catalog, owned });
+  const all = validateDeck(deck.name, deck.cards, { cards: catalog, owned });
+  const issues = all.filter((i) => i.code !== 'deck_name_invalid');
   return {
     size: deckSize(normalizeDeckCards(deck.cards)),
     curve: manaCurve(deck.cards, catalog),
     types: typeBreakdown(deck.cards, catalog),
     issues,
     playable: issues.length === 0,
+    nameProblem: issues.length !== all.length,
     cover: deckCover(deck.cards, catalog),
   };
 }

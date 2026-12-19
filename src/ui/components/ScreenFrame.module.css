@@ -7,6 +7,10 @@
   pointer-events: none;
 }
 .frame > * { pointer-events: auto; }
+/* explicit rows: a `bare` frame has no header, and the main/footer must not slide up a row */
+.header { grid-row: 1; }
+.body { grid-row: 2; }
+.footer { grid-row: 3; }
 .header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
