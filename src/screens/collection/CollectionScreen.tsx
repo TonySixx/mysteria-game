@@ -13,7 +13,7 @@ import { RARITY_LABELS } from '../../ui/tokens';
 import { CardTileSkeleton } from '../decks/shared/card';
 import { CardGrid, type GridTileState } from '../decks/shared/CardGrid';
 import { collectionCount, collectionProgress, DEFAULT_FILTERS, filterCards, type CardFilters } from '../decks/shared/cardModel';
-import { Drawer } from '../decks/shared/Drawer';
+import { Drawer } from '../../ui';
 import { FilterBar } from '../decks/shared/FilterBar';
 import { InspectDialog } from '../decks/shared/InspectDialog';
 import { useCompact } from '../decks/shared/useCompact';

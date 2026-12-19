@@ -90,6 +90,21 @@ describe('copy limits (PARITY 95)', () => {
     expect(isDirty(d)).toBe(false);
     expect(isDirty(draftReducer(d, { type: 'rename', name: ' Deck ' }))).toBe(false);
   });
+
+  it('a save moves only the baseline; a refusal of an older version is dropped (review H1)', () => {
+    const issue = { code: 'deck_size' as const, message: 'x' };
+    let d = createDraft('A', [{ cardId: common.id, quantity: 1 }]);
+    d = draftReducer(d, { type: 'rename', name: 'B' });
+    const sent = { name: 'B', cards: d.cards };
+    d = draftReducer(d, { type: 'rename', name: 'C' }); // typed while the request runs
+    const saved = draftReducer(d, { type: 'saved', sent });
+    expect(saved.name).toBe('C');
+    expect(saved.baseline.name).toBe('B');
+    expect(isDirty(saved)).toBe(true);
+    expect(isDirty(draftReducer(saved, { type: 'rename', name: 'B' }))).toBe(false);
+    expect(draftReducer(d, { type: 'serverIssues', issues: [issue], sent }).serverIssues).toEqual([]);
+    expect(draftReducer(d, { type: 'serverIssues', issues: [issue], sent: { name: 'C', cards: d.cards } }).serverIssues).toEqual([issue]);
+  });
 });
 
 describe('deck summary', () => {

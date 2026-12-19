@@ -16,7 +16,7 @@ import { CardGrid, type GridTileState } from '../shared/CardGrid';
 import { flyCard, useDropZone } from '../shared/cardMotion';
 import { averageCost, checkAdd, collectionCount, DEFAULT_FILTERS, deckEntries, filterCards, manaCurve, typeBreakdown, type CardFilters } from '../shared/cardModel';
 import { createDraft, draftReducer, isDirty } from '../shared/deckDraft';
-import { Drawer } from '../shared/Drawer';
+import { Drawer } from '../../../ui';
 import { sfx, shake, useNudge } from '../shared/feedback';
 import { FilterBar } from '../shared/FilterBar';
 import { Glyph } from '../shared/glyphs';
@@ -191,9 +191,11 @@ export function DeckEditor({ data, deck, onSaved }: DeckEditorProps) {
     }
     setSaving(true);
     const name = draft.name.trim();
+    // What goes to the server; edits made while the request runs stay in the draft (review H1).
+    const sent = { name, cards: draft.cards };
     try {
-      const result = await getServices().decks.saveDeck({ id: deckId, name, cards: draft.cards });
-      dispatch({ type: 'reset', name, cards: draft.cards });
+      const result = await getServices().decks.saveDeck({ id: deckId, name, cards: sent.cards });
+      dispatch({ type: 'saved', sent });
       sfx('meta.deck.saved');
       toast({ message: result.isActive && !deck?.isActive ? `“${name}” saved. It is your active deck.` : `“${name}” saved.`, tone: 'success' });
       if (result.deckId !== deckId) {
@@ -203,10 +205,20 @@ export function DeckEditor({ data, deck, onSaved }: DeckEditorProps) {
     } catch (error) {
       if (isDataError(error, 'validation')) {
         const issues = Array.isArray(error.details.issues) ? (error.details.issues as DeckIssue[]) : [];
-        dispatch({ type: 'serverIssues', issues: issues.length ? issues : [{ code: 'deck_size', message: error.message }] });
+        dispatch({ type: 'serverIssues', issues: issues.length ? issues : [{ code: 'deck_size', message: error.message }], sent });
         toast({ message: 'The deck was not saved. See what to fix in the deck panel.', tone: 'error' });
         if (compact) setDeckOpen(true);
-      } else toastError(error);
+      } else {
+        // 1.x backend: the new copy was written but removing the old one failed. Continue with the
+        // new id so another Save does not write a third copy (review L9).
+        const written = isDataError(error) && typeof error.details.deckId === 'string' ? error.details.deckId : null;
+        if (written && written !== deckId) {
+          dispatch({ type: 'saved', sent });
+          setDeckId(written);
+          onSaved(written);
+        }
+        toastError(error);
+      }
     } finally {
       setSaving(false);
     }
@@ -315,9 +327,9 @@ export function DeckEditor({ data, deck, onSaved }: DeckEditorProps) {
         <>
           {saveButton}
           <p id="save-blocker" className={cx(styles.saveNote, (!saveBlocker || !dirty) && styles.saveNoteOk)}>
-            {!dirty && localIssues.length === 0 ? 'All changes saved.' : (saveBlocker ?? 'Unsaved changes.')}
+            {saving ? 'Saving…' : !dirty && localIssues.length === 0 ? 'All changes saved.' : (saveBlocker ?? 'Unsaved changes.')}
           </p>
-          {isDirty(draft) && !creating && (
+          {isDirty(draft) && !creating && !saving && (
             <button type="button" className={styles.reset} onClick={() => dispatch({ type: 'reset', name: draft.baseline.name, cards: draft.baseline.cards })}>
               Undo all changes
             </button>

@@ -201,7 +201,7 @@ export const DeckPanel = forwardRef<HTMLElement, DeckPanelProps>(function DeckPa
                     title={block ?? 'Add one more copy'}
                     onClick={(e) => onAdd(card, e.currentTarget.parentElement?.querySelector('[data-row-tile]') ?? null)}
                   >
-                    +
+                    <Icon name="plus" size="0.7em" />
                   </button>
                   {rowNudge && (
                     <span className={styles.rowBubble} role="status">
