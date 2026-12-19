@@ -2,7 +2,7 @@ import { useFrame } from '@react-three/fiber';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type Group, type Object3D } from 'three';
 import { GameClock } from '../../core/clock';
-import { entityKey, type EntityRef } from '../../domain/entities';
+import { entityKey, type EntityRef, type TargetRef } from '../../domain/entities';
 import { SIDES, type Side } from '../../domain/types';
 import { CueBus } from '../../match/cues';
 import { useQuality } from '../../quality/qualityStore';
@@ -13,7 +13,7 @@ import { cardArtCache } from '../../scene/textures/useCardArt';
 import { CameraRig } from '../../scene/camera/CameraRig';
 import { CanvasHost } from '../../scene/canvas/CanvasHost';
 import { OverlayShowcase } from './OverlayShowcase';
-import { heroPosition, unitPosition } from '../../scene/layout/boardLayout';
+import { heroPosition, pieceTilt, unitPosition, type PieceTilt } from '../../scene/layout/boardLayout';
 import { HERO, TOKEN } from '../../scene/layout/dimensions';
 import { listEffects, registerEffects } from '../../vfx/registry';
 import { DEFAULT_CRACK_FOR, VfxStage } from '../../vfx/runtime/VfxStage';
@@ -124,6 +124,7 @@ export function VfxGallery() {
         tl.fired += 1;
         if (a.kind === 'fx') runtime.play({ effect: a.effect, source: a.source ?? null, targets: a.targets ?? [], element: a.element });
         else if (a.kind === 'number') cues.emit({ name: 'number.float', params: { target: a.target, value: a.value, kind: a.numberKind, variant: a.variant } }, META);
+        else if (a.kind === 'aim') cues.emit({ name: 'aim.show', params: { from: a.from, to: a.to as TargetRef, duration: a.duration, style: a.style, element: null } }, META);
         else if (a.kind === 'shieldPop') {
           cues.emit({ name: 'unit.shieldPop', params: { unit: a.unit as Extract<EntityRef, { kind: 'unit' }> } }, META);
           runtime.play({ effect: 'keyword.divineShield.pop', targets: [a.unit] });
@@ -296,11 +297,11 @@ function GalleryStage({ hidden }: { hidden: readonly string[] }) {
       </mesh>
       {SIDES.map((side) =>
         STAGE_UNITS[side].map((id, i) => (
-          <StandIn key={id} anchor={`unit:${id}`} side={side} position={unitPosition(side, i, STAGE_UNITS[side].length)} radius={TOKEN.diameter / 2} height={TOKEN.height} hidden={hidden.includes(`unit:${id}`)} />
+          <StandIn key={id} anchor={`unit:${id}`} side={side} position={unitPosition(side, i, STAGE_UNITS[side].length)} radius={TOKEN.diameter / 2} height={TOKEN.height} hidden={hidden.includes(`unit:${id}`)} tilt={pieceTilt('token', side)} />
         )),
       )}
       {SIDES.map((side) => (
-        <StandIn key={side} anchor={`hero:${side}`} side={side} position={heroPosition(side)} radius={HERO.diameter / 2} height={HERO.height} hidden={false} />
+        <StandIn key={side} anchor={`hero:${side}`} side={side} position={heroPosition(side)} radius={HERO.diameter / 2} height={HERO.height} hidden={false} tilt={pieceTilt('hero', side)} />
       ))}
     </>
   );
@@ -308,7 +309,8 @@ function GalleryStage({ hidden }: { hidden: readonly string[] }) {
 
 const SIDE_TINT: Record<Side, string> = { self: '#2EE6D6', opponent: '#E83FCB' };
 
-function StandIn({ anchor, side, position, radius, height, hidden }: { anchor: string; side: Side; position: readonly [number, number, number]; radius: number; height: number; hidden: boolean }) {
+/** A board piece stand-in, tilted toward the camera like the real token / medallion (pieceTilt; anchor at the base). */
+function StandIn({ anchor, side, position, radius, height, hidden, tilt }: { anchor: string; side: Side; position: readonly [number, number, number]; radius: number; height: number; hidden: boolean; tilt: PieceTilt }) {
   const ref = useRef<Group>(null);
   useEffect(() => {
     if (!ref.current || hidden) return;
@@ -316,14 +318,16 @@ function StandIn({ anchor, side, position, radius, height, hidden }: { anchor: s
   }, [anchor, hidden]);
   return (
     <group ref={ref} position={[position[0], position[1], position[2]]} visible={!hidden}>
-      <mesh position={[0, height / 2, 0]}>
-        <cylinderGeometry args={[radius, radius * 1.04, height, 48]} />
-        <meshStandardMaterial color="#C9A24B" metalness={0.55} roughness={0.35} />
-      </mesh>
-      <mesh position={[0, height + 0.002, 0]} rotation-x={-Math.PI / 2}>
-        <circleGeometry args={[radius * 0.86, 48]} />
-        <meshStandardMaterial color={side === 'self' ? '#3B4F7A' : '#5A2F5E'} roughness={0.8} />
-      </mesh>
+      <group position-y={tilt.lift} rotation-x={tilt.angle}>
+        <mesh position={[0, height / 2, 0]}>
+          <cylinderGeometry args={[radius, radius * 1.04, height, 48]} />
+          <meshStandardMaterial color="#C9A24B" metalness={0.55} roughness={0.35} />
+        </mesh>
+        <mesh position={[0, height + 0.002, 0]} rotation-x={-Math.PI / 2}>
+          <circleGeometry args={[radius * 0.86, 48]} />
+          <meshStandardMaterial color={side === 'self' ? '#3B4F7A' : '#5A2F5E'} roughness={0.8} />
+        </mesh>
+      </group>
       <mesh position={[0, 0.012, 0]} rotation-x={-Math.PI / 2}>
         <ringGeometry args={[radius * 1.05, radius * 1.16, 48]} />
         <meshBasicMaterial color={SIDE_TINT[side]} toneMapped={false} />

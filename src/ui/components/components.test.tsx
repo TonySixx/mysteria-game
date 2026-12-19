@@ -156,3 +156,74 @@ describe('dialog focus return (review-decks M5)', () => {
     expect(document.activeElement).toBe(opener);
   });
 });
+
+describe('dialog activation guard (review-menus-b H1)', () => {
+  async function openBuyDialog(costly: boolean) {
+    const { ConfirmDialog } = await import('./ConfirmDialog');
+    const onConfirm = vi.fn();
+    function Harness() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Buy for 600
+          </button>
+          <ConfirmDialog open={open} title="Buy?" message="600 gold" confirmLabel="Buy" costly={costly} onConfirm={onConfirm} onCancel={() => setOpen(false)} />
+        </>
+      );
+    }
+    render(<Harness />);
+    return { onConfirm, opener: screen.getByRole('button', { name: 'Buy for 600' }) };
+  }
+
+  it('swallows clicks and Enter in the first 400 ms, and held (repeat) Enter always', async () => {
+    const { activationGuard } = await import('./activationGuard');
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    activationGuard.armMs = 400;
+    try {
+      const { onConfirm, opener } = await openBuyDialog(false);
+      opener.focus();
+      await userEvent.keyboard('{Enter}');
+      const buy = await screen.findByRole('button', { name: 'Buy' });
+      expect(document.activeElement).toBe(buy); // the plain confirm autofocuses its action
+      await userEvent.keyboard('{Enter}');
+      await userEvent.click(buy);
+      expect(onConfirm).not.toHaveBeenCalled();
+      now.mockReturnValue(1500);
+      const repeat = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true });
+      buy.dispatchEvent(repeat);
+      expect(repeat.defaultPrevented).toBe(true);
+      await userEvent.keyboard('{Enter}');
+      expect(onConfirm).toHaveBeenCalledTimes(1);
+    } finally {
+      activationGuard.armMs = 0;
+      now.mockRestore();
+    }
+  });
+
+  it('costly confirms focus Cancel first', async () => {
+    const { opener } = await openBuyDialog(true);
+    await userEvent.click(opener);
+    await screen.findByRole('dialog');
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
+  });
+});
+
+describe('Tabs with no selection (review-menus-b M8)', () => {
+  it('keeps the first enabled tab in the tab order and arrows from nothing', async () => {
+    const onChange = vi.fn();
+    const items = [
+      { id: 'a', label: 'A', disabled: true },
+      { id: 'b', label: 'B' },
+      { id: 'c', label: 'C' },
+    ] as const;
+    render(<Tabs items={items} value={null} onChange={onChange} label="Sort" />);
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((t) => t.tabIndex)).toEqual([-1, 0, -1]);
+    expect(tabs.every((t) => t.getAttribute('aria-selected') === 'false')).toBe(true);
+    await userEvent.tab();
+    expect(document.activeElement).toBe(tabs[1]);
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(onChange).toHaveBeenLastCalledWith('c');
+  });
+});

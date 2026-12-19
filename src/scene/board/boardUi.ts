@@ -8,7 +8,9 @@
  */
 import { Vector2, Vector3 } from 'three';
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import type { TargetRef } from '../../domain/entities';
+import { Emitter } from '../../core/emitter';
+import { MeshBatcher } from './batch/meshBatcher';
+import type { EntityRef, TargetRef } from '../../domain/entities';
 import type { InstanceId, Side } from '../../domain/types';
 import type { InspectTarget as MatchInspectTarget } from '../../match/interaction/machine';
 import type { MatchController } from '../../match/MatchController';
@@ -65,6 +67,17 @@ export interface BoardUi {
   entries: Map<InstanceId, 'deck' | 'other'>;
   /** Units that are entering with a summon cue (consumed by the token on mount). */
   summons: Map<InstanceId, { legendary: boolean; rate: number }>;
+  /** Persistent overlay changes the VFX runtime times (`VfxHost.overlay`: shield pops, ice shatters…). */
+  overlays: Emitter<{ overlay: OverlayEvent }>;
+  /** Instanced draws of the pieces' shared model parts (see MeshBatcher). */
+  batcher: MeshBatcher;
+}
+
+/** One `VfxHost.overlay` call, forwarded to the overlay meshes of the board. */
+export interface OverlayEvent {
+  target: EntityRef;
+  overlay: 'divineShield' | 'frostShell' | 'taunt' | 'stealth' | 'silence';
+  action: 'gain' | 'hit' | 'pop';
 }
 
 const byController = new WeakMap<MatchController, BoardUi>();
@@ -92,6 +105,8 @@ export function createBoardUi(): BoardUi {
     },
     entries: new Map(),
     summons: new Map(),
+    overlays: new Emitter(),
+    batcher: new MeshBatcher(),
   };
 }
 

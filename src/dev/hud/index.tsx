@@ -1,3 +1,4 @@
+import { getCardArtUrl } from '../../lib/cardAssets';
 import { useMemo, useState } from 'react';
 import { MatchHud } from '../../hud/MatchHud';
 import type { HudActions, HudInfo } from '../../hud/hudContext';
@@ -51,6 +52,7 @@ function HudGallery() {
   const info: HudInfo = useMemo(
     () => ({
       isAIGame: ai,
+      artUrl: (image: string) => getCardArtUrl(image, 512),
       aiDifficulty: ai ? (params.get('ai') ?? 'hard') : null,
       selfRank: ai ? null : 1225,
       opponentRank: ai ? null : 1310,

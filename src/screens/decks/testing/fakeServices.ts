@@ -81,7 +81,8 @@ export class FakeBackend {
   }
 
   private playable(deck: Pick<Deck, 'name' | 'cards'>): boolean {
-    return validateDeck(deck.name || 'deck', deck.cards, { cards: this.catalog, owned: this.owned }).length === 0;
+    // The server ignores the name here, like set_active_deck (legacy 1.x names).
+    return validateDeck('deck', deck.cards, { cards: this.catalog, owned: this.owned }).length === 0;
   }
 
   /** Active first, then most recently changed (the service contract). */
@@ -224,7 +225,7 @@ export class FakeBackend {
       getLeaderboard: () => this.read('getLeaderboard', () => ({ entries: [], totalPlayers: 0, minGamesForWinRate: 10, me: null })),
     },
     cosmetics: {
-      getMyCardBacks: () => this.read('getMyCardBacks', () => ({ equippedId: 1, backs: [] })),
+      getMyCardBacks: () => this.read('getMyCardBacks', () => ({ equippedId: 1, backs: [], available: false, canBuy: false, canEquip: false })),
       equipCardBack: async () => undefined,
       buyCardBack: () => Promise.reject(new DataError('unavailable')),
     },

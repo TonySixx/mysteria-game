@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAudioScene } from '../../audio/react';
 import { back, navigate } from '../../app/router';
 import { getServices } from '../../data';
@@ -7,15 +7,15 @@ import { MAX_DECKS } from '../../data/rules';
 import type { Deck } from '../../data/types';
 import { Button } from '../../ui/components/Button';
 import { ConfirmDialog } from '../../ui/components/ConfirmDialog';
-import { EmptyState } from '../../ui/components/EmptyState';
 import { ScreenFrame } from '../../ui/components/ScreenFrame';
 import { toast, toastError } from '../../ui/components/toastStore';
 import { cx } from '../../ui/cx';
 import { DeckTile } from './DeckTile';
-import { summarizeDeck, type DeckSummary } from './shared/cardModel';
+import { deckDisplayName, summarizeDeck, type DeckSummary } from './shared/cardModel';
 import { sfx, useNudge } from './shared/feedback';
 import { Glyph } from './shared/glyphs';
 import { RenameDialog } from './shared/RenameDialog';
+import { StatePanel } from './shared/StatePanel';
 import { useDeckData } from './shared/useDeckData';
 import styles from './DeckListScreen.module.css';
 
@@ -33,6 +33,16 @@ export default function DeckListScreen() {
   const [confirmDelete, setConfirmDelete] = useState<Deck | null>(null);
   const [renaming, setRenaming] = useState<Deck | null>(null);
   const [nudge, showNudge] = useNudge();
+  const refocus = useRef<string | null>(null);
+  const newTileRef = useRef<HTMLButtonElement>(null);
+  // After the delete dialog closed (this effect runs after the dialog's own focus return).
+  useEffect(() => {
+    const target = refocus.current;
+    if (confirmDelete || !target) return;
+    refocus.current = null;
+    const tile = target === 'new' ? null : [...document.querySelectorAll<HTMLElement>('article[data-deck-id]')].find((a) => a.dataset.deckId === target);
+    (tile?.querySelector<HTMLElement>('button[aria-pressed]') ?? newTileRef.current)?.focus();
+  }, [confirmDelete]);
 
   const summaries = useMemo(() => {
     const map = new Map<string, DeckSummary>();
@@ -55,7 +65,7 @@ export default function DeckListScreen() {
       try {
         await getServices().decks.setActiveDeck(deck.id);
         sfx('meta.deck.saved');
-        toast({ message: `“${deck.name}” is now your active deck.`, tone: 'success' });
+        toast({ message: `“${deckDisplayName(deck)}” is now your active deck.`, tone: 'success' });
       } catch (error) {
         toastError(error);
       } finally {
@@ -90,12 +100,15 @@ export default function DeckListScreen() {
     setPending({ id: deck.id, kind: 'delete' });
     try {
       const result = await getServices().decks.deleteDeck(deck.id);
+      // Focus goes to the next deck (or the previous one, or New Deck), not to <body> (review M4).
+      const at = data.decks.findIndex((d) => d.id === deck.id);
+      refocus.current = data.decks[at + 1]?.id ?? data.decks[at - 1]?.id ?? 'new';
       setConfirmDelete(null);
       sfx('meta.deck.remove');
       if (deck.isActive && result.activeDeckId) {
         const next = data.decks.find((d) => d.id === result.activeDeckId);
-        toast({ message: next ? `Deck deleted. “${next.name}” is now your active deck.` : 'Deck deleted. A fresh Starter Deck is now your active deck.', tone: 'success' });
-      } else toast({ message: `“${deck.name}” was deleted.`, tone: 'success' });
+        toast({ message: next ? `Deck deleted. “${deckDisplayName(next)}” is now your active deck.` : 'Deck deleted. A fresh Starter Deck is now your active deck.', tone: 'success' });
+      } else toast({ message: `“${deckDisplayName(deck)}” was deleted.`, tone: 'success' });
     } catch (error) {
       toastError(error);
     } finally {
@@ -125,9 +138,11 @@ export default function DeckListScreen() {
       <p className={styles.lead}>
         Your <strong>active deck</strong> goes into every match. Click a deck to make it active.
       </p>
-      <span className={cx(styles.counter, atLimit && styles.counterFull)} aria-label={`${data.decks.length} of ${MAX_DECKS} decks`}>
-        <Glyph name="deck" /> {data.decks.length}/{MAX_DECKS}
-      </span>
+      {data.ready && !data.error && (
+        <span className={cx(styles.counter, atLimit && styles.counterFull)} aria-label={`${data.decks.length} of ${MAX_DECKS} decks`}>
+          <Glyph name="deck" /> {data.decks.length}/{MAX_DECKS}
+        </span>
+      )}
       <Button variant="cta" tone="teal" size="sm" onClick={createDeck} disabled={!data.ready} aria-describedby={atLimit ? 'deck-limit-note' : undefined}>
         New Deck
       </Button>
@@ -137,7 +152,7 @@ export default function DeckListScreen() {
   let body;
   if (data.error) {
     body = (
-      <EmptyState
+      <StatePanel
         icon="alert"
         title="Your decks could not be loaded"
         message={isDataError(data.error) ? data.error.message : 'Something went wrong. Please try again.'}
@@ -158,7 +173,7 @@ export default function DeckListScreen() {
     );
   } else if (data.decks.length === 0) {
     body = (
-      <EmptyState
+      <StatePanel
         icon="cards"
         title="No decks created yet"
         message="Create your first deck! You need exactly 30 cards from your collection."
@@ -188,7 +203,7 @@ export default function DeckListScreen() {
           </li>
         ))}
         <li className={styles.cell}>
-          <button type="button" className={cx(styles.newTile, atLimit && styles.newTileFull)} onClick={createDeck} aria-disabled={atLimit || undefined} aria-describedby={atLimit ? 'deck-limit-note' : undefined}>
+          <button ref={newTileRef} type="button" className={cx(styles.newTile, atLimit && styles.newTileFull)} onClick={createDeck} aria-disabled={atLimit || undefined} aria-describedby={atLimit ? 'deck-limit-note' : undefined}>
             <span className={styles.plus} aria-hidden="true" />
             <span className={styles.newLabel}>New Deck</span>
             <span className={styles.newSub} id={atLimit ? 'deck-limit-note' : undefined}>
@@ -209,6 +224,7 @@ export default function DeckListScreen() {
     <ScreenFrame
       title="Decks"
       onBack={() => back('menu.home')}
+      layout="fill"
       width="wide"
       actions={
         <Button variant="cta" tone="violet" size="sm" onClick={() => navigate('collection.home')}>
@@ -217,7 +233,7 @@ export default function DeckListScreen() {
       }
     >
       {header}
-      {body}
+      <div className={styles.scroll}>{body}</div>
 
       <ConfirmDialog
         open={confirmDelete !== null}
@@ -228,7 +244,7 @@ export default function DeckListScreen() {
         message={
           confirmDelete && (
             <>
-              <p className={styles.dialogText}>Are you sure you want to delete the deck “{confirmDelete.name}”? This action cannot be undone.</p>
+              <p className={styles.dialogText}>Are you sure you want to delete the deck “{deckDisplayName(confirmDelete)}”? This action cannot be undone.</p>
               {confirmDelete.isActive && <p className={styles.dialogNote}>This is your active deck. Your newest playable deck becomes active instead (or a fresh Starter Deck is made for you).</p>}
             </>
           )

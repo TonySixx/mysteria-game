@@ -43,7 +43,7 @@ function ConnectedGate({ session }: { session: Session }) {
     session,
     account: account.data,
     accountFailed: account.data === undefined && (account.error !== null || slow),
-    source: getServices().features?.legalRecord() ?? 'unknown',
+    source: getServices().features.legalRecord(),
   });
 
   // Unverified: try again with growing pauses (2 s, 4 s, … 30 s) until the record can be read.

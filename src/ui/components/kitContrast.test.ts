@@ -36,6 +36,19 @@ describe('kit contrast', () => {
     const backdrop = hex('#8a7fd0');
     expect(contrast(hex('#aeb6d6'), over(base, weakest, backdrop))).toBeGreaterThanOrEqual(4.5);
   });
+
+  it('ProgressBar text (white) sits on a capsule that keeps 4.5:1 over the brightest fill and gloss', () => {
+    const bar = css('ProgressBar.module.css');
+    const cap = bar.match(/\.text \{[\s\S]*?background: rgb\((\d+) (\d+) (\d+) \/ ([\d.]+)\)/);
+    expect(cap).not.toBeNull();
+    const base: RGB = [Number(cap![1]), Number(cap![2]), Number(cap![3])];
+    const fills = [...bar.matchAll(/--fill-b: (#[0-9a-f]{6})/gi)].map((m) => hex(m[1]));
+    expect(fills.length).toBeGreaterThanOrEqual(3);
+    for (const fill of fills) {
+      const glossed = over([255, 255, 255], 0.45, fill); // the top-half highlight
+      expect(contrast([255, 255, 255], over(base, Number(cap![4]), glossed))).toBeGreaterThanOrEqual(4.5);
+    }
+  });
 });
 
 describe('toast placement', () => {

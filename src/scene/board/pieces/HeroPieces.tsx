@@ -9,9 +9,11 @@ import { materialForSlot } from '../../materials/slotMaterials';
 import { useCardArt } from '../../textures/useCardArt';
 import { heroPortraitKey } from '../shared/heroArt';
 import { StatGem } from '../shared/StatGem';
+import { heroModelFit } from './heroFit';
 import { artOf, useModelArt } from './modelArt';
 
 type Vec3 = [number, number, number];
+
 const at = (o: { position: { x: number; y: number; z: number } } | undefined, fallback: Vec3): Vec3 => (o ? [o.position.x, o.position.y, o.position.z] : fallback);
 
 /**
@@ -29,11 +31,12 @@ export function HeroMedallionModel({ side, hero, artRef }: { side: Side; hero: H
       artRef.current = null;
     };
   }, [model, artRef]);
+  const fit = heroModelFit(model.nodes.hero__frame);
   return (
-    <>
+    <group scale={fit}>
       <primitive object={model.scene} />
-      <StatGem kind="health" value={hero.health} radius={0.3} gem={false} gemNode={model.nodes.hero__gemHealth} position={at(model.anchors.healthGem, [0, 0.42, 0.8])} />
-    </>
+      <StatGem kind="health" value={hero.health} tone={hero.health < hero.maxHealth ? 'damaged' : 'normal'} radius={0.24} gem={false} gemNode={model.nodes.hero__gemHealth} position={at(model.anchors.healthGem, [0, 0.42, 0.8])} />
+    </group>
   );
 }
 
@@ -66,7 +69,7 @@ export function HeroPowerModel({ side, cost, live }: { side: Side; cost: number;
   return (
     <>
       <primitive object={model.scene} />
-      <StatGem kind="mana" value={cost} radius={0.15} position={at(model.anchors.cost, [-0.27, 0.18, -0.27])} />
+      <StatGem kind="mana" value={cost} radius={0.15} position={at(model.anchors.cost, [0.27, 0.18, -0.27])} />
     </>
   );
 }

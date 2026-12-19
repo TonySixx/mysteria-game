@@ -73,11 +73,6 @@ export interface CardInteraction {
   overBoard: boolean;
   /** Valid target under the pointer / picked by keyboard. */
   hoverTarget: TargetRef | null;
-  /**
-   * @deprecated Same as `aims`, still set because `audio/match/MatchAudio.ts` reads it (target
-   * sound); removed once that reads `aims`.
-   */
-  requiresTarget?: boolean;
 }
 
 export type AttackInteraction = { mode: 'attack'; attackerId: InstanceId; armed: boolean; targets: TargetRef[]; hoverTarget: TargetRef | null };
@@ -323,7 +318,6 @@ function fromIdle(input: InteractionInput, ctx: InteractionContext): Interaction
           position: null,
           overBoard: false,
           hoverTarget: null,
-          requiresTarget: aims,
         },
       };
     }
@@ -529,7 +523,7 @@ export function revalidate(stored: InteractionState, ctx: InteractionContext): I
       const targets = aim.chosen ? aim.targets : [];
       if (targets.length === 0) {
         // A battlecry with nothing left to aim at is played plainly: back to placing it.
-        return { state: { ...state, phase: 'place', aims: false, requiresTarget: false, targets: [], hoverTarget: null, slot: state.position ?? state.slot } };
+        return { state: { ...state, phase: 'place', aims: false, targets: [], hoverTarget: null, slot: state.position ?? state.slot } };
       }
       if (sameTargets(targets, state.targets)) return { state: stored };
       return { state: { ...state, targets, hoverTarget: keepHover(state.hoverTarget, targets) } };

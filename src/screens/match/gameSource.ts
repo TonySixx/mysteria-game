@@ -12,7 +12,7 @@ import type { AIDifficulty, GameSession, GameStart } from '../../net/session';
 export type { AIDifficulty };
 export type StartedGame = GameStart;
 /** What the match screen uses of the session (tests pass partial fakes). */
-export type SessionLike = Pick<GameSession, 'resumeGame' | 'attemptReconnect'> & Partial<Pick<GameSession, 'startAIGame' | 'onlinePlayers$'>>;
+export type SessionLike = Pick<GameSession, 'resumeGame' | 'attemptReconnect'> & Partial<Pick<GameSession, 'startAIGame' | 'onlinePlayers$' | 'status$'>>;
 
 export interface GameSessionModule {
   getGameSession(): SessionLike | null;
@@ -71,7 +71,18 @@ export async function claimGame(mod: GameSessionModule | null, opts: ClaimOption
   if (resumed) return { kind: 'game', start: resumed, how: 'resumed' };
 
   opts.onRejoining?.();
-  const rejoined = await withTimeout(session.attemptReconnect(), opts.rejoinTimeoutMs ?? 15_000, null, sleep);
+  const deadline = Date.now() + (opts.rejoinTimeoutMs ?? 15_000);
+  // After a reload the socket may still be connecting: the session asks the server by itself once
+  // connected and announces the game to the holder, so wait for that (or for the connection).
+  for (;;) {
+    const link = session.status$?.get().connection ?? 'connected';
+    if (link === 'connected') break;
+    const announced = mod.takeStartedGame();
+    if (announced) return { kind: 'game', start: announced, how: 'rejoined' };
+    if (link === 'closed' || Date.now() >= deadline) return { kind: 'none' };
+    await sleep(200);
+  }
+  const rejoined = await withTimeout(session.attemptReconnect(), Math.max(0, deadline - Date.now()), null, sleep);
   // The session also announced this start to the holder: claim it there so it is not handed out twice.
   const announced = mod.takeStartedGame();
   if (announced && rejoined && announced.connection !== rejoined.connection) announced.connection.close();
