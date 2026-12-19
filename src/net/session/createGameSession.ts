@@ -40,6 +40,7 @@ import {
   applyOnlinePlayersDelta,
   reconnectState,
   startAIGamePayload,
+  wireSeq,
 } from '../protocol/lobby';
 import type { MatchRewards } from '../GameConnection';
 import { SocketGameConnection, type GameLink } from '../protocol/SocketGameConnection';
@@ -83,13 +84,14 @@ export interface GameSessionOptions {
   serverUrl?: string;
   clientVersion?: string;
   /**
-   * The player's username for the handshake. Required by the 1.x server (it refuses a
-   * handshake without one); the 2.0 server takes the name from `profiles` (SECURITY-AUDIT
-   * §4.8). Typically `() => services.profile.getMyProfile().then((p) => p.username)`.
+   * @deprecated Ignored: the 2.0 client sends no user id or name; the server takes both from
+   * the token and `profiles` (PROTOCOL §1.1). Kept so existing callers still compile.
    */
   getUsername?: (userId: string) => Promise<string | null>;
   socketFactory?: SocketFactory;
   timers?: Timers;
+  /** Random source for retry jitter (tests). Default `Math.random`. */
+  random?: () => number;
   /** PARITY 18: the AI picker gives up after 15 s. */
   aiStartTimeoutMs?: number;
   /** After `joinGameResponse`, give up when the game does not start within this time. */
@@ -228,6 +230,7 @@ class GameSessionImpl implements GameSession {
   private readonly serverUrl: string;
   private readonly clientVersion: string;
   private readonly timers: Timers;
+  private readonly random: () => number;
   private readonly factory: SocketFactory;
   private readonly opts: typeof DEFAULTS;
   private readonly env: SessionEnvironment | null;
@@ -237,7 +240,6 @@ class GameSessionImpl implements GameSession {
   private socketEpoch = 0;
   private socketHandlers: Array<[string, (...args: never[]) => void]> = [];
   private user: { userId: string; token: string } | null = null;
-  private usernames = new Map<string, string>();
   private everConnected = false;
   private authFailures = 0;
   private closed = false;
@@ -259,7 +261,7 @@ class GameSessionImpl implements GameSession {
   /** Backoff for AUTH_UNAVAILABLE refusals (the server cannot verify tokens right now). */
   private unavailableRetries = 0;
   /** The `auth:refresh` in flight (one per token), settled by its ack, `auth:refreshed` or a timeout. */
-  private tokenPush: { token: string; done: Promise<boolean>; finish: (reply: unknown) => void } | null = null;
+  private tokenPush: { token: string; done: Promise<boolean>; finish: (reply: unknown) => void; carried: () => void } | null = null;
   private teardown: Unsubscribe[] = [];
   private retryTimer: unknown = null;
   /** An `openSocket` in progress (one at a time). */
@@ -272,6 +274,7 @@ class GameSessionImpl implements GameSession {
     this.serverUrl = options.serverUrl ?? import.meta.env.VITE_SERVER_URL ?? 'http://localhost:3001';
     this.clientVersion = options.clientVersion ?? CLIENT_VERSION;
     this.timers = options.timers ?? realTimers;
+    this.random = options.random ?? Math.random;
     this.factory = options.socketFactory ?? socketIoFactory;
     this.opts = {
       aiStartTimeoutMs: options.aiStartTimeoutMs ?? DEFAULTS.aiStartTimeoutMs,
@@ -412,7 +415,14 @@ class GameSessionImpl implements GameSession {
       return;
     }
     this.user = { userId: session.userId, token: session.accessToken };
-    this.patch({ connection: this.everConnected ? 'reconnecting' : 'connecting', problem: null, userId: session.userId });
+    // A problem already shown stays until the connection succeeds (no banner flicker between
+    // retries, review L4).
+    const shown = this.status$.get().problem;
+    this.patch({
+      connection: this.everConnected ? 'reconnecting' : 'connecting',
+      problem: shown === 'serverUnavailable' || shown === 'offline' ? shown : null,
+      userId: session.userId,
+    });
     if (!this.socket) {
       const epoch = ++this.socketEpoch;
       let socket: SessionSocket;
@@ -440,18 +450,7 @@ class GameSessionImpl implements GameSession {
       return {};
     }
     this.user = { userId: session.userId, token: session.accessToken };
-    const username = await this.usernameOf(session);
-    return handshakeAuth({ token: session.accessToken, userId: session.userId, username, clientVersion: this.clientVersion });
-  }
-
-  /** The handshake username (1.x server): `getUsername` (the profile), else the sign-up name. */
-  private async usernameOf(session: Session): Promise<string> {
-    const known = this.usernames.get(session.userId);
-    if (known) return known;
-    const name = await (this.options.getUsername?.(session.userId) ?? Promise.resolve(null)).catch(() => null);
-    const chosen = name || session.username || '';
-    if (name) this.usernames.set(session.userId, name);
-    return chosen;
+    return handshakeAuth({ token: session.accessToken, clientVersion: this.clientVersion });
   }
 
   private attachSocket(socket: SessionSocket): void {
@@ -497,7 +496,11 @@ class GameSessionImpl implements GameSession {
     this.authFailures = 0;
     this.unavailableRetries = 0;
     this.refreshRefusals = 0;
-    this.tokenPush = null; // the handshake carried the current token
+    // The handshake carried the current token: a push still in flight is answered by it (and
+    // its timer released, review L3).
+    const push = this.tokenPush;
+    this.tokenPush = null;
+    push?.carried();
     this.patch({ connection: 'connected', problem: null, attempts: 0 });
     this.requestOnlinePlayers(true);
     const game = this.game;
@@ -532,7 +535,7 @@ class GameSessionImpl implements GameSession {
       request.awaitingProbe = true;
     }
     // The server closed the socket (kicked or restarted): socket.io does not retry by itself.
-    if (reason === 'io server disconnect') this.scheduleRetry(1000);
+    if (reason === 'io server disconnect') this.scheduleRetry(1000 + Math.floor(this.random() * 1000));
   }
 
   private onConnectError(err: Error): void {
@@ -676,7 +679,13 @@ class GameSessionImpl implements GameSession {
       if (timer !== null) this.timers.clearTimeout(timer);
       settle(reply === undefined ? false : this.onAuthRefreshAck(reply));
     };
-    this.tokenPush = { token, done, finish };
+    const carried = () => {
+      if (settled) return;
+      settled = true;
+      if (timer !== null) this.timers.clearTimeout(timer);
+      settle(this.user?.token === token);
+    };
+    this.tokenPush = { token, done, finish, carried };
     timer = this.timers.setTimeout(() => finish(undefined), AUTH_REFRESH_TIMEOUT_MS);
     socket.emit('auth:refresh', authRefreshPayload(token), (ack: unknown) => this.safely('auth:refresh ack', () => finish(ack ?? null)));
     return done;
@@ -807,7 +816,7 @@ class GameSessionImpl implements GameSession {
     if (this.game?.over) this.forgetGame(this.game);
     request.sent = true;
     if (request.kind === 'search') {
-      this.emit('joinGame', joinGamePayload(this.user.userId, this.usernames.get(this.user.userId) ?? ''));
+      this.emit('joinGame', joinGamePayload());
     } else {
       this.emit('startAIGame', startAIGamePayload(request.difficulty ?? 'medium'));
     }
@@ -1036,6 +1045,8 @@ class GameSessionImpl implements GameSession {
       isAIGame,
       link,
       timers: this.timers,
+      // The handshake asks for protocol 2: answers come by request id, never by order.
+      echo: true,
       intentTimeoutMs: this.opts.intentTimeoutMs,
       onGameOver: () => this.onGameOver(gameId),
       onClose: () => this.onConnectionClosed(gameId, connection),
@@ -1046,7 +1057,8 @@ class GameSessionImpl implements GameSession {
   /** A message of the current game: to its connection, or kept for `resumeGame`. */
   private feed(game: GameRecord, name: 'gameState' | 'reconnectedToGame', payload: unknown): void {
     const state = name === 'gameState' ? payload : reconnectState(payload);
-    if (isGameState(state)) game.lastState = state;
+    // Kept for `resumeGame`: never replaced by an older (late) state (review L6).
+    if (isGameState(state) && !(game.lastState && wireSeq(state) < wireSeq(game.lastState))) game.lastState = state;
     if (!game.connection.isClosed) {
       game.connection.receive(name, payload);
       return;
