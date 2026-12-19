@@ -11,7 +11,7 @@ import type { TargetRef } from '../../domain/entities';
 import type { Intent } from '../../domain/intents';
 import type { GameSnapshot } from '../../domain/snapshot';
 import { BOARD_LIMIT } from '../../domain/constants';
-import type { RejectionCode } from '../rejections';
+import type { RejectionReason } from '../rejections';
 import type { WireClientMessageName, WireClientMessages, WireTargetRequest } from './wire';
 
 /** Longest chat line the server keeps (`GameManager.js` `CHAT_MAX_LENGTH`). */
@@ -21,14 +21,14 @@ export type WireCommand = {
   [K in WireClientMessageName]: { name: K; payload: WireClientMessages[K] };
 }[WireClientMessageName];
 
-export type IntentTranslation = { ok: true; command: WireCommand } | { ok: false; code: RejectionCode };
+export type IntentTranslation = { ok: true; command: WireCommand } | { ok: false; code: RejectionReason };
 
 /** Domain target → the exact §9 shape (the server refuses extra keys). */
 export function wireTarget(target: TargetRef): WireTargetRequest {
   return target.kind === 'hero' ? { kind: 'hero', owner: target.side } : { kind: 'unit', owner: target.side, instanceId: target.id };
 }
 
-const fail = (code: RejectionCode): IntentTranslation => ({ ok: false, code });
+const fail = (code: RejectionReason): IntentTranslation => ({ ok: false, code });
 const ok = (command: WireCommand): IntentTranslation => ({ ok: true, command });
 
 /** Game actions; the server ignores some of them silently out of turn / after the end (§2.2). */

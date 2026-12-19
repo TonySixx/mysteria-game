@@ -350,12 +350,15 @@ describe('session: reconnect, resume, surrender', () => {
     expect(t.session.status$.get().activity).toEqual({ kind: 'idle' });
   });
 
-  it('closes cleanly: pending requests resolve, the socket is released', async () => {
+  it('closes cleanly: pending requests resolve, the socket and every timer are released', async () => {
     const t = await setup();
+    t.auth.change({ userId: 'user-1', accessToken: 'token-2' } as Session); // an auth:refresh in flight
     const pending = t.session.findGame();
     t.session.close();
+    t.session.close(); // idempotent
     expect(await pending).toMatchObject({ ok: false, error: { code: 'closed' } });
     expect(t.socket().disconnectCalls).toBe(1);
+    expect(t.clock.pending).toBe(0);
     expect(await t.session.startAIGame('easy')).toMatchObject({ ok: false, error: { code: 'closed' } });
   });
 

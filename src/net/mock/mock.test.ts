@@ -5,7 +5,7 @@ import type { GameSnapshot } from '../../domain/snapshot';
 import type { MatchMessage } from '../GameConnection';
 import { MockGameConnection, type MatchScript } from '../MockGameConnection';
 import { snapshotFromWire } from '../protocol/toDomain';
-import { REJECTION_CODES } from '../rejections';
+import { REJECTION_REASONS } from '../rejections';
 import { FakeClock } from '../testing/fakes';
 import { wireHandCard, wireHero, wireState, wireUnit } from '../testing/wire';
 import { MockGameSession } from './MockGameSession';
@@ -110,10 +110,10 @@ describe('MockGameConnection', () => {
     expect((messages[0] as Extract<MatchMessage, { type: 'snapshot' }>).snapshot.hints?.playable).toBeDefined();
     conn.send({ ...play(ids.fireball, { kind: 'hero', side: 'opponent' }), intentId: 'x1' });
     clock.advance(100);
-    expect(messages[1]).toEqual({ type: 'rejected', intentId: 'x1', code: 'notEnoughMana', message: 'Not enough mana!' });
+    expect(messages[1]).toEqual({ type: 'rejected', intentId: 'x1', code: 'NOT_ENOUGH_MANA', reason: 'notEnoughMana', message: 'Not enough mana!' });
     conn.setLink('reconnecting');
     conn.send({ type: 'endTurn', intentId: 'x2' });
-    expect(messages.at(-1)).toMatchObject({ type: 'rejected', intentId: 'x2', code: 'offline' });
+    expect(messages.at(-1)).toMatchObject({ type: 'rejected', intentId: 'x2', code: 'UNKNOWN', reason: 'offline' });
   });
 
   it('can stay silent and time out, and push every message kind', () => {
@@ -124,13 +124,13 @@ describe('MockGameConnection', () => {
     conn.start();
     conn.send({ type: 'endTurn', intentId: 'e' });
     clock.advance(6000);
-    expect(messages.at(-1)).toMatchObject({ type: 'rejected', intentId: 'e', code: 'timeout' });
+    expect(messages.at(-1)).toMatchObject({ type: 'rejected', intentId: 'e', code: 'TIMEOUT', reason: 'timeout' });
     conn.pushOpponent('disconnected', 30);
     conn.pushChat('Opponent', 'gg');
     conn.pushEmote('opponent', 'wow');
     conn.pushNotice('Card "X" was burned because your hand was full!');
     conn.pushRewards({ gold: 5, completedChallenges: [], challengeProgress: [] });
-    for (const code of REJECTION_CODES) conn.pushRejected(code);
+    for (const code of REJECTION_REASONS) conn.pushRejected(code);
     expect(new Set(messages.map((m) => m.type))).toEqual(new Set(['snapshot', 'rejected', 'opponentConnection', 'chat', 'emote', 'notice', 'rewards']));
   });
 });

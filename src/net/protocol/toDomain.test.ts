@@ -73,14 +73,26 @@ describe('wire events → domain (PROTOCOL §8)', () => {
     expect('blind' in event.unit).toBe(false);
   });
 
-  it('maps a chosen target on cause events and ignores random picks (A8)', () => {
+  it('maps the target of cause events with how it was picked (A8, targetMode)', () => {
     const target = { kind: 'unit', instanceId: 'tg0000000001', owner: 'opponent' };
     const chosen = eventToDomain(wev(7, 'spellCast', { player: 'self', card: wireHandCard({ instanceId: 'sp0000000001' }), targets: [target], target, targetMode: 'chosen' }));
-    expect((chosen as unknown as { target?: unknown }).target).toEqual({ kind: 'unit', side: 'opponent', id: 'tg0000000001' });
+    expect(chosen).toMatchObject({ target: { kind: 'unit', side: 'opponent', id: 'tg0000000001' }, targetMode: 'chosen' });
     const random = eventToDomain(wev(8, 'heroAbilityUsed', { player: 'self', heroId: 5, abilityName: 'Battle Command', cost: 2, targets: [target], target, targetMode: 'random' }));
-    expect('target' in random).toBe(false);
+    expect(random).toMatchObject({ target: { kind: 'unit', side: 'opponent', id: 'tg0000000001' }, targetMode: 'random' });
     const none = eventToDomain(wev(9, 'cardPlayed', { player: 'self', card: wireHandCard(), handIndex: 0, cost: 4, extraCost: 0, target: null }));
-    expect((none as unknown as { target?: unknown }).target).toBeNull();
+    expect(none).toMatchObject({ target: null });
+    expect('targetMode' in none).toBe(false);
+    const old = eventToDomain(wev(10, 'triggered', { source: { kind: 'unit', instanceId: 'src000000001', owner: 'self' }, name: 'X', trigger: 'battlecry', targets: [] }));
+    expect('target' in old || 'targetMode' in old).toBe(false);
+  });
+
+  it('maps attackReady and aiDifficulty into the domain (WP-MATCH b)', () => {
+    const snap = snapshotFromWire(
+      wireState({ extra: { aiDifficulty: 'hard' }, self: { field: [wireUnit({ instanceId: 'ready0000001', attackReady: true }), wireUnit({ instanceId: 'tired0000001', attackReady: false })] } }),
+    );
+    expect(snap.players.self.board.map((u) => u.attackReady)).toEqual([true, false]);
+    expect(snap).toMatchObject({ isAIGame: true, aiDifficulty: 'hard' });
+    expect('attackReady' in snapshotFromWire(wireState({ self: { field: [wireUnit()] } })).players.self.board[0]).toBe(false);
   });
 
   it('maps every draw spelling of gameOver to winner draw, reason draw (A4)', () => {

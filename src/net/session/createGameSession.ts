@@ -381,9 +381,12 @@ class GameSessionImpl implements GameSession {
     if (this.game && !this.game.connection.isClosed) this.game.connection.setLink('lost');
     this.game = null;
     this.clearRetry();
+    this.tokenPush?.finish(undefined); // releases its timer
+    this.tokenPush = null;
     this.dropSocket();
     this.gameStartListeners.clear();
     this.rewardListeners.clear();
+    this.onlinePlayers$.set([]);
     this.patch({ connection: 'idle', activity: { kind: 'idle' } });
   }
 

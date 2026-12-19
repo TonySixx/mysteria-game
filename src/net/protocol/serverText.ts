@@ -7,11 +7,11 @@
  * texts are still Czech; the 2.0 UI is English (PARITY 76, B3), so they are translated here.
  * Unknown texts keep their wording and get no specific code.
  */
-import { REJECTION_CODES, REJECTION_MESSAGES, type RejectionCode } from '../rejections';
+import { REJECTION_REASONS, REJECTION_MESSAGES, type RejectionReason } from '../rejections';
 
 interface TextRule {
   pattern: RegExp;
-  code: RejectionCode;
+  code: RejectionReason;
   /** Replacement text (translation); omitted = keep the server's English wording. */
   english?: string;
 }
@@ -35,7 +35,7 @@ const RULES: readonly TextRule[] = [
 ];
 
 export interface ServerText {
-  code: RejectionCode | null;
+  code: RejectionReason | null;
   message: string;
 }
 
@@ -49,7 +49,7 @@ export function readServerText(text: string): ServerText {
 }
 
 /** The server's stable rejection codes (agreed for protocol-2 clients) → typed reasons. */
-export const SERVER_REJECTION_CODES: Readonly<Record<string, RejectionCode>> = {
+export const SERVER_REJECTION_CODES: Readonly<Record<string, RejectionReason>> = {
   INVALID_REQUEST: 'invalid',
   NOT_YOUR_TURN: 'notYourTurn',
   GAME_OVER: 'gameOver',
@@ -68,10 +68,10 @@ export const SERVER_REJECTION_CODES: Readonly<Record<string, RejectionCode>> = {
 };
 
 /** A server code → typed reason: the agreed UPPER_SNAKE codes, or a client code name. */
-export function rejectionCodeOf(code: string | null | undefined): RejectionCode | null {
+export function rejectionCodeOf(code: string | null | undefined): RejectionReason | null {
   if (!code) return null;
   if (Object.prototype.hasOwnProperty.call(SERVER_REJECTION_CODES, code)) return SERVER_REJECTION_CODES[code];
-  return (REJECTION_CODES as readonly string[]).includes(code) ? (code as RejectionCode) : null;
+  return (REJECTION_REASONS as readonly string[]).includes(code) ? (code as RejectionReason) : null;
 }
 
 /**

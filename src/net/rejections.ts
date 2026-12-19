@@ -1,10 +1,13 @@
+import type { RejectionCode } from '../domain/intents';
+import type { MatchMessage } from './GameConnection';
+
 /**
  * Why the server (or the connection on its behalf) refused a player intent. Domain-level: the
  * HUD picks icons/sounds by `code` and shows `message` as plain text (English, PARITY 76).
  * `src/net/protocol/serverText.ts` maps the server's texts onto these codes; the mock
  * connection produces the same codes and messages so the HUD can be built without a server.
  */
-export type RejectionCode =
+export type RejectionReason =
   | 'notYourTurn'
   | 'notEnoughMana'
   | 'boardFull'
@@ -32,7 +35,7 @@ export type RejectionCode =
   | 'invalid';
 
 /** Default English text per code (used when the server gives none). */
-export const REJECTION_MESSAGES: Record<RejectionCode, string> = {
+export const REJECTION_MESSAGES: Record<RejectionReason, string> = {
   notYourTurn: 'Not your turn!',
   notEnoughMana: 'Not enough mana!',
   boardFull: 'Your board is full!',
@@ -54,4 +57,38 @@ export const REJECTION_MESSAGES: Record<RejectionCode, string> = {
   invalid: 'That action is not allowed.',
 };
 
-export const REJECTION_CODES = Object.keys(REJECTION_MESSAGES) as RejectionCode[];
+export const REJECTION_REASONS = Object.keys(REJECTION_MESSAGES) as RejectionReason[];
+
+/** The domain code (PROTOCOL §2.2) for each net-level reason. */
+export const DOMAIN_REJECTION_CODES: Readonly<Record<RejectionReason, RejectionCode>> = {
+  notYourTurn: 'NOT_YOUR_TURN',
+  notEnoughMana: 'NOT_ENOUGH_MANA',
+  boardFull: 'BOARD_FULL',
+  heroPowerUsed: 'ABILITY_ALREADY_USED',
+  alreadyAttacked: 'UNIT_CANNOT_ATTACK',
+  cannotAttack: 'UNIT_CANNOT_ATTACK',
+  frozen: 'UNIT_FROZEN',
+  mustAttackTaunt: 'TAUNT_BLOCKS',
+  noValidTarget: 'NO_VALID_TARGET',
+  invalidTarget: 'INVALID_TARGET',
+  targetRequired: 'TARGET_REQUIRED',
+  secretActive: 'SECRET_ALREADY_ACTIVE',
+  unplayable: 'INVALID_REQUEST',
+  stale: 'INVALID_REQUEST',
+  gameOver: 'GAME_OVER',
+  offline: 'UNKNOWN',
+  timeout: 'TIMEOUT',
+  rateLimited: 'RATE_LIMITED',
+  invalid: 'INVALID_REQUEST',
+};
+
+/** A `rejected` match message: domain code + net reason + text (default text per reason). */
+export function rejectedMessage(reason: RejectionReason, message?: string | null, intentId?: string | null): Extract<MatchMessage, { type: 'rejected' }> {
+  return {
+    type: 'rejected',
+    code: DOMAIN_REJECTION_CODES[reason],
+    reason,
+    message: message || REJECTION_MESSAGES[reason],
+    ...(intentId ? { intentId } : {}),
+  };
+}

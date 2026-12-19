@@ -9,7 +9,7 @@
  */
 import type { CardFace, HandCard, HiddenCard, UnitCard } from '../../domain/cards';
 import type { EntityRef, HeroRef, TargetRef, UnitRef } from '../../domain/entities';
-import type { GameEvent, GameEventMap, GameEventType } from '../../domain/events';
+import type { GameEvent, GameEventMap, GameEventType, TargetMode } from '../../domain/events';
 import type {
   GameResult,
   GameSnapshot,
@@ -24,7 +24,7 @@ import type {
 import { log } from '../../core/log';
 import { RARITIES, type CardType, type GameOverReason, type Keyword, type Rarity, type Side } from '../../domain/types';
 import type { MatchMessage, MatchRewards } from '../GameConnection';
-import type { RejectionCode } from '../rejections';
+import type { RejectionReason } from '../rejections';
 import { classifyServerText } from './serverText';
 import type {
   WireEventMap,
@@ -155,11 +155,10 @@ export function unitCard(raw: unknown): UnitCard {
 
 /**
  * `isCursed` / `isBlind` of a unit card view → `UnitCard.cursed` / `.blind` (set only when true,
- * like the snapshot's `flags`). Typed loosely so this file builds before and after the domain
- * adds the two optional fields (WP-MATCH contract item 2).
+ * like the snapshot's `flags`).
  */
-function curseAndBlind(c: Obj): Partial<Record<'cursed' | 'blind', true>> {
-  const extra: Partial<Record<'cursed' | 'blind', true>> = {};
+function curseAndBlind(c: Obj): { cursed?: true; blind?: true } {
+  const extra: { cursed?: true; blind?: true } = {};
   if (c.isCursed === true) extra.cursed = true;
   if (c.isBlind === true) extra.blind = true;
   return extra;
@@ -199,6 +198,7 @@ export function unitState(raw: WireUnit): UnitState {
     flags,
   };
   if (typeof raw.baseAttack === 'number') state.baseAttack = raw.baseAttack;
+  if (typeof raw.attackReady === 'boolean') state.attackReady = raw.attackReady;
   return state;
 }
 
@@ -251,33 +251,30 @@ function keyword(v: unknown): Keyword {
   throw new WireError(`unknown keyword ${String(v)}`);
 }
 
-/**
- * The domain reason of a draw. `'draw'` joins `GameOverReason` with WP-MATCH's next domain
- * delivery (contract item 3); the widening cast keeps this file building before that.
- */
-export const DRAW_REASON = 'draw' as string as GameOverReason;
+/** The domain reason of a draw (A4). */
+export const DRAW_REASON: GameOverReason = 'draw';
 
 export function gameOverReason(v: unknown): GameOverReason {
-  if (v === 'heroDefeated' || v === 'surrender' || v === 'disconnect') return v;
-  if (v === 'draw') return DRAW_REASON;
+  if (v === 'heroDefeated' || v === 'surrender' || v === 'disconnect' || v === 'draw') return v;
   if (v === 'opponent_disconnected') return 'disconnect';
   return 'unknown';
 }
 
 /**
- * The player-chosen target of a cause event (A8). Set only for `targetMode: 'chosen'` (or a
- * `target` without a mode); a random pick stays in `targets` only.
+ * The target of a cause event (A8) and how it was picked (`targetMode`: the player chose it, or
+ * chance did — TARGETING-PROPOSAL §6.3/§7.2). Both stay absent for untargeted effects.
  */
 function withTarget<E extends object>(event: E, raw: unknown, mode?: unknown): E {
-  if (raw === undefined || mode === 'random') return event;
+  const targeted = event as E & { target?: TargetRef | null; targetMode?: TargetMode };
+  if (mode === 'chosen' || mode === 'random') targeted.targetMode = mode;
+  if (raw === undefined) return event;
   const ref = raw === null ? null : entityRef(raw);
   if (ref && ref.kind === 'card') return event;
   if (raw !== null && !ref) {
     log.warnOnce('net', 'event-target', 'unreadable event target', raw);
     return event;
   }
-  // Typed loosely: `target` joins these domain events with WP-MATCH's next delivery (item 1).
-  (event as E & { target?: TargetRef | null }).target = ref as TargetRef | null;
+  targeted.target = ref as TargetRef | null;
   return event;
 }
 
@@ -656,6 +653,7 @@ export function snapshotFromWire(state: WireGameState, context: SnapshotContext 
   if (hints) snapshot.hints = hints;
   const isAIGame = typeof state.isAIGame === 'boolean' ? state.isAIGame : state.aiDifficulty ? true : context.isAIGame;
   if (isAIGame !== undefined) snapshot.isAIGame = isAIGame;
+  if (typeof state.aiDifficulty === 'string' && state.aiDifficulty) snapshot.aiDifficulty = state.aiDifficulty;
   return snapshot;
 }
 
@@ -843,7 +841,7 @@ export function rewardsFromWire(raw: WireRewards): MatchRewards {
 
 export interface ServerError {
   message: string;
-  code: RejectionCode | null;
+  code: RejectionReason | null;
   /** `details` of `{ message, details }` errors (e.g. "Player already in game"). */
   details: string | null;
   /** The `requestId` this error answers (agreed contract, A2), when echoed. */

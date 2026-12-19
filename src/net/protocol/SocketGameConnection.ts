@@ -27,7 +27,7 @@ import { log } from '../../core/log';
 import type { EmoteId, Intent } from '../../domain/intents';
 import type { GameSnapshot } from '../../domain/snapshot';
 import type { GameConnection, MatchMessage } from '../GameConnection';
-import { REJECTION_MESSAGES, type RejectionCode } from '../rejections';
+import { REJECTION_MESSAGES, rejectedMessage, type RejectionReason } from '../rejections';
 import { realTimers, type Timers } from '../timers';
 import { classifyServerText, rejectionCodeOf } from './serverText';
 import { isGameState, readGameState, requestIdOf, rewardsFromWire, serverError, type ReadResult, type ServerNotice, type SnapshotContext } from './toDomain';
@@ -90,7 +90,7 @@ interface PendingIntent {
 interface Answer {
   pending: PendingIntent;
   refused: boolean;
-  code: RejectionCode | null;
+  code: RejectionReason | null;
   text: string | null;
 }
 
@@ -284,7 +284,7 @@ export class SocketGameConnection implements GameConnection {
       // replays it if the server did play it.
       for (const p of this.pending.splice(0)) {
         this.timers.clearTimeout(p.timer);
-        this.emit({ type: 'rejected', intentId: p.intentId, code: 'offline', message: REJECTION_MESSAGES.offline });
+        this.emit(rejectedMessage('offline', null, p.intentId));
       }
     }
     if (status === 'connected' && previous === 'connected') return;
@@ -349,12 +349,7 @@ export class SocketGameConnection implements GameConnection {
         if (answered) this.timers.clearTimeout(answered.timer);
         const code = error.code ?? (answered ? 'invalid' : null);
         if (answered) this.counters.rejections += 1;
-        this.emit({
-          type: 'rejected',
-          message: error.message,
-          ...(answered ? { intentId: answered.intentId } : {}),
-          ...(code ? { code } : {}),
-        });
+        this.emit(code ? rejectedMessage(code, error.message, answered?.intentId) : { type: 'rejected', message: error.message });
         return;
       }
     }
@@ -427,11 +422,11 @@ export class SocketGameConnection implements GameConnection {
       const message = answer.text ? classifyServerText(answer.code, answer.text).message : noticeText?.code ? noticeText.message : REJECTION_MESSAGES[code];
       explained = explained || noticeText !== null;
       this.counters.rejections += 1;
-      this.emit({ type: 'rejected', intentId: answer.pending.intentId, code, message });
+      this.emit(rejectedMessage(code, message, answer.pending.intentId));
     }
     if (noticeText && !explained) {
       // A refusal reason without a move of ours in flight (e.g. answered after our timeout).
-      if (noticeText.code && read.unchanged) this.emit({ type: 'rejected', code: noticeText.code, message: noticeText.message });
+      if (noticeText.code && read.unchanged) this.emit(rejectedMessage(noticeText.code, noticeText.message));
     }
     for (const message of read.messages) this.emit(message);
     if (noticeText && !explained && !(noticeText.code && read.unchanged)) this.emit({ type: 'notice', message: noticeText.message });
@@ -565,12 +560,12 @@ export class SocketGameConnection implements GameConnection {
     if (index === -1) return;
     this.pending.splice(index, 1);
     this.counters.timeouts += 1;
-    this.emit({ type: 'rejected', intentId, code: 'timeout', message: REJECTION_MESSAGES.timeout });
+    this.emit(rejectedMessage('timeout', null, intentId));
     this.requestResync();
   }
 
-  private reject(intentId: string, code: RejectionCode): void {
-    this.emit({ type: 'rejected', intentId, code, message: REJECTION_MESSAGES[code] });
+  private reject(intentId: string, code: RejectionReason): void {
+    this.emit(rejectedMessage(code, null, intentId));
   }
 
   private sendGameEnded(): void {

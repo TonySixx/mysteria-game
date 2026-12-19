@@ -1,11 +1,11 @@
 import type { Unsubscribe } from '../core/emitter';
 import type { GameEvent } from '../domain/events';
-import type { EmoteId, Intent } from '../domain/intents';
+import type { EmoteId, Intent, RejectionCode } from '../domain/intents';
 import type { GameSnapshot } from '../domain/snapshot';
 import type { Side } from '../domain/types';
-import type { RejectionCode } from './rejections';
+import type { RejectionReason } from './rejections';
 
-export type { RejectionCode } from './rejections';
+export type { RejectionReason } from './rejections';
 
 /**
  * What a running match hears from the server, in DOMAIN terms. Produced by
@@ -24,10 +24,11 @@ export type MatchMessage =
     }
   /**
    * Server said no (invalid move), or the intent could not be sent / was not answered.
-   * `intentId` when it can be correlated with the intent; `code` for icons and sounds;
-   * `message` is plain English text for a toast.
+   * `intentId` when it can be correlated with the intent; `code` (domain, PROTOCOL §2.2) for
+   * icons, sounds and which piece shakes; `reason` the finer net-level cause (offline, stale…);
+   * `message` is plain English text for a toast. Build it with `rejectedMessage`.
    */
-  | { type: 'rejected'; message: string; intentId?: string; code?: RejectionCode }
+  | { type: 'rejected'; message: string; intentId?: string; code?: RejectionCode; reason?: RejectionReason }
   /** Informational toast for this player, plain text (e.g. "Card X was burned because your hand was full!"). */
   | { type: 'notice'; message: string }
   | { type: 'chat'; sender: string; text: string; own: boolean; timestamp: number }

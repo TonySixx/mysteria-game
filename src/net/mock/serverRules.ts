@@ -14,7 +14,7 @@ import { heroRef, unitRef, type TargetRef } from '../../domain/entities';
 import type { Intent } from '../../domain/intents';
 import type { GameSnapshot, PlayerState, Targeting, UnitState, ViewerHints } from '../../domain/snapshot';
 import type { Side } from '../../domain/types';
-import type { RejectionCode } from '../rejections';
+import type { RejectionReason } from '../rejections';
 
 /** Target classes (TARGETING-PROPOSAL §1.1). */
 export type TargetClass = 'ENEMY_MINION' | 'ENEMY_CHARACTER' | 'FRIENDLY_MINION' | 'FRIENDLY_CHARACTER' | 'ANY_MINION' | 'ANY_CHARACTER';
@@ -107,7 +107,7 @@ function spellCost(card: CardFace, enemy: PlayerState): number {
   return card.manaCost + enemy.board.filter((u) => u.card.name === 'Spell Breaker').length;
 }
 
-function checkTarget(targeting: Targeting | undefined, target: TargetRef | undefined): RejectionCode | null {
+function checkTarget(targeting: Targeting | undefined, target: TargetRef | undefined): RejectionReason | null {
   if (!targeting || targeting.mode !== 'chosen') return null; // untargeted: the server ignores `target`
   if (!target) {
     if (!targeting.required) return null;
@@ -120,7 +120,7 @@ function checkTarget(targeting: Targeting | undefined, target: TargetRef | undef
  * Why the server would refuse `intent` in state `s` (the sender's view), or null when it would
  * accept it. Same codes as the real connection produces.
  */
-export function validateIntent(intent: Intent, s: GameSnapshot, table: TargetTable = DEFAULT_TARGET_TABLE): RejectionCode | null {
+export function validateIntent(intent: Intent, s: GameSnapshot, table: TargetTable = DEFAULT_TARGET_TABLE): RejectionReason | null {
   const me = s.players.self;
   const enemy = s.players.opponent;
   if (intent.type === 'chat') return intent.text.trim() ? null : 'invalid';

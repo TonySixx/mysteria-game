@@ -136,10 +136,10 @@ describe('SocketGameConnection: intents', () => {
     const t = ready();
     t.conn.send(play('p1'));
     t.conn.receive('gameState', state(2, [], { notification: { message: 'Not enough mana!', forPlayer: 0 } }));
-    expect(t.messages[0]).toEqual({ type: 'rejected', intentId: 'p1', code: 'notEnoughMana', message: 'Not enough mana!' });
+    expect(t.messages[0]).toEqual({ type: 'rejected', intentId: 'p1', code: 'NOT_ENOUGH_MANA', reason: 'notEnoughMana', message: 'Not enough mana!' });
     t.conn.send(play('p2'));
     t.conn.receive('gameState', state(2)); // strict validation: no reason
-    expect(t.messages.find((m) => m.type === 'rejected' && m.intentId === 'p2')).toMatchObject({ code: 'invalid' });
+    expect(t.messages.find((m) => m.type === 'rejected' && m.intentId === 'p2')).toMatchObject({ code: 'INVALID_REQUEST', reason: 'invalid' });
   });
 
   it('does not repeat a notification the server never clears (A3)', () => {
@@ -167,7 +167,7 @@ describe('SocketGameConnection: intents', () => {
     t.conn.send(play('p1'));
     t.conn.receive('gameState', state(3, [wev(3, 'turnEnded', { player: 'self' })], { notification: { message: 'Your field is full!', forPlayer: 0 } }));
     expect(types(t.messages)).toEqual(['rejected', 'batch']);
-    expect(t.messages[0]).toMatchObject({ intentId: 'p1', code: 'boardFull' });
+    expect(t.messages[0]).toMatchObject({ intentId: 'p1', code: 'BOARD_FULL', reason: 'boardFull' });
   });
 
   it('matches answers by the echoed request id (replies / replyTo)', () => {
@@ -176,7 +176,7 @@ describe('SocketGameConnection: intents', () => {
     t.conn.send(attackHero('a1'));
     const [p1, a1] = [t.link.last('playCard'), t.link.last('attack')] as Array<{ requestId: number }>;
     t.conn.receive('gameState', state(2, [], { replies: [{ requestId: a1.requestId, ok: false, code: 'TAUNT_BLOCKS', text: 'x' }] }));
-    expect(t.messages).toEqual([{ type: 'rejected', intentId: 'a1', code: 'mustAttackTaunt', message: 'You must attack a Taunt unit first!' }, expect.objectContaining({ type: 'batch' })]);
+    expect(t.messages).toEqual([{ type: 'rejected', intentId: 'a1', code: 'TAUNT_BLOCKS', reason: 'mustAttackTaunt', message: 'You must attack a Taunt unit first!' }, expect.objectContaining({ type: 'batch' })]);
     t.conn.receive('gameState', state(3, [wev(3, 'turnEnded', { player: 'self' })], { replyTo: p1.requestId }));
     t.clock.advance(10_000);
     expect(t.messages.filter((m) => m.type === 'rejected')).toHaveLength(1);
@@ -190,19 +190,19 @@ describe('SocketGameConnection: intents', () => {
     const t = ready();
     t.conn.send(attackHero('a1'));
     t.conn.receive('error', 'Tato jednotka již v tomto kole útočila!');
-    expect(t.messages[0]).toEqual({ type: 'rejected', intentId: 'a1', code: 'alreadyAttacked', message: 'This unit has already attacked this turn!' });
+    expect(t.messages[0]).toEqual({ type: 'rejected', intentId: 'a1', code: 'UNIT_CANNOT_ATTACK', reason: 'alreadyAttacked', message: 'This unit has already attacked this turn!' });
     t.conn.send(play('p1'));
     t.conn.send({ type: 'heroPower', intentId: 'h1' });
     const h1 = t.link.last('useHeroAbility') as { requestId: number };
     t.conn.receive('error', { message: 'Hero ability already used this turn!', code: 'ABILITY_ALREADY_USED', replyTo: h1.requestId });
-    expect(t.messages[1]).toMatchObject({ intentId: 'h1', code: 'heroPowerUsed' });
+    expect(t.messages[1]).toMatchObject({ intentId: 'h1', code: 'ABILITY_ALREADY_USED', reason: 'heroPowerUsed' });
   });
 
   it('bounces unanswered intents after the timeout and resyncs', () => {
     const t = ready();
     t.conn.send(play('p1'));
     t.clock.advance(5000);
-    expect(t.messages).toEqual([{ type: 'rejected', intentId: 'p1', code: 'timeout', message: expect.any(String) }]);
+    expect(t.messages).toEqual([{ type: 'rejected', intentId: 'p1', code: 'TIMEOUT', reason: 'timeout', message: expect.any(String) }]);
     expect(t.link.names()).toContain('resync');
     expect(t.conn.stats.timeouts).toBe(1);
   });
@@ -211,10 +211,10 @@ describe('SocketGameConnection: intents', () => {
     const t = ready();
     t.conn.receive('gameState', state(3, [wev(3, 'turnEnded', { player: 'self' })], {}, 1));
     t.conn.send({ type: 'endTurn', intentId: 'e1' });
-    expect(t.messages.pop()).toMatchObject({ type: 'rejected', intentId: 'e1', code: 'notYourTurn' });
+    expect(t.messages.pop()).toMatchObject({ type: 'rejected', intentId: 'e1', code: 'NOT_YOUR_TURN', reason: 'notYourTurn' });
     t.conn.setLink('reconnecting');
     t.conn.send({ type: 'chat', intentId: 'c1', text: 'hi' });
-    expect(t.messages.pop()).toMatchObject({ type: 'rejected', intentId: 'c1', code: 'offline' });
+    expect(t.messages.pop()).toMatchObject({ type: 'rejected', intentId: 'c1', code: 'UNKNOWN', reason: 'offline' });
   });
 
   it('bounces intents in flight when the link drops', () => {
@@ -222,7 +222,7 @@ describe('SocketGameConnection: intents', () => {
     t.conn.send(play('p1'));
     t.conn.setLink('reconnecting');
     expect(types(t.messages)).toEqual(['rejected', 'connection']);
-    expect(t.messages[0]).toMatchObject({ intentId: 'p1', code: 'offline' });
+    expect(t.messages[0]).toMatchObject({ intentId: 'p1', code: 'UNKNOWN', reason: 'offline' });
   });
 
   it('does not take a resync answer for a refusal', () => {
@@ -259,7 +259,7 @@ describe('SocketGameConnection: link, end and side messages', () => {
     expect(t.link.names().filter((n) => n === 'gameEnded')).toHaveLength(1);
     expect(t.onGameOver).toHaveBeenCalledTimes(1);
     t.conn.send(play('late'));
-    expect(t.messages.pop()).toMatchObject({ intentId: 'late', code: 'gameOver' });
+    expect(t.messages.pop()).toMatchObject({ intentId: 'late', code: 'GAME_OVER', reason: 'gameOver' });
     t.conn.close();
     expect(t.link.names().filter((n) => n === 'gameEnded')).toHaveLength(1);
   });

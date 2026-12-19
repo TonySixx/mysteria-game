@@ -6,7 +6,7 @@ import type { GameSnapshot } from '../domain/snapshot';
 import type { Side } from '../domain/types';
 import type { GameConnection, MatchMessage, MatchRewards } from './GameConnection';
 import { DEFAULT_TARGET_TABLE, validateIntent, withServerHints, type TargetTable } from './mock/serverRules';
-import { REJECTION_MESSAGES, type RejectionCode } from './rejections';
+import { REJECTION_MESSAGES, rejectedMessage, type RejectionReason } from './rejections';
 
 /** One scripted server push. */
 export interface ScriptBatch {
@@ -34,7 +34,7 @@ export interface MatchScript {
  *  - `'silent'`: no answer at all (exercise the timeout path);
  *  - `undefined`: the default (validate, when `intents: 'validate'`).
  */
-export type MockIntentAnswer = { reject: RejectionCode; message?: string } | { events: GameEvent[]; snapshot: GameSnapshot } | 'accept' | 'silent' | undefined;
+export type MockIntentAnswer = { reject: RejectionReason; message?: string } | { events: GameEvent[]; snapshot: GameSnapshot } | 'accept' | 'silent' | undefined;
 
 export interface MockConnectionOptions {
   /** Multiplies every batch delay (0.5 = twice as fast). */
@@ -202,8 +202,8 @@ export class MockGameConnection implements GameConnection {
   }
 
   /** A refusal as the server sends it (optionally for an intent). */
-  pushRejected(code: RejectionCode, intentId?: string, message = REJECTION_MESSAGES[code]): void {
-    this.emit({ type: 'rejected', code, message, ...(intentId ? { intentId } : {}) });
+  pushRejected(code: RejectionReason, intentId?: string, message = REJECTION_MESSAGES[code]): void {
+    this.emit(rejectedMessage(code, message, intentId));
   }
 
   // ── internals ─────────────────────────────────────────────────────────────
