@@ -30,6 +30,11 @@ uniform sampler2D uNoise;
 uniform sampler2D uAtlas;
 uniform vec2 uAtlasGrid;
 uniform float uCell;
+uniform vec2 uSize;
+uniform float uCameraBias;
+uniform float uFloorY;    // < -50: plain depth (ground decals)
+uniform mat4 projectionMatrix;
+varying vec3 vView;
 
 varying vec2 vP;
 varying vec2 vScreenDir;
@@ -49,6 +54,14 @@ float easeOut(float x) { return 1.0 - (1.0 - x) * (1.0 - x); }
 // (premultiplied colour with alpha, hue kept, <= 1) and only hot cores add light on top.
 vec3 paint(vec3 c) { return c / max(max(max(c.r, c.g), c.b), 1.0); }
 
+// Readability (bounded light): a layer covers `cover` of the pixel with its hue painted at <= 1
+// (overlaps converge to the colour instead of summing to white) and adds only `hot` light on
+// top. Hot light decays within a few frames of the layer's start (`hotEnv`).
+vec4 bounded(vec3 c, float cover, float hot) {
+  return vec4(paint(c) * cover + c * hot, cover);
+}
+float hotEnv() { return exp(-uAge * 14.0); }
+
 // ---------------------------------------------------------------- flashes
 vec4 glow(vec2 p) {
   float r = length(p);
@@ -56,7 +69,8 @@ vec4 glow(vec2 p) {
   float k = uParams.x > 0.5 ? (1.0 - uP) : (1.0 - uP) * (1.0 - uP);
   // Two fixed ramp samples blended smoothly (the ramp itself is stepped: no rings in soft glows).
   vec3 col = mix(rampColor(uRamps, uRampRow, 0.55), rampColor(uRamps, uRampRow, 0.97), smoothstep(0.35, 1.0, fall)) * uColor;
-  return vec4(col * fall * k, fall * k * 0.22);
+  float core = fall * fall * fall;
+  return bounded(col, fall * k * 0.5, core * k * 0.3 * hotEnv());
 }
 
 vec4 starburst(vec2 p) {
@@ -97,12 +111,11 @@ vec4 starburst(vec2 p) {
   // Comic ink rim just inside the star edge.
   float rim = smoothstep(edge - 0.09, edge - 0.03, rr) * fill;
   vec3 ink = rampColor(uRamps, uRampRow, 0.18) * 0.55;
-  vec3 body = mix(col, ink, rim * 0.8);
-  vec3 outCol = body * fill + rayCol * ray * (1.0 - fill);
-  float alpha = (fill * 0.92 + ray * (1.0 - fill) * 0.55) * fade;
-  // A soft halo so it still reads without bloom (low tier).
-  float halo = exp(-r * r * 2.5) * 0.25 * (1.0 - uP);
-  outCol += rampColor(uRamps, uRampRow, 0.55) * uColor * halo * (1.0 - fill);
+  // Painted body (<= 1) with the dark ink rim; only the centre adds light, for a few frames.
+  vec3 body = mix(paint(col), ink, rim * 0.85);
+  float hot = smoothstep(0.55, 0.95, heat) * fill * 0.45 * hotEnv();
+  vec3 outCol = body * fill + col * hot + paint(rayCol) * ray * (1.0 - fill) * 0.8;
+  float alpha = (fill * 0.95 + ray * (1.0 - fill) * 0.5) * fade;
   return vec4(outCol * fade, alpha);
 }
 
@@ -113,9 +126,10 @@ vec4 crossFlare(vec2 p) {
   vec2 q = vec2(p.x + p.y, p.x - p.y) * 0.7071;
   float diag = (exp(-abs(q.y) * 55.0) * (1.0 - smoothstep(0.0, 0.6, abs(q.x))) + exp(-abs(q.x) * 55.0) * (1.0 - smoothstep(0.0, 0.6, abs(q.y)))) * 0.6;
   float core = toonBand(exp(-r * r * 14.0), 3.0);
-  float v = clamp(thin + diag + core, 0.0, 1.5);
-  vec3 col = mix(rampColor(uRamps, uRampRow, 0.7) * uColor, vec3(1.0), clamp(core + thin * 0.5, 0.0, 1.0));
-  return vec4(col * v * k * k, 0.0);
+  float v = clamp(thin + diag, 0.0, 1.2);
+  vec3 col = rampColor(uRamps, uRampRow, 0.7) * uColor;
+  vec4 c = bounded(mix(col, vec3(1.0), 0.5), (core * 0.85 + v * 0.35) * k, v * k * 0.35 * hotEnv());
+  return c * k;
 }
 
 vec4 ringFlash(vec2 p) {
@@ -126,7 +140,7 @@ vec4 ringFlash(vec2 p) {
   float inner = smoothstep(rad - w * 3.0, rad, r) * (1.0 - step(rad, r)) * 0.35;
   vec3 col = rampColor(uRamps, uRampRow, 0.85) * uColor;
   float k = 1.0 - uP;
-  return vec4(col * (band + inner) * k, band * k * 0.6);
+  return bounded(col, (band * 0.75 + inner * 0.4) * k, band * k * 0.25 * hotEnv());
 }
 
 // ---------------------------------------------------------------- ground rings and decals
@@ -141,9 +155,9 @@ vec4 shockwave(vec2 p) {
   float heat = toonBand(clamp(1.0 - d / max(thick, 0.001), 0.0, 1.0), 3.0);
   vec3 col = rampColor(uRamps, uRampRow, 0.25 + heat * 0.75) * uColor;
   float k = pow(1.0 - uP, 1.3);
-  float glowDisc = (1.0 - smoothstep(0.0, rad, r)) * 0.18 * (1.0 - smoothstep(0.0, 0.35, uP));
+  float glowDisc = (1.0 - smoothstep(0.0, rad, r)) * 0.1 * (1.0 - smoothstep(0.0, 0.25, uP));
   float body = front * breakup;
-  return vec4(col * (body + glowDisc) * k, body * k * 0.55);
+  return bounded(col, (body * 0.7 + glowDisc) * k, body * k * 0.2 * hotEnv());
 }
 
 vec4 runeBand(vec2 p, float r, float r0, float r1, float count, float spin) {
@@ -319,7 +333,7 @@ vec4 lightPool(vec2 p) {
   float fall = exp(-r * r * 2.4) * (1.0 - smoothstep(0.75, 1.0, r));
   float b = toonBand(fall, 3.0) * 0.8 + fall * 0.2;
   float env = smoothstep(0.0, 0.12, uP) * (1.0 - smoothstep(0.35, 1.0, uP));
-  return vec4(uColor * b * env, 0.0);
+  return bounded(uColor, b * env * 0.32, b * b * env * 0.12);
 }
 
 vec4 godRays(vec2 p) {
@@ -336,7 +350,7 @@ vec4 godRays(vec2 p) {
   float env = smoothstep(0.0, 0.2, uP) * (1.0 - smoothstep(0.7, 1.0, uP));
   vec3 col = rampColor(uRamps, uRampRow, 0.6 + 0.4 * core) * uColor;
   float v = (ray * fall * 0.9 + core * 0.8) * env;
-  return vec4(col * v, v * 0.25);
+  return bounded(col, v * 0.38, core * env * 0.25);
 }
 
 // ---------------------------------------------------------------- columns of light / fire / frost / shadow
@@ -344,6 +358,8 @@ vec4 godRays(vec2 p) {
 // uParams: x = style (0 light, 1 fire, 2 frost, 3 shadow).
 vec4 column(vec2 p) {
   float h = p.y * 0.5 + 0.5;
+  // Fades in over the first ~0.5 world units, so it rises out of the token without a seam.
+  float emerge = smoothstep(0.08, 0.55, h * 2.0 * uSize.y);
   float across = abs(p.x);
   float style = uParams.x;
   float rise = easeOut(clamp(uP / 0.18, 0.0, 1.0));
@@ -363,17 +379,18 @@ vec4 column(vec2 p) {
   // Streaks moving up the shaft.
   float streak = smoothstep(0.62, 0.9, noiseAt(vec2(p.x * 1.4 + uSeed * 3.0, h * 0.18 - uAge * 1.6)).b) * body;
   float base = exp(-h * 14.0) * (1.0 - smoothstep(0.0, 1.0, across)) * 0.6;
-  float v = (body * 0.65 + core * 0.55 + streak * 0.5) * topMask + base;
   float alpha = 0.0;
   if (style > 2.5) {
     // Shadow: dark covering smoke with a violet rim.
-    alpha = body * topMask * 0.55 * fadeOut;
+    alpha = body * topMask * 0.55 * fadeOut * emerge;
     vec3 dark = vec3(0.05, 0.02, 0.08) * alpha;
     vec3 rim = col * (body - core) * topMask * 0.6;
     return vec4((dark + rim) * fadeOut, alpha);
   }
-  alpha = (body * 0.3 + core * 0.3) * topMask * fadeOut;
-  return vec4(col * v * fadeOut, alpha);
+  // Painted shaft (the token behind stays readable through it), hot core and streaks only.
+  float cover = ((body * 0.32 + core * 0.22) * topMask + base * 0.4) * emerge;
+  float hot = (core * 0.3 + streak * 0.25) * topMask * (0.35 + 0.65 * hotEnv());
+  return bounded(col, cover * fadeOut, hot * fadeOut * emerge);
 }
 
 // ---------------------------------------------------------------- projectile heads
@@ -442,9 +459,28 @@ void main() {
   else if (uMode < 12.5) c = orb(p);
   else if (uMode < 13.5) c = spriteHead(p);
   else c = column(p);
+  // M3: radial modes fade out before the quad's square edge.
+  if (uMode < 11.5) c *= 1.0 - smoothstep(0.9, 1.0, length(p));
   c *= uOpacity;
   if (c.a <= 0.0 && dot(c.rgb, vec3(1.0)) < 0.002) discard;
   gl_FragColor = c;
-  // Linear → output space (sRGB on screen, linear into the HalfFloat composer).
+  // M2: standing cards are depth-tested at a point `uCameraBias` nearer along the view ray, and
+  // never below the floor plane (there: the ray's floor hit), so they neither clip into the table
+  // nor into the token they belong to, but stay hidden behind what is really in front of them.
+  if (uFloorY > -50.0) {
+    float dist = length(vView);
+    vec3 q = vView * max(dist - uCameraBias, 0.6) / dist;
+    vec3 n = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+    vec3 p0 = (viewMatrix * vec4(0.0, uFloorY, 0.0, 1.0)).xyz;
+    float den = dot(n, vView);
+    float s = abs(den) > 1e-6 ? dot(n, p0) / den : -1.0;
+    if (s > 0.0 && s < length(q) / dist) q = vView * s;
+    vec4 clip = projectionMatrix * vec4(q, 1.0);
+    gl_FragDepth = clamp(clip.z / clip.w * 0.5 + 0.5, 0.0, 1.0);
+  } else {
+    gl_FragDepth = gl_FragCoord.z;
+  }
+  // Linear HDR → Arcane tone curve (screen, low tier) or untouched into the HalfFloat composer.
+  #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
