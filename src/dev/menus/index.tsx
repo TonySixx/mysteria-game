@@ -19,7 +19,7 @@ import { VersusOverlay } from '../../screens/play/VersusOverlay';
 import TutorialScreen from '../../screens/tutorial/TutorialScreen';
 import { setGameSessionOverride } from '../../screens/play/gameSession';
 import type { SessionStatus } from '../../screens/play/sessionTypes';
-import { markTutorialDone, tutorialStorageKey } from '../../screens/tutorial/progress';
+import { forgetTutorialDone, markTutorialDone } from '../../screens/tutorial/progress';
 import { Select } from '../../ui/components/Select';
 import { ToastHost } from '../../ui/components/Toast';
 import styles from './MenusGallery.module.css';
@@ -150,7 +150,7 @@ function Stage({ def }: { def: StateDef }) {
   useEffect(() => {
     const fake = createFakeServices(def.world ?? {}, def.extraAuth ?? {});
     setServices(fake.services, { cached: true });
-    if (def.welcome) localStorage.removeItem(tutorialStorageKey(FAKE_USER_ID));
+    if (def.welcome) forgetTutorialDone(FAKE_USER_ID);
     else markTutorialDone(FAKE_USER_ID);
     useWelcomeNote.getState().setNote(def.note ? { userId: FAKE_USER_ID, username: 'Lumen', usernameAdjusted: true, requested: 'Lumen!' } : null);
     let session: MockGameSession | FakePlaySession | null = null;

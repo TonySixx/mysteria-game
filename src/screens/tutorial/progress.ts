@@ -28,3 +28,12 @@ export function markTutorialDone(userId: string): void {
     // Quota or privacy mode: the welcome may show once more next time; nothing else breaks.
   }
 }
+
+/** Forget it again (dev gallery: show the first-visit welcome). */
+export function forgetTutorialDone(userId: string): void {
+  try {
+    storage()?.removeItem(tutorialStorageKey(userId));
+  } catch {
+    // Nothing to forget when storage is unavailable.
+  }
+}
