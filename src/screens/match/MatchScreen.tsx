@@ -53,35 +53,27 @@ function useSceneModules(onFailed: () => void): SceneModules | null {
   return modules;
 }
 
-/** Frames the scene must stay loaded before the opening plays (first frame rendered, no late loads). */
-const SCENE_SETTLE_FRAMES = 3;
+/** The match content's owner name in the shell's scene store. */
+const SCENE_OWNER = 'match.game';
 
 /**
- * Opens the controller's presentation gate once the match scene is on screen: the shell's canvas is
- * ready, no model / texture load is running (the loader is hidden) and that held for a few frames.
- * Without WebGL there is nothing to wait for. One store read per frame until then, no React renders.
+ * The controller's presentation gate follows the scene's own ready signal (WP-RENDER): open when the
+ * match content has drawn its first full frame (the shell's loader hides on the same update), closed
+ * again while the content is re-readied (context restore, tier change). Without WebGL there is
+ * nothing to wait for. A store subscription: no polling, no React renders.
  */
 function useSceneReadyGate(controller: MatchController, mounted: boolean): void {
   useEffect(() => {
     if (!mounted) return;
-    let settled = 0;
-    let raf = 0;
-    const check = () => {
-      const s = useSceneStore.getState();
-      if (s.status === 'unavailable') {
-        controller.setSceneReady(true);
-        return;
-      }
-      const loaded = s.status === 'ready' && s.progress === null && s.owner === 'match.game';
-      settled = loaded ? settled + 1 : 0;
-      if (settled >= SCENE_SETTLE_FRAMES) {
-        controller.setSceneReady(true);
-        return;
-      }
-      raf = requestAnimationFrame(check);
+    let open = false;
+    const apply = ({ readyOwner, status }: { readyOwner: string | null; status: string }) => {
+      const ready = status === 'unavailable' || readyOwner === SCENE_OWNER;
+      if (ready === open) return;
+      open = ready;
+      controller.setSceneReady(ready);
     };
-    raf = requestAnimationFrame(check);
-    return () => cancelAnimationFrame(raf);
+    apply(useSceneStore.getState());
+    return useSceneStore.subscribe(apply);
   }, [controller, mounted]);
 }
 
@@ -130,7 +122,7 @@ function MatchSession({ start, mod, onNewGame }: SessionProps) {
     controller.setSceneReady(true);
   });
   const element = useMemo(() => (scene ? <scene.MatchScene controller={controller} reducedMotion={reduced} /> : null), [scene, controller, reduced]);
-  useShellScene('match.game', element);
+  useShellScene(SCENE_OWNER, element);
   useSceneReadyGate(controller, element !== null);
   const projector = scene?.projector ?? null;
 

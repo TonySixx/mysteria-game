@@ -2,7 +2,7 @@
  * Per-frame mutations of backdrop three.js objects, kept out of the React components (three
  * objects are mutable by design; the React compiler lint forbids mutating hook values inline).
  */
-import { SRGBColorSpace, Vector3, type Color, type Material, type Mesh, type MeshBasicMaterial, type Object3D, type PerspectiveCamera, type Quaternion, type Texture } from 'three';
+import { LinearFilter, SRGBColorSpace, Vector3, type Color, type Material, type Mesh, type MeshBasicMaterial, type Object3D, type PerspectiveCamera, type Quaternion, type Texture } from 'three';
 import type { BackdropUniforms } from './backdropMaterials';
 import { applyLensShift, frameShot, type ShotSpec } from './framing';
 
@@ -21,6 +21,13 @@ export function setVec2Uniform(u: { value: { set(x: number, y: number): unknown 
 
 export function markSrgb(texture: Texture): Texture {
   texture.colorSpace = SRGBColorSpace;
+  return texture;
+}
+
+/** Full-frame painted plates and data maps: no mip chain (memory), linear minification. */
+export function noMips(texture: Texture): Texture {
+  texture.generateMipmaps = false;
+  texture.minFilter = LinearFilter;
   return texture;
 }
 
@@ -55,6 +62,10 @@ export function setBackMaterial(root: Object3D, material: Material): void {
       mesh.material = material;
     }
   });
+}
+
+export function setScale3(obj: Object3D, x: number, y: number, z: number): void {
+  obj.scale.set(x, y, z);
 }
 
 export function setScale(obj: Object3D, s: number): void {
