@@ -1,5 +1,3 @@
-import './index.css';
-import { isSandboxRequested } from './three/sandbox/sandboxGate';
 import { installPreloadErrorRecovery } from './lib/preloadRecovery';
 import { resolveAppVersion } from './app/featureFlag';
 
@@ -11,14 +9,13 @@ const search = window.location.search;
 
 /**
  * The one app this page boots, as a lazy chunk, so neither client ships inside the other's
- * bundle: the dev-only 3D sandbox (?sandbox=3d; `__MYSTERIA_3D_SANDBOX__` is a build-time
- * constant from vite.config.ts, so production builds drop this branch), Mysteria 2.0
- * (src/app/featureFlag.ts) or the legacy 1.x app.
+ * bundle: Mysteria 2.0 (src/app/featureFlag.ts) or the legacy 1.x app. The legacy global styles
+ * (src/index.css, including its portrait "rotate your device" gate) belong to 1.x only and load
+ * with it; 2.0 supports portrait and brings its own (src/ui/global.css).
  */
 function loadApp() {
-  if (__MYSTERIA_3D_SANDBOX__ && isSandboxRequested(search)) return import('./three/sandbox/SandboxApp');
   if (resolveAppVersion(search) === 'v2') return import('./app/V2Root');
-  return import('./App');
+  return Promise.all([import('./index.css'), import('./App')]).then(([, app]) => app);
 }
 
 /** CommonJS packages (react, react-dom) arrive as `{ default: exports }` from a dynamic import. */
@@ -32,6 +29,7 @@ function cjs(module) {
  */
 function showLoadError(error) {
   console.error('Mysteria could not start:', error);
+  document.body.style.margin = '0';
   const box = document.createElement('div');
   box.setAttribute('role', 'alert');
   Object.assign(box.style, {
