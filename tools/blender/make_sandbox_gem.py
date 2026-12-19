@@ -1,107 +1,52 @@
-"""Builds the tiny GLB used by the dev-only 3D sandbox (src/three/sandbox).
+"""Pipeline check model `sandbox.gem` - and the worked example of docs/ASSETS.md.
 
-Run headless (no UI, factory settings, nothing touches your open Blender session):
+A teal crystal hovering over a hexagonal moonstone plinth with a gold rim. Exercises every
+step an asset script normally has: scene reset, bmesh builders, slot materials (+ extras),
+vertex-colour shading accents and baked AO, a baked outline hull, an anchor, validation and
+the GLB export. Output: src/assets/models/sandbox-gem.glb (registered as `sandbox.gem` in
+src/scene/assets/sets/sandbox.ts, budget 200 triangles).
 
-    blender -b --factory-startup --python tools/blender/make_sandbox_gem.py -- src/assets/models/sandbox-gem.glb
-
-It creates a faceted crystal (emissive, so the sandbox's bloom pass has something to catch)
-on a hexagonal stone pedestal, and exports both as one binary glTF.
+    npm run assets:build -- sandbox
+    # or directly:
+    blender -b --factory-startup --python-exit-code 1 -P tools/blender/make_sandbox_gem.py
 """
 
-import math
+import pathlib
 import sys
 
-import bpy
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))  # set scripts use .parents[1]
 
+from _lib import Asset, begin, colors, materials, mesh  # noqa: E402
 
-def output_path() -> str:
-    argv = sys.argv
-    if "--" not in argv or argv.index("--") + 1 >= len(argv):
-        raise SystemExit("usage: blender -b --factory-startup --python make_sandbox_gem.py -- <out.glb>")
-    return argv[argv.index("--") + 1]
+args = begin(__file__)
 
+# 1. Materials: one per slot (src/scene/materials/slots.ts). Colours are the style-bible sRGB
+#    hex values; for 'albedo' slots (M_Stone) the colour is what the game shows, for 'detail'
+#    slots (M_Gold) the palette colour wins, 'ignored' slots (M_Crystal_*) only use extras.
+stone = materials.slot("M_Stone", "#C9CEDC", roughness=0.85)
+gold = materials.slot("M_Gold", "#E8B64A", roughness=0.3, metallic=1.0)
+crystal_mat = materials.slot("M_Crystal_Teal", "#2EE6D6", roughness=0.15, emissive="#2EE6D6",
+                             emissive_strength=2.0, extras={"intensity": 1.4})
 
-def reset_scene() -> None:
-    bpy.ops.object.select_all(action="SELECT")
-    bpy.ops.object.delete(use_global=False)
-    for block in (bpy.data.meshes, bpy.data.materials):
-        for item in list(block):
-            block.remove(item)
+# 2. Geometry. Blender is Z-up; -Y (Blender's Front view) faces the player in the game.
+plinth = mesh.cylinder("plinth", radius=0.55, height=0.28, segments=6, bevel=0.03, bevel_segments=1, top_scale=0.92)
+rim = mesh.ring("rim", outer=0.53, inner=0.43, height=0.035, segments=6)
+mesh.translate(rim, (0.0, 0.0, 0.28))
+crystal = mesh.lathe("crystal", [(0.0, 0.30), (0.30, 0.70), (0.0, 1.36)], segments=6)
+mesh.place(crystal, rotation_deg=(0.0, 0.0, 15.0))
 
+# 3. Hand-painted shading: darker foot, lighter crown, then AO from the parts (incl. the table).
+colors.gradient(plinth, bottom=(0.62, 0.62, 0.72), top=(1.0, 1.0, 1.0))
+colors.gradient(rim, bottom=(0.85, 0.8, 0.75), top=(1.0, 1.0, 1.0))
+colors.bake_ao([plinth, rim], occluders=[plinth, rim, crystal], samples=32, distance=0.3, strength=0.7)
 
-def principled(node_tree):
-    return next(n for n in node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+# 4. Assemble: node names become sandbox-gem__plinth, sandbox-gem__rim, sandbox-gem__crystal,
+#    the hull sandbox-gem__plinth__outline, the empty anchor__fx.
+gem = Asset("sandbox-gem", category="sandbox")
+gem.add("plinth", plinth, stone, outline=True)
+gem.add("rim", rim, gold)
+gem.add("crystal", crystal, crystal_mat)
+gem.anchor("fx", (0.0, 0.0, 0.83))
 
-
-def make_material(name, base, roughness, metallic=0.0, emission=None, emission_strength=0.0):
-    mat = bpy.data.materials.new(name)
-    if mat.node_tree is None:  # Blender < 5 creates node-less materials; 5.x always has nodes
-        mat.use_nodes = True
-    mat.use_backface_culling = True  # closed meshes -> exported as single-sided
-    bsdf = principled(mat.node_tree)
-    bsdf.inputs["Base Color"].default_value = (*base, 1.0)
-    bsdf.inputs["Roughness"].default_value = roughness
-    bsdf.inputs["Metallic"].default_value = metallic
-    if emission is not None:
-        bsdf.inputs["Emission Color"].default_value = (*emission, 1.0)
-        bsdf.inputs["Emission Strength"].default_value = emission_strength
-    return mat
-
-
-def build() -> None:
-    reset_scene()
-
-    # Pedestal: chunky hexagonal prism with a bevelled top.
-    bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=0.55, depth=0.28, location=(0.0, 0.0, 0.14))
-    pedestal = bpy.context.active_object
-    pedestal.name = "Pedestal"
-    bevel = pedestal.modifiers.new("Bevel", "BEVEL")
-    bevel.width = 0.04
-    bevel.segments = 1
-    pedestal.data.materials.append(make_material("Stone", (0.33, 0.27, 0.22), roughness=0.85))
-
-    # Crystal: an elongated low-poly octahedron, slightly twisted, flat shaded.
-    bpy.ops.mesh.primitive_cone_add(vertices=6, radius1=0.32, radius2=0.0, depth=0.7, location=(0.0, 0.0, 0.98))
-    top = bpy.context.active_object
-    bpy.ops.mesh.primitive_cone_add(vertices=6, radius1=0.32, radius2=0.0, depth=0.42, location=(0.0, 0.0, 0.42))
-    bottom = bpy.context.active_object
-    bottom.rotation_euler = (math.pi, 0.0, 0.0)
-    bpy.ops.object.select_all(action="DESELECT")
-    top.select_set(True)
-    bottom.select_set(True)
-    bpy.context.view_layer.objects.active = top
-    bpy.ops.object.join()
-    crystal = bpy.context.active_object
-    crystal.name = "Crystal"
-    crystal.rotation_euler = (0.0, 0.0, math.radians(15))
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.mesh.remove_doubles(threshold=0.001)
-    bpy.ops.object.mode_set(mode="OBJECT")
-    crystal.data.materials.append(
-        make_material(
-            "Crystal",
-            (0.2, 0.45, 1.0),
-            roughness=0.2,
-            metallic=0.1,
-            emission=(0.25, 0.5, 1.0),
-            emission_strength=1.6,
-        )
-    )
-
-
-def export(path: str) -> None:
-    bpy.ops.object.select_all(action="SELECT")
-    bpy.ops.export_scene.gltf(
-        filepath=path,
-        export_format="GLB",
-        export_apply=True,
-        export_yup=True,
-    )
-
-
-if __name__ == "__main__":
-    out = output_path()
-    build()
-    export(out)
-    print(f"sandbox gem exported to {out}")
+# 5. Validate + export (fails the build on any naming/slot/budget/anchor error).
+gem.export(args)
