@@ -47,6 +47,9 @@ interface AttackAnim {
   hold: boolean;
 }
 
+/** Rune ring under a token: ~1.3× the seal like the reference, its glyph band clear of the seal's front rim. */
+export const RUNE_RING_DIAMETER = TOKEN.diameter * 1.3;
+
 /** Settling back from an interrupted attack (`unit.attackCancel`), seconds. */
 export const ATTACK_SETTLE_S = 0.28;
 
@@ -353,7 +356,7 @@ export const Token = memo(function Token({ unit, side, x, z, mark, friendlyRing,
     const u = ring.uniforms;
     u.uTime.value = state.clock.elapsedTime;
     u.uIgnite.value = Math.max(0.001, easeOutBack(a.ignite, 1.4) * (a.dying >= 0 ? 1 - clamp01(a.dying / 0.3) * 0.6 : 1));
-    const intensity = p.dimmed ? 0.35 : p.selected ? 1.9 : p.canAttack ? 1.35 + Math.sin(state.clock.elapsedTime * 3.2) * 0.2 : 1;
+    const intensity = p.dimmed ? 0.35 : p.selected ? 1.9 : p.canAttack ? 1.08 + Math.sin(state.clock.elapsedTime * 3.2) * 0.12 : 1;
     u.uIntensity.value = damp(u.uIntensity.value, intensity * (a.ignite < 1 ? 1 + (1 - a.ignite) * 2 : 1), 10, real);
   });
 
@@ -364,8 +367,8 @@ export const Token = memo(function Token({ unit, side, x, z, mark, friendlyRing,
   const owner = sideColor(side, colorBlind);
   return (
     <group ref={slot} position={[x, 0, z]}>
-      <mesh geometry={flatQuadGeometry(TOKEN.ringDiameter)} material={ring} position-y={0.014} renderOrder={20} />
-      <mesh ref={halo} geometry={flatQuadGeometry(TOKEN.ringDiameter * 1.25)} material={ringGlowMaterial(owner, 0.9)} position-y={0.02} renderOrder={22} visible={false} />
+      <mesh geometry={flatQuadGeometry(RUNE_RING_DIAMETER)} material={ring} position-y={0.014} renderOrder={20} />
+      <mesh ref={halo} geometry={flatQuadGeometry(RUNE_RING_DIAMETER * 1.08)} material={ringGlowMaterial(owner, 0.32)} position-y={0.02} renderOrder={22} visible={false} />
       <mesh ref={shadow} geometry={flatQuadGeometry(R * 2.5)} material={shadowMat} position-y={0.012} renderOrder={19} />
       <TargetRing mark={mark} friendly={friendlyRing} radius={R * 1.45} />
       {/* Tilted like the resting seal, but not with its motion: input stays put while it lunges. */}
