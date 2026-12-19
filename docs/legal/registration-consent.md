@@ -103,7 +103,7 @@ Create one module, e.g. `src/legal/versions.ts`, and use it for both the pages a
 ```ts
 export const TERMS_VERSION = '1.0';
 export const PRIVACY_VERSION = '1.0';
-export const LEGAL_EFFECTIVE_DATE = '[TO CONFIRM: launch date]'; // shown at the top of both pages
+export const LEGAL_EFFECTIVE_DATE = '19 December 2026'; // shown at the top of both pages
 ```
 
 Change `TERMS_VERSION` only for changes that need re-acceptance (ToS §12). Change `PRIVACY_VERSION` for every published change to the policy.

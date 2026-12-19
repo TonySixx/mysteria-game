@@ -998,7 +998,8 @@ Implements `remake-design/legal/LEGAL-NOTES.md` §6 and `registration-consent.md
 - `getSession()` is not validated by the server; never base an authorization decision on it in
   the client — identity checks happen server-side (review D5).
 - CSP and security headers (`connect-src 'self' <supabase> <game server>`, no inline
-  scripts, `frame-ancestors 'none'`) are added to `vercel.json` by the tooling engineer from
+  scripts, `frame-ancestors` limited to the site itself, itch.io and Game Jolt — the game's
+  store pages embed it; no `X-Frame-Options`, which cannot express an allow-list) are added to `vercel.json` by the tooling engineer from
   WP-QA's specification.
 - Caching: TanStack-style caching is not used; each screen loads through a tiny
   `useResource(fn, deps)` hook (WP-DATA) with stale-while-revalidate in memory; mutations

@@ -42,12 +42,21 @@ describe('static legal pages', () => {
   });
 
   it('drafts get a banner and highlighted items; the release check lists them', () => {
-    const html = renderLegalPage({ markdown: termsMd, otherDocument: { href: '/x', label: 'X' }, backHref: '/', backLabel: 'Back', contactEmail: 'a@example.com' });
+    const draft = termsMd.replace('governed by the law of the Czech Republic', 'governed by the law of [TO CONFIRM: country]');
+    expect(openItems(draft)).toHaveLength(1);
+    const html = renderLegalPage({ markdown: draft, otherDocument: { href: '/x', label: 'X' }, backHref: '/', backLabel: 'Back', contactEmail: 'a@example.com' });
     expect(html).toContain('<strong>DRAFT</strong>');
-    expect(html.match(/<mark class="confirm">/g)).toHaveLength(openItems(termsMd).length);
+    expect(html.match(/<mark class="confirm">/g)).toHaveLength(1);
     const [terms] = (DOCUMENTS as Doc[]).filter((d) => d.id === 'terms');
-    const problems: string[] = releaseProblems(terms, read(terms.source), read(terms.output));
-    expect(problems.filter((p) => p.startsWith('open item'))).toHaveLength(openItems(termsMd).length);
+    const problems: string[] = releaseProblems(terms, draft, buildPage(terms, draft));
+    expect(problems).toEqual(['open item: [TO CONFIRM: country]']);
+  });
+
+  it('the released documents have no open items and pass the release check', () => {
+    for (const doc of DOCUMENTS as Doc[]) {
+      expect(releaseProblems(doc, read(doc.source), read(doc.output)), doc.source).toEqual([]);
+      expect(read(doc.output)).not.toContain('DRAFT');
+    }
   });
 
   it('a finished document passes the release check apart from the effective date constant', () => {
@@ -96,14 +105,19 @@ describe('markdown subset', () => {
 });
 
 describe('in-app viewer', () => {
-  it('renders the document with title, draft note, highlights, tables and links — no raw HTML', () => {
+  it('renders the document with title, tables and links — no draft note, no raw HTML', () => {
     const { container } = render(<LegalDocument markdown={privacyMd} />);
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Mysteria — Privacy Policy');
-    expect(screen.getByRole('note')).toHaveTextContent('DRAFT');
-    expect(container.querySelectorAll('mark')).toHaveLength(openItems(privacyMd).length);
+    expect(screen.queryByRole('note')).toBeNull();
+    expect(container.querySelectorAll('mark')).toHaveLength(0);
     expect(container.querySelectorAll('table').length).toBeGreaterThan(3);
     expect(screen.getAllByRole('link', { name: 'magicsoldier2@gmail.com' })[0]).toHaveAttribute('href', 'mailto:magicsoldier2@gmail.com');
     expect(screen.getAllByRole('heading', { level: 2 }).length).toBeGreaterThan(10);
+  });
+  it('shows a draft note and highlights while items are open', () => {
+    const { container } = render(<LegalDocument markdown={privacyMd.replace('based in the Czech Republic', 'based in [TO CONFIRM: country]')} />);
+    expect(screen.getByRole('note')).toHaveTextContent('DRAFT');
+    expect(container.querySelectorAll('mark')).toHaveLength(1);
   });
 });
 
