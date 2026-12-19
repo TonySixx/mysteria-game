@@ -251,7 +251,7 @@ function build(slot: SlotName, o: SlotMaterialOptions): Material {
         glow: clampKnob(k.intensity, 0, 4, 1.6),
         side,
         sideTint: side !== null,
-        stageRim: 0.7,
+        stageRim: 0.25,
       });
     }
     case 'emissive': {
