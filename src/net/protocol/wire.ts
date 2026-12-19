@@ -524,7 +524,7 @@ export interface WireClientMessages {
   chatMessage: { message: string };
   /** Planned (WP-SRV-GAME emote relay); ignored by the server until then. */
   emote: { emote: string };
-  /** Planned (SECURITY-AUDIT §4.8): fresh access token for a long-lived socket. */
+  /** Fresh access token for a long-lived socket (acked `{ ok, expiresAt? , code? }`). */
   'auth:refresh': { token: string };
 }
 
@@ -533,7 +533,7 @@ export type WireClientMessageName = keyof WireClientMessages;
 /** Socket.IO handshake `auth` object (§1.1, SECURITY-AUDIT §4.8). */
 export interface WireHandshakeAuth {
   token: string;
-  /** Required by the 1.x server; ignored by the 2.0 server. */
+  /** Required by the 1.x server; ignored by the 2.0 server (identity comes from the token). */
   userId: string;
   /** Required by the 1.x server (it even uses it as the in-game name, M3); ignored by 2.0. */
   username: string;
@@ -557,10 +557,10 @@ export type WireJoinGameResponse =
     }
   /** Agreed (BACKEND-DESIGN §10 §2): always answered; a refusal names a code. */
   | { status: 'error'; code: WireJoinErrorCode | string; message?: string }
-  /** b2c036a internal statuses (never emitted there; tolerated). */
+  /** Protocol 2: queued for an opponent. b2c036a: internal statuses (never emitted; tolerated). */
   | { status: 'already_in_game' | 'already_searching' | 'waiting' };
 
-export type WireJoinErrorCode = 'legal_acceptance_required' | 'profile_missing' | 'already_searching' | 'server_error';
+export type WireJoinErrorCode = 'legal_acceptance_required' | 'profile_missing' | 'already_searching' | 'server_error' | 'RATE_LIMITED';
 
 export interface WireOnlinePlayer {
   id: string;
@@ -583,6 +583,8 @@ export interface WireRewards {
   rankAfter?: number;
   rankDelta?: number;
   unlockedCardBacks?: Array<{ id: number; slug: string; name: string; rarity: string }>;
+  /** Recorded late (server meta contract). */
+  delayed?: boolean;
 }
 
 export interface WireChatMessage {
@@ -615,6 +617,32 @@ export interface WireServerMessages {
   error: string | { message: string; details?: unknown; code?: string; replyTo?: number };
   /** Planned (WP-SRV-GAME). */
   emote: { player: WireSide; emote: string };
+  /** Server meta contract: answer to `auth:refresh` when it carried no ack callback. */
+  'auth:refreshed': WireAuthRefreshAck;
+  /** Server meta contract: the token ran out; a server-side disconnect follows (never mid-game). */
+  'auth:expired': { code: WireConnectErrorCode; message?: string };
+  /** Server meta contract: another tab or device took over; this socket is disconnected. */
+  'session:replaced': { code: 'SESSION_REPLACED' };
+}
+
+/** `auth:refresh` acknowledgement (server meta contract). */
+export type WireAuthRefreshAck = { ok: true; expiresAt?: number } | { ok: false; code: WireConnectErrorCode | string };
+
+/** `connect_error` `err.data.code` of a refused handshake (server meta contract). */
+export type WireConnectErrorCode =
+  | 'AUTH_TOKEN_MISSING'
+  | 'AUTH_TOKEN_INVALID'
+  | 'AUTH_TOKEN_EXPIRED'
+  | 'AUTH_ACCOUNT_REQUIRED'
+  | 'AUTH_UNAVAILABLE'
+  | 'CLIENT_OUTDATED'
+  | 'PROTOCOL_UNSUPPORTED';
+
+/** `connect_error` `err.data` (CLIENT_OUTDATED adds `minVersion`). */
+export interface WireConnectErrorData {
+  code: WireConnectErrorCode;
+  message?: string;
+  minVersion?: string;
 }
 
 export type WireServerMessageName = keyof WireServerMessages;

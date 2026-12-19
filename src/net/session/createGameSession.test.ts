@@ -4,7 +4,7 @@ import type { MatchMessage } from '../GameConnection';
 import { FakeClock, FakeSocket } from '../testing/fakes';
 import { wev, wireState } from '../testing/wire';
 import { createGameSession, type SessionAuth, type SessionEnvironment } from './createGameSession';
-import type { GameSession, GameStartInfo } from './types';
+import { SESSION_PROBLEM_MESSAGES, type GameSession, type GameStartInfo } from './types';
 import { CLIENT_VERSION } from './version';
 
 const flush = async () => {
@@ -367,5 +367,164 @@ describe('session: reconnect, resume, surrender', () => {
     const p = t.session.startAIGame('easy');
     expect(() => t.socket().serverEmit('gameState', state(2, started))).not.toThrow();
     expect((await p).ok).toBe(true);
+  });
+});
+
+describe('session: handshake and session contract (server meta)', () => {
+  const refuse = (code: string, extra: object = {}) => ({ refuse: 'refused', data: { code, message: 'refused', ...extra } });
+
+  it('asks for a reload when the client or protocol is too old', async () => {
+    for (const code of ['CLIENT_OUTDATED', 'PROTOCOL_UNSUPPORTED']) {
+      const t = await setup({ connect: refuse(code, { minVersion: '2.1.0' }) });
+      expect(t.session.status$.get()).toMatchObject({ connection: 'closed', problem: 'versionRejected' });
+      expect(SESSION_PROBLEM_MESSAGES.versionRejected).toMatch(/reload/i);
+      t.env.wake();
+      expect(t.socket().handshakes).toHaveLength(1); // no reconnect from a terminal state
+    }
+  });
+
+  it('refreshes an expired token and retries once, then asks for a sign-in', async () => {
+    const t = await setup({ connect: refuse('AUTH_TOKEN_EXPIRED') });
+    expect(t.auth.refreshes).toBe(1);
+    t.clock.advance(1000);
+    await flush();
+    expect(t.socket().handshakes).toHaveLength(2);
+    expect(t.session.status$.get()).toMatchObject({ connection: 'closed', problem: 'authFailed' });
+    expect(t.auth.refreshes).toBe(1);
+  });
+
+  it('connects after a refresh fixed the token', async () => {
+    const t = await setup({ connect: refuse('AUTH_TOKEN_INVALID') });
+    t.socket().nextConnect = 'ok';
+    t.clock.advance(1000);
+    await flush();
+    expect(t.session.status$.get()).toMatchObject({ connection: 'connected', problem: null });
+  });
+
+  it('stops on an incomplete account until the app calls connect()', async () => {
+    const t = await setup({ connect: refuse('AUTH_ACCOUNT_REQUIRED') });
+    expect(t.session.status$.get()).toMatchObject({ connection: 'closed', problem: 'accountRequired' });
+    expect(await t.session.findGame()).toMatchObject({ ok: false, error: { code: 'profileMissing' } });
+    t.socket().nextConnect = 'ok';
+    t.session.connect();
+    await flush();
+    expect(t.session.status$.get()).toMatchObject({ connection: 'connected', problem: null });
+  });
+
+  it('backs off while the server cannot check tokens', async () => {
+    const t = await setup({ connect: refuse('AUTH_UNAVAILABLE') });
+    expect(t.session.status$.get()).toMatchObject({ connection: 'connecting', problem: null });
+    expect(t.auth.refreshes).toBe(0);
+    t.clock.advance(999);
+    await flush();
+    expect(t.socket().handshakes).toHaveLength(1);
+    t.clock.advance(1);
+    await flush();
+    expect(t.socket().handshakes).toHaveLength(2);
+    expect(t.session.status$.get().problem).toBe('serverUnavailable');
+    t.socket().nextConnect = 'ok';
+    t.clock.advance(2000);
+    await flush();
+    expect(t.session.status$.get()).toMatchObject({ connection: 'connected', problem: null });
+  });
+
+  it('refreshes once more when the server refuses a rotated token', async () => {
+    const t = await setup();
+    t.auth.change({ userId: 'user-1', accessToken: 'token-2' } as Session);
+    t.socket().ack('auth:refresh', { ok: false, code: 'AUTH_TOKEN_INVALID' });
+    expect(t.auth.refreshes).toBe(1);
+    t.auth.change({ userId: 'user-1', accessToken: 'token-3' } as Session);
+    t.socket().serverEmit('auth:refreshed', { ok: false, code: 'AUTH_TOKEN_INVALID' });
+    expect(t.auth.refreshes).toBe(1); // the server's auth:expired takes it from here
+    t.socket().ack('auth:refresh', { ok: true, expiresAt: 123 });
+    expect(t.session.status$.get()).toMatchObject({ connection: 'connected', problem: null });
+  });
+
+  it('reconnects with a fresh token after auth:expired and the server disconnect', async () => {
+    const t = await setup();
+    t.socket().serverEmit('auth:expired', { code: 'AUTH_TOKEN_EXPIRED', message: 'expired' });
+    expect(t.auth.refreshes).toBe(1);
+    t.auth.session = { userId: 'user-1', accessToken: 'token-9', username: null } as Session;
+    t.socket().drop('io server disconnect');
+    t.clock.advance(1000);
+    await flush();
+    expect(t.socket().handshakes.at(-1)).toMatchObject({ token: 'token-9' });
+    expect(t.session.status$.get().connection).toBe('connected');
+  });
+
+  it('gives the session up to another tab and never takes it back by itself', async () => {
+    const t = await setup();
+    const p = t.session.startAIGame('easy');
+    t.socket().serverEmit('gameState', state(2, started));
+    const r = await p;
+    if (!r.ok) throw new Error('no game');
+    const messages: MatchMessage[] = [];
+    r.start.connection.subscribe((m) => messages.push(m));
+    const first = t.socket();
+    first.serverEmit('session:replaced', { code: 'SESSION_REPLACED' });
+    first.drop('io server disconnect');
+    expect(first.disconnectCalls).toBe(1);
+    expect(t.session.status$.get()).toMatchObject({ connection: 'closed', problem: 'sessionReplaced' });
+    expect(messages.at(-1)).toEqual({ type: 'connection', status: 'lost' });
+    t.clock.advance(60_000);
+    t.env.wake();
+    await flush();
+    expect(t.sockets).toHaveLength(1);
+    expect(await t.session.findGame()).toMatchObject({ ok: false, error: { code: 'sessionReplaced' } });
+    t.session.connect();
+    await flush();
+    expect(t.sockets).toHaveLength(2);
+    expect(t.session.status$.get()).toMatchObject({ connection: 'connected', problem: null });
+  });
+
+  it('re-sends a lobby request refused for an expired token, after handing over a fresh one', async () => {
+    const t = await setup();
+    const ai = t.session.startAIGame('easy');
+    t.auth.session = { userId: 'user-1', accessToken: 'token-5', username: null } as Session;
+    t.socket().serverEmit('joinGameResponse', { status: 'error', code: 'AUTH_TOKEN_EXPIRED', message: 'expired', error: 'expired' });
+    await flush();
+    expect(t.auth.refreshes).toBe(1);
+    expect(t.socket().sentOf('auth:refresh')).toEqual([{ token: 'token-5' }]);
+    expect(t.socket().sentOf('startAIGame')).toHaveLength(1);
+    t.socket().ack('auth:refresh', { ok: true, expiresAt: 1 });
+    await flush();
+    expect(t.socket().sentOf('startAIGame')).toHaveLength(2);
+    t.socket().serverEmit('gameState', state(2, started));
+    expect((await ai).ok).toBe(true);
+  });
+
+  it('asks for a sign-in when the fresh token is not accepted either', async () => {
+    const t = await setup();
+    const search = t.session.findGame();
+    t.socket().serverEmit('joinGameResponse', { status: 'error', code: 'AUTH_TOKEN_EXPIRED', message: 'expired' });
+    await flush();
+    t.clock.advance(5000); // the 1.x server never answers auth:refresh
+    expect(await search).toMatchObject({ ok: false, error: { code: 'notSignedIn' } });
+  });
+
+  it('maps a rate-limited request and keeps waiting while queued', async () => {
+    const t = await setup();
+    const search = t.session.findGame();
+    t.socket().serverEmit('joinGameResponse', { status: 'waiting' });
+    t.clock.advance(1000);
+    t.socket().serverEmit('joinGameResponse', { status: 'error', code: 'RATE_LIMITED', message: 'Slow down' });
+    expect(await search).toMatchObject({ ok: false, error: { code: 'rateLimited' } });
+    const ai = t.session.startAIGame('easy');
+    t.socket().serverEmit('error', { message: 'Too many requests', code: 'RATE_LIMITED' });
+    expect(await ai).toMatchObject({ ok: false, error: { code: 'rateLimited' } });
+  });
+
+  it('delivers rewards recorded late, after the game screen closed', async () => {
+    const t = await setup();
+    const p = t.session.startAIGame('easy');
+    t.socket().serverEmit('gameState', state(2, started));
+    const r = await p;
+    if (!r.ok) throw new Error('no game');
+    t.socket().serverEmit('gameState', finalState(3));
+    r.start.connection.close();
+    const got: Array<[unknown, string | null]> = [];
+    t.session.onRewards((rewards, gameId) => got.push([rewards, gameId]));
+    t.socket().serverEmit('rewardEarned', { gameId: 'g1', gold: 15, delayed: true, completedChallenges: [], challengeProgress: [] });
+    expect(got).toEqual([[expect.objectContaining({ gold: 15, delayed: true }), 'g1']]);
   });
 });

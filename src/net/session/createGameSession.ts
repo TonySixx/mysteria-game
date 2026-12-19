@@ -28,6 +28,8 @@ import {
   authRefreshPayload,
   gameIdOf,
   handshakeAuth,
+  readAuthRefreshAck,
+  readConnectError,
   isFinalState,
   joinGamePayload,
   readGameStarted,
@@ -36,8 +38,9 @@ import {
   reconnectState,
   startAIGamePayload,
 } from '../protocol/lobby';
+import type { MatchRewards } from '../GameConnection';
 import { SocketGameConnection, type GameLink } from '../protocol/SocketGameConnection';
-import { isGameState, serverError } from '../protocol/toDomain';
+import { isGameState, rewardsFromWire, serverError } from '../protocol/toDomain';
 import type { GameScopedMessageName, WireClientMessageName, WireClientMessages, WireGameState, WireServerMessageName } from '../protocol/wire';
 import { realTimers, type Timers } from '../timers';
 import { socketIoFactory, type SessionSocket, type SocketFactory } from './socket';
@@ -112,6 +115,11 @@ const DEFAULTS = {
 const UNAVAILABLE_AFTER_ATTEMPTS = 2;
 /** Refused handshakes retried with a refreshed session before giving up. */
 const AUTH_RETRIES = 2;
+/** How long an `auth:refresh` may stay unanswered (the 1.x server never answers). */
+const AUTH_REFRESH_TIMEOUT_MS = 5000;
+/** Longest wait between AUTH_UNAVAILABLE retries. */
+const UNAVAILABLE_BACKOFF_MAX_MS = 30_000;
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 /** `request_online_players` makes the server broadcast to everyone (M9): at most every 5 s. */
 const ONLINE_PLAYERS_MIN_INTERVAL_MS = 5_000;
 /** Game ids remembered as finished, to drop their late messages. */
@@ -128,6 +136,8 @@ const ERROR_TEXT: Record<SessionErrorCode, string> = {
   serverError: 'The game server refused the request.',
   legalAcceptanceRequired: 'Please accept the current Terms of Service first.',
   profileMissing: 'Your player profile is not ready yet. Please try again.',
+  rateLimited: 'Too many requests. Please wait a moment and try again.',
+  sessionReplaced: 'The game was opened in another tab or device.',
   versionRejected: 'A new version of the game is available. Please reload the page.',
   closed: 'The session was closed.',
 };
@@ -147,6 +157,8 @@ interface PendingRequest {
   matched: boolean;
   /** AI: the request went out before the socket dropped; ask the server for the game first. */
   awaitingProbe: boolean;
+  /** The server refused it once for an expired token; it was re-sent with a fresh one. */
+  tokenRetried?: boolean;
   timers: unknown[];
 }
 
@@ -237,6 +249,13 @@ class GameSessionImpl implements GameSession {
   private lastGameEndedAt = -Infinity;
   private lastPlayersRequestAt = -Infinity;
   private gameStartListeners = new Set<GameStartListener>();
+  private rewardListeners = new Set<(rewards: MatchRewards, gameId: string | null) => void>();
+  /** Consecutive `auth:refresh` refusals (a second one waits for the server's `auth:expired`). */
+  private refreshRefusals = 0;
+  /** Backoff for AUTH_UNAVAILABLE refusals (the server cannot verify tokens right now). */
+  private unavailableRetries = 0;
+  /** The `auth:refresh` in flight (one per token), settled by its ack, `auth:refreshed` or a timeout. */
+  private tokenPush: { token: string; done: Promise<boolean>; finish: (reply: unknown) => void } | null = null;
   private teardown: Unsubscribe[] = [];
   private retryTimer: unknown = null;
   /** An `openSocket` in progress (one at a time). */
@@ -315,6 +334,13 @@ class GameSessionImpl implements GameSession {
     return new Promise((resolve) => this.startProbe(null, resolve));
   }
 
+  onRewards(listener: (rewards: MatchRewards, gameId: string | null) => void): Unsubscribe {
+    this.rewardListeners.add(listener);
+    return () => {
+      this.rewardListeners.delete(listener);
+    };
+  }
+
   onGameStart(listener: GameStartListener): Unsubscribe {
     this.gameStartListeners.add(listener);
     return () => {
@@ -357,6 +383,7 @@ class GameSessionImpl implements GameSession {
     this.clearRetry();
     this.dropSocket();
     this.gameStartListeners.clear();
+    this.rewardListeners.clear();
     this.patch({ connection: 'idle', activity: { kind: 'idle' } });
   }
 
@@ -438,10 +465,14 @@ class GameSessionImpl implements GameSession {
     server('reconnectFailed', () => this.onReconnectFailed());
     server('joinGameResponse', (payload) => this.onJoinResponse(payload));
     server('gameStarted', (payload) => this.onPvPGameStarted(payload));
-    server('searchCancelled', () => undefined);
+    server('searchCancelled', () => undefined); // our cancel already resolved the search
+    server('auth:refreshed', (payload) => this.onAuthRefreshed(payload));
+    server('auth:expired', () => this.onAuthExpired());
+    server('session:replaced', () => this.onSessionReplaced());
     server('online_players_update', (payload) => this.onlinePlayers$.set(readOnlinePlayers(payload, this.user?.userId ?? null)));
     server('error', (payload) => this.onServerError(payload));
-    for (const name of ['opponentDisconnected', 'opponentReconnected', 'gameOver', 'rewardEarned', 'chatMessage', 'emote'] as const) {
+    server('rewardEarned', (payload) => this.onRewardEarned(payload));
+    for (const name of ['opponentDisconnected', 'opponentReconnected', 'gameOver', 'chatMessage', 'emote'] as const) {
       server(name, (payload) => this.routeGameMessage(name, payload));
     }
   }
@@ -459,6 +490,9 @@ class GameSessionImpl implements GameSession {
   private onConnect(): void {
     this.everConnected = true;
     this.authFailures = 0;
+    this.unavailableRetries = 0;
+    this.refreshRefusals = 0;
+    this.tokenPush = null; // the handshake carried the current token
     this.patch({ connection: 'connected', problem: null, attempts: 0 });
     this.requestOnlinePlayers(true);
     const game = this.game;
@@ -481,6 +515,7 @@ class GameSessionImpl implements GameSession {
 
   private onDisconnect(reason: string): void {
     if (reason === 'io client disconnect') return;
+    if (this.status$.get().problem === 'sessionReplaced') return; // never fight the other tab
     this.patch({ connection: 'reconnecting' });
     this.endProbe(null);
     const game = this.game;
@@ -513,26 +548,52 @@ class GameSessionImpl implements GameSession {
       this.patch({ connection: 'idle', problem: 'noSession', userId: null });
       return;
     }
-    const message = String(err?.message ?? '');
-    if (/version|outdated|reload/i.test(message)) {
-      this.giveUp('versionRejected');
-      return;
+    const refusal = readConnectError(err);
+    const connection = this.everConnected ? 'reconnecting' : 'connecting';
+    switch (refusal.kind) {
+      case 'version': // CLIENT_OUTDATED / PROTOCOL_UNSUPPORTED: only a reload helps
+        if (refusal.minVersion) log.warn('net', `the server needs client ${refusal.minVersion}`);
+        this.giveUp('versionRejected');
+        return;
+      case 'account': // AUTH_ACCOUNT_REQUIRED: the app completes the account, then connect()
+        this.giveUp('accountRequired');
+        return;
+      case 'unavailable': {
+        // AUTH_UNAVAILABLE: the server cannot check tokens right now; ours is fine. Back off.
+        this.unavailableRetries += 1;
+        this.patch({ attempts, connection, problem: this.unavailableRetries >= UNAVAILABLE_AFTER_ATTEMPTS ? 'serverUnavailable' : null });
+        this.scheduleRetry(Math.min(UNAVAILABLE_BACKOFF_MAX_MS, 1000 * 2 ** (this.unavailableRetries - 1)));
+        return;
+      }
+      case 'token':
+      case 'unknown': {
+        // Token codes: refresh, then retry once; then sign in again. Uncoded refusals (1.x
+        // server, Czech texts) get one more try.
+        this.authFailures += 1;
+        if (this.authFailures > (refusal.kind === 'token' ? 1 : AUTH_RETRIES)) {
+          this.giveUp('authFailed');
+          return;
+        }
+        this.patch({ attempts, connection });
+        void this.refreshThenRetry(1000 * this.authFailures);
+        return;
+      }
     }
-    this.authFailures += 1;
-    if (this.authFailures > AUTH_RETRIES) {
-      this.giveUp('authFailed');
-      return;
-    }
-    this.patch({ attempts, connection: this.everConnected ? 'reconnecting' : 'connecting' });
-    // The token may have expired between refreshes: force a new one, then the handshake asks
-    // AuthService again.
-    void (this.auth.refreshSession?.() ?? Promise.resolve(null)).catch(() => null);
-    this.scheduleRetry(1000 * this.authFailures);
   }
 
-  private giveUp(problem: 'versionRejected' | 'authFailed'): void {
+  /** Forces a new access token, then reconnects (the handshake reads AuthService again). */
+  private async refreshThenRetry(ms: number): Promise<void> {
+    const epoch = this.socketEpoch;
+    await (this.auth.refreshSession?.() ?? Promise.resolve(null)).catch(() => null);
+    if (this.closed || epoch !== this.socketEpoch || !this.user) return;
+    this.scheduleRetry(ms);
+  }
+
+  private giveUp(problem: 'versionRejected' | 'authFailed' | 'accountRequired' | 'sessionReplaced'): void {
+    this.clearRetry();
     this.patch({ connection: 'closed', problem });
-    const code: SessionErrorCode = problem === 'versionRejected' ? 'versionRejected' : 'notConnected';
+    const code: SessionErrorCode =
+      problem === 'versionRejected' ? 'versionRejected' : problem === 'accountRequired' ? 'profileMissing' : problem === 'sessionReplaced' ? 'sessionReplaced' : 'notConnected';
     if (this.request) this.finishRequest(this.request, { ok: false, error: sessionError(code) });
     this.endProbe(null);
     if (this.game && !this.game.connection.isClosed) this.game.connection.setLink('lost');
@@ -585,12 +646,99 @@ class GameSessionImpl implements GameSession {
     if (previous.token !== session.accessToken) {
       this.user = { userId: session.userId, token: session.accessToken };
       // Long-lived socket: hand the server the fresh token (SECURITY-AUDIT §4.8).
-      if (this.socket?.connected) this.emit('auth:refresh', authRefreshPayload(session.accessToken));
+      void this.pushToken(session.accessToken);
     }
+  }
+
+  /**
+   * `auth:refresh {token}` on the live socket; true when the server accepted it. Acked
+   * `{ ok: true, expiresAt }` / `{ ok: false, code, message }` (or `auth:refreshed` without an
+   * ack); the 1.x server never answers (false after a timeout, not counted as a refusal).
+   */
+  private pushToken(token: string): Promise<boolean> {
+    if (this.tokenPush?.token === token) return this.tokenPush.done;
+    const socket = this.socket;
+    if (!socket?.connected) return Promise.resolve(false);
+    let settle!: (ok: boolean) => void;
+    const done = new Promise<boolean>((resolve) => {
+      settle = resolve;
+    });
+    let settled = false;
+    let timer: unknown = null;
+    const finish = (reply: unknown) => {
+      if (settled) return;
+      settled = true;
+      if (timer !== null) this.timers.clearTimeout(timer);
+      settle(reply === undefined ? false : this.onAuthRefreshAck(reply));
+    };
+    this.tokenPush = { token, done, finish };
+    timer = this.timers.setTimeout(() => finish(undefined), AUTH_REFRESH_TIMEOUT_MS);
+    socket.emit('auth:refresh', authRefreshPayload(token), (ack: unknown) => this.safely('auth:refresh ack', () => finish(ack ?? null)));
+    return done;
+  }
+
+  /** `auth:refreshed` (the answer when no ack was given): settles the push in flight. */
+  private onAuthRefreshed(payload: unknown): void {
+    if (this.tokenPush) this.tokenPush.finish(payload ?? null);
+    else this.onAuthRefreshAck(payload);
+  }
+
+  private onAuthRefreshAck(payload: unknown): boolean {
+    const ack = readAuthRefreshAck(payload);
+    if (ack.ok) {
+      this.refreshRefusals = 0;
+      return true;
+    }
+    this.refreshRefusals += 1;
+    log.warn('net', 'the server refused the refreshed token', ack.code ?? '');
+    // Refresh once more; after that the server's `auth:expired` + disconnect take over.
+    if (this.refreshRefusals === 1) void (this.auth.refreshSession?.() ?? Promise.resolve(null)).catch(() => null);
+    return false;
+  }
+
+  /** A lobby request refused for an expired token: refresh, hand the token over, ask again once. */
+  private async resendWithFreshToken(request: PendingRequest): Promise<void> {
+    const session = await (this.auth.refreshSession?.() ?? this.auth.getSession()).catch(() => null);
+    if (this.request !== request || this.closed) return;
+    if (!session) {
+      this.finishRequest(request, { ok: false, error: sessionError('notSignedIn') });
+      return;
+    }
+    if (this.user && this.user.userId === session.userId) this.user = { userId: session.userId, token: session.accessToken };
+    const accepted = await this.pushToken(session.accessToken);
+    if (this.request !== request || this.closed) return;
+    if (!accepted) {
+      this.finishRequest(request, { ok: false, error: sessionError('notSignedIn', 'Your sign-in has expired. Please sign in again.') });
+      return;
+    }
+    this.sendRequestWhenReady(request);
+  }
+
+  /** The server will disconnect us shortly (never mid-game): get a fresh token for the reconnect. */
+  private onAuthExpired(): void {
+    void (this.auth.refreshSession?.() ?? Promise.resolve(null)).catch(() => null);
+  }
+
+  /** Another tab or device took the session over: stop here, never reconnect by ourselves. */
+  private onSessionReplaced(): void {
+    this.giveUp('sessionReplaced');
+    this.dropSocket();
+    this.onlinePlayers$.set([]);
+  }
+
+  private onRewardEarned(payload: unknown): void {
+    const gameId = isObject(payload) && (typeof payload.gameId === 'string' || typeof payload.gameId === 'number') ? String(payload.gameId) : (this.game?.gameId ?? null);
+    if (isObject(payload) && this.rewardListeners.size > 0) {
+      const rewards = rewardsFromWire(payload as never);
+      for (const listener of [...this.rewardListeners]) this.safely('onRewards listener', () => listener(rewards, gameId));
+    }
+    this.routeGameMessage('rewardEarned', payload);
   }
 
   private onWake(): void {
     if (this.closed) return;
+    // Terminal states (version, sign-in, account, replaced) wait for an explicit connect().
+    if (this.status$.get().connection === 'closed') return;
     if (this.status$.get().problem === 'offline') this.patch({ problem: null });
     const socket = this.socket;
     if (!socket) {
@@ -611,7 +759,10 @@ class GameSessionImpl implements GameSession {
   private refuseNewRequest(): SessionError | null {
     if (this.closed) return sessionError('closed');
     if (!this.user) return sessionError('notSignedIn');
-    if (this.status$.get().problem === 'versionRejected') return sessionError('versionRejected');
+    const problem = this.status$.get().problem;
+    if (problem === 'versionRejected') return sessionError('versionRejected');
+    if (problem === 'sessionReplaced') return sessionError('sessionReplaced');
+    if (problem === 'accountRequired') return sessionError('profileMissing');
     if (this.request) return sessionError('busy');
     if (this.game && !this.game.over) return sessionError('alreadyInGame');
     if (!this.socket?.connected) return sessionError('notConnected');
@@ -667,8 +818,22 @@ class GameSessionImpl implements GameSession {
       // Agreed refusal (BACKEND-DESIGN §10 §2): always answered, with a code.
       const { code, message } = response.error;
       if (code === 'already_searching' && request.kind === 'search') return; // queued already: keep waiting
+      if (code === 'AUTH_TOKEN_EXPIRED' && !request.tokenRetried) {
+        request.tokenRetried = true;
+        request.sent = false;
+        void this.resendWithFreshToken(request);
+        return;
+      }
       const sessionCode: SessionErrorCode =
-        code === 'legal_acceptance_required' ? 'legalAcceptanceRequired' : code === 'profile_missing' ? 'profileMissing' : code === 'already_in_game' ? 'alreadyInGame' : 'serverError';
+        code === 'legal_acceptance_required'
+          ? 'legalAcceptanceRequired'
+          : code === 'profile_missing'
+            ? 'profileMissing'
+            : code === 'already_in_game'
+              ? 'alreadyInGame'
+              : code.toUpperCase() === 'RATE_LIMITED'
+                ? 'rateLimited'
+                : 'serverError';
       this.finishRequest(request, { ok: false, error: sessionError(sessionCode, sessionCode === 'serverError' ? message ?? undefined : undefined, code) });
       return;
     }
@@ -695,7 +860,9 @@ class GameSessionImpl implements GameSession {
     if (request && (!game || game.over)) {
       const error = serverError(payload);
       const text = `${error.message} ${error.details ?? ''}`;
-      if (/legal/i.test(text)) {
+      if (error.code === 'rateLimited') {
+        this.finishRequest(request, { ok: false, error: sessionError('rateLimited') });
+      } else if (/legal/i.test(text)) {
         this.finishRequest(request, { ok: false, error: sessionError('legalAcceptanceRequired', undefined, text.trim()) });
       } else if (/already in game/i.test(text) && request.kind === 'ai') {
         // The server still holds our finished game for a few seconds: ask again shortly.

@@ -63,6 +63,8 @@ export interface MatchRewards {
   /** PvP only. */
   rank?: { before: number; after: number; delta: number };
   unlockedCardBacks?: Array<{ id: number; slug: string; name: string; rarity: string }>;
+  /** The result was recorded late (after the game screen may have closed). */
+  delayed?: boolean;
 }
 
 /**

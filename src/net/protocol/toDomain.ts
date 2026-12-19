@@ -832,6 +832,7 @@ export function rewardsFromWire(raw: WireRewards): MatchRewards {
   if (typeof r.rankBefore === 'number' && typeof r.rankAfter === 'number') {
     rewards.rank = { before: r.rankBefore, after: r.rankAfter, delta: typeof r.rankDelta === 'number' ? r.rankDelta : r.rankAfter - r.rankBefore };
   }
+  if (r.delayed === true) rewards.delayed = true;
   const backs = list(r.unlockedCardBacks)
     .filter(isObj)
     .filter((b) => typeof b.slug === 'string' && b.slug)

@@ -69,12 +69,12 @@ type Handler = (...args: never[]) => void;
 export class FakeSocket implements SessionSocket {
   connected = false;
   active = false;
-  readonly emitted: Array<{ event: string; payload: unknown }> = [];
+  readonly emitted: Array<{ event: string; payload: unknown; ack?: (reply: unknown) => void }> = [];
   readonly handshakes: object[] = [];
   connectCalls = 0;
   disconnectCalls = 0;
   /** What the next `connect()` does: succeed, fail like a transport error, or refuse the handshake. */
-  nextConnect: 'ok' | 'transportError' | { refuse: string } | 'manual' = 'ok';
+  nextConnect: 'ok' | 'transportError' | { refuse: string; data?: object } | 'manual' = 'ok';
   private handlers = new Map<string, Set<Handler>>();
 
   constructor(private readonly options: SessionSocketOptions) {}
@@ -90,7 +90,9 @@ export class FakeSocket implements SessionSocket {
       else if (outcome === 'transportError') this.fire('connect_error', new Error('xhr poll error'));
       else {
         this.active = false;
-        this.fire('connect_error', new Error(outcome.refuse));
+        const err = new Error(outcome.refuse) as Error & { data?: object };
+        if (outcome.data) err.data = outcome.data;
+        this.fire('connect_error', err);
       }
     });
   }
@@ -118,7 +120,21 @@ export class FakeSocket implements SessionSocket {
   }
 
   emit(event: string, ...args: unknown[]): void {
-    this.emitted.push({ event, payload: args[0] });
+    const last = args[args.length - 1];
+    const ack = typeof last === 'function' ? (last as (reply: unknown) => void) : undefined;
+    this.emitted.push({ event, payload: ack && args.length === 1 ? undefined : args[0], ...(ack ? { ack } : {}) });
+  }
+
+  /** Answers the last `event` sent with an acknowledgement callback. */
+  ack(event: string, reply: unknown): void {
+    for (let i = this.emitted.length - 1; i >= 0; i--) {
+      const sent = this.emitted[i];
+      if (sent.event === event && sent.ack) {
+        sent.ack(reply);
+        return;
+      }
+    }
+    throw new Error(`no acknowledgeable ${event} was sent`);
   }
 
   on(event: string, handler: Handler): void {

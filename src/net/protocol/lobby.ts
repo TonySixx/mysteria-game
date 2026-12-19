@@ -64,6 +64,8 @@ export function readOnlinePlayers(raw: unknown, selfUserId: string | null): Onli
 
 export interface JoinResponse {
   joined: boolean;
+  /** Queued, waiting for an opponent (protocol 2). */
+  waiting: boolean;
   /** Usable gameId (PvP sends `{}` in b2c036a, B2). */
   gameId: string | null;
   isAIGame: boolean;
@@ -73,9 +75,10 @@ export interface JoinResponse {
 
 /** `joinGameResponse`: joined (with the gameId when usable), or a refusal. */
 export function readJoinResponse(raw: unknown): JoinResponse {
-  if (!isObj(raw)) return { joined: false, gameId: null, isAIGame: false, error: null };
+  if (!isObj(raw)) return { joined: false, waiting: false, gameId: null, isAIGame: false, error: null };
   return {
     joined: raw.status === 'joined',
+    waiting: raw.status === 'waiting',
     gameId: typeof raw.gameId === 'string' && raw.gameId ? raw.gameId : null,
     isAIGame: raw.isAIGame === true,
     error:
@@ -92,6 +95,43 @@ export function aiInfoOf(state: unknown): { isAIGame: boolean | null; difficulty
   const difficulty = d === 'easy' || d === 'medium' || d === 'hard' ? d : null;
   const isAIGame = typeof state.isAIGame === 'boolean' ? state.isAIGame : difficulty ? true : null;
   return { isAIGame, difficulty };
+}
+
+/** A refused handshake (`connect_error`): the server's `err.data` code, if any (meta contract). */
+export type HandshakeRefusal =
+  | { kind: 'version'; minVersion: string | null }
+  | { kind: 'token' }
+  | { kind: 'account' }
+  | { kind: 'unavailable' }
+  | { kind: 'unknown'; message: string };
+
+export function readConnectError(err: unknown): HandshakeRefusal {
+  const e = isObj(err) || err instanceof Error ? (err as unknown as Obj) : {};
+  const data = isObj(e.data) ? e.data : {};
+  const code = typeof data.code === 'string' ? data.code : null;
+  switch (code) {
+    case 'CLIENT_OUTDATED':
+    case 'PROTOCOL_UNSUPPORTED':
+      return { kind: 'version', minVersion: typeof data.minVersion === 'string' ? data.minVersion : null };
+    case 'AUTH_TOKEN_MISSING':
+    case 'AUTH_TOKEN_INVALID':
+    case 'AUTH_TOKEN_EXPIRED':
+      return { kind: 'token' };
+    case 'AUTH_ACCOUNT_REQUIRED':
+      return { kind: 'account' };
+    case 'AUTH_UNAVAILABLE':
+      return { kind: 'unavailable' };
+  }
+  const message = typeof e.message === 'string' ? e.message : '';
+  // b2c036a: plain (Czech) texts; a version gate without codes says "version" / "reload".
+  if (/version|outdated|reload/i.test(message)) return { kind: 'version', minVersion: null };
+  return { kind: 'unknown', message };
+}
+
+/** The ack (or `auth:refreshed` event) of `auth:refresh`: accepted, or the refusal code. */
+export function readAuthRefreshAck(raw: unknown): { ok: boolean; code: string | null } {
+  if (!isObj(raw)) return { ok: false, code: null };
+  return { ok: raw.ok === true, code: typeof raw.code === 'string' ? raw.code : null };
 }
 
 /** `gameStarted` (PvP): the gameId string, or null. */

@@ -5,7 +5,7 @@
  */
 import type { Unsubscribe } from '../../core/emitter';
 import type { GameSnapshot } from '../../domain/snapshot';
-import type { GameConnection } from '../GameConnection';
+import type { GameConnection, MatchRewards } from '../GameConnection';
 import type { ValueStream } from './valueStream';
 
 export type AIDifficulty = 'easy' | 'medium' | 'hard';
@@ -26,10 +26,14 @@ export type ConnectionState =
 export type SessionProblem =
   /** Not signed in. */
   | 'noSession'
-  /** The server refused our token even after a refresh. */
+  /** The server refused our token even after a refresh: sign in again. */
   | 'authFailed'
-  /** The server refused this client version: the page must be reloaded. */
+  /** The account is not complete (no profile yet): finish it, then `connect()`. */
+  | 'accountRequired'
+  /** The server refused this client or protocol version: the page must be reloaded. */
   | 'versionRejected'
+  /** The game was opened in another tab or device; `connect()` takes it back here. */
+  | 'sessionReplaced'
   /** Several connection attempts failed (server asleep or unreachable): "wait about a minute". */
   | 'serverUnavailable'
   /** The browser reports no network. */
@@ -48,6 +52,17 @@ export type SessionActivity =
       /** The final snapshot arrived. */
       over: boolean;
     };
+
+/** User-facing English text per problem (plain text). */
+export const SESSION_PROBLEM_MESSAGES: Readonly<Record<SessionProblem, string>> = {
+  noSession: 'Please sign in to play.',
+  authFailed: 'Your sign-in has expired. Please sign in again.',
+  accountRequired: 'Your account is not ready yet. Please finish setting it up.',
+  versionRejected: 'A new version of the game is available. Please reload the page to update.',
+  sessionReplaced: 'The game was opened in another tab or device.',
+  serverUnavailable: 'The game server is not reachable. It may be waking up — please wait about a minute.',
+  offline: 'You are offline. Check your connection.',
+};
 
 export interface SessionStatus {
   connection: ConnectionState;
@@ -113,6 +128,10 @@ export type SessionErrorCode =
   | 'legalAcceptanceRequired'
   /** The player has no profile yet (create it, e.g. `ensure_my_profile`, then retry). */
   | 'profileMissing'
+  /** Too many requests: try again in a moment. */
+  | 'rateLimited'
+  /** The game was opened in another tab or device (`connect()` takes it back). */
+  | 'sessionReplaced'
   | 'versionRejected'
   | 'closed';
 
@@ -147,6 +166,11 @@ export interface GameSession {
   attemptReconnect(): Promise<GameStart | null>;
   /** Called for every game that starts (any reason). Returns an unsubscribe function. */
   onGameStart(listener: GameStartListener): Unsubscribe;
+  /**
+   * Every `rewardEarned`, also one recorded late (`delayed`) after the match screen closed. The
+   * game's connection gets it too while a screen holds it.
+   */
+  onRewards(listener: (rewards: MatchRewards, gameId: string | null) => void): Unsubscribe;
   /** A new connection for the running game after its screen closed the previous one. */
   resumeGame(): GameStart | null;
   /** Concedes the running game (also when no screen holds it). */

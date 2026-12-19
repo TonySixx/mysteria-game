@@ -7,7 +7,7 @@
 import type { Unsubscribe } from '../../core/emitter';
 import { log } from '../../core/log';
 import type { GameSnapshot } from '../../domain/snapshot';
-import type { GameConnection } from '../GameConnection';
+import type { GameConnection, MatchRewards } from '../GameConnection';
 import type {
   AIDifficulty,
   GameSession,
@@ -48,6 +48,7 @@ export class MockGameSession implements GameSession {
   failWith: SessionErrorCode | null;
 
   private listeners = new Set<GameStartListener>();
+  private rewardListeners = new Set<(rewards: MatchRewards, gameId: string | null) => void>();
   private pending: { timer: unknown; resolve: (r: GameStartResult) => void; kind: 'search' | 'ai' } | null = null;
   private game: { start: GameStart; attached: boolean } | null = null;
   private closed = false;
@@ -83,6 +84,24 @@ export class MockGameSession implements GameSession {
 
   attemptReconnect(): Promise<GameStart | null> {
     return Promise.resolve(this.game && !this.game.attached ? this.resumeGame() : (this.game?.start ?? null));
+  }
+
+  onRewards(listener: (rewards: MatchRewards, gameId: string | null) => void): Unsubscribe {
+    this.rewardListeners.add(listener);
+    return () => {
+      this.rewardListeners.delete(listener);
+    };
+  }
+
+  /** Delivers a `rewardEarned` (e.g. one recorded late, `delayed: true`) to `onRewards`. */
+  pushRewards(rewards: MatchRewards, gameId: string | null = null): void {
+    for (const listener of [...this.rewardListeners]) {
+      try {
+        listener(rewards, gameId);
+      } catch (err) {
+        log.error('net', 'onRewards listener failed', err);
+      }
+    }
   }
 
   onGameStart(listener: GameStartListener): Unsubscribe {
