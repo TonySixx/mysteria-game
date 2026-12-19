@@ -22,9 +22,10 @@ export const RAMPS = {
   parchment: { shadow: '#9C7C5A', mid: '#E8D6B0', lit: '#FFF3DA' },
   leather: { shadow: '#151B33', mid: '#2C3A63', lit: '#4A5E92' },
   toon: { shadow: '#5C5C78', mid: '#FFFFFF', lit: '#FFFFFF' },
-  // Antique gold of the reference frames (saturation ~0.55-0.6): dark bronze shadow, ochre mid,
-  // warm honey highlight (not cream: the streak adds the bright line).
-  gold: { shadow: '#5E4426', mid: '#B3894F', lit: '#E9B75F' },
+  // Rich warm orange-gold of the reference frames (mid saturation ~0.75): deep bronze shadow,
+  // clearly darker than the floor's shadows so rims pop off the table; the specular line
+  // (GOLD_SPEC) is the near-white top edge.
+  gold: { shadow: '#7A4A1C', mid: '#C8892E', lit: '#F6C860' },
   silver: { shadow: '#5F6A8C', mid: '#C9D3E6', lit: '#F4F7FF' },
   metal: { shadow: '#1C2036', mid: '#4A5274', lit: '#8A93B8' },
   sapphire: { shadow: '#14306E', mid: '#3D8BFF', lit: '#A9D0FF' },

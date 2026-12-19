@@ -28,7 +28,7 @@ export {
 } from './outline';
 export { linear, rarityColor, rarityRamp, ratio, sideColor, RAMPS } from './palette';
 export type { Ramp } from './palette';
-export { applySlotMaterials, clearSlotMaterials, materialForSlot, slotMaterialCount } from './slotMaterials';
+export { applySlotMaterials, clearSlotMaterials, endTurnCrystalMaterial, materialForSlot, slotMaterialCount, type EndTurnCrystalState } from './slotMaterials';
 export type { ApplySlotOptions, PreparedParts, SlotMaterialOptions } from './slotMaterials';
 export * from './slots';
 export { applySidePalette, applyStagePreset, STAGE, STAGE_PRESETS } from './stage';
