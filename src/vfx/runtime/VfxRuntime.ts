@@ -5,7 +5,7 @@ import { entityKey } from '../../domain/entities';
 import type { Element, Side } from '../../domain/types';
 import { customLayers } from '../custom';
 import { unitPosition } from '../../scene/layout/boardLayout';
-import { getEffect, MAX_LAYERS } from '../registry';
+import { FLASH_LIMITS, getEffect, MAX_LAYERS } from '../registry';
 import { ELEMENT_THEMES, SIDE_COLORS, SIDE_COLORS_COLOR_BLIND, resolveThemeColor, type ElementTheme } from '../themes';
 import type { Anchor, EffectDescriptor, EffectId, EffectLayer, ThemeColor, VfxOutcome, VfxTargetMode } from '../types';
 import { AnchorResolver, ENTITY_HIT_HEIGHT, GROUND_Y } from './core/anchors';
@@ -141,8 +141,8 @@ const GLOW = { flash: 1.8, ring: 1.8, sigil: 2.0, decal: 1.5, column: 1.6, godRa
  * numbers stay legible through any effect). Enforced here whatever a descriptor asks for.
  */
 export const VFX_LIMITS = {
-  /** Flash radius in world units (≈ 1.5 token diameters across). */
-  flashRadius: 1.2,
+  /** Light (glow / ring) flash radius in world units; inked shapes: `FLASH_LIMITS.inkedRadius`. */
+  flashRadius: FLASH_LIMITS.lightRadius,
   /** Longest flash; its hot (additive) part fades within ~0.1 s in the shaders. */
   flashDuration: 0.45,
   /** God-ray radius (legendary summons, big reveals). */
@@ -374,6 +374,8 @@ export class VfxRuntime {
 
   /** Floating combat number over an entity (`number.float`). */
   number(target: EntityRef, value: number, kind: NumberKind, rate = 1, variant?: NumberVariant, ghosts?: PlayRequest['ghosts']): void {
+    // A hit of 0 (absorbed by a divine shield, or no damage) shows no number: the pop is the feedback.
+    if (variant !== 'miss' && Math.round(Math.abs(value)) === 0) return;
     const key = entityKey(target);
     const ghost = 'id' in target && ghosts ? ghosts[target.id] : undefined;
     if (ghost && !this.anchors.hit(key, target.kind, this.tmpA)) {
@@ -1116,23 +1118,31 @@ export class VfxRuntime {
     if (!this.resolve(inst, layer.on, k, this.tmpA, false, layer.offset)) return;
     const calm = this.settings.reducedMotion;
     const style = calm ? 'glow' : (layer.style ?? inst.theme.flash);
-    const q = this.quad(style === 'starburst' ? 'starburst' : style === 'cross' ? 'cross' : style === 'ring' ? 'ring' : 'glow', 'billboard', 52, inst);
+    const mode: QuadMode = style === 'starburst' ? 'starburst' : style === 'cross' ? 'cross' : style === 'ring' ? 'ring' : style === 'rays' ? 'rays' : 'glow';
+    const q = this.quad(mode, 'billboard', 52, inst);
     if (!q) return;
-    const size = Math.min(layer.size ?? 1.0, VFX_LIMITS.flashRadius);
+    // Inked comic shapes carry scale (up to 2.2 token radii, briefly, on one target); light stays tight.
+    const inked = mode === 'starburst' || mode === 'cross' || mode === 'rays';
+    const single = layer.on !== 'allTargets' || inst.targetCount <= 1;
+    const max = inked && single ? FLASH_LIMITS.inkedRadius : FLASH_LIMITS.lightRadius;
+    const size = Math.min(layer.size ?? 1.0, max);
     q.u.uCenter.value.copy(this.tmpA);
     q.u.uSize.value.set(size, size);
     q.u.uRot.value = inst.rng.range(-0.3, 0.3);
-    q.u.uParams.value.set(calm ? 1 : 0, 0, 0, 0);
+    q.u.uParams.value.set(calm ? 1 : 0, mode === 'rays' ? (layer.rays ?? 14) : 0, 0, 0);
+    q.u.uSeed.value = inst.rng.next();
     q.u.uColor.value.copy(this.color(inst, layer.color, 'white', GLOW.flash * (calm ? 0.55 : 1)));
     const opacity = this.flashStack(this.tmpA);
     q.u.uOpacity.value = opacity;
-    const base = Math.min(layer.duration ?? (style === 'starburst' ? 0.36 : 0.26), VFX_LIMITS.flashDuration);
+    let base = Math.min(layer.duration ?? (style === 'starburst' || style === 'rays' ? 0.36 : 0.26), VFX_LIMITS.flashDuration);
+    if (size > FLASH_LIMITS.lightRadius) base = Math.min(base, FLASH_LIMITS.bigInkedDuration);
     this.timed.start(q, base * (calm ? 1.8 : 1), inst.rate);
     if (!this.bloom) {
       // Low tier: the halo bloom would add around the hot core.
-      this.glow.spawn(this.tmpA, size * 1.5, this.color(inst, layer.color, 'core', 1), (base * 1.6) / inst.rate, 0.55 * opacity);
+      this.glow.spawn(this.tmpA, Math.min(size * 1.5, 1.8), this.color(inst, layer.color, 'core', 1), (base * 1.6) / inst.rate, 0.55 * opacity);
     }
   }
+
 
   /** Opacity for a flash at `at`: stacked flashes on one point (several effects on one hit) stay bounded. */
   private flashStack(at: Vector3): number {
