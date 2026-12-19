@@ -51,9 +51,9 @@ function vercelRoutes(): Plugin {
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
 
-  // The 3D sandbox (?sandbox=3d) is a dev tool. It is compiled in for `vite` (dev server)
-  // and for builds made with VITE_ENABLE_3D_SANDBOX=true; in a normal production build the
-  // constant is `false`, so the sandbox code and its assets are tree-shaken away entirely.
+  // Dev tools (?v2=1&dev=…, src/app/devTools.ts) are compiled in for `vite` (dev server) and
+  // for builds made with VITE_ENABLE_3D_SANDBOX=true; in a normal production build the constant
+  // is `false`, so the dev tools and their assets are tree-shaken away entirely.
   const enable3dSandbox = command === 'serve' || env.VITE_ENABLE_3D_SANDBOX === 'true';
 
   // Opting into 2.0 with ?v2=1 before the flip (ARCHITECTURE §14.2, review F2) is honoured only

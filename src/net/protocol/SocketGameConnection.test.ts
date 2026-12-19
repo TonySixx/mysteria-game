@@ -249,19 +249,18 @@ describe('SocketGameConnection: link, end and side messages', () => {
     expect(t.link.names()).not.toContain('resync');
   });
 
-  it('sends gameEnded once at the end and refuses moves afterwards', () => {
+  it('reports the end once and refuses moves afterwards (no gameEnded: the server sets presence)', () => {
     const t = setup();
     t.listen();
     t.conn.receive('gameState', state(2, started));
     const over = state(3, [wev(3, 'gameOver', { winner: 'self', reason: 'surrender', surrenderedBy: 'opponent' })], { gameOver: true, winner: 0, gameOverReason: 'surrender', surrenderedBy: 'opponent' });
     t.conn.receive('gameState', over);
     t.conn.receive('gameState', over);
-    expect(t.link.names().filter((n) => n === 'gameEnded')).toHaveLength(1);
     expect(t.onGameOver).toHaveBeenCalledTimes(1);
     t.conn.send(play('late'));
     expect(t.messages.pop()).toMatchObject({ intentId: 'late', code: 'GAME_OVER', reason: 'gameOver' });
     t.conn.close();
-    expect(t.link.names().filter((n) => n === 'gameEnded')).toHaveLength(1);
+    expect(t.link.names()).not.toContain('gameEnded');
   });
 
   it('decides chat ownership by the server side, else by name (B4)', () => {
@@ -282,7 +281,7 @@ describe('SocketGameConnection: link, end and side messages', () => {
     t.conn.receive('opponentDisconnected', { remainingTime: 30 });
     t.conn.receive('opponentReconnected', undefined);
     t.conn.receive('gameOver', { winner: 0, reason: 'opponent_disconnected' });
-    t.conn.receive('emote', { player: 'opponent', emote: 'wellPlayed' });
+    t.conn.receive('emote', { player: 'opponent', emote: 'well_played' });
     t.conn.receive('emote', { player: 'opponent', emote: 'nope' });
     t.conn.receive('rewardEarned', { gold: 25, completedChallenges: [], challengeProgress: [] });
     expect(t.messages).toEqual([
@@ -304,5 +303,245 @@ describe('SocketGameConnection: link, end and side messages', () => {
     expect(t.messages).toEqual([]);
     expect(() => t.conn.receive('gameState', state(2, started))).not.toThrow();
     expect(t.messages).toHaveLength(1);
+  });
+});
+
+describe('SocketGameConnection: ordering, correlation and resync (WP-MATCH review items)', () => {
+  /** Every delivered board message continues the previous one; seq never goes back. */
+  function expectOrdered(messages: MatchMessage[]) {
+    let last: number | null = null;
+    for (const m of messages) {
+      if (m.type !== 'batch' && m.type !== 'snapshot') continue;
+      if (last !== null) expect(m.snapshot.seq).toBeGreaterThanOrEqual(last);
+      if (m.type === 'batch' && last !== null) {
+        if (m.events.length === 0) expect(m.snapshot.seq).toBe(last);
+        else {
+          expect(m.events[0].seq).toBe(last + 1);
+          expect(m.events.at(-1)?.seq).toBe(m.snapshot.seq);
+        }
+      }
+      last = m.snapshot.seq;
+    }
+  }
+  const resyncs = (t: ReturnType<typeof setup>) => t.link.sent.filter((s) => s.name === 'resync');
+  const requestIdOfLast = (t: ReturnType<typeof setup>) => (t.link.sent.at(-1)?.payload as { requestId: number }).requestId;
+
+  it('never delivers an older or repeated state: re-delivered push, stale empty state (item 1, H1)', () => {
+    const t = setup();
+    t.listen();
+    const s2 = state(2, started);
+    const s4 = state(4, fillerEvents(3, 2));
+    t.conn.receive('gameState', s2);
+    t.conn.receive('gameState', s4);
+    t.conn.receive('gameState', s2); // older push again
+    t.conn.receive('gameState', { ...s2, events: [] }); // older snapshot, no events
+    t.conn.receive('gameState', state(3, [])); // stale empty state
+    t.conn.receive('gameState', s4); // the same push twice
+    expect(types(t.messages)).toEqual(['snapshot', 'batch', 'batch']);
+    expect(t.messages[2]).toMatchObject({ type: 'batch', events: [] });
+    expectOrdered(t.messages);
+    expect(resyncs(t)).toEqual([]);
+  });
+
+  it('fetches a gap that shows only in snapshot.seq, and holds what comes meanwhile (item 1, M2)', () => {
+    const t = setup();
+    t.listen();
+    t.conn.receive('gameState', state(2, started));
+    // The push with events 3–4 is lost; an empty answer with the newer snapshot arrives first.
+    t.conn.receive('gameState', state(4, []));
+    expect(types(t.messages)).toEqual(['snapshot']);
+    expect(resyncs(t)).toEqual([{ name: 'resync', payload: { lastEventSeq: 2 } }]);
+    t.conn.receive('gameState', state(5, fillerEvents(5, 1))); // newer push: waits
+    t.conn.requestResync(2); // the director's own gap report: merged into the resync under way
+    expect(resyncs(t)).toHaveLength(1);
+    t.conn.receive('gameState', state(5, fillerEvents(3, 3))); // the answer: events 3–5
+    expect(types(t.messages)).toEqual(['snapshot', 'batch']);
+    expect((t.messages[1] as { events: { seq: number }[] }).events.map((e) => e.seq)).toEqual([3, 4, 5]);
+    expectOrdered(t.messages);
+    expect(t.conn.stats).toMatchObject({ gapsRecovered: 1, gapFallbacks: 0 });
+  });
+
+  it('puts swapped pushes back in order', () => {
+    const t = setup();
+    t.listen();
+    t.conn.receive('gameState', state(2, started));
+    t.conn.receive('gameState', state(4, fillerEvents(4, 1)));
+    t.conn.receive('gameState', state(3, fillerEvents(3, 1)));
+    t.conn.receive('gameState', state(4, fillerEvents(3, 2))); // the resync answer
+    expect(types(t.messages)).toEqual(['snapshot', 'batch', 'batch', 'batch']);
+    expect(t.messages.slice(1, 3).map((m) => (m as { events: { seq: number }[] }).events.map((e) => e.seq))).toEqual([[3], [4]]);
+    expectOrdered(t.messages);
+  });
+
+  it('adopts the snapshot when the missing events never come (gap fallback, no gap reaches the consumer)', () => {
+    const t = setup();
+    t.listen();
+    t.conn.receive('gameState', state(2, started));
+    t.conn.receive('gameState', state(6, fillerEvents(5, 2)));
+    t.clock.advance(2000);
+    expect(t.messages.at(-1)).toMatchObject({ type: 'snapshot', reason: 'resync' });
+    expect(t.messages.at(-1)?.type === 'snapshot' && t.messages.at(-1)).toMatchObject({ snapshot: { seq: 6 } });
+    expectOrdered(t.messages);
+  });
+
+  it('shows a notification once: by id, not again after a reconnect, never from a base-less snapshot (item 3)', () => {
+    const t = setup();
+    t.listen();
+    const note = (id: number, text: string) => ({ notification: { id, text } });
+    t.conn.receive('gameState', state(2, started, note(7, 'Your spell was countered!')));
+    t.conn.receive('gameState', state(3, fillerEvents(3, 1), note(8, 'All enemy units were frozen!')));
+    t.conn.receive('gameState', state(3, [], note(8, 'All enemy units were frozen!')));
+    t.conn.receive('gameState', state(4, fillerEvents(4, 1), note(7, 'Your spell was countered!')));
+    t.conn.setLink('reconnecting');
+    t.conn.receive('reconnectedToGame', { gameId: 'game-1', gameState: state(4, [], note(8, 'All enemy units were frozen!')) });
+    const notices = t.messages.filter((m) => m.type === 'notice');
+    expect(notices).toEqual([
+      { type: 'notice', message: 'Your spell was countered!' },
+      { type: 'notice', message: 'All enemy units were frozen!' },
+    ]);
+
+    // A page reload / resume: the new connection adopts the state quietly.
+    const r = setup();
+    r.listen();
+    r.conn.receive('reconnectedToGame', { gameId: 'game-1', gameState: state(4, [], note(9, 'Card X was burned because your hand was full!')) });
+    expect(r.messages.filter((m) => m.type === 'notice')).toEqual([]);
+  });
+
+  it('names accepted intents on the batch on v2, carries acceptances of undelivered states, and leaves them out on legacy servers (item 5)', () => {
+    const t = setup();
+    t.listen();
+    t.conn.receive('gameState', state(2, started));
+    t.conn.send(play('p1'));
+    const id1 = requestIdOfLast(t);
+    t.conn.receive('gameState', state(3, fillerEvents(3, 1), { replies: [{ requestId: id1, ok: true }], replyTo: id1 }));
+    expect(t.messages.at(-1)).toMatchObject({ type: 'batch', accepted: ['p1'] });
+    t.conn.receive('gameState', state(4, fillerEvents(4, 1))); // a state that answers nothing of ours
+    expect(t.messages.at(-1)).toMatchObject({ type: 'batch', accepted: [] });
+
+    // The reply comes in a state that is not delivered (a stale copy): named by the next batch.
+    t.conn.send(attackHero('a1'));
+    const id2 = requestIdOfLast(t);
+    t.conn.receive('gameState', state(3, [], { replies: [{ requestId: id2, ok: true }], replyTo: id2 }));
+    t.clock.advance(6000); // no timeout: it was answered
+    expect(t.messages.filter((m) => m.type === 'rejected')).toEqual([]);
+    t.conn.receive('gameState', state(5, fillerEvents(5, 1)));
+    expect(t.messages.at(-1)).toMatchObject({ type: 'batch', accepted: ['a1'] });
+
+    // A refusal in an undelivered state still bounces the intent at once, by id.
+    t.conn.send(play('p2'));
+    const id3 = requestIdOfLast(t);
+    t.conn.receive('gameState', state(4, [], { replies: [{ requestId: id3, ok: false, code: 'NOT_ENOUGH_MANA', text: 'Not enough mana.' }] }));
+    expect(t.messages.at(-1)).toMatchObject({ type: 'rejected', intentId: 'p2', code: 'NOT_ENOUGH_MANA' });
+
+    const legacy = setup();
+    legacy.listen();
+    legacy.conn.receive('gameState', state(2, started));
+    legacy.conn.send(play('p1'));
+    legacy.conn.receive('gameState', state(3, fillerEvents(3, 1)));
+    expect(legacy.messages.at(-1)).toMatchObject({ type: 'batch' });
+    expect('accepted' in (legacy.messages.at(-1) as object)).toBe(false);
+  });
+
+  it('coalesces resync requests: one at a time, none while reconnecting, none right after the reconnect answer (item 6)', () => {
+    const t = setup();
+    t.listen();
+    t.conn.receive('gameState', state(4, started));
+    t.conn.requestResync(4);
+    t.conn.requestResync(4);
+    t.conn.requestResync();
+    expect(resyncs(t)).toHaveLength(1);
+    t.clock.advance(3001); // unanswered for 3 s: may ask again
+    t.conn.requestResync(4);
+    expect(resyncs(t)).toHaveLength(2);
+    t.conn.receive('gameState', state(4, [])); // answered
+    t.conn.requestResync(4); // within 1 s of the answer: nothing new to learn
+    expect(resyncs(t)).toHaveLength(2);
+    t.clock.advance(1001);
+    t.conn.requestResync(4);
+    expect(resyncs(t)).toHaveLength(3);
+    t.conn.receive('gameState', state(4, []));
+
+    // Reconnect: the session's attemptReconnect is the resync. Requests meanwhile are dropped,
+    // and the match layer's request on `connected` adds nothing.
+    t.clock.advance(5000);
+    t.conn.setLink('reconnecting');
+    t.conn.requestResync(4);
+    t.conn.receive('reconnectedToGame', { gameId: 'game-1', gameState: state(5, fillerEvents(5, 1)) });
+    expect(t.messages.at(-1)).toEqual({ type: 'connection', status: 'connected' });
+    t.conn.requestResync(5);
+    expect(resyncs(t)).toHaveLength(3);
+    // A caller that holds less than delivered is always served from its own seq.
+    t.conn.requestResync(2);
+    expect(resyncs(t).at(-1)).toEqual({ name: 'resync', payload: { lastEventSeq: 2 } });
+  });
+
+  it('goes back to connected on a reconnect answer that is older than what it holds', () => {
+    const t = setup();
+    t.listen();
+    t.conn.receive('gameState', state(4, started));
+    t.conn.setLink('reconnecting');
+    t.conn.receive('reconnectedToGame', { gameId: 'game-1', gameState: state(3, []) });
+    expect(types(t.messages)).toEqual(['snapshot', 'connection', 'connection']);
+    expect(t.messages.at(-1)).toEqual({ type: 'connection', status: 'connected' });
+  });
+
+  it('a page reload or a mid-game join snaps without intro (items 2 and 7)', () => {
+    const t = setup();
+    t.listen();
+    const history = [...started, ...fillerEvents(3, 300)];
+    t.conn.receive('reconnectedToGame', { gameId: 'game-1', gameState: state(302, history) });
+    expect(t.messages[0]).toMatchObject({ type: 'snapshot', reason: 'reconnect', snapshot: { seq: 302 } });
+    expect('intro' in t.messages[0]).toBe(false);
+    const u = setup();
+    u.listen();
+    u.conn.receive('gameState', state(302, history)); // a game that turns up mid-way
+    expect(u.messages[0]).toMatchObject({ type: 'snapshot', reason: 'reconnect' });
+    expect('intro' in u.messages[0]).toBe(false);
+  });
+
+  it('emotes: wire names, a request id, and the v2 echo answers them (no timeout)', () => {
+    const t = setup();
+    t.listen();
+    t.conn.receive('gameState', state(2, started));
+    t.conn.send(play('p1'));
+    const id = requestIdOfLast(t);
+    t.conn.receive('gameState', state(3, fillerEvents(3, 1), { replies: [{ requestId: id, ok: true }] }));
+    t.conn.send({ type: 'emote', intentId: 'e1', emote: 'wellPlayed' });
+    const sent = t.link.last('emote') as { emote: string; requestId: number };
+    expect(sent.emote).toBe('well_played');
+    t.conn.receive('emote', { player: 'self', emote: 'well_played', replyTo: sent.requestId });
+    t.clock.advance(6000);
+    expect(t.messages.filter((m) => m.type === 'rejected')).toEqual([]);
+    expect(t.messages.at(-1)).toEqual({ type: 'emote', side: 'self', emote: 'wellPlayed' });
+  });
+
+  it('passes v2 combat-log lines as data with camelCased styles', () => {
+    const t = setup();
+    t.listen();
+    t.conn.receive('gameState', state(2, started));
+    const line = {
+      message: 'You cast Fireball for 6 damage <img>',
+      segments: [
+        { text: 'You', style: 'self-name' },
+        { text: ' cast ', style: null },
+        { text: 'Fireball', style: 'spell-name' },
+        { text: ' for 6 damage <img>', style: 'bad style!' },
+      ],
+    };
+    t.conn.receive('gameState', state(3, fillerEvents(3, 1), { combatLogMessages: [line, '<span class="x">legacy html</span>'] }));
+    expect(t.messages.at(-1)).toMatchObject({
+      type: 'batch',
+      combatLog: [
+        {
+          text: 'You cast Fireball for 6 damage <img>',
+          segments: [
+            { text: 'You', style: 'selfName' },
+            { text: ' cast ', style: null },
+            { text: 'Fireball', style: 'spellName' },
+            { text: ' for 6 damage <img>', style: null },
+          ],
+        },
+      ],
+    });
   });
 });
