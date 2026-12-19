@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { cwd } from 'node:process';
@@ -11,6 +11,7 @@ import { SETTINGS_STORAGE_KEY } from '../settings/settingsStore';
 import { V2_STORAGE_KEY } from '../app/featureFlag';
 import { BACK_TO_GAME_LABEL } from './copy';
 import { renderLegalPage } from './legalHtml';
+import { LEGAL_PAGE_PATHS, LEGAL_SHORT_PATHS } from './links';
 import { LegalDocument } from './LegalDocument';
 import { documentVersion, openItems, parseMarkdown } from './markdown';
 import { PRIVACY_VERSION, TERMS_VERSION } from './versions';
@@ -75,6 +76,18 @@ describe('static legal pages', () => {
   });
 });
 
+describe('legal link targets exist (review M4)', () => {
+  it('every page path is a generated file, and every short path is rewritten to one', () => {
+    for (const path of Object.values(LEGAL_PAGE_PATHS)) expect(existsSync(join(ROOT, 'public', path)), path).toBe(true);
+    const routes = (JSON.parse(read('vercel.json')) as { routes: { src?: string; dest?: string }[] }).routes;
+    for (const short of Object.values(LEGAL_SHORT_PATHS)) {
+      const route = routes.find((r) => r.dest && r.src && new RegExp(`^${r.src}$`).test(short));
+      expect(route, short).toBeDefined();
+      expect(Object.values(LEGAL_PAGE_PATHS)).toContain(route?.dest);
+    }
+  });
+});
+
 describe('markdown subset', () => {
   it('parses nested lists with continuation paragraphs, tables and markers', () => {
     const blocks = parseMarkdown('- a\n- b:\n  - c\n  - d\n\n  more text\n- e\n\n| H1 | H2 |\n|---|---|\n| `x\\|y` | [TO CONFIRM: z [1]] |\n');
@@ -124,34 +137,32 @@ function sourceFiles(): Promise<Map<string, string>> {
 }
 
 describe('browser storage disclosure (Privacy Policy §7, ARCHITECTURE §10.6)', () => {
-  /** Files that touch browser storage, and the keys they write. A new entry needs a row in PP §7. */
-  const KNOWN: Record<string, string[]> = {
-    'src/app/featureFlag.ts': [V2_STORAGE_KEY],
-    'src/settings/settingsStore.ts': [SETTINGS_STORAGE_KEY],
-    'src/lib/preloadRecovery.ts': ['mysteria:preload-reload:'],
-    'src/App.jsx': ['tutorial_completed_'],
-    'src/components/tutorial/TutorialGuide.jsx': ['tutorial_completed_'],
-    'src/screens/tutorial/progress.ts': ['tutorial_completed_'],
-  };
+  const section = privacyMd.slice(privacyMd.indexOf('## 7.'), privacyMd.indexOf('## 8.'));
+  /** Key names as string literals (the fixed part before a `${…}` or `+`). */
+  const KEY_LITERAL = /['"`]((?:mysteria[.:][a-z0-9][a-z0-9.:_-]*)|(?:tutorial_completed_))/gi;
+  const keysIn = (text: string) => [...new Set([...text.matchAll(KEY_LITERAL)].map((m) => m[1]))];
 
   it(
-    'every file using localStorage / sessionStorage is known, and nothing uses cookies or IndexedDB',
+    'every key that code stores in localStorage / sessionStorage is listed; nothing uses cookies or IndexedDB',
     async () => {
       const files = await sourceFiles();
-      const users = [...files].filter(([, text]) => /\b(localStorage|sessionStorage)\b/.test(text)).map(([path]) => path);
-      expect(users.sort()).toEqual(Object.keys(KNOWN).sort());
+      const users = [...files].filter(([, text]) => /\b(localStorage|sessionStorage)\b/.test(text));
+      expect(users.length).toBeGreaterThan(3);
+      for (const [path, text] of users) {
+        const keys = keysIn(text);
+        // Declare the key as a literal in the file that uses storage, so this check can see it.
+        expect(keys, `${path}: no storage key literal found`).not.toEqual([]);
+        for (const key of keys) expect(section, `${path}: ${key} is not in Privacy Policy §7`).toContain(key.replace(/[:_.-]+$/, ''));
+      }
       const forbidden = [...files].filter(([, text]) => /document\.cookie|indexedDB/.test(text)).map(([path]) => path);
       expect(forbidden).toEqual([]);
     },
     SCAN_TIMEOUT_MS,
   );
 
-  it('every key is listed in the Privacy Policy', () => {
-    const section = privacyMd.slice(privacyMd.indexOf('## 7.'), privacyMd.indexOf('## 8.'));
-    for (const [file, keys] of Object.entries(KNOWN)) {
-      expect(read(file)).toContain(keys[0]);
-      for (const key of keys) expect(section, key).toContain(key.replace(/[:_]$/, ''));
-    }
+  it('the known keys are found and listed (guards the check above)', () => {
+    for (const key of [V2_STORAGE_KEY, SETTINGS_STORAGE_KEY, 'mysteria:preload-reload:', 'tutorial_completed_', 'mysteria.packs.v1']) expect(section).toContain(key.replace(/[:_]$/, ''));
+    expect(keysIn("localStorage.setItem(`mysteria:preload-reload:${file}`, '1'); sessionStorage.getItem('mysteria.packs.v1')")).toEqual(['mysteria:preload-reload:', 'mysteria.packs.v1']);
     expect(section).toContain('-auth-token');
   });
 });

@@ -5,7 +5,7 @@ import { DataError } from './errors';
 import { useResource } from './react/useResource';
 import { RESOURCE_KEYS } from './resources';
 import { challengeResetsAt, copiesAddable, usernameProblem, validateDeck } from './rules';
-import { legalGateInfo, SessionStore } from './session';
+import { legalGateDecision, SessionStore, type LegalGateDecision } from './session';
 import { Capabilities } from './supabase/capabilities';
 import { toDataError } from './supabase/errorMap';
 import { FakeSupabase } from './supabase/fakeSupabase';
@@ -54,7 +54,8 @@ describe('ResourceCache', () => {
     cache.set('k', 5);
     slow.resolve(1);
     await pending;
-    expect(cache.read('k')).toMatchObject({ data: 5, stale: true });
+    // The local write started later: it stays, and is not overwritten by the older load.
+    expect(cache.read('k')).toMatchObject({ data: 5, fetching: false });
     const slow2 = deferred<number>();
     const p2 = cache.fetch({ key: 'k', load: () => slow2.promise }, { force: true });
     cache.clear();
@@ -158,17 +159,26 @@ describe('session and legal gate record', () => {
     needsAcceptance: !accepted,
   });
 
+  const decide = (input: Partial<Parameters<typeof legalGateDecision>[0]>) => legalGateDecision({ session, account: undefined, accountFailed: false, source: 'unknown', ...input });
+  const info = (d: LegalGateDecision) => (d.state === 'known' ? d.info : null);
+
   it('uses the server record when it exists and never the editable metadata (D3)', () => {
-    expect(legalGateInfo(session, account(legal(false, null)))?.acceptedTermsVersion).toBeNull();
-    expect(legalGateInfo({ ...session, acceptedTermsVersion: null }, account(legal(true, '1.0')))?.acceptedTermsVersion).toBe('1.0');
-    expect(legalGateInfo(session, account(legal(false, '0.9')))?.acceptedTermsVersion).toBe('0.9');
+    expect(info(decide({ account: account(legal(false, null)) }))).toMatchObject({ acceptedTermsVersion: null, server: { needsAcceptance: true, acceptedBefore: false } });
+    expect(info(decide({ session: { ...session, acceptedTermsVersion: null }, account: account(legal(true, '1.0')) }))?.server?.needsAcceptance).toBe(false);
+    expect(info(decide({ account: account(legal(false, '0.9')) }))).toMatchObject({ acceptedTermsVersion: '0.9', server: { needsAcceptance: true, acceptedBefore: true, termsVersion: '1.0' } });
   });
 
   it('uses the metadata before 2.0, and waits while the account loads', () => {
-    expect(legalGateInfo(session, account(null))?.acceptedTermsVersion).toBe('1.0');
-    expect(legalGateInfo(session, undefined)).toBeNull();
-    expect(legalGateInfo(session, undefined, true)?.acceptedTermsVersion).toBe('1.0');
-    expect(legalGateInfo(null, account(null))).toBeNull();
+    expect(info(decide({ account: account(null) }))).toEqual({ acceptedTermsVersion: '1.0', privacyVersionSeen: '1.0' });
+    expect(decide({}).state).toBe('hidden');
+    expect(decide({ session: null, account: account(null) }).state).toBe('hidden');
+    expect(decide({ recovery: true, account: account(null) }).state).toBe('hidden');
+  });
+
+  it('a failed account load falls back to metadata only when the server record is known absent (M2)', () => {
+    expect(info(decide({ accountFailed: true, source: 'metadata' }))?.acceptedTermsVersion).toBe('1.0');
+    expect(decide({ accountFailed: true, source: 'server' }).state).toBe('unverified');
+    expect(decide({ accountFailed: true, source: 'unknown' }).state).toBe('unverified');
   });
 
   it('SessionStore becomes ready with the restored session', async () => {

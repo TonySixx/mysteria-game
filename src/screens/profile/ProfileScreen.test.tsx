@@ -49,10 +49,13 @@ describe('ProfileScreen (PARITY 90)', () => {
     expect(within(list).getAllByText('Draw').length).toBeGreaterThan(0);
     expect(within(list).getByText(/Opponent surrendered/)).toBeInTheDocument();
     expect(within(list).getByText(/You disconnected/)).toBeInTheDocument();
-    expect(within(list).getByText('Did not count')).toBeInTheDocument();
-    expect(within(list).getByText(/counted for neither player/)).toBeInTheDocument();
-    expect(within(list).getByText(/daily limit of rewarded AI wins/)).toBeInTheDocument();
-    expect(within(list).getByText('AI')).toBeInTheDocument();
+    expect(within(list).getAllByText('Did not count')).toHaveLength(2);
+    expect(within(list).getByText(/opponent left before turn 4/)).toBeInTheDocument();
+    expect(within(list).getByText(/More than 5 rewarded games against the same player within 24 hours/)).toBeInTheDocument();
+    expect(within(list).getByText(/More than 20 rewarded AI wins within 24 hours/)).toBeInTheDocument();
+    expect(within(list).getByText(/You left before turn 4: it counts as a normal loss/)).toBeInTheDocument();
+    expect(within(list).getAllByText('Hard AI').length).toBeGreaterThan(0);
+    expect(within(list).getByText(/Unlocked Crown of the Sanctum/)).toBeInTheDocument();
     expect(within(list).getAllByText('+25').length).toBeGreaterThan(0);
     expect(within(list).getAllByText('−25').length).toBeGreaterThan(0);
     expect(screen.getByText('156 games')).toBeInTheDocument();
