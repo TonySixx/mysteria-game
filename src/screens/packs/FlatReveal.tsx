@@ -77,7 +77,7 @@ export function FlatReveal({ variant, cards, cardBackSlug, drop, phase, revealed
   const sealed = phase === 'sealed' || phase === 'tearing';
 
   return (
-    <div className={cx(styles.flat, reducedMotion && styles.reduced)} style={{ '--speed': String(speed) } as CSSProperties}>
+    <div className={cx(styles.flat, reducedMotion && styles.reduced, phase === 'summary' && styles.atSummary)} style={{ '--speed': String(speed) } as CSSProperties}>
       {sealed ? (
         <button type="button" className={styles.pack} onClick={onOpen} aria-label="Open the pack">
           <span className={styles.packGlow} aria-hidden="true" />
@@ -104,7 +104,7 @@ export function FlatReveal({ variant, cards, cardBackSlug, drop, phase, revealed
                       <CardBackPreview slug={cardBackSlug} width="100%" animated={!reducedMotion} />
                     </span>
                     <span className={styles.front}>
-                      <CardFace2D card={card} width="100%" marker={phase === 'summary'} />
+                      <CardFace2D card={card} width="var(--card-w)" marker={phase === 'summary'} />
                     </span>
                   </span>
                 </button>

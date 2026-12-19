@@ -314,6 +314,8 @@ export interface ChainOptions {
   accents?: boolean;
   /** Hero-ability chain: the ability's own mana payment belongs to the outer cause. */
   heroSide?: Side;
+  /** A spell's chain: its own killing hit on a unit gets a small accent (hit-stop + light shake). */
+  spell?: boolean;
 }
 
 export interface Segment {
@@ -368,6 +370,7 @@ export function composeChain(events: readonly GameEvent[], opts: ChainOptions, c
   let deaths = 0;
   let reactionCount = 0;
   let firstDamageAt: number | null = null;
+  let firstSpellKillAt: number | null = null;
 
   const isOuter = (e: GameEvent) => {
     const source = chainSource(e);
@@ -445,6 +448,7 @@ export function composeChain(events: readonly GameEvent[], opts: ChainOptions, c
         maxHit = Math.max(maxHit, e.amount);
         firstDamageAt ??= time;
         if (e.lethal && e.target.kind === 'hero' && !lethalHero) lethalHero = { side: e.target.side, at: time };
+        if (e.lethal && e.target.kind === 'unit' && outer && opts.spell === true) firstSpellKillAt ??= time;
         break;
       case 'divineShieldBroken':
         firstDamageAt ??= time;
@@ -472,7 +476,7 @@ export function composeChain(events: readonly GameEvent[], opts: ChainOptions, c
     deaths,
     reactions: reactionCount,
   };
-  if (opts.accents !== false) segment.cues.push(...accentCues(segment, opts.spacing, firstDamageAt));
+  if (opts.accents !== false) segment.cues.push(...accentCues(segment, opts.spacing, firstDamageAt, firstSpellKillAt));
   return segment;
 }
 
@@ -778,7 +782,8 @@ export function lethalAccent(side: Side, time: number): TimedCue[] {
   ];
 }
 
-function accentCues(s: Segment, spacing: Spacing, firstDamageAt: number | null): TimedCue[] {
+/** At most one hit-stop per chain: the strongest accent wins (lethal hero, big area, heavy hit, spell kill). */
+function accentCues(s: Segment, spacing: Spacing, firstDamageAt: number | null, firstSpellKillAt: number | null): TimedCue[] {
   if (s.lethalHero) return lethalAccent(s.lethalHero.side, s.lethalHero.at);
   if (firstDamageAt === null) return [];
   if (spacing === 'area' && s.damageTargets >= BIG_AOE_TARGETS) {
@@ -789,6 +794,9 @@ function accentCues(s: Segment, spacing: Spacing, firstDamageAt: number | null):
   }
   if (s.maxHit >= HEAVY_HIT) {
     return [at(firstDamageAt, cue('time.hitStop', { ms: TIMINGS.accents.heavyHitStopMs })), at(firstDamageAt, cue('camera.shake', { level: 'light' }))];
+  }
+  if (firstSpellKillAt !== null) {
+    return [at(firstSpellKillAt, cue('time.hitStop', { ms: TIMINGS.accents.spellKillHitStopMs })), at(firstSpellKillAt, cue('camera.shake', { level: 'light' }))];
   }
   return [];
 }

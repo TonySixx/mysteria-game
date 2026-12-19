@@ -105,10 +105,11 @@ export function TableToasts() {
   const centre: ReactNode[] = [];
   const anchored: ReactNode[] = [];
   for (const n of notices) {
-    // The connection scrim says the game is gone; a move caught by a dropped link is not refused.
+    // The connection scrim says the game is gone. A move caught by a dropped link is a calm
+    // connection notice (reason unconfirmed), not a refusal.
     if (n.text === NET_TEXT.gameGone) continue;
     const spec = placementFor(n.code);
-    const tone = n.kind === 'rejected' && n.text !== NET_TEXT.unconfirmed ? 'refused' : 'info';
+    const tone = n.kind === 'rejected' ? 'refused' : 'info';
     const node = <NoticeToast key={`n-${n.id}`} id={n.id} spec={spec} text={n.text} tone={tone} index={spec ? nextIndex(spec) : 0} />;
     (spec ? anchored : centre).push(node);
   }

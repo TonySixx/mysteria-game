@@ -132,6 +132,11 @@ export interface StagePose {
   back: { shown: boolean; rise: number; settle: number; light: number };
   /** The two decorative face-down backs flanking the trio (slots 3 and 4, pack-opening.png). */
   decor: DecorPose[];
+  /**
+   * Camera close on the sealed tome, 0..1 (PackStage `focus`; the scene applies it on phones):
+   * 1 while sealed, eased to the full shot as the covers burst; reduced motion cuts at the tap.
+   */
+  focus: number;
 }
 
 export interface DecorPose {
@@ -263,7 +268,12 @@ export function stagePose(log: ChoreoLog, t: number, input: PoseInput): StagePos
     }
   }
   const decor = [decorPose(log, 0, t, input), decorPose(log, 1, t, input)];
-  return { pack, cards, tome, ribbons, push, back, decor };
+  let focus = 0;
+  if (!log.skipped) {
+    if (log.openAt === null) focus = 1;
+    else if (!input.reduced) focus = 1 - smooth((t - log.openAt - OPEN_TIMELINE.covers[0]) / 0.9);
+  }
+  return { pack, cards, tome, ribbons, push, back, decor, focus };
 }
 
 export type DueEvent = { key: string; cue?: SceneCue; milestone?: SceneMilestone };

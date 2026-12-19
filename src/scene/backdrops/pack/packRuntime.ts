@@ -29,9 +29,10 @@ export interface PackOpenPose {
   /** Seal: 0 intact, 0..0.5 swells and flashes, 1 shattered (hidden). */
   seal: number;
   /**
-   * Cover halves: 0 closed, 1 torn fully open — each half pivots on its bottom-outer corner, its
-   * top edge lifting (COVER_LIFT_DEG) and the halves spreading apart at the top (COVER_SPREAD_DEG)
-   * so the light pours out of a V-shaped tear (pack-opening.png).
+   * Torn top flaps (`coverL` / `coverR`): 0 closed, 1 ripped fully up. The cover body with its
+   * medallion stays whole; the two top-corner flaps tear along the jagged line below the top edge,
+   * stand up (COVER_LIFT_DEG) and curl outward (COVER_SPREAD_DEG, COVER_OPEN_DEG) so the light
+   * bursts out of the top edge (pack-opening.png).
    */
   covers: number;
   /** Ribbons flying off the tome and dissolving (0 on the tome, 1 gone; RevealFx `ribbons` draws the streaming ribbons of pack-opening.png). */
@@ -50,12 +51,12 @@ export const CLOSED_POSE: PackOpenPose = {
   glow: 0,
   time: 0,
 };
-/** Top edge of each cover half lifted by this angle at `covers = 1`. */
-export const COVER_LIFT_DEG = 40;
-/** Cover halves spread apart (in the cover plane) by this angle at `covers = 1`. */
-export const COVER_SPREAD_DEG = 26;
-/** Cover halves also tilt outward about the hinge by this angle at `covers = 1`. */
-export const COVER_OPEN_DEG = 16;
+/** Top flaps lifted about the tear line by this angle at `covers = 1`. */
+export const COVER_LIFT_DEG = 80;
+/** Top flaps turned outward in the cover plane (V-shaped gap in the middle) at `covers = 1`. */
+export const COVER_SPREAD_DEG = 22;
+/** Top flaps rolled about the tome's length (inner ends curling up) at `covers = 1`. */
+export const COVER_OPEN_DEG = 14;
 
 export function collectPackParts(root: Object3D): PackParts {
   const nodes: PackParts['nodes'] = {};
@@ -82,10 +83,7 @@ export function collectPackParts(root: Object3D): PackParts {
 
 const tmpQ = new Quaternion();
 const tmpE = new Euler();
-const tmpV = new Vector3();
 const DEG = Math.PI / 180;
-/** Half the tome's length (model z): the covers pivot on their bottom corners at +z. */
-const COVER_HALF_LENGTH = 1.05;
 const ease = (x: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
 
 function restore(parts: PackParts, part: PackPartName): Object3D | null {
@@ -116,24 +114,16 @@ export function posePack(parts: PackParts, pose: PackOpenPose): void {
   ] as const) {
     const n = restore(parts, part);
     if (!n) continue;
-    // rotate about the half's bottom-outer corner (node origin = outer hinge at mid length; the
-    // bottom edge is +Z): lift the top edge (about X), spread at the top (about Y), tilt outward (about Z)
-    tmpQ.setFromEuler(tmpE.set(jx + k * COVER_LIFT_DEG * DEG, sign * k * COVER_SPREAD_DEG * DEG, jz + sign * k * COVER_OPEN_DEG * DEG, 'YXZ'));
-    // position += rest · (p − R · p), p = pivot offset in the node's frame
-    tmpV.set(0, 0, COVER_HALF_LENGTH).applyQuaternion(tmpQ);
-    tmpV.set(-tmpV.x, -tmpV.y, COVER_HALF_LENGTH - tmpV.z).applyQuaternion(n.quaternion);
-    n.position.add(tmpV);
+    // node origin = outer end of the tear line: turn outward in the cover plane, roll, then lift
+    tmpQ.setFromEuler(tmpE.set(jx + k * COVER_LIFT_DEG * DEG, sign * k * COVER_SPREAD_DEG * DEG, jz + sign * k * COVER_OPEN_DEG * DEG, 'XYZ'));
     n.quaternion.multiply(tmpQ);
   }
 
   const seal = restore(parts, 'seal');
   if (seal) {
     const swell = pose.seal < 0.5 ? 1 + pose.seal * 0.6 : (1.3 * (1 - pose.seal)) / 0.5;
-    // the seal sits on the seam: once the covers part it rises and hovers over the open pages as
-    // the glowing rune disc of pack-opening.png
-    const apart = Math.min(1, Math.max(0, (pose.covers - 0.04) / 0.2));
-    seal.position.y += apart * 0.42;
-    seal.scale.multiplyScalar(Math.max(0, swell * (1 + apart * 0.25)));
+    // the medallion's rune disc on the whole cover body: swells and flares, stays lit
+    seal.scale.multiplyScalar(Math.max(0, swell));
     seal.visible = pose.seal < 1;
     seal.rotation.z += jz * 2;
   }
@@ -175,11 +165,11 @@ const phase = (t: number, [a, b]: readonly [number, number]) => Math.min(1, Math
 
 /**
  * Reference opening at time `t` (s since the tap): shake builds up, the seal swells and flares,
- * the covers burst open (to `burstOpen`) and settle spread at `holdOpen` (pack-opening.png: the
- * tome open, light pouring out, the rune disc hovering over the pages) and the ribbons fly off.
+ * the top flaps rip up (to `burstOpen`) and settle at `holdOpen` (pack-opening.png: the cover
+ * whole with its lit medallion, the top edge torn open, light pouring out) and the ribbons fly off.
  * The seal stays (flared); pass `seal: 1` to `posePack` yourself to shatter it.
  */
-export function packPoseAt(t: number, holdOpen = 0.135, burstOpen = 0.55): PackOpenPose {
+export function packPoseAt(t: number, holdOpen = 0.33, burstOpen = 0.7): PackOpenPose {
   const shakeIn = phase(t, OPEN_TIMELINE.shake);
   const shake = t < OPEN_TIMELINE.shake[1] ? shakeIn * shakeIn : Math.max(0, 1 - (t - OPEN_TIMELINE.shake[1]) * 4);
   const c = phase(t, OPEN_TIMELINE.covers);
