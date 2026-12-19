@@ -17,13 +17,77 @@ export type LogPart =
   | { kind: 'card'; text: string; ref: EntityRef | null; cardType: CardFace['type'] | null }
   | { kind: 'number'; text: string; style: 'damage' | 'heal' | 'mana' };
 
-export interface LogEntry {
-  id: number;
+/**
+ * Style of a log segment. The server's styles (protocol v2 combat log): 'selfName',
+ * 'opponentName', 'spellName', 'damage', 'heal', 'buff', 'mana', … — unknown styles render plain.
+ * Lines built from events (v1 servers) also use 'cardName' for units.
+ */
+export type CombatLogStyle = 'selfName' | 'opponentName' | 'spellName' | 'cardName' | 'damage' | 'heal' | 'buff' | 'mana' | (string & {});
+
+export interface LogSegment {
+  text: string;
+  style: CombatLogStyle | null;
+}
+
+/** What the event-built (v1 fallback) lines add: whose action, an icon, and parts with references. */
+export interface LogDetail {
   seq: number;
   /** Whose action (for the row's accent); null for neutral lines. */
   side: Side | null;
   icon: 'turn' | 'play' | 'attack' | 'damage' | 'heal' | 'death' | 'secret' | 'power' | 'card' | 'control' | 'gameOver';
   parts: LogPart[];
+}
+
+/**
+ * One combat log line (HUD). From the server's log (`batch.combatLog`, protocol v2) when it sends
+ * one, else built from the events. Plain data, never HTML.
+ */
+export interface LogEntry extends Partial<LogDetail> {
+  id: number;
+  /** The whole line as plain text. */
+  text: string;
+  /** The line in styled pieces (concatenated = `text`). */
+  segments?: LogSegment[];
+}
+
+/** Segments of an event-built line. */
+export function segmentsOf(parts: readonly LogPart[]): LogSegment[] {
+  return parts.map((p): LogSegment => {
+    switch (p.kind) {
+      case 'text':
+        return { text: p.text, style: null };
+      case 'player':
+        return { text: p.text, style: p.side === 'self' ? 'selfName' : 'opponentName' };
+      case 'card':
+        return { text: p.text, style: p.cardType === 'unit' ? 'cardName' : 'spellName' };
+      case 'number':
+        return { text: p.text, style: p.style };
+    }
+  });
+}
+
+/** A full entry for an event-built line. */
+export function entryOf(id: number, detail: LogDetail): LogEntry {
+  const segments = segmentsOf(detail.parts);
+  return { id, text: segments.map((x) => x.text).join(''), segments, ...detail };
+}
+
+/** Reads the server's combat log lines of a push defensively (protocol v2; absent on v1). */
+export function serverLogLines(raw: unknown): Array<{ text: string; segments?: LogSegment[] }> | null {
+  if (!Array.isArray(raw)) return null;
+  const out: Array<{ text: string; segments?: LogSegment[] }> = [];
+  for (const line of raw) {
+    if (typeof line !== 'object' || line === null) continue;
+    const l = line as { text?: unknown; segments?: unknown };
+    const segments = Array.isArray(l.segments)
+      ? l.segments
+          .filter((x): x is { text: string; style?: unknown } => typeof x === 'object' && x !== null && typeof (x as { text?: unknown }).text === 'string')
+          .map((x) => ({ text: x.text, style: typeof x.style === 'string' ? x.style : null }))
+      : undefined;
+    const text = typeof l.text === 'string' ? l.text : segments ? segments.map((x) => x.text).join('') : '';
+    if (text) out.push(segments ? { text, segments } : { text });
+  }
+  return out;
 }
 
 export const MAX_LOG = 200;
@@ -55,7 +119,7 @@ function cardPart(card: HandCard, side: Side): LogPart {
 }
 
 /** One log line for an event, or null when the event is not worth a line. */
-export function describeEvent(e: GameEvent, ctx: LogContext): Omit<LogEntry, 'id'> | null {
+export function describeEvent(e: GameEvent, ctx: LogContext): LogDetail | null {
   const s = ctx.presented;
   switch (e.type) {
     case 'turnStarted':

@@ -27,7 +27,11 @@ import type { EffectId } from '../vfx/types';
  *    presented snapshot, EXCEPT removal cues (`unit.die`, `unit.remove`, `unit.toHand`,
  *    `unit.transform` for the old unit), which arrive right after the unit left the snapshot:
  *    the board keeps a ghost of the token for the cue's animation (anchors keep the last known
- *    position for 10 s).
+ *    position for 10 s). Other cues may also name a unit that has just left the presented board
+ *    (a deathrattle's `unit.trigger` / `fx.effect trigger.pulse`, an impact on a unit killed by
+ *    the same hit, the settle of an attacker that died to a secret). For every such unit
+ *    `meta.ghosts[instanceId]` gives its last slot (`index` of `count` in its row), so it can be
+ *    anchored at its former position even when no ghost is kept.
  * 4. Unknown or unhandled cues are harmless. New cue names are added here by WP-MATCH (owner) on
  *    request from WP-BOARD / WP-VFX-* / WP-AUDIO / WP-MATCH-HUD.
  * 5. With reduced motion the director does not emit `camera.*` moves, `time.hitStop` or
@@ -341,6 +345,18 @@ export interface CueMeta {
   reducedMotion?: boolean;
   /** The director is racing through a backlog (rate ≥ 2): keep tails short. Absent = false. */
   catchUp?: boolean;
+  /**
+   * Units named by the cue that are no longer on the presented board, with their last slot
+   * (rule 3). Absent when every unit the cue names is on the board.
+   */
+  ghosts?: Readonly<Record<InstanceId, GhostSlot>>;
+}
+
+/** Where a unit stood when it left the board: slot `index` in a row of `count` units on `side`. */
+export interface GhostSlot {
+  side: Side;
+  index: number;
+  count: number;
 }
 
 type CuePayloads = { [K in CueName]: { params: CueMap[K]; meta: CueMeta } };

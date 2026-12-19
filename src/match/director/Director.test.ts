@@ -90,13 +90,29 @@ describe('Director', () => {
     expect(director.status.inputLocked).toBe(false);
   });
 
-  it('speeds up when the backlog is long', () => {
-    const many = Array.from({ length: 30 }, (_, i) => heroDamage(i + 1, 29 - i));
+  it('speeds up when many actions are waiting', () => {
+    // 30 actions (root events), one one-second beat each.
+    const many = Array.from({ length: 30 }, (_, i) => makeEvent('turnEnded', i + 1, { side: i % 2 === 0 ? 'self' : 'opponent' }));
     const fast = setup();
     fast.director.ingest(many, applyEvents(createSnapshot(), many));
-    expect(fast.director.status.rate).toBeGreaterThan(1);
-    fast.run(12); // 30 one-second beats: at 1× only 12 would be done by now
-    expect(fast.director.presented.players.opponent.hero.health).toBeLessThan(30 - 13);
+    expect(fast.director.status.rate).toBe(2.5);
+    fast.run(12); // at 1× only 12 would be done by now
+    expect(fast.director.presented.seq).toBeGreaterThan(14);
+  });
+
+  it('one long chain (a single action) never speeds itself up (review L4)', () => {
+    const chain = Array.from({ length: 30 }, (_, i) => heroDamage(i + 1, 29 - i));
+    const { director } = setup();
+    director.ingest(chain, applyEvents(createSnapshot(), chain));
+    expect(director.status.rate).toBe(1);
+  });
+
+  it('hurry plays at 2.5×', () => {
+    const { director } = setup();
+    director.ingest([heroDamage(1, 29)], applyEvents(createSnapshot(), [heroDamage(1, 29)]));
+    director.setHurry(true);
+    director.tick(1 / 60);
+    expect(director.status.rate).toBe(2.5);
   });
 
   it('skips straight to the latest state when the backlog is huge', () => {
@@ -118,6 +134,15 @@ describe('Director', () => {
     director.skipAll('test');
     expect(director.presented).toBe(authoritative);
     expect(cues.map((c) => c.cue.name)).toEqual(['board.resync']);
+  });
+
+  it('skipAll reports a mismatch too (review M7)', () => {
+    const { director, desyncs } = setup();
+    const lying = applyEvents(createSnapshot(), [heroDamage(1, 25)]);
+    director.ingest([heroDamage(1, 29)], lying);
+    director.skipAll('test');
+    expect(desyncs.map((d) => d.reason)).toEqual(['mismatch']);
+    expect(director.presented).toBe(lying);
   });
 
   it('reports a mismatch and snaps to the server when the replay disagrees', () => {
@@ -214,5 +239,141 @@ describe('Director', () => {
     expect(director.presented.players.opponent.board[0].health).toBe(1);
     expect(director.presented.players.self.board[0].health).toBe(3);
     expect(new Set(cues.map((c) => c.meta.beatId)).size).toBe(1);
+  });
+
+  describe('stale and missing pushes (review H1, M2)', () => {
+    const e1 = heroDamage(1, 29);
+    const e2 = heroDamage(2, 28);
+    const s1 = applyEvents(createSnapshot(), [e1]);
+    const s2 = applyEvents(s1, [e2]);
+
+    it('an older empty batch never moves the board back', () => {
+      const { director, desyncs, presented, run } = setup();
+      director.ingest([e1, e2], s2);
+      run(3);
+      director.ingest([], s1);
+      run(1);
+      expect(director.authoritative).toBe(s2);
+      expect(director.presented).toBe(s2);
+      expect(presented.every((p, i) => i === 0 || p.seq >= presented[i - 1].seq)).toBe(true);
+      // The next push follows on as normal.
+      const e3 = heroDamage(3, 27);
+      director.ingest([e3], applyEvents(s2, [e3]));
+      run(2);
+      expect(director.presented.players.opponent.hero.health).toBe(27);
+      expect(desyncs).toEqual([]);
+    });
+
+    it('a re-delivered older push is ignored, also mid-beat', () => {
+      const { director, desyncs, run } = setup();
+      director.ingest([e1], s1);
+      director.ingest([e2], s2);
+      run(0.6);
+      director.ingest([e1], s1);
+      run(3);
+      expect(director.presented).toBe(s2);
+      expect(desyncs).toEqual([]);
+    });
+
+    it('an equal seq is the same state: the later copy (fresh hints) wins', () => {
+      const { director, run } = setup();
+      director.ingest([e1], s1);
+      run(2);
+      const hinted = { ...s1, hints: { playable: {} } };
+      director.ingest([], hinted);
+      expect(director.authoritative).toBe(hinted);
+    });
+
+    it('a lost push followed by an empty batch is a gap: resync asked, the board waits', () => {
+      const gaps: number[] = [];
+      const desyncs: DesyncInfo[] = [];
+      const director = new Director({ rules: [fixedRule], initial: createSnapshot(), onGap: (seq) => gaps.push(seq), onDesync: (d) => desyncs.push(d), now: () => 0 });
+      director.ingest([e1], s1);
+      for (let i = 0; i < 120; i += 1) director.tick(1 / 60);
+      director.ingest([], s2); // the push with e2 was lost
+      expect(gaps).toEqual([1]);
+      expect(director.status.waitingForEvents).toBe(true);
+      expect(director.presented.players.opponent.hero.health).toBe(29);
+      director.ingest([e2], s2); // the resync answer
+      for (let i = 0; i < 120; i += 1) director.tick(1 / 60);
+      expect(director.presented).toBe(s2);
+      expect(desyncs).toEqual([]);
+    });
+
+    it('when the missing events never come, it adopts the snapshot after the timeout', () => {
+      const { director, desyncs, setNow } = setup();
+      director.ingest([], s2);
+      setNow(5000);
+      director.tick(0.016);
+      expect(desyncs.map((d) => d.reason)).toEqual(['gap']);
+      expect(director.presented).toBe(s2);
+    });
+  });
+
+  describe('robustness (review L2, L3, L8)', () => {
+    it('a malformed effect timing does not stall the timeline', () => {
+      const director = new Director({ rules: DEFAULT_BEAT_RULES, initial: createSnapshot(), effects: { timing: () => ({ impactAt: Number.NaN, duration: undefined as unknown as number, hold: 0.5 }) } });
+      const events = [makeEvent('damage', 1, { target: heroRef('opponent'), amount: 2, health: 28, lethal: false, source: heroRef('self') })];
+      director.ingest(events, applyEvents(createSnapshot(), events));
+      for (let i = 0; i < 300 && director.status.busy; i += 1) director.tick(1 / 60);
+      expect(director.status.busy).toBe(false);
+      expect(director.status.inputLocked).toBe(false);
+    });
+
+    it('a NaN frame time is no time', () => {
+      const { director } = setup();
+      director.ingest([heroDamage(1, 29)], applyEvents(createSnapshot(), [heroDamage(1, 29)]));
+      director.tick(Number.NaN);
+      expect(director.presented.players.opponent.hero.health).toBe(30);
+      expect(director.status.busy).toBe(true);
+    });
+
+    it('a long join intro is cut to its last action', () => {
+      const { director, cues } = setup();
+      const intro = Array.from({ length: 300 }, (_, i) => (i % 10 === 0 ? makeEvent('turnEnded', i + 1, { side: 'self' }) : heroDamage(i + 1, 29)));
+      director.reset(createSnapshot({ seq: 300 }), 'join', intro);
+      expect(director.status.queued).toBeLessThanOrEqual(10);
+      for (let i = 0; i < 2000 && director.status.busy; i += 1) director.tick(1 / 60);
+      expect(cues.length).toBeLessThan(20);
+    });
+  });
+
+  describe('cue anchoring (review M3, L5)', () => {
+    const a = devUnit('Attacker', 'fireDragon', 3, 2);
+    const d = devUnit('Defender', 'earthGolem', 2, 4);
+    const initial = withBoard(withBoard(createSnapshot(), 'self', [a]), 'opponent', [d]);
+    const attacker = unitRef('self', a.instanceId);
+    const defender = unitRef('opponent', d.instanceId);
+
+    it('a held wind-up whose hits never come is settled when the next action starts', () => {
+      const { director, cues, run } = setup(DEFAULT_BEAT_RULES, initial);
+      const events: GameEvent[] = [makeEvent('attackDeclared', 1, { attacker, target: defender }), makeEvent('turnEnded', 2, { side: 'self' })];
+      director.ingest(events, applyEvents(initial, events));
+      run(4);
+      const names = cues.map((c) => c.cue.name);
+      expect(names).toContain('unit.attackWindup');
+      const cancel = cues.find((c) => c.cue.name === 'unit.attackCancel');
+      expect(cancel?.cue.params).toEqual({ attacker, reason: 'interrupted' });
+      expect(names.indexOf('unit.attackCancel')).toBeGreaterThan(names.indexOf('unit.attackWindup'));
+    });
+
+    it('cues naming a unit that already left the board carry its last slot', () => {
+      const { director, cues, run } = setup(DEFAULT_BEAT_RULES, initial);
+      const events: GameEvent[] = [
+        makeEvent('attackDeclared', 1, { attacker, target: defender }),
+        makeEvent('damage', 2, { target: defender, amount: 3, health: 1, lethal: false, source: attacker }),
+        makeEvent('damage', 3, { target: attacker, amount: 2, health: 0, lethal: true, source: defender }),
+        makeEvent('unitDied', 4, { unit: attacker, card: a, cause: 'damage' }),
+        makeEvent('triggered', 5, { source: attacker, trigger: 'deathrattle', name: 'Attacker' }),
+        makeEvent('damage', 6, { target: heroRef('opponent'), amount: 1, health: 29, lethal: false, source: attacker }),
+      ];
+      director.ingest(events, applyEvents(initial, events));
+      run(5);
+      const absent = cues.filter((c) => JSON.stringify(c.cue.params).includes(a.instanceId) && c.meta.ghosts);
+      expect(absent.length).toBeGreaterThan(0);
+      for (const c of absent) expect(c.meta.ghosts?.[a.instanceId]).toEqual({ side: 'self', index: 0, count: 1 });
+      // Units still on the board are never listed.
+      expect(cues.some((c) => c.meta.ghosts?.[d.instanceId])).toBe(false);
+    });
   });
 });
