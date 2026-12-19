@@ -1,0 +1,143 @@
+/*
+ * Global rules of the 2.0 shell (only loaded with the 2.0 app; `html[data-app='v2']` is set by
+ * V2Root). Neutralises the legacy body styling of src/index.css and defines the scale unit,
+ * motion switch, focus ring and scrollbars every component builds on.
+ */
+html[data-app='v2'] {
+  /*
+   * --u: one "design pixel" — 1px at 1920×1080 (the reference frame), scaled with the viewport.
+   * Components size themselves as calc(N * var(--u)) and clamp to the touch target.
+   */
+  --u: min(calc(100vw / 1920), calc(100vh / 1080));
+  --motion-scale: 1;
+  --anim-speed: 1;
+  --focus-ring: 0 0 0 calc(2px) #fff, 0 0 0 calc(5px) var(--color-arcane-teal, #2ee6d6);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  color-scheme: dark;
+  background: #120f2e;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* Phones and tablets: a floor so text and targets stay legible on small screens. */
+@media (max-width: 1100px), (max-height: 640px) {
+  html[data-app='v2'] {
+    --u: max(0.42px, min(calc(100vw / 1920), calc(100vh / 1080)));
+  }
+}
+
+@media (orientation: portrait) {
+  html[data-app='v2'] {
+    --u: max(0.42px, min(calc(100vw / 1000), calc(100vh / 1700)));
+  }
+}
+
+html[data-app='v2'][data-motion='reduce'] {
+  --motion-scale: 0;
+}
+
+html[data-app='v2'] body {
+  margin: 0;
+  width: auto;
+  height: auto;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: radial-gradient(120% 90% at 65% 35%, #2a1d62 0%, #18123f 45%, #0d0a24 100%) fixed #120f2e;
+  color: var(--color-text-body, #e4e7f5);
+  font-family: var(--font-body, 'Nunito', system-ui, sans-serif);
+  font-size: 16px;
+  line-height: 1.45;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html[data-app='v2'] body::before {
+  display: none;
+}
+
+:where(html[data-app='v2']) #root {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+:where(html[data-app='v2']) *,
+:where(html[data-app='v2']) *::before,
+:where(html[data-app='v2']) *::after {
+  box-sizing: border-box;
+}
+
+:where(html[data-app='v2']) ::selection {
+  background: rgb(46 230 214 / 0.45);
+  color: #fff;
+}
+
+/* Keyboard focus: a white + teal double ring; components with shaped art override it. */
+:where(html[data-app='v2']) :focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 7px rgb(46 230 214 / 0.75);
+  border-radius: 6px;
+}
+
+:where(html[data-app='v2']) :focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Scrollbars: slim gold thumb on an indigo channel. */
+:where(html[data-app='v2']) * {
+  scrollbar-width: thin;
+  scrollbar-color: #c9973a rgb(18 15 46 / 0.6);
+}
+
+:where(html[data-app='v2']) ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+:where(html[data-app='v2']) ::-webkit-scrollbar-track {
+  background: rgb(18 15 46 / 0.6);
+  border-radius: 10px;
+}
+
+:where(html[data-app='v2']) ::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #ffe9a8, #f2c14e 40%, #9c6a24);
+  border: 2px solid rgb(18 15 46 / 0.9);
+  border-radius: 10px;
+}
+
+:where(html[data-app='v2']) a {
+  color: var(--color-arcane-teal, #2ee6d6);
+}
+
+:where(html[data-app='v2']) button {
+  font: inherit;
+}
+
+:where(html[data-app='v2']) img {
+  -webkit-user-drag: none;
+}
+
+.v2-visually-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0 0 0 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-app='v2'][data-motion='system'] {
+    --motion-scale: 0;
+  }
+}

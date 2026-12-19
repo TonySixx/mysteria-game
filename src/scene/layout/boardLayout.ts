@@ -1,5 +1,5 @@
 import type { Side } from '../../domain/types';
-import { BOARD, HERO, PROPS, PROPS_PORTRAIT, sideSign } from './dimensions';
+import { BOARD, HERO, PROPS, PROPS_PORTRAIT, TOKEN, sideSign } from './dimensions';
 
 export type Vec3 = readonly [number, number, number];
 
@@ -38,7 +38,7 @@ export function heroPosition(side: Side): Vec3 {
 }
 
 export function heroPowerPosition(side: Side): Vec3 {
-  return [HERO.powerOffsetX, 0, HERO.z * sideSign(side)];
+  return [side === 'self' ? HERO.powerOffsetX : HERO.powerOffsetOpponentX, 0, HERO.z * sideSign(side)];
 }
 
 /** Deck pile position (asymmetric like the reference; see `PROPS`). */
@@ -55,4 +55,25 @@ export function endTurnPosition(profile: LayoutProfile = 'landscape'): Vec3 {
 /** Is a world point over the own half of the table (where cards are dropped to play)? */
 export function isOverOwnBoard(x: number, z: number): boolean {
   return Math.abs(x) <= BOARD.halfWidth && z > -0.2 && z < HERO.z - HERO.diameter / 2;
+}
+
+export interface PieceTilt {
+  /** Rotation about +X in radians (positive leans the top face toward the camera). */
+  angle: number;
+  /** Raise the piece's base pivot by this much so the front edge does not sink into the stone. */
+  lift: number;
+}
+
+/** Portrait phones look down more steeply: half the tilt. */
+const PORTRAIT_TILT = 0.5;
+
+/**
+ * Tilt of a token seal / hero medallion toward the camera (TOKEN.tiltDeg, HERO.tilt*): apply
+ * `rotation.x = angle` and `position.y += lift` to the piece (not to its rune ring / shadow).
+ */
+export function pieceTilt(piece: 'token' | 'hero', side: Side, profile: LayoutProfile = 'landscape'): PieceTilt {
+  const deg = piece === 'token' ? TOKEN.tiltDeg : side === 'self' ? HERO.tiltSelfDeg : HERO.tiltOpponentDeg;
+  const radius = (piece === 'token' ? TOKEN.diameter : HERO.diameter) / 2;
+  const angle = ((profile === 'portrait' ? deg * PORTRAIT_TILT : deg) * Math.PI) / 180;
+  return { angle, lift: radius * Math.sin(angle) };
 }

@@ -185,7 +185,7 @@ export interface LeaderboardQuery {
 }
 
 export interface LeaderboardEntry {
-  /** 1-based place in this list. */
+  /** 1-based place: the server's position for rank, wins and win rate (also when sorted ascending). */
   position: number;
   username: string;
   rank: number;
@@ -193,8 +193,8 @@ export interface LeaderboardEntry {
   losses: number;
   draws: number;
   totalGames: number;
-  /** 0–1. */
-  winRate: number;
+  /** Wins per game, 0–1 (4 decimals); `null` below `minGamesForWinRate` games. */
+  winRate: number | null;
   /** The signed-in player. */
   isMe: boolean;
 }

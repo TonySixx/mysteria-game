@@ -1,0 +1,26 @@
+/*
+ * Fonts of the 1.x client, self-hosted (SIL OFL 1.1, licences next to the files) instead of
+ * Google Fonts, so the game makes no third-party request. Same family names and weights as
+ * the former fonts.googleapis.com link: MedievalSharp, Cinzel 400–700, Crimson Pro 400–600.
+ */
+@font-face {
+  font-family: 'MedievalSharp';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./MedievalSharp.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Cinzel';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('./Cinzel-wght.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Crimson Pro';
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url('./CrimsonPro-wght.woff2') format('woff2');
+}

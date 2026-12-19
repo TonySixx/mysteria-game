@@ -3,11 +3,11 @@
  * skinning keep working) with its lighting replaced by the stylised model of the style bible:
  * a 3-band ramp whose bands are palette colours (hue-shifted shadows), painted metal streaks,
  * faceted gems/crystals with fake refraction, flowing ley-lines, pulsing emissive, an owner
- * rim and the teal/magenta stage rims. Lighting comes from the shared STAGE uniforms, not from
- * three.js lights. Every family is one shader variant (a `#define`), so the whole board compiles
- * to a handful of programs.
+ * rim and the teal/magenta stage rims. Lighting comes from the shared STAGE uniforms
+ * (`<StageLights>`), not from three.js lights. Every family is one shader variant (a
+ * `#define`), so the whole board compiles to a handful of programs.
  */
-import { Color, DoubleSide, FrontSide, MeshToonMaterial, type ColorRepresentation, type Texture } from 'three';
+import { Color, DoubleSide, FrontSide, MeshToonMaterial, Vector2, type ColorRepresentation, type Texture } from 'three';
 import type { Side } from '../../domain/types';
 import { ratio, RAMPS, type Ramp } from './palette';
 import arcaneFragment from './shaders/arcane_fragment.glsl?raw';
@@ -27,17 +27,18 @@ export interface ArcaneOptions {
   map?: Texture | null;
   /** Geometry has COLOR_0 (multiplies the albedo). */
   vertexColors?: boolean;
-  /** Geometry has COLOR_1 (emissive mask, red channel). */
+  /** Geometry has COLOR_1 (emissive mask: brightest channel). */
   emissiveMask?: boolean;
+  /** Emissive colour (linear result = colour × glow; ≥ ~1.3 in a channel blooms). */
   emissive?: ColorRepresentation;
   emissiveMap?: Texture | null;
-  /** Emissive / core / ley brightness (1 = default for the family; ≥ ~1.3 blooms). */
+  /** Emissive / core / ley brightness (1 = the colour as given). */
   glow?: number;
   /** Emissive pulse depth 0..1. */
   pulse?: number;
   /** Pulse / flow / sparkle speed multiplier. */
   speed?: number;
-  /** Metal highlight size 0..1 (0.06 = small streak). */
+  /** Metal highlight size 0..1 (0.08 = small streak). */
   shine?: number;
   /** Highlight colour × strength (metals). */
   spec?: ColorRepresentation;
@@ -45,18 +46,23 @@ export interface ArcaneOptions {
   /** Gem/crystal core colour and fresnel edge colour. */
   core?: ColorRepresentation;
   edge?: ColorRepresentation;
-  /** Owner of the object: rim colour + Self/Opponent tints. */
+  /**
+   * Owner: index into the side palette for the owner rim, ley colour and `sideTint`.
+   * For `*_Self` / `*_Opponent` slots this is the slot's side, not the object's owner.
+   */
   side?: Side | null;
   /** Owner rim strength (0 = none). */
   ownerRim?: number;
+  /** Rim colour when there is no `side` (legacy `createToonMaterial({ rim })`). */
+  rimColor?: ColorRepresentation;
   /** Multiplier of the stage rims (environment 1, pieces lower). */
   stageRim?: number;
-  /** Emissive takes the owner's colour (M_Emissive_Self / _Opponent). */
+  /** Albedo, core, edge and emissive are multiplied by the `side` colour (live colour-blind switch). */
   sideTint?: boolean;
   /** Ley-lines: pulses per UV unit. */
   density?: number;
   /** dotNL thresholds of the shadow→mid and mid→lit band edges. */
-  bandEdges?: [number, number];
+  bandEdges?: readonly [number, number];
   flatShading?: boolean;
   transparent?: boolean;
   opacity?: number;
@@ -70,9 +76,10 @@ export interface ArcaneOptions {
 export interface ArcaneUniforms {
   uTintShadow: { value: Color };
   uTintLit: { value: Color };
-  uBandEdges: { value: { x: number; y: number } };
+  uBandEdges: { value: Vector2 };
   uOwner: { value: number };
   uOwnerRim: { value: number };
+  uRimColor: { value: Color };
   uStageRimMat: { value: number };
   uShine: { value: number };
   uSpec: { value: Color };
@@ -83,6 +90,8 @@ export interface ArcaneUniforms {
   uSpeed: { value: number };
   uDensity: { value: number };
 }
+
+export type ArcaneMaterial = MeshToonMaterial & { userData: { arcane: ArcaneUniforms; family: ArcaneFamily } };
 
 const FAMILY_DEFINE: Record<ArcaneFamily, string | null> = {
   surface: null,
@@ -95,10 +104,19 @@ const FAMILY_DEFINE: Record<ArcaneFamily, string | null> = {
   holo: 'ARCANE_HOLO',
 };
 
-/** Default band edges: faces turned away from the key are shadow, up-facing tops are lit. */
-export const DEFAULT_BAND_EDGES: [number, number] = [0.02, 0.5];
+/**
+ * Default band edges (dot(N, key)): faces turned away from the key are shadow, table-facing tops
+ * (≈ 0.8) sit in the mid band (the palette colour), only faces turned to the key get the lit
+ * colour: a highlight, not the whole top.
+ */
+export const DEFAULT_BAND_EDGES: readonly [number, number] = [0.12, 0.86];
 
-const sideIndex = (side: Side | null | undefined) => (side === 'self' ? 0 : side === 'opponent' ? 1 : -1);
+/** Bump when the shader text changes so cached programs are not reused across HMR. */
+const SHADER_VERSION = 'arcane-v2';
+
+export function sideIndex(side: Side | null | undefined): number {
+  return side === 'self' ? 0 : side === 'opponent' ? 1 : -1;
+}
 
 /** Patches a MeshToonMaterial's shader. Shared function so all Arcane materials share programs. */
 function patchShader(shader: { uniforms: Record<string, { value: unknown }>; vertexShader: string; fragmentShader: string }, uniforms: ArcaneUniforms) {
@@ -116,11 +134,11 @@ function patchShader(shader: { uniforms: Record<string, { value: unknown }>; ver
     .replace('vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;', arcaneFragment);
 }
 
-export function isArcaneMaterial(material: unknown): material is MeshToonMaterial & { userData: { arcane: ArcaneUniforms } } {
+export function isArcaneMaterial(material: unknown): material is ArcaneMaterial {
   return material instanceof MeshToonMaterial && Boolean((material.userData as { arcane?: unknown }).arcane);
 }
 
-export function createArcaneMaterial(opts: ArcaneOptions = {}): MeshToonMaterial {
+export function createArcaneMaterial(opts: ArcaneOptions = {}): ArcaneMaterial {
   const family = opts.family ?? 'surface';
   const ramp = opts.ramp ?? RAMPS.toon;
   const material = new MeshToonMaterial({
@@ -134,19 +152,21 @@ export function createArcaneMaterial(opts: ArcaneOptions = {}): MeshToonMaterial
     opacity: opts.opacity ?? 1,
     side: opts.doubleSided ? DoubleSide : FrontSide,
     alphaTest: opts.alphaTest ?? 0,
-  });
+  }) as ArcaneMaterial;
   // MeshToonMaterial has no typed `flatShading`, but WebGLPrograms honours it on any material
   // (FLAT_SHADED → normal_fragment_begin uses screen-space derivatives): faceted gems.
   (material as MeshToonMaterial & { flatShading?: boolean }).flatShading = opts.flatShading ?? (family === 'gem' || family === 'crystal');
   if (opts.depthWrite !== undefined) material.depthWrite = opts.depthWrite;
   else if (family === 'glass') material.depthWrite = false;
 
+  const edges = opts.bandEdges ?? DEFAULT_BAND_EDGES;
   const uniforms: ArcaneUniforms = {
     uTintShadow: { value: ratio(ramp.shadow, ramp.mid) },
     uTintLit: { value: ratio(ramp.lit, ramp.mid) },
-    uBandEdges: { value: { x: (opts.bandEdges ?? DEFAULT_BAND_EDGES)[0], y: (opts.bandEdges ?? DEFAULT_BAND_EDGES)[1] } },
+    uBandEdges: { value: new Vector2(edges[0], edges[1]) },
     uOwner: { value: sideIndex(opts.side) },
     uOwnerRim: { value: opts.ownerRim ?? 0 },
+    uRimColor: { value: new Color(opts.rimColor ?? '#FFFFFF') },
     uStageRimMat: { value: opts.stageRim ?? 1 },
     uShine: { value: opts.shine ?? 0.08 },
     uSpec: { value: new Color(opts.spec ?? ramp.lit).multiplyScalar(opts.specStrength ?? 0.6) },
@@ -168,6 +188,7 @@ export function createArcaneMaterial(opts: ArcaneOptions = {}): MeshToonMaterial
   material.defines = defines;
 
   material.onBeforeCompile = (shader) => patchShader(shader, uniforms);
-  material.customProgramCacheKey = () => `arcane-v1:${Object.keys(defines).sort().join(',')}`;
+  const cacheKey = `${SHADER_VERSION}:${Object.keys(defines).sort().join(',')}`;
+  material.customProgramCacheKey = () => cacheKey;
   return material;
 }
