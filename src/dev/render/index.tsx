@@ -3,7 +3,8 @@
  * stage lights and camera, for review against `remake-design/references/C/*.png` with
  * `npm run shot`.
  *
- *   &view=scene     battlefield test scene (default)
+ *   &view=game      the real piece GLBs (tokens, heroes, hero powers) in the reference layout (default)
+ *   &view=scene     battlefield stand-in built from primitives
  *   &view=gallery   every material slot on a primitive, outlines on
  *   &tier=low|medium|high   force a quality tier
  */
@@ -13,13 +14,14 @@ import { TIER_SETTINGS, type QualityTier } from '../../quality/tiers';
 import { CameraRig } from '../../scene/camera/CameraRig';
 import { CanvasHost } from '../../scene/canvas/CanvasHost';
 import { COLORS } from '../../ui/tokens';
-import { BattlefieldTest, MaterialGallery } from './LabScenes';
+import { BattlefieldTest, GameModels, MaterialGallery } from './LabScenes';
 
-type View = 'scene' | 'gallery';
+type View = 'game' | 'scene' | 'gallery';
+const VIEWS: readonly View[] = ['game', 'scene', 'gallery'];
 
 export default function RenderLab() {
   const params = new URLSearchParams(window.location.search);
-  const [view, setView] = useState<View>(params.get('view') === 'gallery' ? 'gallery' : 'scene');
+  const [view, setView] = useState<View>(VIEWS.find((v) => v === params.get('view')) ?? 'game');
   const forced = params.get('tier');
   const tier = useQuality((s) => s.tier);
 
@@ -32,7 +34,7 @@ export default function RenderLab() {
       <CanvasHost>
         <color attach="background" args={[COLORS.voidIndigo]} />
         <CameraRig />
-        {view === 'gallery' ? <MaterialGallery /> : <BattlefieldTest />}
+        {view === 'gallery' ? <MaterialGallery /> : view === 'scene' ? <BattlefieldTest /> : <GameModels />}
       </CanvasHost>
       <div
         style={{
@@ -45,7 +47,7 @@ export default function RenderLab() {
           color: '#F3F0FF',
         }}
       >
-        {(['scene', 'gallery'] as const).map((v) => (
+        {VIEWS.map((v) => (
           <button
             key={v}
             type="button"
