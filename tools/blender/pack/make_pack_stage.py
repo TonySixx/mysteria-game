@@ -61,10 +61,10 @@ CAM_VFOV = 28.0
 CAM_SHIFT_Y = 0.05   # lens shift in frame heights (content moves down), as PACK_CAMERA.shift
 ASSET = 'pack-stage'
 
-SLATE = (0.17, 0.18, 0.31)
-SLATE_DARK = (0.11, 0.11, 0.21)
-SLATE_BAND = (0.14, 0.14, 0.27)
-ROCK = (0.11, 0.09, 0.22)
+SLATE = (0.25, 0.26, 0.42)
+SLATE_DARK = (0.16, 0.16, 0.29)
+SLATE_BAND = (0.2, 0.2, 0.36)
+ROCK = (0.16, 0.12, 0.3)
 HAZE = (0.20, 0.10, 0.45)
 
 R = C.rng(4242)
@@ -79,7 +79,7 @@ SLOTS = [
     ((7.9, 1.2, 4.8), (0, 0, -28)),
 ]
 BACK_DROP = (0.0, -7.2, 3.9)   # presentation point of a dropped card back (front-centre)
-PACK_POSE = ((0.0, -4.4, 1.25), (18, 0, 0))   # tome origin; the runtime scales the tome by PACK_SCALE
+PACK_POSE = ((0.0, -4.4, 1.57), (28, 0, 0))   # tome origin; the runtime scales the tome by PACK_SCALE
 PACK_SCALE = 1.4
 CARD_EMIT = (0.0, -3.9, 2.6)
 

@@ -201,6 +201,20 @@ describe('VfxRuntime', () => {
     runtime.dispose();
   });
 
+  it('shows no number for a hit of 0 (the shield pop is the feedback), but still shows MISS', () => {
+    const runtime = new VfxRuntime(textures, settings, {});
+    offs.push(anchorAt('unit:z', 0, -1.35));
+    const spawn = vi.spyOn(runtime.numbers, 'spawn');
+    const target = { kind: 'unit', side: 'opponent', id: 'z' } as const;
+    runtime.number(target, 0, 'damage');
+    runtime.number(target, -0.2, 'damage');
+    expect(spawn).not.toHaveBeenCalled();
+    runtime.number(target, 0, 'damage', 1, 'miss');
+    runtime.number(target, 3, 'damage');
+    expect(spawn).toHaveBeenCalledTimes(2);
+    runtime.dispose();
+  });
+
   it('pops numbers at an entity and ignores unknown anchors', () => {
     const runtime = new VfxRuntime(textures, settings, {});
     const spawn = vi.spyOn(runtime.numbers, 'spawn');

@@ -22,7 +22,7 @@ import { Motes } from '../shared/Motes';
 import { SkyPlate } from '../shared/SkyPlate';
 import { Vignette } from '../shared/Vignette';
 import { crystalMaterial } from '../menu/crystalMaterial';
-import { anchorNode, PACK_CAMERA, PACK_COLORS, PACK_GRADE, PACK_SHOT } from './packSpec';
+import { anchorNode, PACK_CAMERA, PACK_COLORS, PACK_FOCUS, PACK_GRADE, PACK_SHOT } from './packSpec';
 
 /** Plate UV kept fixed when cover-fitting the sky: centre of the platform in pack-opening.png. */
 const SKY_ANCHOR = [0.5, 1 - 0.8] as const;
@@ -64,7 +64,7 @@ function StageModel({ uniforms, onAnchors, onReady }: { uniforms: BackdropUnifor
         case 'M_Emissive_Gold':
           return emissiveMaterial(uniforms, original.map ?? null, {
             color: PACK_COLORS.rune,
-            intensity: 1.7,
+            intensity: 3.4,
             additive: true,
             pulse: 0.25,
             speed: 0.15,
@@ -72,7 +72,7 @@ function StageModel({ uniforms, onAnchors, onReady }: { uniforms: BackdropUnifor
         case 'M_Emissive_Amber':
           return emissiveMaterial(uniforms, null, {
             color: PACK_COLORS.inlay,
-            intensity: 1.5,
+            intensity: 2.6,
             pulse: 0.2,
             speed: 0.1,
           });
@@ -82,12 +82,12 @@ function StageModel({ uniforms, onAnchors, onReady }: { uniforms: BackdropUnifor
             mid: PACK_COLORS.crystalMid,
             bright: PACK_COLORS.crystalBright,
             halfHeight: 1.2,
-            intensity: 1.0,
+            intensity: 1.5,
           });
         case 'M_Crystal_Violet':
           return emissiveMaterial(uniforms, null, {
             color: PACK_COLORS.shard,
-            intensity: 1.0,
+            intensity: 1.7,
             pulse: 0.2,
             speed: 0.2,
           });
@@ -114,6 +114,11 @@ export interface PackStageProps {
   onReady?: () => void;
   /** Camera push-in toward the target, 0..1 (about −10 % distance; legendary reveal). */
   push?: { current: number };
+  /**
+   * Camera re-aimed at the sealed tome and moved closer, 0..1 (read every frame). Phones: 1 while
+   * the tome is sealed, eased to 0 as it opens (the reveal needs the full shot).
+   */
+  focus?: { current: number };
   /** Tome, reveal cards and effects (WP-STORE), rendered with the stage's uniforms. */
   children?: (uniforms: BackdropUniforms, motion: number) => ReactNode;
 }
@@ -123,7 +128,7 @@ export interface PackStageProps {
  * its glowing inlay and crystals, motes and the camera of the reference shot. The tome and the
  * reveal are rendered by `children` (WP-STORE owns the choreography; see the dev demo).
  */
-export function PackStage({ still, grade, onAnchors, onReady, push, children }: PackStageProps) {
+export function PackStage({ still, grade, onAnchors, onReady, push, focus, children }: PackStageProps) {
   const settings = useQuality((s) => s.settings);
   const reducedSetting = useSettings((s) => s.reducedMotion);
   const frozen = still !== undefined || prefersReducedMotion(reducedSetting);
@@ -145,6 +150,8 @@ export function PackStage({ still, grade, onAnchors, onReady, push, children }: 
         parallax={frozen ? 0 : 0.25}
         offsetOut={skyOffset}
         push={push}
+        focus={focus}
+        focusPoint={PACK_FOCUS}
       />
       <Suspense fallback={null}>
         <SkyPlate
