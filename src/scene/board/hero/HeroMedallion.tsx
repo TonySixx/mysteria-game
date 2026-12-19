@@ -2,6 +2,7 @@ import { useFrame } from '@react-three/fiber';
 import { Suspense, memo, useEffect, useMemo, useRef } from 'react';
 import { Color, CylinderGeometry, Group, Quaternion, Vector3 } from 'three';
 import { heroRef, sameEntity } from '../../../domain/entities';
+import { refusedOn } from '../boardView';
 import type { HeroState } from '../../../domain/snapshot';
 import type { Side } from '../../../domain/types';
 import { useMatch } from '../../../match/react/matchContext';
@@ -83,6 +84,12 @@ export const HeroMedallion = memo(function HeroMedallion({ side, hero, mark, fri
         const [hx, , hz] = heroPosition(side);
         if (anchorPosition(p.attacker, from)) a.knockDir.set(hx - from.x, 0, hz - from.z).normalize();
         a.recoilAt = a.time + p.impactAt / Math.max(0.01, meta.rate);
+      }),
+      controller.store.subscribe((next, prev) => {
+        if (!refusedOn(next.feedback, prev.feedback, heroRef(side))) return;
+        a.shake = 0.8;
+        a.flash = 0.5;
+        a.flashColor = HIT;
       }),
       controller.cues.on('board.resync', () => {
         a.recoilAt = -1;

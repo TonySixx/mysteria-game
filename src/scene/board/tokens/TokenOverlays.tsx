@@ -1,69 +1,114 @@
 import { useFrame } from '@react-three/fiber';
-import { Suspense, useEffect, useMemo, useRef } from 'react';
-import { SphereGeometry, type BufferGeometry, type Group, type Mesh } from 'three';
-import { useModel } from '../../assets/useModel';
-import { TOKEN } from '../../layout/dimensions';
-import { damp, spring, stepSpring } from '../shared/springs';
+import { useEffect, useMemo, useRef } from 'react';
+import type { BufferGeometry, Mesh } from 'three';
+import { sameEntity, type EntityRef } from '../../../domain/entities';
+import { useMatch } from '../../../match/react/matchContext';
+import { prefersReducedMotion, useSettings } from '../../../settings/settingsStore';
+import {
+  createDivineShieldMaterial,
+  createFrostShellMaterial,
+  overlayGeometry,
+  type OverlayGeometryKind,
+  type OverlayMaterial,
+} from '../../../vfx/runtime/persistent/overlayMaterials';
+import type { OverlayEvent } from '../boardUi';
+import { useBoardUi } from '../hooks';
+import { damp } from '../shared/springs';
 import { keywordGeometry, keywordMaterial, type KeywordIcon } from './keywordIcons';
-import { createShieldMaterial, type OverlayMaterial } from './overlayMaterials';
 
-const R = TOKEN.diameter / 2;
+/** The pop (shield broken, ice shattered): `uAmount` 1 → 2 over this many game seconds, then hidden. */
+export const OVERLAY_POP_S = 0.35;
+/** Same, with reduced motion: a short break, no lingering flash. */
+export const OVERLAY_POP_REDUCED_S = 0.18;
 
-const shieldGeometry = new SphereGeometry(R * 1.16, 40, 20, 0, Math.PI * 2, 0, Math.PI * 0.62);
+interface OverlayState {
+  /** Seconds into the pop, or −1. */
+  pop: number;
+  /** Popped while the keyword is still on the presented unit: stay hidden until it goes. */
+  popped: boolean;
+}
 
 /**
- * Golden hex bubble. Its break is the VFX runtime's (`fx.effect keyword.divineShield.pop` from
- * the director): when the keyword goes, the bubble only vanishes quickly under that burst.
+ * One persistent keyword overlay on a token (ARCHITECTURE §7: the board owns the mesh and its
+ * life, the VFX runtime the look). Grows in when the keyword comes, damps out on a quiet removal,
+ * and plays the pop when the VFX runtime says the keyword broke (`VfxHost.overlay … 'pop'`).
  */
-export function DivineShield({ on }: { on: boolean }) {
-  const material = useMemo(() => createShieldMaterial(), []);
+function KeywordOverlay({
+  on,
+  unit,
+  overlay,
+  geometry,
+  create,
+}: {
+  on: boolean;
+  unit: EntityRef;
+  overlay: OverlayEvent['overlay'];
+  geometry: OverlayGeometryKind;
+  create: () => OverlayMaterial;
+}) {
+  const controller = useMatch();
+  const ui = useBoardUi();
+  const reduced = prefersReducedMotion(useSettings((s) => s.reducedMotion));
+  const material = useMemo(() => create(), [create]);
   const mesh = useRef<Mesh<BufferGeometry, OverlayMaterial>>(null);
-  const onRef = useRef(on);
+  const live = useRef({ on, reduced });
+  const st = useRef<OverlayState>({ pop: -1, popped: false });
+
   useEffect(() => {
-    onRef.current = on;
-  }, [on]);
+    live.current = { on, reduced };
+    if (!on) st.current.popped = false;
+  }, [on, reduced]);
   useEffect(() => () => material.dispose(), [material]);
-  useFrame((state, dt) => {
+  useEffect(
+    () =>
+      ui.overlays.on('overlay', (e) => {
+        const m = mesh.current;
+        if (!m || e.overlay !== overlay || !sameEntity(e.target, unit)) return;
+        const u = m.material.uniforms;
+        if (e.action === 'hit') u.uHit.value = 1;
+        else if (e.action === 'gain') st.current.popped = false;
+        else if (u.uAmount.value > 0.05) {
+          st.current.pop = 0;
+          st.current.popped = true;
+        }
+      }),
+    [ui, overlay, unit],
+  );
+
+  useFrame((state) => {
     const m = mesh.current;
     if (!m) return;
+    const dt = controller.clock.delta;
     const u = m.material.uniforms;
+    const s = st.current;
     u.uTime.value = state.clock.elapsedTime;
-    u.uHit.value = damp(u.uHit.value, 0, 6, dt);
-    // Rises in softly, disappears fast (the VFX pop covers the break).
-    u.uAmount.value = damp(u.uAmount.value, onRef.current ? 1 : 0, onRef.current ? 8 : 30, dt);
-    m.scale.setScalar(0.9 + u.uAmount.value * 0.1);
+    u.uHit.value = Math.max(0, u.uHit.value - dt * 6);
+    if (s.pop >= 0) {
+      s.pop += dt;
+      const len = live.current.reduced ? OVERLAY_POP_REDUCED_S : OVERLAY_POP_S;
+      u.uAmount.value = 1 + Math.min(1, s.pop / len);
+      if (s.pop >= len) {
+        s.pop = -1;
+        u.uAmount.value = 0;
+      }
+    } else {
+      const want = live.current.on && !s.popped ? 1 : 0;
+      u.uAmount.value = damp(u.uAmount.value, want, want ? 6 : 12, dt);
+    }
     m.visible = u.uAmount.value > 0.01;
   });
-  return <mesh ref={mesh} geometry={shieldGeometry} material={material} position-y={-0.02} scale={[1, 0.72, 1]} renderOrder={40} visible={on} />;
+
+  return <mesh ref={mesh} geometry={overlayGeometry(geometry)} material={material} renderOrder={40} visible={false} />;
 }
 
-/** Ice shell (`pieces.frozenShell`) grown over a frozen unit; the VFX plays the freeze burst. */
-export function FrostShell({ on }: { on: boolean }) {
-  const group = useRef<Group>(null);
-  const amount = useRef(spring(on ? 1 : 0));
-  const onRef = useRef(on);
-  useEffect(() => {
-    onRef.current = on;
-  }, [on]);
-  useFrame((_, dt) => {
-    const g = group.current;
-    if (!g) return;
-    const a = stepSpring(amount.current, onRef.current ? 1 : 0, 9, Math.min(dt, 0.1));
-    g.visible = a > 0.01;
-    g.scale.set(Math.max(0.001, 0.7 + a * 0.3), Math.max(0.001, a), Math.max(0.001, 0.7 + a * 0.3));
-  });
-  return (
-    <group ref={group} visible={on}>
-      <Suspense fallback={null}>
-        <FrostShellModel />
-      </Suspense>
-    </group>
-  );
+/** Golden hex-lattice bubble (Divine Shield). */
+export function DivineShield({ on, unit }: { on: boolean; unit: EntityRef }) {
+  return <KeywordOverlay on={on} unit={unit} overlay="divineShield" geometry="shield" create={createDivineShieldMaterial} />;
 }
 
-function FrostShellModel() {
-  const model = useModel('pieces.frozenShell');
-  return <primitive object={model.scene} />;
+/** Ice shell over a frozen unit. */
+export function FrostShell({ on, unit }: { on: boolean; unit: EntityRef }) {
+  return <KeywordOverlay on={on} unit={unit} overlay="frostShell" geometry="shell" create={createFrostShellMaterial} />;
 }
 
 /** Badge places on the seal's far rim (token space), clear of the rarity stone at 12 o'clock. */

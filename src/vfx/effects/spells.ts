@@ -1,5 +1,5 @@
 import type { EffectDescriptor } from '../types';
-import { AREA_STAGGER, bless, bolt, charge, dice, fateMark, fx, gift, HARMED, HELPED, hit, INK, n, only, spellSound } from './kit';
+import { aimSignature, AREA_STAGGER, bless, bolt, charge, dice, fateMark, fx, gift, HARMED, HELPED, hit, INK, n, only, spellSound } from './kit';
 
 /**
  * Signature spells (catalogue `cast` ids). The director plays a spell's cast effect at `castAt`
@@ -303,14 +303,19 @@ function healBig(id: string, el: 'holy' | 'nature', impactAt: number, scale: num
     duration: impactAt + 0.75,
     layers: [
       ...charge(el, { duration: impactAt + 0.1, scale: 0.9, motes: false }),
-      { kind: 'castCircle', at: 0, on: 'allTargets', duration: impactAt + 0.5, scale: 0.9 * scale, style: 'holy', color: crosses, spin: 0.35, ...st },
-      { kind: 'ribbon', at: 0.05, on: 'allTargets', duration: impactAt, turns: 2, height: 1.9 * scale, radius: 1.15, width: 0.22, ramp: 'heal', runes: true, ...st },
-      { kind: 'burst', at: 0.05, on: 'allTargets', particles: el === 'nature' ? 'leaves' : 'feathers', count: n(8, scale), shape: 'ring', radius: 1.2, direction: 'up', orbit: 3, speed: 0.8, life: 0.9, ...st },
+      // Everything stays on the healed token (≤ ~0.65 radius sideways) so neighbours stay readable:
+      // a soft ring and a tight helix gather, a light column rises, gold-green motes and crosses float up.
+      { kind: 'castCircle', at: 0, on: 'allTargets', duration: impactAt + 0.45, scale: 0.62, style: 'holy', color: crosses, spin: 0.35, ...st },
+      { kind: 'ribbon', at: 0.05, on: 'allTargets', duration: impactAt, turns: 2, height: 1.7 * scale, radius: 0.62, width: 0.16, ramp: 'heal', runes: true, ...st },
+      { kind: 'burst', at: 0.05, on: 'allTargets', particles: el === 'nature' ? 'leaves' : 'feathers', count: n(6, scale), shape: 'ring', radius: 0.6, direction: 'up', orbit: 3, speed: 0.8, life: 0.9, ...st },
       { kind: 'column', at: impactAt - 0.08, on: 'allTargets', duration: 0.42, height: 2.4 * scale, radius: 0.42, style: 'light', color: '#BFFFD2', ...st },
-      { kind: 'flash', at: impactAt, on: 'allTargets', style: 'glow', size: 0.6, duration: 0.2, color: '#DFFFE8', ...st },
-      { kind: 'burst', at: impactAt, on: 'allTargets', particles: 'healCrosses', count: n(16, scale), shape: 'token', direction: 'up', speed: 1.8, life: 1.0, color: crosses, ...st },
-      { kind: 'godRays', at: impactAt, on: 'allTargets', duration: 0.6, size: 2.2 * scale, rays: 10, color: '#E9FFD9', ...st, minTier: 'high' },
-      { kind: 'light', at: impactAt - 0.1, on: 'allTargets', duration: 0.6, radius: 0.95, intensity: 0.35, color: crosses, ...st, minTier: 'medium' },
+      { kind: 'flash', at: impactAt, on: 'allTargets', style: 'glow', size: 0.55, duration: 0.16, color: '#DFFFE8', ...st },
+      { kind: 'flash', at: impactAt, on: 'allTargets', style: 'cross', size: 0.95, duration: 0.18, color: '#F4FFE0', ...st },
+      { kind: 'shockwave', at: impactAt, on: 'allTargets', radius: 0.8, duration: 0.45, thickness: 0.1, color: '#BFFFD2', ...st },
+      { kind: 'burst', at: impactAt, on: 'allTargets', particles: 'healCrosses', count: n(12, scale), shape: 'token', direction: 'up', speed: 1.8, life: 1.0, color: crosses, ...st },
+      { kind: 'burst', at: impactAt + 0.04, on: 'allTargets', particles: 'glowMotes', count: n(14, scale), shape: 'token', direction: 'up', speed: 1.1, life: 1.1, color: '#FFE58A', colorEnd: '#9BFFB8', emitFor: 0.3, ...st },
+      { kind: 'godRays', at: impactAt, on: 'allTargets', duration: 0.6, size: 1.3 * scale, rays: 10, color: '#E9FFD9', ...st, minTier: 'high' },
+      { kind: 'light', at: impactAt - 0.1, on: 'allTargets', duration: 0.6, radius: 0.8, intensity: 0.3, color: crosses, ...st, minTier: 'medium' },
     ],
     sound: { start: spellSound(el, 'cast'), impact: spellSound(el, 'impact') },
   });
@@ -334,6 +339,54 @@ const DIVINE_FORMATION = fx({
 });
 
 // ─────────────────────────────────────────────────────────────── shadow
+
+/**
+ * Mind Theft (no aimed target; the board's `card.steal` flies the card between hands): a violet eye
+ * sigil opens under the thief, a shadow tendril reaches over the board, a stolen thought — an orb
+ * with a skull wisp — is torn out at the centre and reeled back into the caster. Random by design:
+ * the fate dice roll at the caster.
+ */
+const MIND_THEFT = fx({
+  id: 'spell.mindTheft',
+  element: 'shadow',
+  impactAt: 0.62,
+  duration: 1.15,
+  layers: [
+    ...charge('shadow', { duration: 0.5, scale: 1.05 }),
+    ...aimSignature({ impactAt: 0.62 }),
+    { kind: 'castCircle', at: 0, on: 'source', duration: 0.95, scale: 1.15, style: 'star', color: INK.magenta, spin: -1.1 },
+    { kind: 'beam', at: 0.18, from: 'source', offset: [0, 0.5, 0], to: 'boardCenter', duration: 0.26, style: 'shadow', width: 0.34, color: '#B678FF' },
+    { kind: 'burst', at: 0.24, on: 'boardCenter', offset: [0, 0.6, 0], particles: 'glowMotes', count: 16, shape: 'ring', radius: 1.2, direction: 'inward', attract: 0.95, orbit: 4, life: 0.26, color: '#D9B3FF', emitFor: 0.12 },
+    { kind: 'flash', at: 0.36, on: 'boardCenter', offset: [0, 0.6, 0], style: 'rays', rays: 14, size: 1.3, duration: 0.2, color: '#C08AFF' },
+    { kind: 'burst', at: 0.36, on: 'boardCenter', offset: [0, 0.6, 0], particles: 'skulls', count: 1, direction: 'up', speed: 0.6, life: 0.5, size: 0.42 },
+    { kind: 'projectile', at: 0.38, from: 'boardCenter', offset: [0, 0.6, 0], to: 'source', travel: 0.24, arc: 1.0, curve: 0.9, model: 'orb', trail: 'ribbon', trailRamp: 'runeMagenta', ease: 'accelerate', scale: 0.85, color: '#D9B3FF' },
+    { kind: 'flash', at: 0.62, on: 'source', style: 'starburst', size: 0.9, duration: 0.16, color: '#E9D2FF' },
+    { kind: 'burst', at: 0.62, on: 'source', particles: 'glowMotes', count: 14, shape: 'token', direction: 'up', speed: 2, orbit: 3, life: 0.6, color: INK.magenta },
+  ],
+  sound: { start: spellSound('shadow', 'cast'), impact: spellSound('shadow', 'impact') },
+});
+
+/**
+ * Soul Exchange cast (the swap itself is the director's `hero.swap` that follows): twin soul
+ * circles turn against each other under the caster — magenta and gold — and snap with an inked
+ * violet ray fan, the cue that two lives are about to trade places.
+ */
+const SOUL_EXCHANGE = fx({
+  id: 'spell.soulExchange',
+  element: 'shadow',
+  impactAt: 0.4,
+  duration: 0.8,
+  layers: [
+    ...charge('shadow', { duration: 0.42, scale: 1.1 }),
+    { kind: 'castCircle', at: 0, on: 'source', duration: 0.7, scale: 1.25, style: 'star', color: INK.magenta, spin: -1.2 },
+    { kind: 'castCircle', at: 0.04, on: 'source', duration: 0.66, scale: 0.85, style: 'rune', color: INK.gold, spin: 1.2 },
+    { kind: 'ribbon', at: 0.02, on: 'source', duration: 0.38, turns: 2, height: 2.0, radius: 0.9, width: 0.2, ramp: 'runeMagenta', runes: true },
+    { kind: 'ribbon', at: 0.04, on: 'source', duration: 0.36, turns: 2, height: 2.0, radius: 0.8, width: 0.18, ramp: 'shieldGold', runes: true, direction: 'down' },
+    { kind: 'flash', at: 0.4, on: 'source', style: 'rays', rays: 16, size: 1.5, duration: 0.22, color: '#C08AFF' },
+    { kind: 'burst', at: 0.4, on: 'source', particles: 'skulls', count: 2, shape: 'ring', radius: 0.6, direction: 'up', orbit: 4, speed: 1.2, life: 0.7, size: 0.34 },
+  ],
+  sound: { start: spellSound('shadow', 'cast'), impact: spellSound('shadow', 'impact') },
+});
 
 const DEATH_TOUCH = fx({
   id: 'spell.deathTouch',
@@ -479,6 +532,8 @@ const SHIELD_BREAKER = fx({
 
 export const effects: EffectDescriptor[] = [
   FIREBALL,
+  MIND_THEFT,
+  SOUL_EXCHANGE,
   HELLFIRE,
   INFERNO_WAVE,
   EXPLOSIVE_TRAP,
