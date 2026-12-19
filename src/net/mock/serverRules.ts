@@ -1,0 +1,191 @@
+/**
+ * A server stand-in for tests and the playground: checks an intent against a snapshot the way
+ * the game server does (PROTOCOL §2.1/§2.2, engine notifications) and computes the per-viewer
+ * hints the server sends with every state (`playable`, `targeting`, `heroPower`; agreed
+ * contract, A8). The mock connection uses it so other teams get the same rejection codes and
+ * targeting data as from the real server, without one.
+ *
+ * The target table mirrors TARGETING-PROPOSAL §1.1/§2 (v1). The server's table is the source of
+ * truth; this one only has to be plausible for development.
+ */
+import { isHiddenCard, type CardFace } from '../../domain/cards';
+import { BOARD_LIMIT } from '../../domain/constants';
+import { heroRef, unitRef, type TargetRef } from '../../domain/entities';
+import type { Intent } from '../../domain/intents';
+import type { GameSnapshot, PlayerState, Targeting, UnitState, ViewerHints } from '../../domain/snapshot';
+import type { Side } from '../../domain/types';
+import type { RejectionReason } from '../rejections';
+
+/** Target classes (TARGETING-PROPOSAL §1.1). */
+export type TargetClass = 'ENEMY_MINION' | 'ENEMY_CHARACTER' | 'FRIENDLY_MINION' | 'FRIENDLY_CHARACTER' | 'ANY_MINION' | 'ANY_CHARACTER';
+
+/** "An effect without effect is not a valid target" filters (§1.1). */
+export type TargetFilter = 'notFrozen' | 'noTaunt' | 'damaged';
+
+export interface TargetRule {
+  class: TargetClass;
+  filter?: TargetFilter;
+}
+
+/** By card name (spells, battlecries) or hero ability name. */
+export type TargetTable = Readonly<Record<string, TargetRule>>;
+
+/** v1 targeted effects (TARGETING-PROPOSAL §2.1–§2.3). */
+export const DEFAULT_TARGET_TABLE: TargetTable = {
+  // Spells
+  Frostbolt: { class: 'ENEMY_MINION' },
+  'Holy Strike': { class: 'ENEMY_MINION' },
+  'Lightning Bolt': { class: 'ENEMY_CHARACTER' },
+  'Soothing Return': { class: 'ENEMY_MINION' },
+  'Source Healing': { class: 'FRIENDLY_CHARACTER', filter: 'damaged' },
+  'Unity Strike': { class: 'ENEMY_CHARACTER' },
+  'Death Touch': { class: 'ENEMY_MINION' },
+  'Healing Touch': { class: 'FRIENDLY_CHARACTER', filter: 'damaged' },
+  Fireball: { class: 'ENEMY_CHARACTER' },
+  'Mind Control': { class: 'ENEMY_MINION' },
+  Hellfire: { class: 'ENEMY_CHARACTER' },
+  // Hero abilities
+  'Lesser Heal': { class: 'FRIENDLY_CHARACTER', filter: 'damaged' },
+  Protect: { class: 'FRIENDLY_MINION', filter: 'noTaunt' },
+  'Battle Command': { class: 'FRIENDLY_MINION' },
+  'Frost Nova': { class: 'ENEMY_MINION', filter: 'notFrozen' },
+  // Battlecries
+  'Fire Elemental': { class: 'ENEMY_CHARACTER' },
+  'Shadow Assassin': { class: 'ENEMY_CHARACTER' },
+  'Lava Golem': { class: 'ENEMY_CHARACTER' },
+  'Water Elemental': { class: 'ENEMY_MINION', filter: 'notFrozen' },
+  'Frost Warden': { class: 'ENEMY_MINION', filter: 'notFrozen' },
+  'Mirror Entity': { class: 'ENEMY_MINION' },
+};
+
+const other = (side: Side): Side => (side === 'self' ? 'opponent' : 'self');
+
+function passes(unit: UnitState, filter: TargetFilter | undefined): boolean {
+  if (filter === 'notFrozen') return !unit.frozen;
+  if (filter === 'noTaunt') return !unit.taunt;
+  if (filter === 'damaged') return unit.health < unit.maxHealth;
+  return true;
+}
+
+/** Legal targets of a rule for `side` (the caster). */
+export function legalTargets(s: GameSnapshot, rule: TargetRule, side: Side = 'self'): TargetRef[] {
+  const units = (owner: Side) =>
+    s.players[owner].board.filter((u) => passes(u, rule.filter)).map((u) => unitRef(owner, u.instanceId));
+  const hero = (owner: Side): TargetRef[] => {
+    const h = s.players[owner].hero;
+    return rule.filter === 'damaged' && h.health >= h.maxHealth ? [] : [heroRef(owner)];
+  };
+  const enemy = other(side);
+  switch (rule.class) {
+    case 'ENEMY_MINION':
+      return units(enemy);
+    case 'ENEMY_CHARACTER':
+      return [...units(enemy), ...hero(enemy)];
+    case 'FRIENDLY_MINION':
+      return units(side);
+    case 'FRIENDLY_CHARACTER':
+      return [...units(side), ...hero(side)];
+    case 'ANY_MINION':
+      return [...units(side), ...units(enemy)];
+    case 'ANY_CHARACTER':
+      return [...units(side), ...hero(side), ...units(enemy), ...hero(enemy)];
+  }
+}
+
+/** Server-style targeting of a hand card or the hero power (`required`: spells and abilities). */
+export function targetingOf(s: GameSnapshot, name: string, required: boolean, table: TargetTable = DEFAULT_TARGET_TABLE): Targeting | undefined {
+  const rule = table[name];
+  if (!rule) return undefined;
+  return { mode: 'chosen', required, validTargets: legalTargets(s, rule) };
+}
+
+const sameTarget = (a: TargetRef, b: TargetRef) => a.kind === b.kind && a.side === b.side && (a.kind === 'hero' || (b.kind === 'unit' && a.id === b.id));
+
+/** Spell Breaker tax on spells (engine `getSpellBreakerTax`). */
+function spellCost(card: CardFace, enemy: PlayerState): number {
+  if (card.type === 'unit') return card.manaCost;
+  return card.manaCost + enemy.board.filter((u) => u.card.name === 'Spell Breaker').length;
+}
+
+function checkTarget(targeting: Targeting | undefined, target: TargetRef | undefined): RejectionReason | null {
+  if (!targeting || targeting.mode !== 'chosen') return null; // untargeted: the server ignores `target`
+  if (!target) {
+    if (!targeting.required) return null;
+    return targeting.validTargets.length === 0 ? 'noValidTarget' : 'targetRequired';
+  }
+  return targeting.validTargets.some((t) => sameTarget(t, target)) ? null : 'invalidTarget';
+}
+
+/**
+ * Why the server would refuse `intent` in state `s` (the sender's view), or null when it would
+ * accept it. Same codes as the real connection produces.
+ */
+export function validateIntent(intent: Intent, s: GameSnapshot, table: TargetTable = DEFAULT_TARGET_TABLE): RejectionReason | null {
+  const me = s.players.self;
+  const enemy = s.players.opponent;
+  if (intent.type === 'chat') return intent.text.trim() ? null : 'invalid';
+  if (intent.type === 'emote') return null;
+  if (s.result) return 'gameOver';
+  if (intent.type === 'surrender') return null;
+  if (s.activeSide !== 'self') return 'notYourTurn';
+  switch (intent.type) {
+    case 'endTurn':
+      return null;
+    case 'playCard': {
+      const card = me.hand.find((c) => c.instanceId !== null && c.instanceId === intent.cardId);
+      if (!card || isHiddenCard(card)) return 'stale';
+      if (card.manaCost >= 99) return 'unplayable';
+      if (spellCost(card, enemy) > me.mana) return 'notEnoughMana';
+      if (card.type === 'unit' && me.board.length >= BOARD_LIMIT) return 'boardFull';
+      if (card.type === 'secret' && me.secrets.some((x) => x.card?.name === card.name)) return 'secretActive';
+      return checkTarget(targetingOf(s, card.name, card.type !== 'unit', table), intent.target);
+    }
+    case 'attack': {
+      const attacker = me.board.find((u) => u.instanceId === intent.attackerId);
+      if (!attacker) return 'stale';
+      if (attacker.frozen) return 'frozen';
+      const allowed = attacker.flags.attackTwice ? 2 : 1;
+      if (attacker.attacksMade >= allowed) return 'alreadyAttacked';
+      if (attacker.sleeping || attacker.flags.cannotAttack || attacker.attack <= 0) return 'cannotAttack';
+      const target = intent.target;
+      if (target.side !== 'opponent') return 'invalidTarget';
+      if (target.kind === 'unit' && !enemy.board.some((u) => u.instanceId === target.id)) return 'stale';
+      const taunts = enemy.board.filter((u) => u.taunt);
+      if (taunts.length > 0 && !(target.kind === 'unit' && taunts.some((u) => u.instanceId === target.id))) return 'mustAttackTaunt';
+      return null;
+    }
+    case 'heroPower': {
+      if (me.hero.ability.usedThisTurn) return 'heroPowerUsed';
+      if (me.mana < me.hero.ability.cost) return 'notEnoughMana';
+      return checkTarget(targetingOf(s, me.hero.ability.name, true, table), intent.target);
+    }
+  }
+}
+
+/**
+ * The hints the server sends with a state for its receiver (agreed contract, A8): `playable` per
+ * hand card (with its targets), `targeting` for targeted cards, the hero power's usability and
+ * targeting. Returns a copy of `s` with them.
+ */
+export function withServerHints(s: GameSnapshot, table: TargetTable = DEFAULT_TARGET_TABLE): GameSnapshot {
+  const me = s.players.self;
+  const hints: ViewerHints = { playable: {}, targeting: {} };
+  for (const card of me.hand) {
+    if (isHiddenCard(card) || card.instanceId === null) continue;
+    const targeting = targetingOf(s, card.name, card.type !== 'unit', table);
+    if (targeting) hints.targeting![card.instanceId] = targeting;
+    const probe: Intent = { type: 'playCard', intentId: 'hint', cardId: card.instanceId, handIndex: 0 };
+    const reason = validateIntent(probe, s, table);
+    if (reason === null || reason === 'targetRequired') {
+      hints.playable![card.instanceId] = targeting ? { targets: targeting.validTargets, requiresTarget: targeting.required } : {};
+    }
+  }
+  const ability = targetingOf(s, me.hero.ability.name, true, table);
+  if (ability) hints.heroPowerTargeting = ability;
+  const abilityReason = validateIntent({ type: 'heroPower', intentId: 'hint' }, s, table);
+  hints.heroPower = {
+    usable: abilityReason === null || abilityReason === 'targetRequired',
+    ...(ability ? { targets: ability.validTargets, requiresTarget: ability.required } : {}),
+  };
+  return { ...s, hints };
+}
