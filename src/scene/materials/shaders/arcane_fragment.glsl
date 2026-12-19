@@ -40,12 +40,15 @@ vec3 outgoingLight = aAlbedo * ( aTint * uKeyColor + aFill );
 #endif
 
 #ifdef ARCANE_GEM
-	// Faceted gem: flat ramp + glowing core toward the viewer + own-colour fresnel + sparkle.
+	// Faceted gem: flat two-tone ramp + faint core toward the viewer + own-colour fresnel edge +
+	// hard white specular dot. Not a bloom source unless `intensity` is raised.
 	outgoingLight += aCore * uGlow * pow( aFacing, 2.0 );
 	float aGemAA = max( fwidth( aFres ), 0.002 );
-	outgoingLight += aEdgeCol * smoothstep( 0.5 - aGemAA, 0.5 + aGemAA, aFres ) * 0.55;
+	outgoingLight += aEdgeCol * smoothstep( 0.5 - aGemAA, 0.5 + aGemAA, aFres ) * 0.3;
+	// Hard white specular dot on the facet that faces the key (painted-gem look).
 	vec3 aGH = normalize( aL + aV );
-	outgoingLight += vec3( 1.0 ) * smoothstep( 0.55, 0.7, pow( max( dot( aN, aGH ), 0.0 ), 24.0 ) ) * 0.6;
+	float aDot = pow( max( dot( aN, aGH ), 0.0 ), 28.0 );
+	outgoingLight += vec3( 0.95 ) * smoothstep( 0.62, 0.68, aDot );
 #endif
 
 #ifdef ARCANE_CRYSTAL
@@ -57,7 +60,7 @@ vec3 outgoingLight = aAlbedo * ( aTint * uKeyColor + aFill );
 	aBody *= mix( 0.7, 1.12, 0.5 * ( aS1 + aS2 ) );
 	outgoingLight = aBody + aAlbedo * aFill;
 	outgoingLight += aEdgeCol * pow( aFres, 2.2 ) * 1.3;
-	outgoingLight += aCore * uGlow * ( 0.3 + 0.7 * aInner ) * pow( aFacing, 1.4 );
+	outgoingLight += arcaneGlow( aCore * uGlow * ( 0.3 + 0.7 * aInner ) * pow( aFacing, 1.4 ) );
 #endif
 
 #ifdef ARCANE_LEY
@@ -68,7 +71,7 @@ vec3 outgoingLight = aAlbedo * ( aTint * uKeyColor + aFill );
 	float aLevel = uOwner < 0.5 ? uLeyLevel.x : uLeyLevel.y;
 	vec3 aLeyCol = arcaneSideColor( uOwner );
 	float aBreath = 0.88 + 0.12 * sin( uTime * 1.7 * uSpeed + aU * 6.0 );
-	outgoingLight = aLeyCol * 0.25 + aLeyCol * uGlow * aLevel * ( aBreath + aDash * 1.6 );
+	outgoingLight = aLeyCol * 0.25 + arcaneGlow( aLeyCol * uGlow * aLevel * ( aBreath + aDash * 1.6 ) );
 #endif
 
 #ifdef ARCANE_GLASS
@@ -91,7 +94,7 @@ float aMask = 1.0;
 	aMask = vArcaneMask;
 #endif
 float aWave = 0.5 + 0.5 * sin( uTime * 2.2 * uSpeed + dot( vArcaneWorldPos.xz, vec2( 0.8, 0.55 ) ) );
-outgoingLight += aEmissive * aMask * ( 1.0 - uPulse * ( 1.0 - aWave ) ) * uGlow;
+outgoingLight += arcaneGlow( aEmissive * aMask * ( 1.0 - uPulse * ( 1.0 - aWave ) ) * uGlow );
 
 // Owner rim: crisp toon rim + soft falloff in the owner's colour (tokens, heroes, cards), or a
 // fixed rim colour for materials without an owner.
