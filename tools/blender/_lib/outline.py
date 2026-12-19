@@ -32,6 +32,7 @@ def hull(obj: bpy.types.Object, decimate: float = 1.0, weld: float = 1e-4, name:
     bm = bmesh.new()
     bm.from_mesh(me)
     bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=weld)
+    mesh.canonical_order(bm)
     bm.to_mesh(me)
     bm.free()
     if decimate < 1.0:
