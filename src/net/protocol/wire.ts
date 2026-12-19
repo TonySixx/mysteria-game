@@ -12,6 +12,8 @@
  * Everything that arrives is still validated at runtime: these types describe what the server
  * promises, not what a socket can deliver.
  */
+import type { EmoteId } from '../../domain/intents';
+
 
 // ── §1.2 sides, §1.5 entity references ──────────────────────────────────────
 
@@ -477,7 +479,11 @@ export interface WireGameState {
   replyTo?: number;
   /** Agreed contract (A2): every request this message answers (merged refusals, §6.2). */
   replies?: WireReply[];
-  /** Legacy HTML strings: never rendered by 2.0 (§10.8, SECURITY-AUDIT H1). */
+  /**
+   * v2 (server delivery 2): `{ message: plain text, segments: [{ text, style }] }` per line,
+   * `style` null or a kebab-case word (`self-name`, `spell-name`, `damage`…). Legacy servers:
+   * HTML strings, never rendered by 2.0 (§10.8, SECURITY-AUDIT H1).
+   */
   combatLogMessages?: unknown[];
   /** Legacy animation payload: ignored. */
   animation?: unknown;
@@ -522,8 +528,8 @@ export interface WireClientMessages {
   /** Without `lastEventSeq` the reply carries no events: adopt it. */
   resync: { lastEventSeq?: number };
   chatMessage: { message: string };
-  /** Planned (WP-SRV-GAME emote relay); ignored by the server until then. */
-  emote: { emote: string };
+  /** §2.4: one of `WIRE_EMOTES`; answered by the sender's copy of `emote` with `replyTo`. */
+  emote: { emote: string; requestId?: number };
   /** Fresh access token for a long-lived socket (acked `{ ok, expiresAt? , code? }`). */
   'auth:refresh': { token: string };
 }
@@ -585,6 +591,8 @@ export interface WireRewards {
   unlockedCardBacks?: Array<{ id: number; slug: string; name: string; rarity: string }>;
   /** Recorded late (server meta contract). */
   delayed?: boolean;
+  /** False: the result is not recorded yet (queued; a `delayed` rewardEarned follows). */
+  recorded?: boolean;
 }
 
 export interface WireChatMessage {
@@ -612,11 +620,13 @@ export interface WireServerMessages {
   chatMessage: WireChatMessage;
   /** Broadcast; old builds wrapped it as `{ players }`. */
   online_players_update: WireOnlinePlayer[] | { players: WireOnlinePlayer[] };
+  /** v2 (§3.2): what changed since the last broadcast: upsert `changed` by id, then delete `removed`. */
+  online_players_delta: { changed: WireOnlinePlayer[]; removed: string[] };
   /** Legacy error channel: a string, or `{ message, details }` (AI start). */
   /** Agreed: `{ message, code?, replyTo? }` for protocol-2 clients; b2c036a: a string or `{ message, details }`. */
   error: string | { message: string; details?: unknown; code?: string; replyTo?: number };
   /** Planned (WP-SRV-GAME). */
-  emote: { player: WireSide; emote: string };
+  emote: { player: WireSide; emote: string; replyTo?: number };
   /** Server meta contract: answer to `auth:refresh` when it carried no ack callback. */
   'auth:refreshed': WireAuthRefreshAck;
   /** Server meta contract: the token ran out; a server-side disconnect follows (never mid-game). */
@@ -662,3 +672,13 @@ export const GAME_SCOPED_MESSAGES = [
 ] as const satisfies readonly WireServerMessageName[];
 
 export type GameScopedMessageName = (typeof GAME_SCOPED_MESSAGES)[number];
+
+/** §2.4 emote names on the wire, by domain `EmoteId`. */
+export const WIRE_EMOTES = {
+  greetings: 'greetings',
+  wellPlayed: 'well_played',
+  thanks: 'thanks',
+  wow: 'wow',
+  oops: 'oops',
+  threaten: 'threaten',
+} as const satisfies Record<EmoteId, string>;
