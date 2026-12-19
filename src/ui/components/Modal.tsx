@@ -5,6 +5,7 @@ import { playUiSound, UI_SOUNDS } from '../sound';
 import { IconButton } from './IconButton';
 import { Panel } from './Panel';
 import { TitleBanner } from './TitleBanner';
+import { openerFor, returnFocus } from './focusReturn';
 import styles from './Modal.module.css';
 
 export interface ModalProps {
@@ -37,27 +38,33 @@ export function Modal({ open, onClose, title, children, actions, size = 'md', di
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
+  const dismissibleRef = useRef(dismissible);
+  const initialFocus = useRef(initialFocusRef);
   useEffect(() => {
     onCloseRef.current = onClose;
-  }, [onClose]);
+    dismissibleRef.current = dismissible;
+    initialFocus.current = initialFocusRef;
+  }, [onClose, dismissible, initialFocusRef]);
 
+  // One run per opening (a dismissible change, e.g. while busy, must not "close and reopen").
   useEffect(() => {
     if (!open) return;
-    const opener = document.activeElement as HTMLElement | null;
+    const opener = openerFor(dialogRef.current);
     openCount += 1;
     document.documentElement.classList.add('v2-modal-open');
     playUiSound(UI_SOUNDS.panelOpen);
     const dialog = dialogRef.current;
     const focusFirst = () => {
-      if (dialog && dialog.contains(document.activeElement) && !initialFocusRef?.current) return; // autoFocus inside wins
-      const target = initialFocusRef?.current ?? dialog?.querySelector(`.${styles.body}`)?.querySelector<HTMLElement>(FOCUSABLE) ?? dialog?.querySelector<HTMLElement>(FOCUSABLE) ?? dialog;
+      const preferred = initialFocus.current?.current;
+      if (dialog && dialog.contains(document.activeElement) && !preferred) return; // autoFocus inside wins
+      const target = preferred ?? dialog?.querySelector(`.${styles.body}`)?.querySelector<HTMLElement>(FOCUSABLE) ?? dialog?.querySelector<HTMLElement>(FOCUSABLE) ?? dialog;
       target?.focus({ preventScroll: true });
     };
     const raf = requestAnimationFrame(focusFirst);
 
     const onKey = (event: KeyboardEvent) => {
       if (!dialog) return;
-      if (event.key === 'Escape' && dismissible) {
+      if (event.key === 'Escape' && dismissibleRef.current) {
         event.stopPropagation();
         onCloseRef.current();
         return;
@@ -86,9 +93,9 @@ export function Modal({ open, onClose, title, children, actions, size = 'md', di
       openCount -= 1;
       if (openCount <= 0) document.documentElement.classList.remove('v2-modal-open');
       playUiSound(UI_SOUNDS.panelClose);
-      opener?.focus?.({ preventScroll: true });
+      returnFocus(opener);
     };
-  }, [open, dismissible, initialFocusRef]);
+  }, [open]);
 
   if (!open || typeof document === 'undefined') return null;
   return createPortal(
