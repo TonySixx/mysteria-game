@@ -94,8 +94,10 @@ damage-taken triggers, Spirit Healer heals) play as **one** beat. Times below ar
 Accents: a lethal hit on a hero adds `time.hitStop 140`, `time.slowMotion 1100 @0.3`,
 `camera.focus strong`, `camera.shake heavy` and `sfx.play stinger.lethal`. An AoE hitting at
 least 3 targets adds a 70 ms hit-stop and a shake (heavy from 10 total damage, else medium). A
-heavy hit (≥ 5) adds a hit-stop and a shake (medium in combat, light elsewhere). Legendary
-summons add a camera push and slow motion.
+heavy hit (≥ 5) adds a hit-stop and a shake (medium in combat, light elsewhere). A spell's own
+killing hit on a unit adds `time.hitStop 60` and `camera.shake light` at that hit. A chain gets
+at most one hit-stop: the first that applies of lethal hero, big AoE, heavy hit, spell kill.
+Legendary summons add a camera push, a medium shake at the slam (0.42 s) and slow motion.
 
 ## Pacing
 
