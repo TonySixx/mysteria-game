@@ -143,22 +143,34 @@ export function wantsMockSession(search: string = typeof location === 'undefined
 /** Starts following sign-in/sign-out (idempotent; the app shell calls it once). */
 export function startGameSessionSync(): Unsubscribe {
   if (!following) {
-    // the literal DEV check lets the build drop the mock chunk entirely
+    let stopped = false;
+    let off: Unsubscribe | null = null;
+    const follow = () => {
+      if (stopped) return;
+      const store = getSessionStore();
+      const apply = () => {
+        const { ready, session } = store.get();
+        if (ready) holder.sync(session);
+      };
+      off = store.subscribe(apply);
+      apply();
+    };
+    // Mock mode never creates a real session: follow sign-in only once the mock factory is in.
+    // The literal DEV check lets the build drop the mock chunk entirely.
     if (import.meta.env.DEV && wantsMockSession()) {
       void import('./mockGameSession').then(
-        (m) => holder.useFactory(m.mockGameSessionFactory),
+        (m) => {
+          holder.useFactory(m.mockGameSessionFactory);
+          follow();
+        },
         (error: unknown) => log.error('session', 'mock session unavailable', error),
       );
+    } else {
+      follow();
     }
-    const store = getSessionStore();
-    const apply = () => {
-      const { ready, session } = store.get();
-      if (ready) holder.sync(session);
-    };
-    const off = store.subscribe(apply);
-    apply();
     following = () => {
-      off();
+      stopped = true;
+      off?.();
       following = null;
     };
   }

@@ -22,8 +22,12 @@ void main() {
   float additive = vParams.z;
   // Alpha-blended sprites (smoke, shards, rocks, leaves) get a two-tone toon shade from B.
   col *= mix(mix(0.6, 1.12, smoothstep(0.55, 0.6, tex.b)), 1.0, additive);
-  // Glowing sprites still cover a little so they stay saturated on the pale stone.
-  gl_FragColor = vec4(col * a, a * (1.0 - additive * 0.62));
-  // Linear → output space (sRGB on screen, linear into the HalfFloat composer).
+  // Bounded light: glowing sprites cover half their footprint with the hue painted at <= 1 and add
+  // only a little light, so dense bursts converge to their colour instead of washing to white.
+  float cover = a * (1.0 - additive * 0.5);
+  vec3 painted = col / max(max(max(col.r, col.g), col.b), 1.0);
+  gl_FragColor = vec4(painted * cover + col * a * additive * 0.4, cover);
+  // Linear HDR → Arcane tone curve (screen, low tier) or untouched into the HalfFloat composer.
+  #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }

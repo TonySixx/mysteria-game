@@ -7,7 +7,7 @@ import type { GameSnapshot } from '../../domain/snapshot';
 import type { InstanceId } from '../../domain/types';
 import type { EffectTiming } from '../../vfx/types';
 import { effectLookup, type EffectLookup } from './effectLookup';
-import { cue, type Cue, type CueMeta, type CueName, type FinalBlow } from '../cues';
+import { cue, type Cue, type CueMeta, type CueName, type FinalBlow, type GhostSlot } from '../cues';
 import { planNextBeat, type BeatRule, type CauseInfo, type OwnActionHint, type PlanContextBase, type PlannedBeat } from './planner';
 import { DEFAULT_POLICY, playbackRate, type PlaybackPolicy } from './policy';
 
@@ -106,6 +106,18 @@ export const GAP_TIMEOUT_MS = 3000;
  *
  * The director is framework-free and time-driven: something calls `tick(dt)` every frame.
  */
+/** A join intro longer than this is cut to its last action, or dropped (review L8). */
+export const MAX_INTRO_EVENTS = 24;
+
+/** The part of a join intro worth animating: all of a short one, else at most the last action. */
+export function introToShow(intro: readonly GameEvent[]): readonly GameEvent[] {
+  if (intro.length <= MAX_INTRO_EVENTS) return intro;
+  let start = intro.length - 1;
+  while (start > 0 && !isRootEvent(intro[start])) start -= 1;
+  const last = intro.slice(start);
+  return last.length <= MAX_INTRO_EVENTS ? last : [];
+}
+
 export class Director {
   private readonly rules: readonly BeatRule[];
   private readonly policy: PlaybackPolicy;
@@ -135,6 +147,8 @@ export class Director {
   private finalBlowInfo: FinalBlow | null = null;
   /** Newer events held back while older ones are missing. */
   private gapHold: { events: GameEvent[]; authoritative: GameSnapshot; since: number } | null = null;
+  /** Last slot of every unit that left the presented board (`meta.ghosts`, cue rule 3). */
+  private lastSlots = new Map<InstanceId, GhostSlot>();
 
   constructor(opts: DirectorOptions) {
     this.opts = opts;
@@ -196,13 +210,15 @@ export class Director {
     this.authoritativeDirty = false;
     this.lastIngestedSeq = snapshot.seq;
     this.finalBlowInfo = null;
+    this.lastSlots.clear();
     this.clearExpectation();
     this.indexSnapshot(snapshot);
     for (const e of intro) this.indexEvent(e);
     this.emitCue(cue('board.resync', { reason }), 0);
     this.presentedChanged = true;
     this.opts.onAuthoritative?.(snapshot);
-    if (intro.length > 0) this.planCosmetic(intro);
+    const shown = introToShow(intro);
+    if (shown.length > 0) this.planCosmetic(shown);
     this.flush();
   }
 
@@ -213,7 +229,10 @@ export class Director {
    */
   ingest(events: readonly GameEvent[], authoritative: GameSnapshot): void {
     let incoming = events;
-    let latest = authoritative;
+    // An older snapshot (a re-delivered or reordered push, a stale empty batch) never moves the
+    // board back in time (review H1). An EQUAL seq is the same game state: the later copy wins,
+    // as it may carry fresher hints (a refusal's answer).
+    let latest = authoritative.seq < this.authoritativeState.seq ? this.authoritativeState : authoritative;
     if (this.gapHold) {
       // Merge with what was held back; keep the newest snapshot.
       incoming = [...this.gapHold.events, ...events];
@@ -222,8 +241,11 @@ export class Director {
     const bySeq = new Map<number, GameEvent>();
     for (const e of incoming) if (e.seq > this.lastIngestedSeq) bySeq.set(e.seq, e);
     const fresh = [...bySeq.values()].sort((a, b) => a.seq - b.seq);
+    const head = fresh.length > 0 ? fresh[fresh.length - 1].seq : this.lastIngestedSeq;
 
-    if (fresh.length > 0 && fresh[0].seq !== this.lastIngestedSeq + 1) {
+    // Missing events: the first fresh one does not follow, or the snapshot is newer than every
+    // event we have (a lost push followed by an empty batch, review M2).
+    if ((fresh.length > 0 && fresh[0].seq !== this.lastIngestedSeq + 1) || latest.seq > head) {
       const first = this.gapHold === null;
       this.gapHold = { events: fresh, authoritative: latest, since: this.gapHold?.since ?? this.now() };
       if (first) this.opts.onGap?.(this.lastIngestedSeq);
@@ -255,7 +277,7 @@ export class Director {
   /** Advance the timeline by `dtSeconds` of (clock-scaled) game time. */
   tick(dtSeconds: number): void {
     this.checkGapTimeout();
-    const dt = Math.min(Math.max(dtSeconds, 0), this.policy.maxTickSeconds);
+    const dt = Number.isFinite(dtSeconds) ? Math.min(Math.max(dtSeconds, 0), this.policy.maxTickSeconds) : 0;
     this.updateRate(dt);
     let budget = dt * this.rate;
     for (let guard = 0; guard < MAX_LOOP; guard += 1) {
@@ -282,7 +304,7 @@ export class Director {
     this.cosmetic = [];
     for (const e of this.queue) this.commit(e);
     this.queue = [];
-    this.causes.clear();
+    this.dropCauses(reason);
     this.clearExpectation();
     this.adoptAuthoritative(reportMismatch);
     this.emitCue(cue('board.resync', { reason }), 0);
@@ -314,12 +336,16 @@ export class Director {
 
   // ---------------------------------------------------------------------------
 
-  /** Actions waiting for their beats (see `PlaybackPolicy.backlog`); the beat playing is not counted. */
+  /**
+   * Actions waiting for their beats (see `PlaybackPolicy.backlog`); the beat playing is not
+   * counted. Only root events count: one long chain never speeds itself up (review L4); a huge
+   * one is skipped by `skipBacklogEvents`.
+   */
   private backlog(): number {
     if (this.queue.length === 0) return 0;
     let roots = isRootEvent(this.queue[0]) ? 0 : 1;
     for (const e of this.queue) if (isRootEvent(e)) roots += 1;
-    return Math.max(roots, Math.floor(this.queue.length / 6));
+    return roots;
   }
 
   private targetRate(): number {
@@ -368,7 +394,7 @@ export class Director {
       if (this.cosmetic.length > 0) {
         planned = this.cosmetic.shift() as PlannedBeat;
       } else {
-        if (isRootEvent(this.queue[0])) this.causes.clear();
+        if (isRootEvent(this.queue[0])) this.dropCauses('interrupted');
         planned = planNextBeat(this.queue, this.rules, this.planContext());
         this.queue.splice(0, planned.events.length);
         for (const key of planned.spec.closes) this.causes.delete(key);
@@ -430,6 +456,7 @@ export class Director {
   private commit(event: GameEvent): void {
     const before = this.presentedState;
     this.presentedState = applyEvent(this.presentedState, event);
+    this.rememberLeavers(before, this.presentedState);
     this.presentedChanged = true;
     if (event.type === 'damage' && event.lethal && event.target.kind === 'hero') this.finalBlowInfo = this.describeFinalBlow(event, before);
     this.opts.onCommit?.(event, this.presentedState);
@@ -483,6 +510,18 @@ export class Director {
     // hits arrive in the next.
   }
 
+  /**
+   * Closes every open cause. An attack whose wind-up is still held (its hits never came: the
+   * attacker died to the secret, the action was cut) gets its settle cue, so no unit is left in
+   * the wind-up pose (review M3).
+   */
+  private dropCauses(reason: string): void {
+    for (const c of this.causes.values()) {
+      if (c.kind === 'attack' && c.attackPending && c.entity.kind === 'unit') this.emitCue(cue('unit.attackCancel', { attacker: c.entity, reason }), 0);
+    }
+    this.causes.clear();
+  }
+
   private clearExpectation(): void {
     if (!this.expect) return;
     const met = this.expect;
@@ -492,7 +531,45 @@ export class Director {
 
   private emitCue(c: Cue, beatId: number): void {
     if (this.reducedMotion && MOTION_CUES.has(c.name)) return;
-    this.opts.onCue?.(c, { beatId, rate: this.rate, reducedMotion: this.reducedMotion, catchUp: this.rate >= 2 });
+    const ghosts = this.ghostsOf(c);
+    this.opts.onCue?.(c, { beatId, rate: this.rate, reducedMotion: this.reducedMotion, catchUp: this.rate >= 2, ...(ghosts ? { ghosts } : {}) });
+  }
+
+  /** Last slots of the units that left the presented board with this commit (cue rule 3). */
+  private rememberLeavers(before: GameSnapshot, after: GameSnapshot): void {
+    for (const side of ['self', 'opponent'] as const) {
+      const row = before.players[side].board;
+      const next = after.players[side].board;
+      if (row === next) continue;
+      const stay = new Set(next.map((u) => u.instanceId));
+      row.forEach((u, index) => {
+        if (!stay.has(u.instanceId)) this.lastSlots.set(u.instanceId, { side, index, count: row.length });
+      });
+    }
+    if (this.lastSlots.size > 256) this.lastSlots.delete(this.lastSlots.keys().next().value as InstanceId);
+  }
+
+  /** `meta.ghosts` for the units a cue names that are not on the presented board. */
+  private ghostsOf(c: Cue): Record<InstanceId, GhostSlot> | undefined {
+    let out: Record<InstanceId, GhostSlot> | undefined;
+    const visit = (v: unknown, depth: number) => {
+      if (v === null || typeof v !== 'object' || depth > 2) return;
+      if (Array.isArray(v)) {
+        for (const x of v) visit(x, depth + 1);
+        return;
+      }
+      const ref = v as { kind?: unknown; side?: unknown; id?: unknown };
+      if (ref.kind === 'unit' && (ref.side === 'self' || ref.side === 'opponent') && typeof ref.id === 'string') {
+        const id = ref.id;
+        if (this.presentedState.players[ref.side].board.some((u) => u.instanceId === id)) return;
+        const slot = this.lastSlots.get(id);
+        if (slot) (out ??= {})[id] = slot;
+        return;
+      }
+      if (depth === 0) for (const x of Object.values(v)) visit(x, depth + 1);
+    };
+    visit(c.params, 0);
+    return out;
   }
 
   // ── card faces ─────────────────────────────────────────────────────────────

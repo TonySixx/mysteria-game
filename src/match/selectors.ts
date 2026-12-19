@@ -1,6 +1,6 @@
 import type { TargetRef } from '../domain/entities';
 import { attackTargets, canUseHeroPower, cardAim, hasPlayableAction, heroPowerAim, isMyTurn, playableCardIds, readyAttackers } from '../domain/rules/targets';
-import type { GameSnapshot } from '../domain/snapshot';
+import type { GameSnapshot, TargetClass } from '../domain/snapshot';
 import type { InstanceId } from '../domain/types';
 import { fullInteraction, type InteractionState, type Pointable } from './interaction/machine';
 import type { MatchState } from './store/matchStore';
@@ -13,10 +13,18 @@ import type { MatchState } from './store/matchStore';
  */
 
 export interface Highlights {
-  /** Valid targets of what is held / armed (attack, targeted card, hero power). */
+  /**
+   * Valid targets of what is held / armed (attack, targeted card, hero power) that the board
+   * already shows: a target that exists only in the authoritative snapshot (a unit still to be
+   * summoned by a playing beat) is left out until it appears (review L6).
+   */
   valid: TargetRef[];
   /** The valid target under the pointer / picked by keyboard. */
   hot: TargetRef | null;
+  /** Who may be targeted (server `targetClass`, protocol v2); attacks are 'enemyCharacter'. Null = unknown. */
+  targetClass?: TargetClass | null;
+  /** Colour of the aim: hostile (red) or friendly (green); null = unknown (neutral). Always set by `selectHighlights`. */
+  tone?: 'enemy' | 'friendly' | null;
 }
 
 export interface AimArrow {
@@ -26,7 +34,12 @@ export interface AimArrow {
   to: TargetRef | null;
 }
 
-const NONE: Highlights = { valid: [], hot: null };
+const NONE: Highlights = { valid: [], hot: null, targetClass: null, tone: null };
+
+function highlights(valid: TargetRef[], hot: TargetRef | null, targetClass: TargetClass | null | undefined): Highlights {
+  const cls = targetClass ?? null;
+  return { valid, hot, targetClass: cls, tone: cls === null ? null : cls.startsWith('enemy') ? 'enemy' : 'friendly' };
+}
 
 function memo<K extends object, V>(fn: (key: K) => V): (key: K) => V {
   const cache = new WeakMap<K, V>();
@@ -59,24 +72,32 @@ const validTargets = memo2((s: GameSnapshot, stored: InteractionState): Highligh
   const i = fullInteraction(stored);
   switch (i.mode) {
     case 'card': {
-      if (i.phase !== 'aim') return { valid: [], hot: null };
+      if (i.phase !== 'aim') return NONE;
       const aim = cardAim(s, i.cardId);
-      return { valid: aim.chosen ? aim.targets : i.targets, hot: i.hoverTarget };
+      return highlights(aim.chosen ? aim.targets : i.targets, i.hoverTarget, s.hints?.targeting?.[i.cardId]?.targetClass);
     }
     case 'attack':
-      return { valid: attackTargets(s, i.attackerId), hot: i.hoverTarget };
+      return highlights(attackTargets(s, i.attackerId), i.hoverTarget, 'enemyCharacter');
     case 'heroPower': {
       const aim = heroPowerAim(s);
-      return { valid: aim.chosen ? aim.targets : i.targets, hot: i.hoverTarget };
+      return highlights(aim.chosen ? aim.targets : i.targets, i.hoverTarget, s.hints?.heroPowerTargeting?.targetClass);
     }
     default:
       return NONE;
   }
 });
 
-/** Valid targets + the hot one for what is held / armed. */
+const shown = (s: GameSnapshot, t: TargetRef): boolean => t.kind === 'hero' || s.players[t.side].board.some((u) => u.instanceId === t.id);
+
+const onBoard = memo2((h: Highlights, presented: GameSnapshot): Highlights => {
+  if (h.valid.every((t) => shown(presented, t)) && (h.hot === null || shown(presented, h.hot))) return h;
+  const valid = h.valid.filter((t) => shown(presented, t));
+  return { ...h, valid, hot: h.hot && shown(presented, h.hot) ? h.hot : null };
+});
+
+/** Valid targets + the hot one for what is held / armed (rules from authoritative, only what the board shows). */
 export function selectHighlights(state: MatchState): Highlights {
-  return validTargets(state.authoritative, state.interaction);
+  return onBoard(validTargets(state.authoritative, state.interaction), state.presented);
 }
 
 /** The aiming arrow, when one is drawn. */
