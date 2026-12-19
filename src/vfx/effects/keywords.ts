@@ -1,0 +1,119 @@
+import type { EffectDescriptor } from '../types';
+import { fx, INK } from './kit';
+
+/**
+ * Keyword and state changes (director `KEYWORD_EFFECTS`, plus silence / stealth for cards).
+ * The board keeps the persistent look (bubble, ice shell, shield wall) from the unit state; these
+ * effects are the transitions. Keyword fx start "early" (commit − impactAt) with no element, so
+ * each descriptor carries its own element and literal colours.
+ */
+
+const FREEZE: EffectDescriptor = fx({
+  id: 'keyword.freeze',
+  element: 'frost',
+  impactAt: 0.25,
+  duration: 0.8,
+  layers: [
+    { kind: 'decal', at: 0, on: 'allTargets', decal: 'frost', fadeAfter: 1.2, size: 1.15, stagger: 0.045 },
+    { kind: 'burst', at: 0, on: 'allTargets', particles: 'snow', count: 18, shape: 'ring', radius: 1.0, direction: 'inward', attract: 0.7, orbit: 2.4, life: 0.4, emitFor: 0.12, stagger: 0.045 },
+    { kind: 'overlay', at: 0.22, on: 'allTargets', overlay: 'frostShell', action: 'gain', stagger: 0.045 },
+    { kind: 'flash', at: 0.25, on: 'allTargets', style: 'cross', size: 0.62, duration: 0.14, color: INK.white, stagger: 0.045 },
+    { kind: 'burst', at: 0.25, on: 'allTargets', particles: 'iceShards', count: 8, shape: 'token', direction: 'up', speed: 2.2, life: 0.5, size: 0.24, stagger: 0.045 },
+    { kind: 'light', at: 0.2, on: 'allTargets', duration: 0.5, radius: 1.0, intensity: 0.45, color: '#8FE3FF', stagger: 0.045, minTier: 'high' },
+  ],
+});
+
+const THAW: EffectDescriptor = fx({
+  id: 'keyword.thaw',
+  element: 'frost',
+  impactAt: 0.15,
+  duration: 0.7,
+  layers: [
+    { kind: 'overlay', at: 0.1, on: 'allTargets', overlay: 'frostShell', action: 'pop', stagger: 0.05 },
+    { kind: 'burst', at: 0.15, on: 'allTargets', particles: 'iceShards', count: 6, shape: 'token', direction: 'radial', speed: 2.2, gravity: 9, life: 0.5, size: 0.2, stagger: 0.05 },
+    { kind: 'burst', at: 0.15, on: 'allTargets', particles: 'glowMotes', count: 8, shape: 'token', direction: 'up', speed: 0.6, gravity: 2.5, life: 0.5, color: '#BFF3FF', stagger: 0.05 },
+    { kind: 'burst', at: 0.2, on: 'allTargets', particles: 'smoke', count: 4, shape: 'token', direction: 'up', speed: 0.8, life: 0.7, color: '#E6F7FF', size: 0.35, stagger: 0.05, minTier: 'medium' },
+  ],
+});
+
+const SHIELD_POP: EffectDescriptor = fx({
+  id: 'keyword.divineShield.pop',
+  element: 'holy',
+  impactAt: 0,
+  duration: 0.6,
+  layers: [
+    { kind: 'overlay', at: 0, on: 'allTargets', overlay: 'divineShield', action: 'pop', stagger: 0.045 },
+    // The runtime's overlay pop already throws gold hex shards, a ring and a glow; this adds the
+    // inked comic star (the readable shape) and a few hard sparks.
+    { kind: 'flash', at: 0, on: 'allTargets', style: 'starburst', size: 0.7, duration: 0.12, color: '#FFE7A3', stagger: 0.045 },
+    { kind: 'burst', at: 0.02, on: 'allTargets', particles: 'sparks', count: 8, direction: 'radial', speed: 6, life: 0.3, color: INK.goldPale, stagger: 0.045, minTier: 'medium' },
+  ],
+});
+
+const SHIELD_GAIN: EffectDescriptor = fx({
+  id: 'keyword.divineShield.gain',
+  element: 'holy',
+  impactAt: 0.3,
+  duration: 0.75,
+  layers: [
+    { kind: 'castCircle', at: 0, on: 'allTargets', duration: 0.55, scale: 0.75, style: 'holy', color: INK.gold, spin: 0.6, stagger: 0.045 },
+    { kind: 'ribbon', at: 0, on: 'allTargets', duration: 0.34, turns: 1.8, height: 1.5, radius: 0.95, width: 0.18, ramp: 'shieldGold', runes: true, stagger: 0.045 },
+    { kind: 'burst', at: 0, on: 'allTargets', particles: 'glowMotes', count: 10, shape: 'sphere', radius: 1.0, direction: 'inward', attract: 0.9, life: 0.32, color: INK.goldPale, emitFor: 0.12, stagger: 0.045 },
+    { kind: 'overlay', at: 0.3, on: 'allTargets', overlay: 'divineShield', action: 'gain', stagger: 0.045 },
+    { kind: 'flash', at: 0.3, on: 'allTargets', style: 'glow', size: 0.7, duration: 0.22, color: INK.goldPale, stagger: 0.045 },
+  ],
+});
+
+const TAUNT_GAIN: EffectDescriptor = fx({
+  id: 'keyword.taunt.gain',
+  element: 'physical',
+  impactAt: 0.25,
+  duration: 0.7,
+  layers: [
+    { kind: 'castCircle', at: 0, on: 'allTargets', duration: 0.55, scale: 0.9, style: 'hex', color: '#F2C14E', spin: 0.2, stagger: 0.045 },
+    { kind: 'burst', at: 0.08, on: 'allTargets', particles: 'rocks', count: 8, shape: 'ring', radius: 0.95, direction: 'up', speed: 2.4, gravity: 6, size: 0.15, stagger: 0.045 },
+    { kind: 'overlay', at: 0.25, on: 'allTargets', overlay: 'taunt', action: 'gain', stagger: 0.045 },
+    { kind: 'shockwave', at: 0.25, on: 'allTargets', radius: 1.2, duration: 0.3, color: '#F2C14E', thickness: 0.14, stagger: 0.045 },
+    { kind: 'burst', at: 0.25, on: 'allTargets', particles: 'dust', count: 8, shape: 'ring', radius: 0.9, direction: 'up', speed: 1.4, life: 0.5, stagger: 0.045, minTier: 'medium' },
+  ],
+});
+
+const TAUNT_LOSE: EffectDescriptor = fx({
+  id: 'keyword.taunt.lose',
+  element: 'physical',
+  impactAt: 0.2,
+  duration: 0.65,
+  layers: [
+    { kind: 'overlay', at: 0.15, on: 'allTargets', overlay: 'taunt', action: 'pop', stagger: 0.045 },
+    { kind: 'burst', at: 0.2, on: 'allTargets', particles: 'rocks', count: 9, shape: 'ring', radius: 0.95, direction: 'radial', speed: 1.8, gravity: 10, size: 0.16, stagger: 0.045 },
+    { kind: 'burst', at: 0.22, on: 'allTargets', particles: 'dust', count: 8, shape: 'ring', radius: 0.95, direction: 'radial', speed: 1.4, life: 0.6, stagger: 0.045 },
+    { kind: 'decal', at: 0.2, on: 'allTargets', decal: 'crack', size: 0.9, fadeAfter: 0.5, color: '#9AA3C7', stagger: 0.045, minTier: 'medium' },
+  ],
+});
+
+/** Silence (Silence Assassin, Mass Dispel flavour): a violet hush ring and a falling glyph. */
+const SILENCE: EffectDescriptor = fx({
+  id: 'keyword.silence',
+  element: 'arcane',
+  impactAt: 0.2,
+  duration: 0.65,
+  layers: [
+    { kind: 'overlay', at: 0.2, on: 'allTargets', overlay: 'silence', action: 'gain', stagger: 0.045 },
+    { kind: 'flash', at: 0.2, on: 'allTargets', style: 'ring', size: 0.75, duration: 0.24, color: INK.violet, stagger: 0.045 },
+    { kind: 'burst', at: 0.2, on: 'allTargets', particles: 'runes', count: 5, shape: 'token', direction: 'up', speed: 0.6, gravity: 2.5, life: 0.6, color: '#D9B3FF', stagger: 0.045 },
+  ],
+});
+
+/** Stealth gain: smoke curls around the unit. */
+const STEALTH: EffectDescriptor = fx({
+  id: 'keyword.stealth.gain',
+  element: 'shadow',
+  impactAt: 0.25,
+  duration: 0.7,
+  layers: [
+    { kind: 'burst', at: 0, on: 'allTargets', particles: 'smoke', count: 10, shape: 'ring', radius: 0.9, direction: 'up', orbit: 3, speed: 0.7, life: 0.7, color: '#4A3F6B', size: 0.45, emitFor: 0.2, stagger: 0.045 },
+    { kind: 'overlay', at: 0.25, on: 'allTargets', overlay: 'stealth', action: 'gain', stagger: 0.045 },
+  ],
+});
+
+export const effects: EffectDescriptor[] = [FREEZE, THAW, SHIELD_POP, SHIELD_GAIN, TAUNT_GAIN, TAUNT_LOSE, SILENCE, STEALTH];
