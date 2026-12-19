@@ -1,6 +1,6 @@
 import type { EntityRef } from '../../domain/entities';
 import type { GameSnapshot } from '../../domain/snapshot';
-import { BOARD, PROPS } from '../../scene/layout/dimensions';
+import { BOARD, PROPS, slotX } from '../../scene/layout/dimensions';
 
 /**
  * Stereo position of match sounds. Sounds follow where things are on the table, but only
@@ -12,11 +12,6 @@ export const PAN_WIDTH = 0.55;
 export function panForX(x: number): number {
   const n = Math.max(-1, Math.min(1, x / BOARD.halfWidth));
   return Math.round(n * PAN_WIDTH * 1000) / 1000;
-}
-
-/** World X of slot `index` in a row of `count` units (matches the board layout). */
-export function slotX(index: number, count: number): number {
-  return (index - (count - 1) / 2) * BOARD.slotPitch;
 }
 
 /** Decks stand at the right edge of the table (landscape layout). */
@@ -55,7 +50,7 @@ export class PanTracker {
     const board = this.snapshot()?.players[ref.side]?.board;
     const index = board ? board.findIndex((unit) => unit.instanceId === ref.id) : -1;
     if (board && index >= 0) {
-      const pan = panForX(slotX(index, board.length));
+      const pan = panForX(slotX(index, board.length, ref.side));
       this.last.set(ref.id, pan);
       return pan;
     }
@@ -67,7 +62,7 @@ export class PanTracker {
     if (!snapshot) return;
     for (const side of ['self', 'opponent'] as const) {
       const board = snapshot.players[side]?.board ?? [];
-      board.forEach((unit, i) => this.last.set(unit.instanceId, panForX(slotX(i, board.length))));
+      board.forEach((unit, i) => this.last.set(unit.instanceId, panForX(slotX(i, board.length, side))));
     }
   }
 

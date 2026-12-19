@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { EmoteId } from '../../domain/intents';
 import { useMatch, useMatchState } from '../../match/react/matchContext';
-import { IconButton } from '../../ui';
-import { useAnchored } from '../hudContext';
 import { EMOTE_LABELS, EMOTE_ORDER, EMOTE_TEXT, socialRefusalText } from '../text';
 import styles from './EmotePicker.module.css';
 
@@ -25,17 +23,17 @@ function useEmoteBucket() {
 }
 
 /**
- * Emotes (PARITY 76, 77): a button between the own plate and the own hero opens the six emotes;
- * the hero then says it in a bubble (SpeechBubbles). Too fast → a short note, nothing sent.
+ * Emotes (PARITY 76, 77) live on the own name plate: the plate is the button (no extra chrome on
+ * the table), the six emotes open beside it, away from the unit rows; the hero then says it in a
+ * bubble (SpeechBubbles). Too fast → a short note, nothing sent. Rendered inside the plate.
  */
-export function EmotePicker() {
+export function PlateEmotes() {
   const controller = useMatch();
-  const over = useMatchState((s) => s.presented.result !== null);
   const refused = useMatchState((s) => (s.socialFeedback?.intent === 'emote' ? s.socialFeedback : null));
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const take = useEmoteBucket();
-  const anchor = useAnchored<HTMLDivElement>({ key: 'hero:self', lift: 0.3, dx: -190, dy: 40 });
+  const root = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!refused) return;
@@ -49,7 +47,15 @@ export function EmotePicker() {
     return () => clearTimeout(hide);
   }, [note]);
 
-  if (over) return null;
+  // A press anywhere else closes the menu.
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (!(e.target instanceof Node) || !root.current?.contains(e.target)) setOpen(false);
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    return () => window.removeEventListener('pointerdown', onDown, true);
+  }, [open]);
 
   const send = (emote: EmoteId) => {
     if (!take()) {
@@ -61,30 +67,29 @@ export function EmotePicker() {
   };
 
   return (
-    <div ref={anchor} className={styles.anchor}>
-      <div
-        className={styles.root}
-        data-hud-capture
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') setOpen(false);
-        }}
-      >
-        {open && (
-          <div className={styles.menu} role="menu" aria-label={EMOTE_TEXT.title}>
-            {EMOTE_ORDER.map((id) => (
-              <button key={id} type="button" role="menuitem" className={styles.emote} onClick={() => send(id)}>
-                {EMOTE_LABELS[id]}
-              </button>
-            ))}
-          </div>
-        )}
-        {note && (
-          <p className={styles.note} role="status">
-            {note}
-          </p>
-        )}
-        <IconButton icon="sparkle" className={styles.button} label={EMOTE_TEXT.open} aria-expanded={open} pressed={open} onClick={() => setOpen((o) => !o)} />
-      </div>
+    <div
+      ref={root}
+      className={styles.root}
+      data-hud-capture
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') setOpen(false);
+      }}
+    >
+      <button type="button" className={styles.hit} aria-label={EMOTE_TEXT.open} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} />
+      {open && (
+        <div className={styles.menu} role="menu" aria-label={EMOTE_TEXT.title}>
+          {EMOTE_ORDER.map((id) => (
+            <button key={id} type="button" role="menuitem" className={styles.emote} onClick={() => send(id)}>
+              {EMOTE_LABELS[id]}
+            </button>
+          ))}
+        </div>
+      )}
+      {note && (
+        <p className={styles.note} role="status">
+          {note}
+        </p>
+      )}
     </div>
   );
 }

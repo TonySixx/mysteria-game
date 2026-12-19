@@ -3,9 +3,9 @@ import type { MatchController } from '../match/MatchController';
 import { MatchContext } from '../match/react/matchContext';
 import { ConnectionStatus } from './connection/ConnectionStatus';
 import { SideDrawer } from './drawer/SideDrawer';
-import { EmotePicker } from './emotes/EmotePicker';
 import { TableToasts } from './feedback/TableToasts';
 import { TargetPrompt } from './feedback/TargetPrompt';
+import { InspectPanel } from './inspect/InspectPanel';
 import { GameOver } from './gameover/GameOver';
 import { HudContext, type HudActions, type HudInfo, type HudServices } from './hudContext';
 import { MatchMenu } from './menu/MatchMenu';
@@ -72,7 +72,7 @@ export function MatchHud({ controller, actions, info, projector }: MatchHudProps
           <SpeechBubbles />
           <TargetPrompt />
           <TableToasts />
-          <EmotePicker />
+          <InspectPanel />
           <SideDrawer />
           <MatchMenu />
           <ConnectionStatus />

@@ -159,6 +159,7 @@ export default function StoreScreen() {
       )}
 
       <ConfirmDialog
+        costly
         open={confirm !== null}
         title={confirm ? (confirm.quantity === 1 ? `Buy ${confirm.pack.name}?` : `Buy ${confirm.quantity} × ${confirm.pack.name}?`) : ''}
         message={confirm ? <ConfirmText pending={confirm} gold={goldAmount} progress={busy} /> : null}

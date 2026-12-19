@@ -421,8 +421,9 @@ def build_island_edge(rng: random.Random):
             tint = rng.uniform(0.0, 0.3) if front else rng.random()
             slab_m = G.game_matrix((cx, top - thick / 2, cz), (0.0, yaw + rng.uniform(-0.1, 0.1), 0.0)) @ G.game_matrix((0, 0, 0), (tilt, 0.0, tilt))
             piece(dst, slab, slab_m, tint, kind=0.85 if front else 0.0)
-            if not front and rng.random() < 0.45:
-                # gold edging along the block's inner top edge (reference: gilded rim blocks)
+            if rng.random() < (0.16 if front else 0.45):
+                # gold edging along the block's inner top edge (reference: gilded rim blocks; a few
+                # along the front too, so the low dark band does not read as a grey wall)
                 trim = G.chunky_block(rng, (length * rng.uniform(0.55, 0.85), 0.045, 0.07), bevel=0.012, segments=1, chips=0)
                 inner = 1.0 if (-tz * nx + tx * nz) < 0 else -1.0  # local +z points inward when it opposes the outward normal
                 local = G.game_matrix((0.0, thick / 2 + 0.012, inner * (w / 2 - 0.06)), (0.0, 0.0, 0.0))
@@ -463,6 +464,25 @@ def build_crystal_base(dst, rng, x, z):
             (0, 0, 0), (0.0, 0.0, rng.uniform(0.05, 0.3))
         )
         piece(dst, stone, m, rng.random())
+
+
+def build_front_crystals(rng):
+    """Small violet crystal clusters on the low front band, beside the hand (reference: violet
+    crystals break the island's front silhouette). Material index 1 = M_Crystal_Violet."""
+    out = bmesh.new()
+    front = [s for s in G.outward_samples(L.floor_outline(), 0.4) if s[0][1] > L.FLOOR_FRONT - 0.9]
+    for tx in (-5.7, -3.3, 3.5, 5.6):
+        (px, pz), (nx, nz), _t, _l = min(front, key=lambda s: abs(s[0][0] - tx))
+        cx, cz = px + nx * 0.32, pz + nz * 0.32
+        for k in range(3):
+            a = k * 2.1 + rng.uniform(-0.4, 0.4)
+            h = rng.uniform(0.28, 0.42) * (1.35 if k == 0 else 1.0)
+            c = G.crystal(rng, h, rng.uniform(0.06, 0.09), sides=5)
+            tilt = 0.0 if k == 0 else rng.uniform(0.35, 0.6)
+            G.transform_bm(c, G.game_matrix((cx + math.cos(a) * 0.09 * (k > 0), 0.0, cz + math.sin(a) * 0.09 * (k > 0)), (math.sin(a) * tilt, rng.uniform(0, 6), -math.cos(a) * tilt)))
+            G.set_material_index(c, 1)
+            G.merge_into(out, c)
+    return out
 
 
 def build_spire_crystals(rng, x, z, height, lean_x, lean_z, yaw):
@@ -526,11 +546,13 @@ def _build_arch_unit(dst, rng, x, z, width, height, yaw, broken_side):
     for side in (-1, 1):
         px = x + math.cos(yaw) * side * half
         pz = z - math.sin(yaw) * side * half
-        tops.append(build_column(dst, rng, px, pz, pillar_h, broken=False, base_y=0.0))
+        top = build_column(dst, rng, px, pz, pillar_h, broken=False, base_y=0.0)
+        tops.append(top)
+        piece(dst, G.prism(8, 0.335, 0.08, y0=0.0, rot=0.39), G.game_matrix((px, 0.62 + (top - 0.3 - 0.62) * 0.5, pz)), 0.5, mat_index=GOLD)
     spring = min(tops)
     n = 9
     r_in = half - 0.08
-    thick = 0.46
+    thick = 0.58
     for k in range(n):
         if broken_side == "right" and k in (0, 1):
             continue
@@ -540,12 +562,12 @@ def _build_arch_unit(dst, rng, x, z, width, height, yaw, broken_side):
         a1 = (k + 1) * math.pi / n
         am = (a0 + a1) / 2
         arc = (a1 - a0) * (r_in + thick / 2) * 0.95
-        bm = G.chunky_block(rng, (arc, thick, 0.62), bevel=0.05, segments=2, chips=1 if rng.random() < 0.5 else 0)
+        bm = G.chunky_block(rng, (arc, thick, 0.78), bevel=0.05, segments=2, chips=1 if rng.random() < 0.5 else 0)
         local = G.game_matrix((math.cos(am) * (r_in + thick / 2), math.sin(am) * (r_in + thick / 2), 0.0), (0.0, 0.0, am - math.pi / 2))
         m = G.game_matrix((x, spring, z), (0.0, yaw, 0.0)) @ local
         piece(dst, bm, m, rng.random())
         if k == n // 2:
-            gk = G.chunky_block(rng, (arc * 0.45, thick * 1.1, 0.66), bevel=0.03, segments=1, chips=0)
+            gk = G.chunky_block(rng, (arc * 0.45, thick * 1.1, 0.82), bevel=0.03, segments=1, chips=0)
             piece(dst, gk, m, 0.5, mat_index=GOLD)
     sx = 1 if broken_side == "right" else -1
     bm = G.chunky_block(rng, (0.6, 0.42, 0.55), bevel=0.05, segments=2, chips=2)
@@ -713,6 +735,22 @@ def bake_vertex_light(obj, gold_index):
     gold = loop_mat == gold_index
     rgb[gold] = np.clip(lum[gold] * 2.4, 0.45, 1.0)[:, None]
     rgb[~gold] = rgb[~gold] / DETAIL_MEAN
+    # painterly light (reference): lighter, warmer top faces; violet-magenta rim light from the void
+    # on the faces turned away from the island's centre
+    nrm = np.empty(len(obj.data.loops) * 3, np.float32)
+    obj.data.corner_normals.foreach_get("vector", nrm)
+    nrm = nrm.reshape(-1, 3)
+    pts = np.empty(len(obj.data.vertices) * 3, np.float32)
+    obj.data.vertices.foreach_get("co", pts)
+    pts = pts.reshape(-1, 3)[np.array([lp.vertex_index for lp in obj.data.loops], np.int32)]
+    stone = (~gold).astype(np.float32)
+    up = np.clip((nrm[:, 2] - 0.75) / 0.2, 0.0, 1.0) * stone
+    rgb = rgb * (1.0 + up[:, None] * np.array([0.12, 0.08, 0.03], np.float32))
+    rx, rz = pts[:, 0] / 9.0, -pts[:, 1] / 5.5  # outward direction of the elliptical island (game x, z)
+    rl = np.maximum(np.hypot(rx, rz), 1e-4)
+    out = np.clip(nrm[:, 0] * rx / rl + (-nrm[:, 1]) * rz / rl, 0.0, 1.0) * (1.0 - np.abs(nrm[:, 2]))
+    rim_light = (out ** 1.5) * stone
+    rgb = rgb + rim_light[:, None] * np.array([0.10, 0.025, 0.15], np.float32)
     # the front edge sits under the hand and the mana bar: keep it darker and cooler than the lit
     # back and sides so the cards read on top of it (darkened smoothly over the front rim)
     loop_vert = np.empty(len(obj.data.loops), np.int32)
@@ -935,6 +973,7 @@ def main():
     crng = random.Random(77)
     for (x, z, h, lx, lz, yaw) in L.CRYSTAL_SPIRES:
         G.merge_into(spires_bm, build_spire_crystals(crng, x, z, h, lx, lz, yaw))
+    G.merge_into(spires_bm, build_front_crystals(random.Random(78)))
     spires = G.obj_from_bm("ruins_spires", spires_bm, coll)
     for f in spires.data.polygons:
         f.use_smooth = False
@@ -949,7 +988,7 @@ def main():
         rim.data.materials.append(m)
     # flat floor colour for the bounce light: the rim bake does not depend on the floor painting
     floor.data.materials.append(new_material("BAKE_Floor", color=hexc("#6A7090")))
-    spires.data.materials.append(emissive_material("BAKE_Crystal", hexc("#2EE6D6"), 4.0))  # teal spill on the stone
+    spires.data.materials.append(emissive_material("BAKE_Crystal", hexc("#2EE6D6"), 6.5))  # teal spill on the stone
     seam_bake = emissive_material("BAKE_Seam", hexc("#C070E0"), 10.0)
     for name in ("leyOpponent", "leySelf"):
         ley[name].data.materials.append(seam_bake)
@@ -975,19 +1014,27 @@ def main():
     m_ruins = slot_material("M_Unlit.ruins", image=detail_img)
     m_gold = slot_material("M_Gold", "#F2C14E", extras={"shine": 0.6})
     m_crystal = slot_material("M_Crystal_Teal", "#2EE6D6", extras={"intensity": 2.0, "pulse": 0.25})
+    m_crystal_violet = slot_material("M_Crystal_Violet", "#A45CFF", extras={"intensity": 1.4, "pulse": 0.2})
     m_pool = slot_material("M_Glow.pool", "#2EE6D6", extras={"intensity": 0.55})
     m_ley_o = slot_material("M_Ley_Opponent", "#E83FCB", extras={"intensity": 0.8, "speed": 0.6})
     m_ley_s = slot_material("M_Ley_Self", "#2EE6D6", extras={"intensity": 0.8, "speed": 0.6})
     m_glow = slot_material("M_Glow", "#FFFFFF", image=glow_img, alpha_image=True, extras={"intensity": 0.4, "pulse": 0.3})
 
     def set_mats(obj, mats):
-        obj.data.materials.clear()
-        for m in mats:
-            obj.data.materials.append(m)
+        # replace slot by slot: materials.clear() would reset every face's material_index to 0
+        # (that is how the rim's gold trims and the violet crystals got lost before)
+        slots = obj.data.materials
+        while len(slots) > len(mats):
+            slots.pop()
+        for i, m in enumerate(mats):
+            if i < len(slots):
+                slots[i] = m
+            else:
+                slots.append(m)
 
     set_mats(floor, [m_floor])
     set_mats(rim, [m_ruins, m_gold])
-    set_mats(spires, [m_crystal])
+    set_mats(spires, [m_crystal, m_crystal_violet])
     set_mats(pools, [m_pool])
     set_mats(ley["leyOpponent"], [m_ley_o])
     set_mats(ley["leySelf"], [m_ley_s])
