@@ -162,6 +162,8 @@ export interface PackOpenDemoProps {
   time: number | null;
   still?: number;
   grade?: Partial<BackdropGrade>;
+  /** The parked modelled stage instead of the painted one. */
+  modelled?: boolean;
   onReady?: () => void;
 }
 
@@ -177,11 +179,11 @@ function FocusDriver({ focus, time }: { focus: { current: number }; time: number
   return null;
 }
 
-export function PackOpenDemo({ variant, backDrop = false, time, still, grade, onReady }: PackOpenDemoProps) {
+export function PackOpenDemo({ variant, backDrop = false, time, still, grade, modelled, onReady }: PackOpenDemoProps) {
   const [anchors, setAnchors] = useState<StageAnchors | null>(null);
   const focus = useMemo(() => ({ current: 0 }), []);
   return (
-    <PackStage still={still} grade={grade} onAnchors={setAnchors} onReady={onReady} focus={focus}>
+    <PackStage still={still} grade={grade} onAnchors={setAnchors} onReady={onReady} focus={focus} modelled={modelled}>
       {(uniforms, motion) => (
         <>
           <FocusDriver focus={focus} time={time} />

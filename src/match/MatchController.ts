@@ -431,7 +431,8 @@ export class MatchController {
       interaction: result.state,
       ...(result.feedback ? { feedback: { ...result.feedback, at: now } } : {}),
     });
-    if (result.feedback?.kind === 'bounce') this.director.expectOwnAction(null);
+    // The confirming beat no longer continues from the drop pose (the piece left it).
+    if (result.feedback?.kind === 'bounce' || result.feedback?.kind === 'unconfirmed') this.director.expectOwnAction(null);
     if (result.intent) this.send(result.intent);
   }
 
@@ -490,9 +491,9 @@ export class MatchController {
     return intent.intentId;
   }
 
-  private notice(kind: Notice['kind'], text: string, code?: RejectionCode): void {
+  private notice(kind: Notice['kind'], text: string, code?: RejectionCode, reason?: Notice['reason']): void {
     this.noticeId += 1;
-    const notice: Notice = { id: this.noticeId, kind, text, at: this.now(), ...(code ? { code } : {}) };
+    const notice: Notice = { id: this.noticeId, kind, text, at: this.now(), ...(code ? { code } : {}), ...(reason ? { reason } : {}) };
     this.store.setState((s) => ({ notices: [...s.notices, notice].slice(-MAX_NOTICES) }));
   }
 
@@ -544,15 +545,18 @@ export class MatchController {
       case 'rejected': {
         const code: RejectionCode = 'code' in message ? toRejectionCode((message as { code?: unknown }).code) : 'UNKNOWN';
         const social = message.intentId ? this.socialPending.get(message.intentId) : undefined;
+        const reason = typeof message.reason === 'string' ? message.reason : undefined;
+        // In flight when the link dropped: not refused, the reconnect tells (calm, no bounce).
+        const unconfirmed = reason === 'unconfirmed';
         if (social && message.intentId) {
           this.socialPending.delete(message.intentId);
           this.store.setState({ socialFeedback: { intent: social, intentId: message.intentId, code, message: message.message || null, at: this.now() } });
         } else if (message.intentId) {
-          this.input({ type: 'rejected', intentId: message.intentId, code, message: message.message });
+          this.input(unconfirmed ? { type: 'unconfirmed', intentId: message.intentId } : { type: 'rejected', intentId: message.intentId, code, message: message.message });
         }
         // Without an id the refusal answers no move in flight (the connection correlates them):
         // only the notice below, never a bounce of whatever is pending now (M6).
-        if (message.message) this.notice('rejected', message.message, code);
+        if (message.message) this.notice(unconfirmed ? 'connection' : 'rejected', message.message, code, reason);
         break;
       }
       case 'notice': {

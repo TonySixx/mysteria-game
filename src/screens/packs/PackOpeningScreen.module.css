@@ -4,6 +4,17 @@
   overflow: hidden;
 }
 
+/* the reference camera's frame (rune disc at 50 % / 81 %): keep the disc under the 2D pack */
+.plate {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 81%;
+  pointer-events: none;
+}
+
 .emptyActions {
   display: flex;
   flex-wrap: wrap;

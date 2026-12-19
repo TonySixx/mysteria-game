@@ -24,9 +24,11 @@ import {
 } from 'three';
 import { log } from '../../core/log';
 import type { Rarity, Side } from '../../domain/types';
+import { useQuality } from '../../quality/qualityStore';
 import { COLORS } from '../../ui/tokens';
 import { createArcaneMaterial, type ArcaneOptions } from './arcaneMaterial';
 import { createArtMaterial, type ArtMaterial, type ArtShape } from './artMaterial';
+import { downscaleTexture } from './downscaleTexture';
 import { createGlowMaterial, createShadowMaterial } from './glow';
 import { makeOutlineHull, OUTLINE_SUFFIX, OUTLINE_THICKNESS } from './outline';
 import { RAMPS, rarityRamp, type Ramp } from './palette';
@@ -104,6 +106,44 @@ function slotSide(slot: SlotName): Side | null {
 }
 
 const cache = new Map<string, Material>();
+
+/** Specular line of gold rims and ridges (near-white warm). */
+const GOLD_SPEC = '#FFF0C0';
+
+export type EndTurnCrystalState = 'ready' | 'hover' | 'waiting';
+
+const endTurnCrystals = new Map<EndTurnCrystalState, Material>();
+
+/**
+ * The End Turn face (`end-turn__crystal`, a table cut lying flat): deep teal rim band, lighter
+ * centre glowing from the middle. `ready` (your turn) glows just past the bloom threshold, `hover`
+ * blooms, `waiting` (not your turn) is a desaturated, dim teal that does not glow. Shared and
+ * cached per state: swap materials, do not mutate or dispose.
+ */
+export function endTurnCrystalMaterial(state: EndTurnCrystalState): Material {
+  const known = endTurnCrystals.get(state);
+  if (known) return known;
+  const teal = new Color(SLOT_COLOR_HEX.Teal);
+  const grey = teal.r * 0.2126 + teal.g * 0.7152 + teal.b * 0.0722;
+  const base = state === 'waiting' ? hex(teal.clone().lerp(new Color(grey, grey, grey), 0.7).multiplyScalar(0.6)) : hex(teal);
+  const material = createArcaneMaterial({
+    name: `end-turn-crystal:${state}`,
+    family: 'crystal',
+    tableCut: true,
+    ramp: { shadow: base, mid: base, lit: base },
+    albedo: base,
+    core: base,
+    edge: hex(new Color(base).lerp(new Color('#FFFFFF'), 0.5)),
+    glow: state === 'hover' ? 2.8 : state === 'ready' ? 1.9 : 0.15,
+    stageRim: 0.3,
+  });
+  endTurnCrystals.set(state, material);
+  return material;
+}
+
+/** Long side of unlit GLB face textures on the low tier (px). */
+export const UNLIT_LOW_MAX = 512;
+const lowTier = () => useQuality.getState().tier === 'low';
 const warned = new Set<string>();
 
 function cacheKey(slot: SlotName, o: SlotMaterialOptions): string {
@@ -117,6 +157,7 @@ function cacheKey(slot: SlotName, o: SlotMaterialOptions): string {
     o.vertexColors ? 'vc' : '',
     o.emissiveMask ? 'em' : '',
     spec.map !== 'ignored' && o.map ? o.map.uuid : '',
+    spec.family === 'unlit' && o.map && lowTier() ? 'lo' : '',
     color && spec.map !== 'detail' ? color.getHexString() : '',
     k.intensity ?? '',
     k.pulse ?? '',
@@ -162,22 +203,23 @@ function build(slot: SlotName, o: SlotMaterialOptions): Material {
     case 'metal': {
       if (slot === 'M_Holo') break;
       const frameRamp = o.frameByRarity ? rarityRamp(o.rarity) : RAMPS.gold;
-      const m = slot === 'M_Frame' ? { ramp: frameRamp, shine: 0.16, spec: 0.6 } : (METAL[slot] ?? { ramp: RAMPS.gold, shine: 0.1, spec: 0.6 });
+      const m = slot === 'M_Frame' ? { ramp: frameRamp, shine: 0.08, spec: 0.6 } : (METAL[slot] ?? { ramp: RAMPS.gold, shine: 0.07, spec: 0.6 });
       return createArcaneMaterial({
         ...common,
         family: 'metal',
         ramp: m.ramp,
         map, // detail: multiplies the palette colour (greyscale engraving)
         shine: clampKnob(k.shine, 0, 1, m.shine),
-        // Metals: tops stay mid (the painted streak is the highlight, the lit band only on faces
-        // square to the key); walls turned from the key (outer near wall, far inner bevel) drop
-        // into the dark bronze band.
-        bandEdges: [0.25, 0.95],
-        spec: m.ramp.lit,
+        // Metals (soft bands, see the shader): tops (dot ≈ 0.8) halfway to the highlight, bevels
+        // turned to the key lit, walls turned away dark bronze: a gradient across every bevel.
+        bandEdges: [0.4, 0.8],
+        // Gold: a thin near-white line on the top edges facing the key; other metals their lit tone.
+        spec: m.ramp === RAMPS.gold ? GOLD_SPEC : m.ramp.lit,
         specStrength: m.spec,
         side: owner,
         ownerRim,
-        stageRim,
+        // The teal / magenta side light turns gold olive or pink: a hint on metals only.
+        stageRim: stageRim * 0.35,
       });
     }
     case 'gem': {
@@ -186,13 +228,12 @@ function build(slot: SlotName, o: SlotMaterialOptions): Material {
         ...common,
         family: 'gem',
         ramp,
-        // Faceted two-tone: facets split between the shadow and mid colour, few lit.
-        bandEdges: [0.3, 0.8],
+        // Per-facet shading in the shader (no bands); the ramp is shadow / body / lit facet.
         core: ramp.mid,
         edge: ramp.lit,
         // Small inner glow for depth only: board gems do not bloom in the reference.
-        glow: clampKnob(k.intensity, 0, 4, 0.15),
-        stageRim: 0.35,
+        glow: clampKnob(k.intensity, 0, 4, 0.1),
+        stageRim: 0.15,
       });
     }
     case 'crystal': {
@@ -262,7 +303,14 @@ function build(slot: SlotName, o: SlotMaterialOptions): Material {
     case 'shadow':
       return createShadowMaterial({ map: map ?? undefined });
     case 'unlit':
-      return new MeshBasicMaterial({ name: slot, color: blenderColor ?? new Color('#FFFFFF'), map, vertexColors: o.vertexColors ?? false, side: o.doubleSided ? DoubleSide : FrontSide });
+      // Low tier: GLB faces (card trims, 666×1024) at most UNLIT_LOW_MAX on the long side.
+      return new MeshBasicMaterial({
+        name: slot,
+        color: blenderColor ?? new Color('#FFFFFF'),
+        map: map && lowTier() ? downscaleTexture(map, UNLIT_LOW_MAX) : map,
+        vertexColors: o.vertexColors ?? false,
+        side: o.doubleSided ? DoubleSide : FrontSide,
+      });
     case 'cardBack':
       // Placeholder only: real backs come from src/scene/cardBacks (useCardBackMaterial).
       return new MeshBasicMaterial({ name: slot, color: map ? '#FFFFFF' : COLORS.deepViolet, map });

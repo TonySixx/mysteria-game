@@ -10,6 +10,7 @@ import { go, ROUTES } from '../menu/nav';
 import { RouteLink } from '../menu/RouteLink';
 import { useWelcomeNote } from '../menu/welcome';
 import { AuthLayout } from './AuthLayout';
+import { keptNext } from './next';
 import { authProblem, type AuthField } from './authErrors';
 import { FormMessage } from './FormMessage';
 import { PasswordField } from './PasswordField';
@@ -156,7 +157,7 @@ export default function RegisterScreen() {
           </FormMessage>
         )}
         <div className={styles.actions}>
-          <Button variant="cta" tone="teal" size="md" fullWidth onClick={() => go(ROUTES.login, undefined, { replace: true })}>
+          <Button variant="cta" tone="teal" size="md" fullWidth onClick={() => go(ROUTES.login, undefined, { replace: true, query: keptNext() })}>
             Back to log in
           </Button>
         </div>
@@ -235,7 +236,7 @@ export default function RegisterScreen() {
             }}
           />
         </div>
-        <ConsentCheckbox {...consent.props} disabled={pending} />
+        <ConsentCheckbox {...consent.props} disabled={pending} className={styles.consent} />
         {problem && <FormMessage tone="error">{problem}</FormMessage>}
         <Button type="submit" variant="cta" tone="teal" size="md" fullWidth loading={pending} className={styles.submit}>
           Create account
@@ -243,7 +244,7 @@ export default function RegisterScreen() {
       </form>
       <p className={styles.switch}>
         Already have an account?{' '}
-        <RouteLink to={ROUTES.login} replace className={styles.link}>
+        <RouteLink to={ROUTES.login} replace query={keptNext()} className={styles.link}>
           Log in
         </RouteLink>
       </p>
