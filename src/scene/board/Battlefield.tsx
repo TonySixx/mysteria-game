@@ -4,7 +4,7 @@ import { useMatchState } from '../../match/react/matchContext';
 import { selectHeroPowerUsable, selectHighlights, selectReadyAttackers } from '../../match/selectors';
 import { useSettings } from '../../settings/settingsStore';
 import { rowWithGap } from '../layout/boardLayout';
-import { markOf, ownRowGap, targetView, type TargetView } from './boardView';
+import { friendlyRing, markOf, ownRowGap, targetView, type TargetView } from './boardView';
 import { HeroMedallion } from './hero/HeroMedallion';
 import { HeroPowerButton } from './hero/HeroPowerButton';
 import { SecretStack } from './hero/SecretStack';
@@ -58,6 +58,7 @@ export function Battlefield() {
               side={side}
               hero={player.hero}
               mark={markOf(view, key)}
+              friendlyRing={friendlyRing(view, side)}
               dimmed={view.aiming && !view.valid.has(key)}
               hovered={hoveredKey === key}
               colorBlind={colorBlind}
@@ -115,6 +116,7 @@ function SideRow({
             x={x}
             z={z}
             mark={markOf(view, key)}
+            friendlyRing={friendlyRing(view, side)}
             dimmed={view.aiming && !view.valid.has(key) && unit.instanceId !== attackerId}
             canAttack={side === 'self' && ready.includes(unit.instanceId)}
             selected={unit.instanceId === attackerId}

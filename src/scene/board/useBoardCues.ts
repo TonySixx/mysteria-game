@@ -17,6 +17,15 @@ export function useBoardCues(): void {
 
   useEffect(() => {
     let gapTimer: ReturnType<typeof setTimeout> | null = null;
+    // Expiry timers of the per-unit / per-card entry notes, cleared on unmount (review L2).
+    const expiries = new Set<ReturnType<typeof setTimeout>>();
+    const expire = (fn: () => void, ms: number) => {
+      const t = setTimeout(() => {
+        expiries.delete(t);
+        fn();
+      }, ms);
+      expiries.add(t);
+    };
     const clearGap = () => {
       if (gapTimer) clearTimeout(gapTimer);
       gapTimer = null;
@@ -27,13 +36,20 @@ export function useBoardCues(): void {
         ui.summons.set(p.unit.id, { legendary: p.legendary, rate: meta.rate });
         if (p.unit.side === 'self') clearGap();
         // Stale entries (unit never mounted, e.g. skipped) must not slam later.
-        setTimeout(() => ui.summons.delete(p.unit.id), 3000);
+        expire(() => ui.summons.delete(p.unit.id), 3000);
       }),
+      // Read by hand cards when they mount; notes nobody consumed expire instead of piling up.
       controller.cues.on('card.draw', (p) => {
-        if (p.cardId) ui.entries.set(p.cardId, 'deck');
+        const id = p.cardId;
+        if (!id) return;
+        ui.entries.set(id, 'deck');
+        expire(() => ui.entries.delete(id), 3000);
       }),
       controller.cues.on('card.toHand', (p) => {
-        if (p.cardId) ui.entries.set(p.cardId, 'other');
+        const id = p.cardId;
+        if (!id) return;
+        ui.entries.set(id, 'other');
+        expire(() => ui.entries.delete(id), 3000);
       }),
       controller.cues.on('card.play', (p) => {
         if (p.side === 'self' && !isHiddenCard(p.card) && p.card.type !== 'unit') clearGap();
@@ -55,6 +71,8 @@ export function useBoardCues(): void {
       offs.forEach((off) => off());
       unsubscribe();
       if (gapTimer) clearTimeout(gapTimer);
+      expiries.forEach((t) => clearTimeout(t));
+      expiries.clear();
     };
   }, [controller, ui]);
 }

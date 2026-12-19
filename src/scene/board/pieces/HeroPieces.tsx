@@ -32,7 +32,7 @@ export function HeroMedallionModel({ side, hero, artRef }: { side: Side; hero: H
   return (
     <>
       <primitive object={model.scene} />
-      <StatGem kind="health" value={hero.health} radius={0.3} gem={false} gemNode={model.nodes.hero__gemHealth} position={at(model.anchors.healthGem, [0, 0.42, 0.8])} />
+      <StatGem kind="health" value={hero.health} tone={hero.health < hero.maxHealth ? 'damaged' : 'normal'} radius={0.24} gem={false} gemNode={model.nodes.hero__gemHealth} position={at(model.anchors.healthGem, [0, 0.42, 0.8])} />
     </>
   );
 }
@@ -66,7 +66,7 @@ export function HeroPowerModel({ side, cost, live }: { side: Side; cost: number;
   return (
     <>
       <primitive object={model.scene} />
-      <StatGem kind="mana" value={cost} radius={0.15} position={at(model.anchors.cost, [-0.27, 0.18, -0.27])} />
+      <StatGem kind="mana" value={cost} radius={0.15} position={at(model.anchors.cost, [0.27, 0.18, -0.27])} />
     </>
   );
 }

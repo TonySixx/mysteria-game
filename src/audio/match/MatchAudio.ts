@@ -798,7 +798,7 @@ export class MatchAudio {
     const before = prev.interaction;
     if (next.mode === 'card' && before.mode !== 'card') this.play('card.pickup');
     if ((next.mode === 'attack' || next.mode === 'heroPower') && before.mode !== next.mode) this.play('ui.target.start', { volume: 0.8 });
-    if (next.mode === 'card' && before.mode === 'card' && next.requiresTarget && next.overBoard && !before.overBoard) this.play('ui.target.start', { volume: 0.7 });
+    if (next.mode === 'card' && before.mode === 'card' && next.aims && next.overBoard && !before.overBoard) this.play('ui.target.start', { volume: 0.7 });
     const hover = 'hoverTarget' in next ? next.hoverTarget : null;
     const hoverBefore = 'hoverTarget' in before ? before.hoverTarget : null;
     if (hover && (!hoverBefore || keyOf(hover) !== keyOf(hoverBefore))) this.play('ui.target.lock', { volume: 0.6, pan: this.pan.of(hover) });
