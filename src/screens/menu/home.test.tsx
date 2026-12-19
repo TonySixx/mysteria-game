@@ -71,7 +71,7 @@ describe('HomeScreen', () => {
   });
 
   it('shows how many challenge rewards wait to be claimed', async () => {
-    install({ board: { active: [claimable(1), claimable(2), { ...claimable(3), completed: false }], available: [] } });
+    install({ board: { active: [claimable(1), claimable(2), { ...claimable(3), completed: false }], available: [], canClaim: true } });
     render(<HomeScreen />);
     expect(await screen.findByRole('button', { name: 'Challenges: 2 rewards to claim' })).toBeInTheDocument();
   });

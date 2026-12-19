@@ -148,7 +148,7 @@ export const GALLERY_STATES: readonly GalleryState[] = [
   {
     id: 'surrender-win',
     title: 'Opponent surrendered early (did not count)',
-    run: (s) => s.join().over(600, 'self', 'surrender', 'opponent').rewards(600, { result: 'win', countsForRewards: false, blockedReason: 'shortGame' }),
+    run: (s) => s.join().over(600, 'self', 'surrender', 'opponent').rewards(600, { result: 'win', countsForRewards: false, blockedReason: 'opponentLeftEarly' }),
   },
   { id: 'surrender-loss', title: 'You surrendered', run: (s) => s.join().over(600, 'opponent', 'surrender', 'self').rewards(600, LOSS_REWARDS) },
   {
@@ -201,7 +201,7 @@ export const GALLERY_STATES: readonly GalleryState[] = [
 /** Plays the server for the intents the HUD sends (surrender, chat, emotes). */
 export function answerIntents(story: Story): void {
   story.conn.onIntent = (intent) => {
-    if (intent.type === 'surrender') story.over(500, 'opponent', 'surrender', 'self').rewards(700, { countsForRewards: false, blockedReason: 'shortGame' });
+    if (intent.type === 'surrender') story.over(500, 'opponent', 'surrender', 'self').rewards(700, { countsForRewards: false, blockedReason: 'leftEarly' });
     if (intent.type === 'chat') story.chat(50, intent.text, true).chat(1200, 'Nice try!');
     if (intent.type === 'emote') story.emote(50, 'self', intent.emote);
   };

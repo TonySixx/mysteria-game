@@ -4,7 +4,7 @@
  * `TRANSITIONAL_PATHS` for the list and what each needs from the backend.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { AuthService, FeatureService, Services } from '../services';
+import type { Services } from '../services';
 import { createAuthService } from './auth';
 import { Capabilities } from './capabilities';
 import { createCatalogService, createCollectionService } from './catalog';
@@ -21,9 +21,6 @@ import { createStoreService } from './store';
 export interface SupabaseServices extends Services {
   /** Which 2.0 objects were found (for the smoke test and dev panels). */
   capabilities: Capabilities;
-  /** The real services implement every optional member of the contract. */
-  auth: Required<AuthService>;
-  features: FeatureService;
 }
 
 export function createSupabaseServices(db: SupabaseClient = supabase(), caps: Capabilities = new Capabilities()): SupabaseServices {

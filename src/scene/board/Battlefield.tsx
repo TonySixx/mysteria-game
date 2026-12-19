@@ -3,12 +3,12 @@ import { SIDES, type Side } from '../../domain/types';
 import { useMatchState } from '../../match/react/matchContext';
 import { selectHeroPowerUsable, selectHighlights, selectReadyAttackers } from '../../match/selectors';
 import { useSettings } from '../../settings/settingsStore';
-import { rowWithGap } from '../layout/boardLayout';
+import { rowScale, rowWithGap } from '../layout/boardLayout';
 import { friendlyRing, markOf, ownRowGap, targetView, type TargetView } from './boardView';
 import { HeroMedallion } from './hero/HeroMedallion';
 import { HeroPowerButton } from './hero/HeroPowerButton';
 import { SecretStack } from './hero/SecretStack';
-import { useBoardUiState } from './hooks';
+import { useBoardUi, useBoardUiState } from './hooks';
 import { LeyLines } from './ley/LeyLines';
 import { DeckPile } from './props/DeckPile';
 import { EndTurnCrystal } from './props/EndTurnCrystal';
@@ -31,6 +31,7 @@ export function Battlefield() {
   const reservedGap = useBoardUiState((s) => s.reservedGap);
   const colorBlind = useSettings((s) => s.colorBlind);
   const view = targetView(highlights, interaction);
+  const ui = useBoardUi();
   // Readiness comes from the AUTHORITATIVE snapshot (selectors); glows show while nothing else is held.
   const idleish = interaction.mode === 'idle' || interaction.mode === 'attack';
 
@@ -76,6 +77,7 @@ export function Battlefield() {
           </group>
         );
       })}
+      <primitive object={ui.batcher.root} />
       <LeyLines snapshot={presented} colorBlind={colorBlind} />
       <EndTurnCrystal />
     </group>
@@ -103,6 +105,7 @@ function SideRow({
 }) {
   const board = snapshot.players[side].board;
   const positions = rowWithGap(side, board.length, gap !== null ? Math.min(gap, board.length) : null);
+  const scale = rowScale(board.length + (gap !== null ? 1 : 0));
   return (
     <>
       {board.map((unit, i) => {
@@ -115,6 +118,7 @@ function SideRow({
             side={side}
             x={x}
             z={z}
+            scale={scale}
             mark={markOf(view, key)}
             friendlyRing={friendlyRing(view, side)}
             dimmed={view.aiming && !view.valid.has(key) && unit.instanceId !== attackerId}

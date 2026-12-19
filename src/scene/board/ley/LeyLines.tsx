@@ -68,6 +68,9 @@ const fragmentShader = /* glsl */ `
   }
 `;
 
+/** Ribbon width of one ley-line (world units; ~2× the first pass, review look item). */
+const LEY_WIDTH = 0.14;
+
 function buildGeometry(): InstancedBufferGeometry {
   const g = new InstancedBufferGeometry();
   const t = new Float32Array((SEGMENTS + 1) * 2);
@@ -202,7 +205,7 @@ function SideLines({ side, ids, active, colorBlind }: { side: Side; ids: string;
         else s.pulses.set(id, next);
         pulse = next;
       }
-      params.setXYZW(n, 0.075, s.intensity, pulse, idPhase(id));
+      params.setXYZW(n, LEY_WIDTH, s.intensity, pulse, idPhase(id));
       n += 1;
     }
     g.instanceCount = n;

@@ -9,18 +9,13 @@ import { PROTOCOL_VERSION, type WireClientMessages, type WireHandshakeAuth } fro
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-export function handshakeAuth(input: { token: string; userId: string; username: string; clientVersion: string }): WireHandshakeAuth {
-  return {
-    token: input.token,
-    userId: input.userId,
-    username: input.username,
-    clientVersion: input.clientVersion,
-    protocolVersion: PROTOCOL_VERSION,
-  };
+/** §1.1: token, version and protocol only — never a user id or name (decision: identity from the token). */
+export function handshakeAuth(input: { token: string; clientVersion: string }): WireHandshakeAuth {
+  return { token: input.token, clientVersion: input.clientVersion, protocolVersion: PROTOCOL_VERSION };
 }
 
-export function joinGamePayload(userId: string, username: string): WireClientMessages['joinGame'] {
-  return { userId, username };
+export function joinGamePayload(): WireClientMessages['joinGame'] {
+  return {};
 }
 
 export function startAIGamePayload(difficulty: AIDifficulty): WireClientMessages['startAIGame'] {
@@ -169,6 +164,11 @@ export function gameIdOf(raw: unknown, reconnect: boolean): string | null {
 /** The state inside a `reconnectedToGame` payload. */
 export function reconnectState(raw: unknown): unknown {
   return isObj(raw) ? raw.gameState : null;
+}
+
+/** `eventSeq` of a raw `gameState` (-1 when missing). */
+export function wireSeq(raw: unknown): number {
+  return isObj(raw) && typeof raw.eventSeq === 'number' && Number.isFinite(raw.eventSeq) ? raw.eventSeq : -1;
 }
 
 /** `gameOver` flag of a raw `gameState` (to notice the end of a game no screen holds). */

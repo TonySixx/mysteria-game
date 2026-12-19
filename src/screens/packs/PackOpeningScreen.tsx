@@ -350,6 +350,7 @@ function Opening({ record, pack }: { record: OpeningSessionRecord; pack: Opening
         busy={buying}
       />
       <ConfirmDialog
+        costly
         open={confirmBuy}
         title={`Buy another ${pack.packName}?`}
         message={

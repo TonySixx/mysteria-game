@@ -47,7 +47,7 @@ export function consentMetadata(consent: LegalConsent, source: 'registration' | 
 }
 
 /** Where the reset e-mail's link leads (`redirectTo`; must be on the project's redirect allow-list). */
-export const PASSWORD_RESET_PATH = '/reset-password';
+export const PASSWORD_RESET_PATH = '/reset-password?step=new';
 
 const EVENTS: Partial<Record<AuthChangeEvent, SessionEvent>> = {
   INITIAL_SESSION: 'initial',
@@ -64,7 +64,7 @@ const USERNAME_PROBLEMS: readonly UsernameProblem[] = ['required', 'too_short', 
 /** `%`, `_` and `\` are wildcards / escape in LIKE; usernames may contain `_`. */
 export const likeLiteral = (text: string): string => text.replace(/[\\%_]/g, (c) => `\\${c}`);
 
-export function createAuthService(ctx: DataContext): Required<AuthService> {
+export function createAuthService(ctx: DataContext): AuthService {
   const { db } = ctx;
 
   async function checkUsername(username: string): Promise<UsernameCheck> {

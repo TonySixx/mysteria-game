@@ -133,6 +133,14 @@ drives four uniforms: `uAmount` 0…1 grow / collapse and 1…2 pop (animate 1 �
 hide), `uTime`, `uHit` (set 1 on a hit, let it decay), `uColor`. Runtime `overlay` layers only
 notify the board (`quiet: true`: and draw nothing themselves). Gallery: Showcase → Overlays.
 
+**Aim ribbon** (`runtime/aim/AimRibbon.ts`): the broad rune ribbon of the reference that arcs from
+the caster up and over to the target with an ink edge and a hot leading head. The runtime plays
+it for the `aim.show` cue (side colour: teal mine, magenta theirs; gold when the target was
+picked at random; it draws in over ~0.25 s, holds, and clears from the caster end over the last
+40 % of `duration`). The board reuses the class for the live drag-aim arrow: `new
+AimRibbon(textures.sprites, color)`, add `.mesh`, then per frame `setPath(from, to)`,
+`setDraw(1, 0)`, `update(dt)`. The curve is a GPU Bézier: moving it allocates nothing.
+
 ## 6. Sounds — one path
 
 The runtime is the only emitter of descriptor sounds. It sends `sfx.play { id, at }` cues

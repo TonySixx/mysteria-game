@@ -2,9 +2,11 @@
 import { DataTexture, Object3D, Vector3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { registerAnchor } from '../../scene/anchors/anchors';
-import { unitPosition } from '../../scene/layout/boardLayout';
+import { pieceTilt, rowScale, rowZ, slotX, unitPosition } from '../../scene/layout/boardLayout';
 import { registerEffects } from '../registry';
 import type { EffectDescriptor } from '../types';
+import { AnchorResolver, ENTITY_HIT_HEIGHT, GROUND_Y } from './core/anchors';
+import { linearColor } from './core/colors';
 import { VfxRuntime, type VfxSettings } from './VfxRuntime';
 import type { VfxTextures } from './textures/vfxTextures';
 
@@ -198,6 +200,95 @@ describe('VfxRuntime', () => {
     expect(quads).toHaveLength(1);
     expect(quads[0].u.uCenter.value.x).toBeCloseTo(x);
     expect(quads[0].u.uCenter.value.z).toBeCloseTo(z);
+    runtime.dispose();
+  });
+
+  it('places ghosts and row fallbacks on the per-side layout (asymmetric rows, crowded-row scale)', () => {
+    const runtime = new VfxRuntime(textures, settings, {});
+    const fx: EffectDescriptor = { id: 'test.ghost7', element: 'fire', impactAt: 0, duration: 0.5, layers: [{ kind: 'flash', at: 0, on: 'target' }] };
+    runtime.play({ effect: fx, targets: [{ kind: 'unit', side: 'opponent', id: 'g7' }], ghosts: { g7: { side: 'opponent', index: 6, count: 7 } } });
+    runtime.update(1 / 60);
+    const quads = (runtime as unknown as { quads: { items: { active: boolean; u: { uCenter: { value: Vector3 } } }[] } }).quads.items.filter((q) => q.active);
+    expect(quads).toHaveLength(1);
+    const c = quads[0].u.uCenter.value;
+    expect(c.x).toBeCloseTo(slotX(6, 7, 'opponent'));
+    expect(c.z).toBeCloseTo(rowZ('opponent'));
+    expect(c.y).toBeCloseTo(ENTITY_HIT_HEIGHT.unit * rowScale(7));
+    const row = new AnchorResolver(() => false);
+    expect(row.side('opponent', new Vector3()).z).toBeCloseTo(rowZ('opponent'));
+    expect(row.side('self', new Vector3()).z).toBeCloseTo(rowZ('self'));
+    runtime.dispose();
+  });
+
+  it('aim.show: draws a side-coloured ribbon in, follows its ends, clears it and frees its quads', () => {
+    const runtime = new VfxRuntime(textures, settings, {});
+    offs.push(anchorAt('hero:opponent', 0, -3.6));
+    offs.push(anchorAt('unit:t', 1.9, 1.84));
+    type Aim = { active: boolean; ribbon: { mesh: { visible: boolean }; u: { uHead: { value: number }; uTail: { value: number }; uP3: { value: Vector3 }; uColor: { value: { r: number; g: number; b: number } } } }; head: unknown };
+    const aims = (runtime as unknown as { aims: Aim[] }).aims;
+    const quads = (runtime as unknown as { quads: { items: { active: boolean }[] } }).quads.items;
+    runtime.aim({ kind: 'hero', side: 'opponent' }, { kind: 'unit', side: 'self', id: 't' }, 1.2, 'chosen');
+    const a = aims.find((x) => x.active);
+    expect(a).toBeDefined();
+    if (!a) return;
+    expect(a.ribbon.mesh.visible).toBe(true);
+    expect(a.ribbon.u.uP3.value.x).toBeCloseTo(1.9);
+    expect(a.ribbon.u.uP3.value.y).toBeCloseTo(ENTITY_HIT_HEIGHT.unit);
+    const magenta = linearColor('#E83FCB');
+    expect(a.ribbon.u.uColor.value.r).toBeCloseTo(magenta.r);
+    expect(quads.filter((q) => q.active)).toHaveLength(2); // head glow + target sigil
+    const run = (seconds: number): void => {
+      for (let t = 0; t < seconds - 1e-6; t += 0.05) runtime.update(0.05);
+    };
+    run(0.1);
+    expect(a.ribbon.u.uHead.value).toBeGreaterThan(0);
+    expect(a.ribbon.u.uHead.value).toBeLessThan(1);
+    run(0.3);
+    expect(a.ribbon.u.uHead.value).toBe(1);
+    expect(a.ribbon.u.uTail.value).toBe(0);
+    run(0.6);
+    expect(a.ribbon.u.uTail.value).toBeGreaterThan(0);
+    run(1);
+    expect(a.active).toBe(false);
+    expect(a.ribbon.mesh.visible).toBe(false);
+    expect(quads.filter((q) => q.active)).toHaveLength(0);
+    // Newer ribbons draw over older ones where they cross (stable order by spawn).
+    offs.push(anchorAt('hero:self', 0, 3.6));
+    runtime.aim({ kind: 'hero', side: 'self' }, { kind: 'hero', side: 'opponent' }, 3, 'chosen');
+    runtime.aim({ kind: 'hero', side: 'opponent' }, { kind: 'hero', side: 'self' }, 3, 'chosen');
+    const live = aims.filter((x) => x.active) as unknown as Array<{ seq: number; ribbon: { mesh: { renderOrder: number } } }>;
+    expect(live).toHaveLength(2);
+    live.sort((p, q) => p.seq - q.seq);
+    expect(live[1].ribbon.mesh.renderOrder).toBeGreaterThan(live[0].ribbon.mesh.renderOrder);
+    runtime.clear();
+    // Random targets are gold; more aims than ribbons replace the oldest.
+    for (let i = 0; i < 4; i += 1) runtime.aim({ kind: 'hero', side: 'self' }, { kind: 'hero', side: 'opponent' }, 1, 'random');
+    expect(aims.filter((x) => x.active)).toHaveLength(3);
+    const gold = linearColor('#FFC93C');
+    expect(aims[0].ribbon.u.uColor.value.g).toBeCloseTo(gold.g);
+    runtime.clear();
+    expect(aims.filter((x) => x.active)).toHaveLength(0);
+    runtime.dispose();
+  });
+
+  it('bursts a dying board token from its tilted pose (pieceTilt), half the tilt on portrait', () => {
+    const runtime = new VfxRuntime(textures, settings, {});
+    offs.push(anchorAt('unit:d', 1, 1.84));
+    const burst = vi.spyOn(runtime.shards, 'burst');
+    const tilt = pieceTilt('token', 'self', 'landscape');
+    runtime.onUnitDie({ kind: 'unit', side: 'self', id: 'd' }, 0.1);
+    for (let i = 0; i < 10; i += 1) runtime.update(0.05);
+    expect(burst).toHaveBeenCalledTimes(1);
+    const [at, , , orientation] = burst.mock.calls[0];
+    expect(at.y).toBeCloseTo(GROUND_Y + tilt.lift);
+    expect(orientation).toBeTruthy();
+    expect(2 * Math.acos(Math.min(1, Math.abs(orientation?.w ?? 1)))).toBeCloseTo(tilt.angle);
+    runtime.setLayoutProfile('portrait');
+    offs.push(anchorAt('unit:e', -1, 1.84));
+    runtime.onUnitDie({ kind: 'unit', side: 'self', id: 'e' }, 0.1);
+    for (let i = 0; i < 10; i += 1) runtime.update(0.05);
+    const portrait = burst.mock.calls[1][3];
+    expect(2 * Math.acos(Math.min(1, Math.abs(portrait?.w ?? 1)))).toBeCloseTo(pieceTilt('token', 'self', 'portrait').angle);
     runtime.dispose();
   });
 
