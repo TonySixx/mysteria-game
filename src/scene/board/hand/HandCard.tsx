@@ -6,12 +6,12 @@ import { useMatch } from '../../../match/react/matchContext';
 import { registerAnchor, anchorPosition } from '../../anchors/anchors';
 import { useModel } from '../../assets/useModel';
 import { slotX, rowZ } from '../../layout/boardLayout';
-import { GameText } from '../../text/GameText';
 import { useCardArt } from '../../textures/useCardArt';
 import { handRefused } from '../boardView';
 import { useBoardUi, useProxies } from '../hooks';
 import { useProxyRef } from '../input/proxies';
 import { useModelArt } from '../pieces/modelArt';
+import { CardName } from '../shared/CardName';
 import { StatGem, type StatTone } from '../shared/StatGem';
 import { damp } from '../shared/springs';
 import { HAND_DISTANCE, ndcToView, type CardPose, type HitRect } from './handFan';
@@ -331,9 +331,7 @@ export const HandCard = memo(function HandCard(props: HandCardProps) {
             )}
             {/* Name on the showcase ribbon; the rules are the HUD's box beside the lifted card. */}
             {props.open && (
-              <GameText font="body" position={at(anchors.name, [0, -0.525, 0.03], 0.02)} fontSize={0.12} maxWidth={1.15} renderOrder={TEXT_ORDER}>
-                {card.name}
-              </GameText>
+              <CardName name={card.name} position={at(anchors.name, [0, -0.525, 0.03], 0.02)} renderOrder={TEXT_ORDER} />
             )}
           </Suspense>
         </group>

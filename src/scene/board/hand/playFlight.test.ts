@@ -9,6 +9,7 @@ import type { Cue, CueMap } from '../../../match/cues';
 import { Director } from '../../../match/director/Director';
 import { DEFAULT_BEAT_RULES } from '../../../match/presenters';
 import { manaBarRect } from '../mana/manaLayout';
+import { ribbonScale, ribbonText } from '../shared/cardNameFit';
 import { CARD_ASPECT, fanPoses, fanSpecFor, fitFanToBar, revealPose, type CardPose } from './handFan';
 import { HandPoses } from './handPoses';
 import { flightFrame, flightPlan, newFlightFrame } from './playFlight';
@@ -219,5 +220,15 @@ describe('the fan stays left of the own mana bar', () => {
         expect((right / a + 0.5) * w).toBeLessThan(bar.left);
       }
     }
+  });
+});
+
+describe('card names on the ribbon', () => {
+  it('stay one line: real long names are kept whole and shrunk to fit; only absurd ones get an ellipsis', () => {
+    for (const name of ['Ancient Colossus', 'Celestial Healer', 'Mystic Chronicler', 'Elven Commander Spell']) expect(ribbonText(name)).toBe(name);
+    expect(ribbonText('A Name Far Too Long To Ever Fit The Ribbon')).toMatch(/\u2026$/);
+    expect(ribbonScale(0.8)).toBe(1);
+    expect(ribbonScale(1.6)).toBeCloseTo(1.12 / 1.6, 6);
+    expect(ribbonScale(5)).toBe(0.62);
   });
 });
