@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { RouteComponentProps } from '../../app/routeTypes';
-import { emailProblem, getServices, isDataError, passwordProblem, type AuthService } from '../../data';
+import { emailProblem, getServices, isDataError, passwordProblem } from '../../data';
 import { useSession } from '../../data/react/hooks';
-import { CONTACT_EMAIL } from '../../legal';
 import { Button } from '../../ui/components/Button';
 import { Icon } from '../../ui/components/Icon';
 import { LoadingScreen } from '../../ui/components/StatusScreen';
@@ -15,27 +14,14 @@ import { AuthLayout } from './AuthLayout';
 import { authProblem } from './authErrors';
 import { FormMessage } from './FormMessage';
 import { PasswordField } from './PasswordField';
-import { isRecoveryLink } from './recovery';
+import { EXPIRED_LINK_MESSAGE as EXPIRED_MESSAGE, PASSWORD_SAVED_MESSAGE, RECOVERY_WAIT_MS, recoveryHint } from './recovery';
 import styles from './Auth.module.css';
 
-/**
- * Self-service reset (WP-DATA adds these to AuthService; until they exist the screen offers the
- * e-mail path). Typed as optional so the screen compiles before and after that delivery.
- */
-type ResetCapableAuth = AuthService & {
-  requestPasswordReset?: (email: string) => Promise<unknown>;
-  updatePassword?: (password: string) => Promise<unknown>;
-};
 
-type Step = 'request' | 'sent' | 'fallback' | 'newPassword' | 'done';
+const requestReset = (email: string): Promise<void> => getServices().auth.requestPasswordReset(email);
+const savePassword = (password: string): Promise<void> => getServices().auth.updatePassword(password);
 
-const auth = () => getServices().auth as ResetCapableAuth;
-
-const MAILTO = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('Mysteria – password reset')}&body=${encodeURIComponent(
-  'Hello,\n\nI cannot log in to Mysteria. Please help me reset the password of the account that uses this e-mail address.\n\nUsername (if you remember it): \n',
-)}`;
-
-function RequestStep({ onSent, onFallback }: { onSent: (email: string) => void; onFallback: () => void }) {
+function RequestStep({ onSent }: { onSent: (email: string) => void }) {
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | undefined>();
   const [problem, setProblem] = useState<string | null>(null);
@@ -53,24 +39,17 @@ function RequestStep({ onSent, onFallback }: { onSent: (email: string) => void; 
       ref.current?.focus();
       return;
     }
-    const request = auth().requestPasswordReset;
-    if (!request) return onFallback();
     setPending(true);
     try {
-      await request.call(auth(), email.trim());
+      await requestReset(email.trim());
       onSent(email.trim());
     } catch (err) {
-      // Never reveal whether an address is registered: "not found" reads like success.
-      if (isDataError(err, 'notFound')) onSent(email.trim());
-      else if (isDataError(err, 'unavailable')) onFallback();
-      else {
-        const p = authProblem(err, 'reset');
-        if (p.field === 'email') {
-          setError(p.message);
-          ref.current?.focus();
-        } else setProblem(p.message);
-        playUiSound(UI_SOUNDS.invalid);
-      }
+      const p = authProblem(err, 'reset');
+      if (p.field === 'email') {
+        setError(p.message);
+        ref.current?.focus();
+      } else setProblem(p.message);
+      playUiSound(UI_SOUNDS.invalid);
     } finally {
       setPending(false);
     }
@@ -108,11 +87,12 @@ function RequestStep({ onSent, onFallback }: { onSent: (email: string) => void; 
   );
 }
 
-function NewPasswordStep({ onDone, onExpired }: { onDone: () => void; onExpired: () => void }) {
+function NewPasswordStep({ onDone, onRequestNew }: { onDone: () => void; onRequestNew: () => void }) {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [errors, setErrors] = useState<{ password?: string; confirm?: string }>({});
   const [problem, setProblem] = useState<string | null>(null);
+  const [expired, setExpired] = useState(false);
   const [pending, setPending] = useState(false);
   const passwordRef = useRef<HTMLInputElement>(null);
   const confirmRef = useRef<HTMLInputElement>(null);
@@ -131,22 +111,18 @@ function NewPasswordStep({ onDone, onExpired }: { onDone: () => void; onExpired:
       (next.password ? passwordRef : confirmRef).current?.focus();
       return;
     }
-    const update = auth().updatePassword;
-    if (!update) {
-      setProblem('Changing the password is not available yet. Please contact us by e-mail.');
-      return;
-    }
     setPending(true);
     try {
-      await update.call(auth(), password);
+      await savePassword(password);
       onDone();
     } catch (err) {
-      if (isDataError(err, 'unauthenticated')) return onExpired();
-      const p = authProblem(err, 'newPassword');
-      if (p.field === 'password') {
-        setErrors({ password: p.message });
+      // Weak, same-as-before and expired-link refusals belong to the new password itself.
+      const code = isDataError(err) ? err.code : null;
+      if (code === 'weakPassword' || code === 'validation' || code === 'unauthenticated') {
+        setExpired(code === 'unauthenticated');
+        setErrors({ password: code === 'unauthenticated' ? EXPIRED_MESSAGE : authProblem(err, 'newPassword').message });
         passwordRef.current?.focus();
-      } else setProblem(p.message);
+      } else setProblem(authProblem(err, 'newPassword').message);
       playUiSound(UI_SOUNDS.invalid);
     } finally {
       setPending(false);
@@ -182,83 +158,84 @@ function NewPasswordStep({ onDone, onExpired }: { onDone: () => void; onExpired:
         }}
       />
       {problem && <FormMessage tone="error">{problem}</FormMessage>}
-      <Button type="submit" variant="cta" tone="teal" size="md" fullWidth loading={pending} className={styles.submit}>
+      <Button type="submit" variant="cta" tone="teal" size="md" fullWidth loading={pending} disabled={expired} className={styles.submit}>
         Save new password
       </Button>
+      {expired && (
+        <Button variant="plain" size="sm" onClick={onRequestNew}>
+          Request a new link
+        </Button>
+      )}
     </form>
   );
 }
 
+function ExpiredLink({ onRequestNew }: { onRequestNew: () => void }) {
+  return (
+    <AuthLayout title="Link expired">
+      <FormMessage tone="error">{EXPIRED_MESSAGE}</FormMessage>
+      <Button variant="cta" tone="teal" size="md" fullWidth onClick={onRequestNew}>
+        Request a new link
+      </Button>
+    </AuthLayout>
+  );
+}
+
 /**
- * `/reset-password` (`auth.reset`, public). Step 1 asks for the e-mail and always answers the
- * same way, whether or not the address is registered. The link in that e-mail opens step 2
- * (choose a new password) with a recovery session. Without the reset API, or when the server
- * says it is unavailable, the player is told how to get help by e-mail.
+ * `/reset-password` (`auth.reset`, public).
+ * - Signed out: ask for the e-mail and always answer the same way, registered or not.
+ * - The link in that e-mail comes back here; the data layer's `passwordRecovery` event of this
+ *   page load (`useSession().recovery`) — never the URL alone — opens "Choose a new password".
+ *   Saving signs the player in at home with a toast.
+ * - Any other signed-in visitor is sent home; a link that brought no recovery session is "expired".
  */
 export default function ResetPasswordScreen({ query }: RouteComponentProps) {
-  const { ready, session } = useSession();
-  const [step, setStep] = useState<Step>(() => (isRecoveryLink(query) ? 'newPassword' : 'request'));
+  const { ready, session, recovery } = useSession();
+  const [hint] = useState(() => recoveryHint(query));
+  const [waited, setWaited] = useState(hint !== 'link');
+  const [view, setView] = useState<'auto' | 'request' | 'sent'>('auto');
   const [sentTo, setSentTo] = useState('');
+  const leaving = ready && !!session && !recovery && waited;
 
-  useEffect(
-    () =>
-      getServices().auth.onSessionChange((_session, event) => {
-        if ((event as string) === 'passwordRecovery') setStep('newPassword');
-      }),
-    [],
-  );
+  useEffect(() => {
+    if (waited) return;
+    const id = setTimeout(() => setWaited(true), RECOVERY_WAIT_MS);
+    return () => clearTimeout(id);
+  }, [waited]);
 
-  if (step === 'newPassword') {
-    if (!ready) return <LoadingScreen overlay label="Opening your reset link…" />;
-    if (!session) {
-      return (
-        <AuthLayout title="Link expired">
-          <FormMessage tone="error">This reset link has expired or was already used. Please request a new one.</FormMessage>
-          <Button variant="cta" tone="teal" size="md" fullWidth onClick={() => setStep('request')}>
-            Request a new link
-          </Button>
-        </AuthLayout>
-      );
-    }
+  useEffect(() => {
+    if (!leaving) return;
+    if (hint !== 'none') toast({ message: EXPIRED_MESSAGE, tone: 'warning' });
+    go(ROUTES.home, undefined, { replace: true });
+  }, [leaving, hint]);
+
+  const requestNew = () => {
+    if (session) void getServices().auth.signOut();
+    setView('request');
+  };
+
+  if (!ready) return <LoadingScreen overlay label="Opening your reset link…" />;
+
+  if (recovery) {
     return (
       <AuthLayout title="Choose a new password">
         <NewPasswordStep
           onDone={() => {
             playUiSound(UI_SOUNDS.confirm);
-            setStep('done');
+            toast({ message: PASSWORD_SAVED_MESSAGE, tone: 'success' });
+            go(ROUTES.home, undefined, { replace: true });
           }}
-          onExpired={() => setStep('request')}
+          onRequestNew={requestNew}
         />
       </AuthLayout>
     );
   }
 
-  if (step === 'done') {
-    return (
-      <AuthLayout title="Password changed">
-        <span className={styles.mailIcon} aria-hidden="true">
-          <Icon name="success" />
-        </span>
-        <p className={styles.lead} role="status">
-          Your new password is saved. Use it the next time you log in.
-        </p>
-        <Button
-          variant="cta"
-          tone="teal"
-          size="md"
-          fullWidth
-          onClick={() => {
-            toast({ message: 'Password changed.', tone: 'success' });
-            go(session ? ROUTES.home : ROUTES.login, undefined, { replace: true });
-          }}
-        >
-          Continue
-        </Button>
-      </AuthLayout>
-    );
-  }
+  if (session || !waited) return <LoadingScreen overlay label="Opening your reset link…" />;
 
-  if (step === 'sent') {
+  if (view === 'auto' && hint !== 'none') return <ExpiredLink onRequestNew={() => setView('request')} />;
+
+  if (view === 'sent') {
     return (
       <AuthLayout title="Check your inbox">
         <span className={styles.mailIcon} aria-hidden="true">
@@ -271,30 +248,10 @@ export default function ResetPasswordScreen({ query }: RouteComponentProps) {
           <Button variant="cta" tone="teal" size="md" fullWidth onClick={() => go(ROUTES.login, undefined, { replace: true })}>
             Back to log in
           </Button>
-          <Button variant="plain" size="sm" onClick={() => setStep('request')}>
+          <Button variant="plain" size="sm" onClick={() => setView('request')}>
             Use another e-mail address
           </Button>
         </div>
-      </AuthLayout>
-    );
-  }
-
-  if (step === 'fallback') {
-    return (
-      <AuthLayout title="Reset your password">
-        <p className={styles.lead}>
-          Write to us from the e-mail address of your account and we will help you set a new password: <span className={styles.email}>{CONTACT_EMAIL}</span>
-        </p>
-        <div className={styles.actions}>
-          <Button variant="cta" tone="teal" size="md" fullWidth onClick={() => window.location.assign(MAILTO)}>
-            Write an e-mail
-          </Button>
-        </div>
-        <p className={styles.switch}>
-          <RouteLink to={ROUTES.login} replace className={styles.link}>
-            Back to log in
-          </RouteLink>
-        </p>
       </AuthLayout>
     );
   }
@@ -304,9 +261,8 @@ export default function ResetPasswordScreen({ query }: RouteComponentProps) {
       <RequestStep
         onSent={(email) => {
           setSentTo(email);
-          setStep('sent');
+          setView('sent');
         }}
-        onFallback={() => setStep('fallback')}
       />
     </AuthLayout>
   );
