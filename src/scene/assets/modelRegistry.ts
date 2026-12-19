@@ -2,7 +2,7 @@
  * GLB model registry. Each asset package (WP-ASSET-*) owns one `sets/<set>.ts` file that maps
  * model ids (`battlefield.env.lod0`, `pieces.token`, `cardback.void-rune`, …) to bundled GLB
  * URLs; the files are discovered automatically, so packages never edit a shared list.
- * Models are loaded with `useModel(id)`: no Draco (no CDN decoder), meshopt is bundled.
+ * Models are loaded with `useModel(id)`: no Draco, no meshopt (no decoders, ARCHITECTURE §9).
  */
 import { log } from '../../core/log';
 
