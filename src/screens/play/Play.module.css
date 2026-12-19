@@ -1,0 +1,259 @@
+/* Play vs AI, Play Online and the VS moment. */
+
+/* Shared: notices. */
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-void-indigo) 82%, transparent);
+  color: var(--color-text-body);
+  font: 700 max(14px, calc(20 * var(--u))) / 1.4 var(--font-body);
+}
+.notice.info { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-arcane-teal) 45%, transparent); }
+.notice.warning { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ember-amber) 60%, transparent); }
+.notice.error { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-heart-ruby) 70%, transparent); }
+.noticeIcon { flex: none; width: 1.25em; height: 1.25em; }
+.warning .noticeIcon { color: var(--color-ember-amber); }
+.error .noticeIcon { color: var(--color-heart-ruby); }
+.info .noticeIcon { color: var(--color-arcane-teal); }
+.noticeText { flex: 1 1 16em; min-width: 0; }
+
+/* Active deck strip. */
+.deck { display: flex; align-items: center; gap: var(--space-md); min-width: 0; }
+.deckText { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.deckLabel { color: var(--color-text-muted); font: 800 max(11px, calc(15 * var(--u))) / 1 var(--font-label); letter-spacing: 0.12em; text-transform: uppercase; }
+.deckName { overflow: hidden; color: var(--color-white); font: 700 max(16px, calc(26 * var(--u))) / 1.2 var(--font-title); text-overflow: ellipsis; white-space: nowrap; }
+.deckMeta { color: var(--color-text-body); font: 600 max(13px, calc(18 * var(--u))) / 1.2 var(--font-body); }
+.deckChange {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: var(--touch-target);
+  padding: 0 var(--space-sm);
+  border-radius: var(--radius-sm);
+  color: var(--color-arcane-teal);
+  font: 800 max(14px, calc(19 * var(--u))) / 1 var(--font-label);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  outline: none;
+}
+.deckChange:hover { color: var(--color-white); }
+.deckChange:focus-visible { box-shadow: var(--focus-ring); }
+.deckSkeletonAvatar { flex: none; }
+.deckSkeletonText { flex: 1; }
+
+/* Play vs AI. */
+.aiLayout { display: flex; flex-direction: column; gap: max(10px, calc(22 * var(--u))); width: 100%; }
+/* A soft dark pool keeps the intro readable over the busy backdrop. */
+.intro {
+  align-self: center;
+  padding: var(--space-xs) max(16px, calc(60 * var(--u)));
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--color-void-indigo) 82%, transparent), color-mix(in srgb, var(--color-void-indigo) 55%, transparent) 70%, transparent);
+  text-align: center;
+}
+.intro .sub { text-shadow: 0 1px 2px var(--color-text-outline); }
+.heading { margin: 0; color: var(--color-white); font: 700 max(22px, calc(44 * var(--u))) / 1.15 var(--font-title); text-shadow: 0 2px 0 var(--color-text-outline); }
+.sub { margin: var(--space-xs) 0 0; color: var(--color-text-body); font: 600 max(14px, calc(21 * var(--u))) / 1.4 var(--font-body); }
+.deckPanel { align-self: center; width: min(100%, max(320px, calc(820 * var(--u)))); }
+.opponents { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: max(10px, calc(28 * var(--u))); margin: 0; padding: 0; list-style: none; }
+.opponents > li { display: flex; }
+.opponent {
+  --accent: var(--color-arcane-teal);
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: max(4px, calc(10 * var(--u)));
+  padding: max(14px, calc(30 * var(--u))) max(12px, calc(26 * var(--u))) 0;
+  overflow: hidden;
+  border: max(2px, calc(3 * var(--u))) solid transparent;
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 60%) padding-box,
+    linear-gradient(180deg, var(--color-deep-violet), var(--color-panel-fill-solid)) padding-box,
+    linear-gradient(180deg, var(--color-halo-gold), var(--color-gilded-gold) 35%, var(--color-old-bronze)) border-box;
+  box-shadow: 0 calc(10 * var(--u)) calc(30 * var(--u)) color-mix(in srgb, var(--color-void-indigo) 75%, transparent);
+  color: var(--color-text-body);
+  text-align: center;
+  cursor: pointer;
+  outline: none;
+  transition: transform calc(200ms * var(--motion-scale)) var(--motion-out), box-shadow calc(200ms * var(--motion-scale)) ease-out, filter calc(200ms * var(--motion-scale)) ease-out;
+}
+.easy { --accent: var(--color-life-green); }
+.medium { --accent: var(--color-ember-amber); }
+.hard { --accent: var(--color-heart-ruby); }
+.opponent:hover:not(:disabled) {
+  transform: translateY(calc(-6 * var(--u)));
+  box-shadow: 0 0 0 1px var(--accent), 0 0 calc(36 * var(--u)) color-mix(in srgb, var(--accent) 45%, transparent), 0 calc(14 * var(--u)) calc(30 * var(--u)) color-mix(in srgb, var(--color-void-indigo) 75%, transparent);
+}
+.opponent:active:not(:disabled) { transform: scale(0.98); }
+.opponent:focus-visible { box-shadow: var(--focus-ring), 0 0 calc(36 * var(--u)) color-mix(in srgb, var(--accent) 45%, transparent); }
+.opponent:disabled { cursor: default; filter: saturate(0.5) brightness(0.75); }
+.opponent.busy { filter: none; box-shadow: 0 0 0 2px var(--accent), 0 0 calc(44 * var(--u)) color-mix(in srgb, var(--accent) 55%, transparent); animation: glow calc(1400ms * var(--motion-scale)) ease-in-out infinite alternate; }
+.oppEmblem {
+  display: grid;
+  place-items: center;
+  width: max(52px, calc(110 * var(--u)));
+  aspect-ratio: 1;
+  border: max(2px, calc(3 * var(--u))) solid var(--color-gilded-gold);
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--accent) 55%, var(--color-astral-violet)), var(--color-void-indigo) 75%);
+  box-shadow: 0 0 calc(24 * var(--u)) color-mix(in srgb, var(--accent) 40%, transparent);
+  font-size: max(26px, calc(54 * var(--u)));
+}
+.oppPersona { color: var(--color-text-muted); font: 800 max(11px, calc(16 * var(--u))) / 1 var(--font-label); letter-spacing: 0.14em; text-transform: uppercase; }
+.oppName { color: var(--color-white); font: 700 max(22px, calc(46 * var(--u))) / 1 var(--font-title); text-shadow: 0 2px 0 var(--color-text-outline); }
+.oppLevel { display: flex; gap: max(4px, calc(8 * var(--u))); }
+.pip { width: max(9px, calc(16 * var(--u))); aspect-ratio: 1; border: 2px solid var(--color-gilded-gold); border-radius: 2px; transform: rotate(45deg); }
+.pipOn { background: var(--accent); box-shadow: 0 0 0.5em var(--accent); }
+.oppText { flex: 1; color: var(--color-text-body); font: 600 max(13px, calc(20 * var(--u))) / 1.45 var(--font-body); }
+.oppReward { display: inline-flex; align-items: center; gap: 0.4em; color: var(--color-halo-gold); font: 400 max(15px, calc(24 * var(--u))) / 1 var(--font-numbers); }
+.oppReward > img { width: 1.3em; height: 1.3em; }
+.oppAction {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  align-self: stretch;
+  min-height: max(44px, calc(70 * var(--u)));
+  margin: var(--space-xs) calc(-26 * var(--u)) 0;
+  padding: 0 var(--space-sm);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-arcane-teal) 55%, var(--color-tide-teal)), var(--color-tide-teal));
+  color: var(--color-white);
+  font: 700 max(15px, calc(26 * var(--u))) / 1 var(--font-title);
+  letter-spacing: 0.06em;
+  text-shadow: 0 2px 0 var(--color-outline-teal);
+  text-transform: uppercase;
+}
+.busy .oppAction { font: 700 max(12px, calc(18 * var(--u))) / 1.2 var(--font-label); text-transform: none; letter-spacing: 0; }
+.opponent:disabled:not(.busy) .oppAction { background: var(--color-dusk-slate); }
+.waiting { display: flex; align-items: center; justify-content: center; gap: var(--space-sm); margin: 0; color: var(--color-text-body); font: 700 max(14px, calc(20 * var(--u))) / 1 var(--font-label); }
+
+/* Play Online. */
+.onlineLayout { display: grid; flex: 1; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: max(10px, calc(28 * var(--u))); min-height: 0; }
+.findPanel { display: flex; flex-direction: column; gap: max(10px, calc(24 * var(--u))); min-height: 0; overflow-y: auto; }
+.findBox { display: flex; flex: 1; flex-direction: column; justify-content: center; gap: max(10px, calc(20 * var(--u))); }
+.duel { display: flex; align-items: center; justify-content: center; gap: max(10px, calc(30 * var(--u))); }
+.duelVs { color: var(--color-halo-gold); font: 400 max(26px, calc(60 * var(--u))) / 1 var(--font-numbers); text-shadow: 0 calc(3 * var(--u)) 0 var(--color-text-outline); }
+.duelMystery {
+  display: grid;
+  place-items: center;
+  width: max(72px, calc(160 * var(--u)));
+  aspect-ratio: 1;
+  border: max(2px, calc(6 * var(--u))) solid var(--color-old-bronze);
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 35%, var(--color-astral-violet), var(--color-void-indigo) 75%);
+  box-shadow: inset 0 0 calc(24 * var(--u)) color-mix(in srgb, var(--color-void-indigo) 80%, transparent);
+  color: var(--color-moonstone);
+  font: 400 max(30px, calc(72 * var(--u))) / 1 var(--font-numbers);
+}
+.findText { margin: 0; color: var(--color-text-body); font: 600 max(14px, calc(21 * var(--u))) / 1.5 var(--font-body); text-align: center; }
+.search { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: max(6px, calc(14 * var(--u))); text-align: center; }
+.searchRing {
+  display: grid;
+  place-items: center;
+  width: max(72px, calc(150 * var(--u)));
+  aspect-ratio: 1;
+  border: max(2px, calc(4 * var(--u))) solid var(--color-gilded-gold);
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--color-arcane-teal) 30%, var(--color-deep-violet)), var(--color-void-indigo) 75%);
+  box-shadow: 0 0 calc(40 * var(--u)) color-mix(in srgb, var(--color-arcane-teal) 45%, transparent);
+  font-size: max(32px, calc(64 * var(--u)));
+  animation: pulse calc(1600ms * var(--motion-scale)) ease-in-out infinite;
+}
+.searchTitle { margin: 0; color: var(--color-white); font: 700 max(18px, calc(34 * var(--u))) / 1.2 var(--font-title); }
+.searchTime { margin: 0; color: var(--color-halo-gold); font: 400 max(26px, calc(56 * var(--u))) / 1 var(--font-numbers); font-variant-numeric: tabular-nums; }
+.searchHint { max-width: 32em; margin: 0; color: var(--color-text-body); font: 600 max(13px, calc(19 * var(--u))) / 1.45 var(--font-body); }
+
+.playersPanel { display: flex; flex-direction: column; min-height: 0; }
+.players { display: flex; flex: 1; flex-direction: column; gap: var(--space-sm); min-height: 0; }
+.playersHead { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
+.playersTitle { margin: 0; color: var(--color-white); font: 700 max(17px, calc(28 * var(--u))) / 1.2 var(--font-title); }
+.count { color: var(--color-text-muted); font-family: var(--font-numbers); font-weight: 400; }
+.searchingNote { margin: 0; color: var(--color-arcane-teal); font: 700 max(13px, calc(18 * var(--u))) / 1.3 var(--font-label); }
+.table { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.tbody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.tr {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, max(110px, calc(210 * var(--u))));
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: max(36px, calc(52 * var(--u)));
+  padding: 0 var(--space-sm);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-moonstone) 14%, transparent);
+  color: var(--color-text-body);
+  font: 600 max(13px, calc(19 * var(--u))) / 1.2 var(--font-body);
+}
+.th { min-height: 0; padding-bottom: var(--space-xs); color: var(--color-text-muted); font: 800 max(11px, calc(15 * var(--u))) / 1 var(--font-label); letter-spacing: 0.1em; text-transform: uppercase; }
+.self { border-radius: var(--radius-sm); background: color-mix(in srgb, var(--color-arcane-teal) 12%, transparent); }
+.player { overflow: hidden; color: var(--color-white); font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.you { color: var(--color-text-muted); font-weight: 600; }
+.num { font-family: var(--font-numbers); font-variant-numeric: tabular-nums; text-align: right; }
+.presence { display: inline-flex; align-items: center; gap: 0.4em; overflow: hidden; white-space: nowrap; }
+.presenceIcon { flex: none; width: 1.1em; height: 1.1em; }
+.presence.online .presenceIcon { color: var(--color-life-green); }
+.presence.searching { color: var(--color-arcane-teal); }
+.presence.inGame { color: var(--color-text-muted); }
+.listEmpty { margin: 0; padding: var(--space-md) 0; color: var(--color-text-muted); font: 600 max(13px, calc(19 * var(--u))) / 1.4 var(--font-body); text-align: center; }
+.listLoading { padding: var(--space-sm) 0; }
+
+/* VS moment. */
+.versus {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: max(12px, calc(48 * var(--u)));
+  padding: var(--space-xl);
+  background: radial-gradient(ellipse at 50% 50%, color-mix(in srgb, var(--color-astral-violet) 85%, transparent), color-mix(in srgb, var(--color-void-indigo) 96%, transparent) 70%);
+  cursor: pointer;
+  animation: fade calc(220ms * var(--motion-scale)) ease-out both;
+}
+.versusSide { display: flex; flex-direction: column; align-items: center; gap: var(--space-md); min-width: 0; }
+.versusSide[data-side='self'] { animation: fromLeft calc(520ms * var(--motion-scale)) var(--motion-out) both; }
+.versusSide[data-side='opponent'] { animation: fromRight calc(520ms * var(--motion-scale)) var(--motion-out) both; }
+.versusAvatar { --s: max(110px, calc(300 * var(--u))) !important; }
+.versusName { max-width: 100%; overflow: hidden; color: var(--color-white); font: 700 max(20px, calc(48 * var(--u))) / 1.1 var(--font-title); text-overflow: ellipsis; text-shadow: 0 3px 0 var(--color-text-outline); white-space: nowrap; }
+.versusMid { display: flex; flex-direction: column; align-items: center; gap: var(--space-sm); }
+.versusVs { color: var(--color-halo-gold); font: 400 max(56px, calc(180 * var(--u))) / 1 var(--font-numbers); text-shadow: 0 calc(6 * var(--u)) 0 var(--color-outline-gold), 0 0 0.35em var(--color-ember-amber); animation: slam calc(480ms * var(--motion-scale)) calc(260ms * var(--motion-scale)) cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.versusSub { color: var(--color-text-body); font: 800 max(13px, calc(22 * var(--u))) / 1 var(--font-label); letter-spacing: 0.14em; text-transform: uppercase; }
+.versusHint { position: absolute; left: 0; right: 0; bottom: var(--space-xl); margin: 0; color: var(--color-text-muted); font: 700 max(13px, calc(20 * var(--u))) / 1 var(--font-label); text-align: center; }
+
+@keyframes glow { from { filter: brightness(1); } to { filter: brightness(1.18); } }
+@keyframes pulse { 50% { transform: scale(1.06); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes fromLeft { from { opacity: 0; transform: translateX(-30vw); } }
+@keyframes fromRight { from { opacity: 0; transform: translateX(30vw); } }
+@keyframes slam { from { opacity: 0; transform: scale(2.4); } }
+:global(html[data-motion='reduce']) .busy,
+:global(html[data-motion='reduce']) .searchRing { animation: none; }
+
+/* Phones in landscape. */
+@media (max-height: 560px) {
+  .aiLayout { gap: var(--space-sm); }
+  .intro .sub { display: none; }
+  .opponent { padding-top: var(--space-sm); gap: var(--space-xs); }
+  .oppEmblem { width: max(40px, calc(80 * var(--u))); font-size: max(20px, calc(40 * var(--u))); }
+  .oppPersona { display: none; }
+  .oppText { font-size: max(12px, calc(18 * var(--u))); line-height: 1.3; }
+  .oppAction { margin-top: var(--space-xs); }
+  .versusAvatar { --s: max(96px, calc(220 * var(--u))) !important; }
+  .versus { padding: var(--space-md); }
+  .versusHint { bottom: var(--space-sm); }
+  .duel { display: none; }
+  .presence { white-space: normal; line-height: 1.1; }
+}
+
+/* Portrait. */
+@media (max-aspect-ratio: 4/5) {
+  .opponents { grid-template-columns: 1fr; }
+  .onlineLayout { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+  .duel { display: none; }
+  .versus { grid-template-columns: 1fr; grid-template-rows: 1fr auto 1fr; }
+}

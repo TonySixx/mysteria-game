@@ -60,8 +60,10 @@ export function fx(d: EffectDescriptor): EffectDescriptor {
     late = undefined;
   }
   const sound = { ...(start ? { start } : {}), ...(late ? { impact: late } : {}) };
-  const { sound: _drop, ...rest } = d;
-  return { ...rest, layers, ...(sound.start || sound.impact ? { sound } : {}) };
+  const out: EffectDescriptor = { ...d, layers };
+  if (sound.start || sound.impact) out.sound = sound;
+  else delete out.sound;
+  return out;
 }
 
 /**
