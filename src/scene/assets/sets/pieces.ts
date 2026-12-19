@@ -12,7 +12,7 @@
  * gold hand frame) are the SHOWCASE layout: no rules plate, no `text` anchor; pieces.card.inspect.*
  * is the CardTile layout with the plate and the `text` anchor. Anchors:
  * token attackGem, healthGem, art, fx, rarity; card manaGem, attackGem + healthGem (units),
- * rarityGem, name, art, text, fx. Hero (prefix `hero`): hero__frame, hero__wings, hero__wingRidges,
+ * rarityGem, name, art, text, fx. Hero (prefix `hero`): hero__frame, hero__wings,
  * hero__art, hero__gemHealth; anchors healthGem, art, fx, armor, power, powerOpponent. Hero power (prefix `hero-power`):
  * bezel, well, crystal; anchors fx, cost. Shatter: token-shatter__chunk00…14, __gemAttack,
  * __gemHealth (node origin = chunk centre), anchor fx. Deck: deck__stack, deck__back (M_CardBack,
