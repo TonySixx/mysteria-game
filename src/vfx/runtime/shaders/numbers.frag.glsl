@@ -53,5 +53,7 @@ void main() {
   if (c.a < 0.003) discard;
   gl_FragColor = c;
   // Linear → output space (sRGB on screen, linear into the HalfFloat composer).
+  // Linear HDR → Arcane tone curve (screen, low tier) or untouched into the HalfFloat composer.
+  #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }

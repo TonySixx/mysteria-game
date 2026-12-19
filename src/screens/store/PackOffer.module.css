@@ -1,0 +1,327 @@
+/* One pack on the store shelf. Sizes in design px (--u = 1 px at 1920×1080) with phone floors. */
+.offer {
+  --glow: var(--color-arcane-teal);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: max(6px, calc(12 * var(--u)));
+  width: min(100%, max(300px, calc(540 * var(--u))));
+  text-align: center;
+}
+.basic {
+  --glow: var(--color-ember-amber);
+}
+.premium {
+  --glow: var(--color-mana-cyan);
+}
+
+/* Pack art floating over a lit plinth. */
+.stage {
+  position: relative;
+  width: 100%;
+  height: max(120px, calc(270 * var(--u)));
+  flex: none;
+}
+.halo {
+  position: absolute;
+  inset: 4% 14% 10%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 55%, transparent), color-mix(in srgb, var(--glow) 12%, transparent) 60%, transparent 100%);
+  filter: blur(calc(6 * var(--u)));
+  animation: pulse calc(3.2s / var(--anim-speed)) ease-in-out infinite;
+}
+.art {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 calc(14 * var(--u)) calc(16 * var(--u)) color-mix(in srgb, var(--color-void-indigo) 85%, transparent)) drop-shadow(0 0 calc(10 * var(--u)) color-mix(in srgb, var(--glow) 45%, transparent));
+  animation: float calc(4.2s / var(--anim-speed)) ease-in-out infinite;
+  user-select: none;
+}
+.plinth {
+  position: absolute;
+  left: 19%;
+  bottom: 0;
+  width: 62%;
+  height: 12%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 65%, transparent), transparent);
+  opacity: 0.7;
+}
+.offer:hover .art,
+.offer:focus-within .art {
+  animation-duration: calc(2.4s / var(--anim-speed));
+}
+
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-1.5deg);
+  }
+  50% {
+    transform: translateY(calc(-12 * var(--u))) rotate(1.5deg);
+  }
+}
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 0.75;
+    transform: scale(0.97);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+}
+:global(html[data-motion='reduce']) .art,
+:global(html[data-motion='reduce']) .halo {
+  animation: none;
+}
+
+.name {
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: max(20px, calc(40 * var(--u)));
+  line-height: 1.05;
+  letter-spacing: 0.02em;
+  color: var(--color-halo-gold);
+  background: linear-gradient(180deg, var(--color-halo-gold) 10%, var(--color-gilded-gold) 55%, var(--color-old-bronze) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px 0 var(--color-text-outline)) drop-shadow(0 0 calc(10 * var(--u)) color-mix(in srgb, var(--glow) 35%, transparent));
+  overflow-wrap: anywhere;
+}
+
+.lead {
+  display: flex;
+  flex-direction: column;
+  gap: calc(4 * var(--u));
+  margin: 0;
+  max-width: 42ch;
+}
+.count {
+  font-family: var(--font-label);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: max(12px, calc(18 * var(--u)));
+  color: var(--glow);
+}
+.description {
+  font-size: max(13px, calc(19 * var(--u)));
+  color: var(--color-text-body);
+}
+
+/* "Contents & odds" disclosure. */
+.odds {
+  width: 100%;
+  text-align: left;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-void-indigo) 55%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-moonstone) 16%, transparent);
+}
+.oddsToggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: max(36px, calc(48 * var(--u)));
+  padding: 0 calc(16 * var(--u));
+  cursor: pointer;
+  list-style: none;
+  font-family: var(--font-label);
+  font-weight: 800;
+  font-size: max(13px, calc(18 * var(--u)));
+  letter-spacing: 0.04em;
+  color: var(--color-gilded-gold);
+  border-radius: 8px;
+}
+.oddsToggle::-webkit-details-marker {
+  display: none;
+}
+.oddsToggle::after {
+  content: '';
+  width: 0.5em;
+  height: 0.5em;
+  margin-left: 0.6em;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-25%) rotate(45deg);
+  transition: transform calc(var(--motion-base) * var(--motion-scale)) var(--motion-out);
+}
+.odds[open] .oddsToggle::after {
+  transform: translateY(15%) rotate(-135deg);
+}
+.oddsToggle:hover {
+  color: var(--color-halo-gold);
+}
+.oddsToggle:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.oddsBody {
+  padding: 0 calc(18 * var(--u)) calc(14 * var(--u));
+  font-size: max(13px, calc(17 * var(--u)));
+}
+.oddsBody p {
+  margin: calc(6 * var(--u)) 0;
+}
+.oddsLabel {
+  color: var(--color-text-muted);
+}
+.oddsList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(max(120px, calc(190 * var(--u))), 1fr));
+  gap: calc(6 * var(--u)) calc(14 * var(--u));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.oddsList li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(8 * var(--u));
+}
+.percent {
+  font-family: var(--font-numbers);
+  font-size: max(14px, calc(20 * var(--u)));
+  color: var(--color-white);
+}
+.backHint {
+  color: var(--rarity-epic);
+}
+.muted {
+  color: var(--color-text-muted);
+}
+
+.buyRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: max(10px, calc(20 * var(--u)));
+  width: 100%;
+}
+.quantity {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.quantity > legend {
+  margin: 0;
+  padding: 0;
+}
+/* Three short choices always fit one row here (the kit's minimum is for long labels). */
+.quantity > div {
+  flex-wrap: nowrap;
+}
+.quantity label {
+  min-width: max(48px, calc(72 * var(--u)));
+}
+
+.price {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: calc(10 * var(--u));
+}
+.coin {
+  height: max(26px, calc(44 * var(--u)));
+  filter: drop-shadow(0 2px 2px color-mix(in srgb, var(--color-void-indigo) 80%, transparent));
+}
+.amount {
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: max(22px, calc(42 * var(--u)));
+  line-height: 1;
+  color: var(--color-halo-gold);
+  text-shadow: 0 2px 0 var(--color-text-outline), 0 0 calc(12 * var(--u)) color-mix(in srgb, var(--color-gilded-gold) 45%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+.amount.short {
+  color: var(--color-heart-ruby);
+  text-shadow: 0 2px 0 var(--color-text-outline);
+}
+
+.buy {
+  width: min(100%, max(220px, calc(380 * var(--u))));
+}
+
+.status {
+  min-height: 1.5em;
+  font-size: max(13px, calc(17 * var(--u)));
+}
+.need {
+  color: var(--color-text-body);
+}
+.earn {
+  vertical-align: baseline;
+}
+.error {
+  color: var(--color-heart-ruby);
+  font-weight: 700;
+}
+
+/* Phones in landscape: art beside the name, everything else below, two offers side by side. */
+@media (max-height: 640px) {
+  .offer {
+    display: grid;
+    grid-template-columns: 30% 1fr;
+    grid-template-areas:
+      'stage name'
+      'stage lead'
+      'odds odds'
+      'row row'
+      'buy buy'
+      'status status';
+    align-items: center;
+    gap: 6px 10px;
+    width: min(100%, 340px);
+    text-align: left;
+  }
+  .stage {
+    grid-area: stage;
+    height: 92px;
+  }
+  .name {
+    grid-area: name;
+    align-self: end;
+    font-size: 20px;
+  }
+  .lead {
+    grid-area: lead;
+    align-self: start;
+    gap: 2px;
+  }
+  .description {
+    font-size: 12px;
+    line-height: 1.25;
+  }
+  .odds {
+    grid-area: odds;
+  }
+  .oddsToggle {
+    min-height: 32px;
+  }
+  .buyRow {
+    grid-area: row;
+  }
+  .buy {
+    grid-area: buy;
+    justify-self: center;
+  }
+  .status {
+    grid-area: status;
+    text-align: center;
+    font-size: 12px;
+  }
+  .coin {
+    height: 24px;
+  }
+  .amount {
+    font-size: 22px;
+  }
+}

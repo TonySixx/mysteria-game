@@ -38,10 +38,21 @@ export function currentConsent(): LegalConsentRecord {
   return { termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION, ageConfirmed: true };
 }
 
-/** The legal fields of a signed-in session (`Session` from `src/data` satisfies it). */
+/** The legal fields of a signed-in session (`LegalGateInfo` from `src/data` satisfies it). */
 export interface LegalSessionInfo {
   acceptedTermsVersion: string | null;
   privacyVersionSeen: string | null;
+  /**
+   * The server's record (2.0 backend). When present it decides alone, with the server's current
+   * versions — a client built with other version constants never blocks a player the server
+   * considers up to date (review M3).
+   */
+  server?: {
+    needsAcceptance: boolean;
+    termsVersion: string;
+    privacyVersion: string;
+    acceptedBefore: boolean;
+  };
 }
 
 export interface LegalStatus {
@@ -51,13 +62,29 @@ export interface LegalStatus {
   promptVariant: 'introduction' | 'update';
   /** Terms are fine but the Privacy Policy changed since the player last saw it. */
   privacyNoticeDue: boolean;
+  /** The versions to show and accept (the server's with the 2.0 backend). */
+  termsVersion: string;
+  privacyVersion: string;
 }
 
 export function legalStatus(session: LegalSessionInfo): LegalStatus {
+  const server = session.server;
+  if (server) {
+    const termsAccepted = !server.needsAcceptance;
+    return {
+      termsAccepted,
+      promptVariant: server.acceptedBefore ? 'update' : 'introduction',
+      privacyNoticeDue: termsAccepted && session.privacyVersionSeen !== server.privacyVersion,
+      termsVersion: server.termsVersion,
+      privacyVersion: server.privacyVersion,
+    };
+  }
   const termsAccepted = session.acceptedTermsVersion === TERMS_VERSION;
   return {
     termsAccepted,
     promptVariant: session.acceptedTermsVersion ? 'update' : 'introduction',
     privacyNoticeDue: termsAccepted && session.privacyVersionSeen !== PRIVACY_VERSION,
+    termsVersion: TERMS_VERSION,
+    privacyVersion: PRIVACY_VERSION,
   };
 }

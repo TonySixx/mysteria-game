@@ -22,20 +22,23 @@ export interface NotCountedText {
   detail: string;
 }
 
-/** Why this game gave no rewards (and, for the cap, did not count at all). */
-export function notCountedText(reason: RewardBlockedReason): NotCountedText {
-  switch (reason) {
-    case 'left_early':
-      return { label: 'No rewards', detail: 'You left early by surrender or disconnect: it counts as a normal loss, without rewards.' };
-    case 'opponent_left_early':
-      return { label: 'No rewards', detail: 'Your opponent left early by surrender or disconnect, so this game gave you nothing.' };
-    case 'short_game':
-      return { label: 'No rewards', detail: 'Ended early by a surrender or disconnect: the player who left takes a normal loss, the other player gets nothing.' };
-    case 'same_opponent_cap':
-      return { label: 'Did not count', detail: 'You reached the daily limit of counted games against this opponent, so this game counted for neither player.' };
-    case 'ai_daily_cap':
-      return { label: 'No rewards', detail: 'You reached the daily limit of rewarded AI wins: AI games give no gold or progress until it resets.' };
-    default:
-      return { label: 'No rewards', detail: 'This game gave no rewards.' };
-  }
+/**
+ * Why this game gave no rewards or did not count at all. `countsForStats` (when the server sends
+ * it) decides the chip: a game outside the record "did not count", otherwise it gave "no rewards".
+ */
+export function notCountedText(reason: RewardBlockedReason, countsForStats?: boolean): NotCountedText {
+  const text = REASONS[reason] ?? { label: 'No rewards', detail: 'This game gave no rewards.' };
+  if (countsForStats === undefined) return text;
+  return { ...text, label: countsForStats ? 'No rewards' : 'Did not count' };
 }
+
+const REASONS: Readonly<Record<string, NotCountedText>> = {
+  left_early: { label: 'No rewards', detail: 'You left before turn 4: it counts as a normal loss, without gold.' },
+  opponent_left_early: { label: 'Did not count', detail: 'Your opponent left before turn 4, so the game counts for nothing on your side.' },
+  short_game: { label: 'No rewards', detail: 'Ended before turn 4: the player who left takes a normal loss, the other player gets nothing.' },
+  same_opponent_cap: {
+    label: 'Did not count',
+    detail: 'More than 5 rewarded games against the same player within 24 hours: this one counted for neither player.',
+  },
+  ai_daily_cap: { label: 'No rewards', detail: 'More than 20 rewarded AI wins within 24 hours: this game gave no gold or progress.' },
+};

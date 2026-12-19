@@ -27,7 +27,10 @@ import type {
   HeroDef,
   LeaderboardPage,
   LeaderboardQuery,
+  Features,
+  LegalAcceptResult,
   LegalConsent,
+  LegalRecordSource,
   MatchRecord,
   OwnedCard,
   PackPurchase,
@@ -53,7 +56,14 @@ export interface AuthService {
   /** Rules + availability (ignoring case) for the registration form. Works signed out. */
   checkUsername(username: string): Promise<UsernameCheck>;
   /** Login prompt: records the acceptance on the server and in metadata, then refreshes the token. */
-  acceptLegal(consent: LegalConsent): Promise<Session | null>;
+  acceptLegal(consent: LegalConsent): Promise<LegalAcceptResult>;
+  /**
+   * Sends a password-reset e-mail whose link opens `/reset-password` (a `passwordRecovery`
+   * session). Resolves the same way whether or not an account uses the address.
+   */
+  requestPasswordReset?(email: string): Promise<void>;
+  /** Sets a new password — in a `passwordRecovery` session, or when signed in. */
+  updatePassword?(newPassword: string): Promise<void>;
   /** Privacy Policy changed: remember the version the player has seen. */
   markPrivacySeen(version: string): Promise<void>;
   /** New access token now (e.g. the game server said the token expired). */
@@ -89,7 +99,11 @@ export interface CollectionService {
 export interface DeckService {
   /** Active deck first, then most recently changed. */
   getMyDecks(): Promise<Deck[]>;
-  /** Checked with the server's rules first (`validateDeck`); rejects with `validation` + `details.issues`. */
+  /**
+   * Checked with the server's rules first (`validateDeck`); rejects with `validation` +
+   * `details.issues`. Continue with `result.deckId` — it differs from `input.id` before the
+   * 2.0 backend (an edit is saved as a new deck).
+   */
   saveDeck(input: DeckSaveInput): Promise<DeckSaveResult>;
   deleteDeck(id: string): Promise<DeckDeleteResult>;
   setActiveDeck(id: string): Promise<void>;
@@ -121,6 +135,14 @@ export interface CosmeticsService {
   buyCardBack(id: number): Promise<CardBackPurchase>;
 }
 
+/** What the backend offers now (review L6, M2). */
+export interface FeatureService {
+  /** Probes (harmless calls) what is not known yet. Signed in only. */
+  getFeatures(): Promise<Features>;
+  /** Where the legal acceptance lives, as far as known (`unknown` until the account was loaded once). */
+  legalRecord(): LegalRecordSource;
+}
+
 export interface Services {
   auth: AuthService;
   profile: ProfileService;
@@ -131,4 +153,9 @@ export interface Services {
   challenges: ChallengeService;
   leaderboard: LeaderboardService;
   cosmetics: CosmeticsService;
+  /**
+   * Always present in the real services. `requestPasswordReset`, `updatePassword` and `features`
+   * are optional only until every hand-made fake implements them (coordinator, 2026-12-19).
+   */
+  features?: FeatureService;
 }
