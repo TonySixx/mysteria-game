@@ -6,6 +6,11 @@
  *
  * - The texture is a custom sampler (`uArtMap`), always bound (1×1 placeholder until the art
  *   arrives), so swapping art never recompiles.
+ * - UV convention (`uvOrigin`): textures follow three's default `flipY = true` (art cache, video,
+ *   canvas). Geometry built in three (CircleGeometry, PlaneGeometry) has v up: `'three'`, the
+ *   default here. GLB art parts use glTF UV0 (v = 0 at the image's top edge): `'gltf'`, which
+ *   `materialForSlot('M_Art')` / `applySlotMaterials` set. Either way the art shows upright; no
+ *   consumer flips geometry or textures.
  * - Opaque art writes alpha 0 into the HDR buffer: the grade pass (scene/post) uses it as the
  *   "art" marker and leaves those pixels untouched, so art looks the same with and without post.
  * - Output stays ≤ 1 (no bloom from art), `toneMapped: false`.
@@ -13,6 +18,9 @@
 import { Color, DataTexture, MeshBasicMaterial, SRGBColorSpace, Vector3, Vector4, type ColorRepresentation, type Texture } from 'three';
 
 export type ArtShape = 'circle' | 'roundRect' | 'rect';
+
+/** Where v = 0 is on the art face: `'three'` = image bottom (three geometry), `'gltf'` = image top (GLB). */
+export type ArtUvOrigin = 'three' | 'gltf';
 
 export interface ArtFocus {
   /** Focal point in UV (0..1, y up). */
@@ -38,6 +46,8 @@ export interface ArtMaterialOptions {
   bevel?: number;
   /** Colour shown until the art arrives. */
   placeholder?: ColorRepresentation;
+  /** UV convention of the geometry (default `'three'`; GLB art parts: `'gltf'`). */
+  uvOrigin?: ArtUvOrigin;
   name?: string;
 }
 
@@ -54,6 +64,8 @@ export interface ArtUniforms {
   uFlash: { value: Vector4 };
   uDesaturate: { value: number };
   uPlaceholder: { value: Color };
+  /** 1 = geometry has glTF UVs (v flipped before sampling). */
+  uFlipV: { value: number };
 }
 
 const SHAPES: Record<ArtShape, number> = { rect: 0, circle: 1, roundRect: 2 };
@@ -81,6 +93,7 @@ uniform float uBevel;
 uniform vec4 uFlash;
 uniform float uDesaturate;
 uniform vec3 uPlaceholder;
+uniform float uFlipV;
 // 0 at the centre, 1 at the window edge, > 1 outside.
 float arcaneArtEdge( vec2 uv ) {
   vec2 p = uv - 0.5;
@@ -94,12 +107,13 @@ float arcaneArtEdge( vec2 uv ) {
 }`;
 
 const BODY = /* glsl */ `
-float artEdge = arcaneArtEdge( vUv );
+vec2 artFace = vec2( vUv.x, mix( vUv.y, 1.0 - vUv.y, uFlipV ) ); // v up = image up
+float artEdge = arcaneArtEdge( artFace );
 if ( artEdge > 1.0 ) discard;
 float artZoom = max( uFocus.z, 1.0 );
 vec2 artHalf = vec2( 0.5 / artZoom );
 vec2 artCentre = clamp( uFocus.xy, artHalf, 1.0 - artHalf );
-vec2 artUv = artCentre + ( vUv - 0.5 ) / artZoom;
+vec2 artUv = artCentre + ( artFace - 0.5 ) / artZoom;
 vec3 artTexel = uHasMap > 0.5 ? texture2D( uArtMap, artUv ).rgb : uPlaceholder;
 diffuseColor.rgb *= artTexel;
 float artGrey = dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
@@ -124,6 +138,7 @@ export function createArtMaterial(opts: ArtMaterialOptions = {}): ArtMaterial {
     uFlash: { value: new Vector4(1, 1, 1, 0) },
     uDesaturate: { value: 0 },
     uPlaceholder: { value: new Color(opts.placeholder ?? '#24184F') },
+    uFlipV: { value: opts.uvOrigin === 'gltf' ? 1 : 0 },
   };
   material.userData.art = uniforms;
   material.defines = { USE_UV: '' };
@@ -134,7 +149,7 @@ export function createArtMaterial(opts: ArtMaterialOptions = {}): ArtMaterial {
       .replace('#include <map_fragment>', BODY)
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n#ifdef OPAQUE\ngl_FragColor.a = 0.0;\n#endif');
   };
-  material.customProgramCacheKey = () => 'arcane-art-v2';
+  material.customProgramCacheKey = () => 'arcane-art-v3';
   return material;
 }
 
