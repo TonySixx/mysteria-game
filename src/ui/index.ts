@@ -35,6 +35,8 @@ export { StatGem } from './components/StatGem';
 export { ManaBar } from './components/ManaBar';
 export { CardTile, type CardTileProps } from './components/CardTile';
 export { ListRow } from './components/ListRow';
+export { ScrollArea } from './components/ScrollArea';
+export { Drawer } from './components/Drawer';
 export { Skeleton } from './components/Skeleton';
 export { EmptyState } from './components/EmptyState';
 export { Logo } from './components/Logo';
