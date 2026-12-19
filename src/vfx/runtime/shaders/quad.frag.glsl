@@ -445,4 +445,6 @@ void main() {
   c *= uOpacity;
   if (c.a <= 0.0 && dot(c.rgb, vec3(1.0)) < 0.002) discard;
   gl_FragColor = c;
+  // Linear → output space (sRGB on screen, linear into the HalfFloat composer).
+  #include <colorspace_fragment>
 }
