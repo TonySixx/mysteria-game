@@ -302,7 +302,95 @@ describe('VfxRuntime', () => {
     expect(spawn).not.toHaveBeenCalled();
     runtime.number(target, 0, 'damage', 1, 'miss');
     runtime.number(target, 3, 'damage');
+    runtime.update(0.1);
     expect(spawn).toHaveBeenCalledTimes(2);
+    runtime.dispose();
+  });
+
+  it('pops damage / heal numbers a beat after the impact, up and to the side; miss and mana at once', () => {
+    const runtime = new VfxRuntime(textures, settings, {});
+    offs.push(anchorAt('unit:n', 0.5, 1));
+    const spawn = vi.spyOn(runtime.numbers, 'spawn');
+    const target = { kind: 'unit', side: 'self', id: 'n' } as const;
+    runtime.number(target, -6, 'damage');
+    expect(spawn).not.toHaveBeenCalled();
+    runtime.update(0.05);
+    expect(spawn).not.toHaveBeenCalled();
+    runtime.update(0.05);
+    expect(spawn).toHaveBeenCalledTimes(1);
+    const first = (spawn.mock.calls[0][0] as Vector3).clone();
+    expect(first.x).toBeCloseTo(0.5 - 0.45, 5);
+    expect(first.y).toBeGreaterThan(0.5);
+    // A second number on the same target within 0.35 s takes the other side.
+    runtime.number(target, 4, 'heal');
+    runtime.update(0.1);
+    expect((spawn.mock.calls[1][0] as Vector3).x).toBeCloseTo(0.5 + 0.45, 5);
+    // Faster playback shortens the beat.
+    runtime.number(target, -2, 'damage', 2);
+    runtime.update(0.05);
+    expect(spawn).toHaveBeenCalledTimes(3);
+    // MISS and mana are not delayed.
+    runtime.number(target, 0, 'damage', 1, 'miss');
+    runtime.number({ kind: 'hero', side: 'self' }, 2, 'mana');
+    expect(spawn.mock.calls.length).toBeGreaterThanOrEqual(4);
+    runtime.dispose();
+  });
+
+  it('drops delayed numbers on clear', () => {
+    const runtime = new VfxRuntime(textures, settings, {});
+    offs.push(anchorAt('unit:c', 0, 1));
+    const spawn = vi.spyOn(runtime.numbers, 'spawn');
+    runtime.number({ kind: 'unit', side: 'self', id: 'c' }, -3, 'damage');
+    runtime.clear();
+    runtime.update(0.2);
+    expect(spawn).not.toHaveBeenCalled();
+    runtime.dispose();
+  });
+
+  it("keeps one effect's own stacked flashes at full opacity, dims another effect's flash on the same hit", () => {
+    const runtime = new VfxRuntime(textures, settings, {});
+    offs.push(anchorAt('unit:f', 0, 1));
+    const layers = [
+      { kind: 'flash' as const, at: 0, on: 'target' as const, style: 'starburst' as const, size: 1.4, duration: 0.2 },
+      { kind: 'flash' as const, at: 0, on: 'target' as const, style: 'starburst' as const, size: 0.8, duration: 0.15 },
+      { kind: 'flash' as const, at: 0, on: 'target' as const, style: 'rays' as const, size: 1.6, duration: 0.2 },
+    ];
+    registerEffects([
+      { id: 'test.layered', element: 'fire', impactAt: 0, duration: 0.3, layers },
+      { id: 'test.other', element: 'fire', impactAt: 0, duration: 0.3, layers: [layers[0]] },
+    ]);
+    const quads = (runtime as unknown as { quads: { acquire: (...a: unknown[]) => { u: { uOpacity: { value: number } } } | null } }).quads;
+    const acquired: Array<{ u: { uOpacity: { value: number } } }> = [];
+    const orig = quads.acquire.bind(quads);
+    quads.acquire = (...a: unknown[]) => {
+      const q = orig(...a);
+      if (q && (a[0] === 'starburst' || a[0] === 'rays')) acquired.push(q);
+      return q;
+    };
+    const target = { kind: 'unit', side: 'self', id: 'f' } as const;
+    runtime.play({ effect: 'test.layered', targets: [target] });
+    runtime.update(0.01);
+    expect(acquired.map((q) => q.u.uOpacity.value)).toEqual([1, 1, 1]);
+    runtime.play({ effect: 'test.other', targets: [target] });
+    runtime.update(0.01);
+    expect(acquired[3].u.uOpacity.value).toBeCloseTo(0.45, 5);
+    runtime.dispose();
+  });
+
+  it("resolves 'opposingHero' to the hero across from the source", () => {
+    const runtime = new VfxRuntime(textures, settings, {});
+    offs.push(anchorAt('hero:self', 0, 3));
+    offs.push(anchorAt('hero:opponent', 0, -3));
+    registerEffects([{ id: 'test.opposing', element: 'shadow', impactAt: 0, duration: 0.3, layers: [{ kind: 'burst', at: 0, on: 'opposingHero', particles: 'sparks', count: 4 }] }]);
+    const spawn = vi.spyOn(runtime.particles, 'spawn');
+    runtime.play({ effect: 'test.opposing', source: { kind: 'hero', side: 'self' }, targets: [] });
+    runtime.update(0.02);
+    expect(spawn).toHaveBeenCalled();
+    expect(spawn.mock.calls[0][0].z).toBeLessThan(-2);
+    spawn.mockClear();
+    runtime.play({ effect: 'test.opposing', source: { kind: 'hero', side: 'opponent' }, targets: [] });
+    runtime.update(0.02);
+    expect(spawn.mock.calls[0][0].z).toBeGreaterThan(2);
     runtime.dispose();
   });
 
@@ -312,6 +400,7 @@ describe('VfxRuntime', () => {
     offs.push(anchorAt('unit:4', 0, 1));
     runtime.number({ kind: 'unit', side: 'self', id: '4' }, -6, 'damage');
     runtime.number({ kind: 'unit', side: 'self', id: '404' }, -6, 'damage');
+    runtime.update(0.1);
     expect(spawn).toHaveBeenCalledTimes(1);
     expect((spawn.mock.calls[0][0] as Vector3).y).toBeGreaterThan(0.3);
     runtime.dispose();

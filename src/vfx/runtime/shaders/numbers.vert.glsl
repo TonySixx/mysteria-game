@@ -40,6 +40,8 @@ void main() {
   if (burst) {
     size = 2.0;
     s = iA.w * (0.55 + 0.6 * (1.0 - (1.0 - min(age / 0.16, 1.0)) * (1.0 - min(age / 0.16, 1.0))));
+    // After the pop the ink splash settles back to a small backing behind the digits.
+    s *= mix(1.0, 0.72, smoothstep(0.2, 0.5, t));
   }
   vec2 em = vec2(iA.x, 0.0) + local * size;
   float c = cos(iA.z);
@@ -58,7 +60,8 @@ void main() {
   vUv = vec2((col + local.x + 0.5) / uGrid.x, (row + 0.5 - local.y) / uGrid.y);
   vLocal = local;
   vColor = iColor;
-  vFade = burst ? 1.0 - smoothstep(0.12, 0.32, t) : 1.0 - smoothstep(0.78, 1.0, t);
+  // The splash fades with the digits (never lingers alone as a pale shape).
+  vFade = 1.0 - smoothstep(0.78, 1.0, t);
   vBurst = burst ? 1.0 : 0.0;
   vT = t;
   vSeed = iB.z;
