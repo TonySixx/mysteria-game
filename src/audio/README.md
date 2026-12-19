@@ -10,7 +10,7 @@ howler (~10 KB gzip) and the packs load on demand.
 | A screen's music, ambience bed and packs | `useAudioScene('menu' \| 'store' \| 'silent')` (`audio/react`) |
 | A match (all game sounds, music, heartbeat) | `useMatchAudio(controller)` (`audio/react`) — or `bindMatchAudio(controller)` → unbind fn |
 | A UI sound | `audio().play('ui.click')` — ids are the typed `SoundId` union (`audio/soundIds`) |
-| Warm a pack before it is needed | `audio().loadPack('match')` when matchmaking starts, `'store'` when the store opens |
+| Get a screen ready before it is shown | `audio().prepareScene('match')` when matchmaking starts, `prepareScene('store')` when the store opens (packs + that screen's music) |
 | Pack opening | `const sfx = packOpeningAudio()` → `pickup()`, `charge(burstIn)`, `open()`, `flip({pan})`, `reveal(rarity, {pan, inSeconds})`, `stop()` |
 | Dev soundboard / meters / timeline | `<AudioDevPanel controller={controller \| null} />` (`audio/dev/AudioDevPanel`) |
 | Precise pan from the scene | `setPanResolver((ref) => pan \| null)` (`audio/match`) |
@@ -22,7 +22,9 @@ Who plays what (so nothing doubles):
   invalid action, chat from the opponent, opponent disconnect/reconnect, emotes, the low-health
   heartbeat. Board and HUD components do **not** play sounds for these.
 - **UI components** (menus, HUD buttons, panels) play `ui.*` and `meta.*` ids themselves.
-- **VFX descriptors** do not play sounds; their element and timing drive MatchAudio.
+- **VFX effect descriptors** own spell / hero-power cast and impact sounds when they name them;
+  otherwise MatchAudio plays the element family. The split, and which ids a descriptor may name:
+  [`match/README.md`](match/README.md).
 
 ## Rules the mixer enforces
 
@@ -40,5 +42,6 @@ Who plays what (so nothing doubles):
 `node tools/audio/import-sfx.mjs` (to become `npm run audio:import`) regenerates
 `packs/{ui,menu,match,store}.ts`, `soundIds.ts` and `assets/sounds/v2/` from the SFX library;
 `--check` (`audio:check`) verifies they are current. Mapping, buses, priorities and timing
-leads live in `tools/audio/sfx-map.mjs`. Each sound ships Ogg Vorbis (preferred: gapless, no encoder delay) and MP3 (Safari < 18.4).
+leads live in `tools/audio/sfx-map.mjs`. Music streams (HTML5 audio) and only the track a screen
+plays is fetched; ambience beds load on demand. Each sound ships Ogg Vorbis (preferred: gapless, no encoder delay) and MP3 (Safari < 18.4).
 Licences: `assets/sounds/v2/LICENSES.md`.

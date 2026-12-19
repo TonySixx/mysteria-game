@@ -6,8 +6,8 @@ export interface TimelineClock {
   readonly time: number;
   /** Current game-time scale (hit-stop ≈ 0.02, slow motion ≈ 0.35, normal 1). */
   readonly scale: number;
-  /** Real seconds until the clock reaches `clockTime`, holds included (when the clock knows). */
-  realSecondsUntil?(clockTime: number): number;
+  /** Real seconds until `clockSeconds` more game seconds have passed, holds included (`GameClock`). */
+  realSecondsUntil?(clockSeconds: number): number;
 }
 
 /** What the timeline plays through (`AudioManager` satisfies it). */
@@ -89,7 +89,7 @@ export class AudioTimeline {
   realUntil(t: number): number {
     const remaining = t - this.clock.time;
     if (remaining <= 0) return remaining;
-    if (this.clock.realSecondsUntil) return this.clock.realSecondsUntil(t);
+    if (this.clock.realSecondsUntil) return this.clock.realSecondsUntil(remaining);
     return remaining / Math.max(this.clock.scale, 0.02);
   }
 

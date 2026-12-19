@@ -41,6 +41,9 @@ export function bindMatchAudio(controller: MatchAudioSource | null | undefined, 
   const service = audio();
   if (opts.scene === false) void service.loadPack('match');
   else service.setScene('match');
+  // The post-game reward sounds (meta.gold, meta.challenge) live in the menu pack; it is normally
+  // still loaded from the menus, this covers a match opened directly (playground, reconnect).
+  void service.loadPack('menu');
 
   const matchAudio = new MatchAudio(controller, opts);
   bound.add(matchAudio);

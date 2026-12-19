@@ -82,18 +82,7 @@ export const MAX_DEATHS_PER_BURST = 3;
 export const DEATH_STAGGER = 0.03;
 
 /**
- * `sfx.play` ids that a semantic cue already sounds: the first-generation director's catalogue
- * and the lethal stinger (the lethal hit and the hero's death carry it). Playing them again
- * would double the sound.
+ * `sfx.play` ids MatchAudio does not play: the director's lethal stinger (the lethal hit and the
+ * hero's death already carry that moment; the library has no separate stinger file).
  */
-export const SFX_COVERED: ReadonlySet<string> = new Set([
-  'card.play.unit', 'card.play.spell', 'card.play.secret', 'card.reveal', 'card.draw', 'card.burn', 'card.discard',
-  'card.toHand', 'card.shuffle', 'card.steal', 'card.transform', 'card.countered', 'deck.fatigue',
-  'unit.summon.common', 'unit.summon.rare', 'unit.summon.epic', 'unit.summon.legendary', 'unit.summon.token',
-  'unit.attack.windup', 'unit.attack.impact', 'unit.attack.impact.heavy', 'unit.attack.miss', 'unit.death',
-  'unit.shieldPop', 'unit.shield.gain', 'unit.freeze', 'unit.thaw', 'unit.taunt.gain', 'unit.taunt.lose',
-  'unit.buff', 'unit.debuff', 'unit.trigger', 'unit.transform', 'unit.bounce', 'unit.control', 'unit.banish',
-  'hero.damage', 'hero.ability', 'hero.swap', 'hero.defeat', 'heal', 'secret.set', 'secret.reveal',
-  'mana.gain', 'mana.overload', 'turn.start.self', 'turn.start.opponent', 'turn.end',
-  'game.victory', 'game.defeat', 'game.draw', 'emote', 'stinger.lethal',
-]);
+export const SFX_COVERED: ReadonlySet<string> = new Set(['stinger.lethal']);

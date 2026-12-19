@@ -4,9 +4,11 @@ import type { GameSnapshot } from '../../domain/snapshot';
 import type { Side } from '../../domain/types';
 import type { CueBus } from '../../match/cues';
 import type { MatchState, MatchStore } from '../../match/store/matchStore';
+import { heroPowerEffects } from '../../vfx/catalog/cardEffects';
 import { getEffect } from '../../vfx/registry';
+import type { EffectDescriptor } from '../../vfx/types';
 import { audio } from '../index';
-import { isSoundId } from '../registry';
+import { getSound, isSoundId } from '../registry';
 import type { SoundId } from '../soundIds';
 import type { PlayOptions } from '../types';
 import { DECK_PAN, MANA_PAN, PanTracker } from './pan';
@@ -128,6 +130,10 @@ export class MatchAudio {
   private voiceFreeAt = -Infinity;
   private lastDeathAt = -Infinity;
   private lastEmote = { at: -Infinity, side: '' };
+  /** Last start (real ms) per sound id and target tag: the double-start guard. */
+  private readonly recent = new Map<string, Array<{ tag: string | undefined; at: number }>>();
+  /** Earliest clock time the post-game reward sounds may play (after the result sting). */
+  private rewardsFrom = 0;
   private disposed = false;
 
   constructor(
@@ -136,7 +142,12 @@ export class MatchAudio {
   ) {
     this.sink = opts.sink ?? defaultSink();
     this.now = opts.now ?? (() => performance.now());
-    this.timeline = new AudioTimeline(source.clock, this.sink);
+    const sink = this.sink;
+    this.timeline = new AudioTimeline(source.clock, {
+      play: (id, o) => this.guardedPlay(id, o),
+      pickVariant: (id) => sink.pickVariant(id),
+      syncOf: (id, variant) => sink.syncOf(id, variant),
+    });
     this.pan = new PanTracker(() => this.presented());
     this.pan.remember(this.presented());
     this.unsubscribe.push(source.cues.onAny((name, params, meta) => this.onCue(name, (params ?? {}) as Params, meta)));
@@ -232,7 +243,7 @@ export class MatchAudio {
     'unit.attackWindup': (p, meta) => {
       const attacker = refOf(p.attacker);
       if (!attacker) return;
-      this.schedule('unit.attack.windup', this.at(meta, num(p.windup, 0.24)), 'sync', { pan: this.pan.of(attacker) }, (handle) => {
+      this.schedule('unit.attack.windup', this.at(meta, num(p.windup, 0.24)), 'sync', { ...this.on(attacker) }, (handle) => {
         if (handle !== null) this.windups.set(keyOf(attacker), handle);
       });
     },
@@ -245,12 +256,12 @@ export class MatchAudio {
       }
     },
     'unit.attack': (p, meta) => this.onAttack(p, meta),
-    'unit.miss': (p, meta) => this.schedule('unit.miss', this.at(meta), 'start', { pan: this.pan.of(refOf(p.target)) }),
+    'unit.miss': (p, meta) => this.schedule('unit.miss', this.at(meta), 'start', { ...this.on(refOf(p.target)) }),
     'unit.die': (p, meta) => this.onDeath(p, meta),
-    'unit.remove': (p, meta) => this.schedule('unit.stealth', this.at(meta), 'start', { pan: this.pan.of(refOf(p.unit)), volume: 0.8 }),
-    'unit.transform': (p, meta) => this.schedule('unit.transform', this.at(meta), 'start', { pan: this.pan.of(refOf(p.unit)) }),
-    'unit.toHand': (p, meta) => this.schedule('unit.bounce', this.at(meta), 'start', { pan: this.pan.of(refOf(p.unit)) }),
-    'unit.controlChange': (p, meta) => this.schedule('unit.steal', this.at(meta), 'start', { pan: this.pan.of(refOf(p.unit)) }),
+    'unit.remove': (p, meta) => this.schedule('unit.stealth', this.at(meta), 'start', { ...this.on(refOf(p.unit)), volume: 0.8 }),
+    'unit.transform': (p, meta) => this.schedule('unit.transform', this.at(meta), 'start', { ...this.on(refOf(p.unit)) }),
+    'unit.toHand': (p, meta) => this.schedule('unit.bounce', this.at(meta), 'start', { ...this.on(refOf(p.unit)) }),
+    'unit.controlChange': (p, meta) => this.schedule('unit.steal', this.at(meta), 'start', { ...this.on(refOf(p.unit)) }),
     'unit.keyword': (p, meta) => this.onKeyword(p, meta),
     'unit.shieldPop': (p, meta) => this.fact({ kind: 'shieldPop', target: refOf(p.unit), at: this.at(meta), beat: meta.beatId }),
     'unit.stats': (p, meta) => {
@@ -259,7 +270,7 @@ export class MatchAudio {
     },
     'unit.trigger': (p, meta) => {
       const deathrattle = /death/i.test(str(p.trigger) ?? '');
-      this.schedule(deathrattle ? 'unit.deathrattle' : 'unit.trigger', this.at(meta), 'start', { pan: this.pan.of(refOf(p.unit)), volume: deathrattle ? 1 : 0.85 });
+      this.schedule(deathrattle ? 'unit.deathrattle' : 'unit.trigger', this.at(meta), 'start', { ...this.on(refOf(p.unit)), volume: deathrattle ? 1 : 0.85 });
     },
 
     // any character
@@ -290,8 +301,12 @@ export class MatchAudio {
     // heroes
     'hero.ability': (p, meta) => {
       this.heroPowerBeat = meta.beatId;
-      const sound = HERO_POWER_SOUND[num(p.heroId, 0)] ?? 'hero.power.generic';
-      this.schedule(sound, this.at(meta), 'start', { pan: 0 });
+      const heroId = num(p.heroId, 0);
+      // The hero power's own effect owns its sound when its descriptor names one.
+      const cast = heroPowerEffects(heroId).cast;
+      if (cast && hasOwnSound(getEffect(cast))) return;
+      const sound = HERO_POWER_SOUND[heroId] ?? 'hero.power.generic';
+      this.schedule(sound, this.at(meta), 'start', { pan: 0, tag: `hero:${sideOf(p.side) ?? 'self'}` });
     },
     'hero.healthSwap': (p, meta) => this.schedule('spell.shadow.impact', this.at(meta, num(p.swapAt, 0.5)), 'sync', { pan: 0 }),
     'hero.defeat': (p, meta) => {
@@ -320,16 +335,19 @@ export class MatchAudio {
       // The player's own pick already locked with a sound while aiming.
       if (p.style !== 'random' && refOf(p.from)?.side === 'self') return;
       if (p.style === 'random') this.schedule('ui.target.start', this.at(meta), 'start', { volume: 0.7 });
-      this.schedule('ui.target.lock', this.at(meta, Math.min(num(p.duration, 0.6) * 0.5, 0.3)), 'start', { pan: this.pan.of(target), volume: 0.7 });
+      this.schedule('ui.target.lock', this.at(meta, Math.min(num(p.duration, 0.6) * 0.5, 0.3)), 'start', { ...this.on(target), volume: 0.7 });
+    },
+
+    // Rune circles and ley lines ride on the summon slam / hero power / steal sounds; only the
+    // turn-start "board wakes up" pulse (one cue per unit) gets a sound, once per beat.
+    'ley.pulse': (p, meta) => {
+      if (p.reason !== 'ready' || !this.onceIn('ley:ready', 1)) return;
+      this.schedule('unit.trigger', this.at(meta), 'start', { volume: 0.3, rate: 1.25, tag: 'ley' });
     },
 
     'fx.effect': (p, meta) => this.onEffect(p, meta),
-    'sfx.play': (p, meta) => {
-      const id = str(p.id);
-      if (!id || SFX_COVERED.has(id)) return;
-      if (isSoundId(id)) this.schedule(id, this.at(meta), 'start', { pan: this.pan.of(refOf(p.at)) });
-      else log.warnOnce('audio', `sfx:${id}`, `sfx.play "${id}" has no sound`);
-    },
+    'sfx.play': (p, meta) => this.onSfx(p, meta),
+    'game.rewards': (p, meta) => this.onRewards(p, meta),
     'emote.show': (p) => this.emote(sideOf(p.side) ?? 'opponent'),
     'board.resync': () => this.resync(),
     'game.over': (p, meta) => this.onGameOver(p, meta),
@@ -337,7 +355,7 @@ export class MatchAudio {
 
   private onSummon(p: Params, meta: Meta): void {
     const unit = refOf(p.unit);
-    const pan = this.pan.of(unit);
+    const at = this.on(unit);
     const card = this.unitCard(p, unit);
     const tier = str(p.tier);
     const legendary = p.legendary === true || tier === 'legendary' || card.rarity === 'legendary';
@@ -345,18 +363,18 @@ export class MatchAudio {
     const slamAt = num(p.slamAt, legendary ? effectImpact('unit.summon.legendary', 0.9) : effectImpact('unit.summon', 0.35));
     const slam = this.at(meta, slamAt);
     if (legendary) {
-      this.schedule('unit.summon.legendary', slam, 'sync', { pan });
+      this.schedule('unit.summon.legendary', slam, 'sync', { ...at });
       return;
     }
     if (!played || tier === 'token') {
       const volume = this.burst(`summon:${meta.beatId}`, slam);
-      if (volume > 0) this.schedule('unit.summon.light', slam, 'sync', { pan, volume: 0.75 * volume });
+      if (volume > 0) this.schedule('unit.summon.light', slam, 'sync', { ...at, volume: 0.75 * volume });
       return;
     }
     const heavy = card.cost >= 5 || card.rarity === 'epic';
-    this.schedule('unit.summon.charge', slam, 'sync', { pan });
-    this.schedule(heavy ? 'unit.summon.heavy' : 'unit.summon.light', slam, 'sync', { pan });
-    if (card.rarity === 'rare' || card.rarity === 'epic') this.schedule(card.rarity === 'rare' ? 'unit.summon.rare' : 'unit.summon.epic', slam, 'sync', { pan, volume: 0.85 });
+    this.schedule('unit.summon.charge', slam, 'sync', { ...at });
+    this.schedule(heavy ? 'unit.summon.heavy' : 'unit.summon.light', slam, 'sync', { ...at });
+    if (card.rarity === 'rare' || card.rarity === 'epic') this.schedule(card.rarity === 'rare' ? 'unit.summon.rare' : 'unit.summon.epic', slam, 'sync', { ...at, volume: 0.85 });
   }
 
   private onAttack(p: Params, meta: Meta): void {
@@ -366,15 +384,16 @@ export class MatchAudio {
     const impactAt = num(p.impactAt, 0.45);
     const impact = this.at(meta, impactAt);
     const pan = this.pan.of(attacker);
+    const tag = keyOf(attacker);
     const held = this.windups.get(keyOf(attacker));
     if (held !== undefined) this.windups.delete(keyOf(attacker));
     else if (p.resume !== true) {
       // Current director: the tilt-back peaks at `windup`. First generation: no wind-up time,
       // the file starts with the attack and peaks ~0.33 s in, before the dash.
-      if (typeof p.windup === 'number') this.schedule('unit.attack.windup', this.at(meta, p.windup), 'sync', { pan, volume: 0.85 });
-      else if (this.timeline.realUntil(impact) >= 0.3) this.schedule('unit.attack.windup', this.at(meta), 'start', { pan, volume: 0.85 });
+      if (typeof p.windup === 'number') this.schedule('unit.attack.windup', this.at(meta, p.windup), 'sync', { pan, tag, volume: 0.85 });
+      else if (this.timeline.realUntil(impact) >= 0.3) this.schedule('unit.attack.windup', this.at(meta), 'start', { pan, tag, volume: 0.85 });
     }
-    this.schedule('unit.attack.dash', impact, 'sync', { pan: (pan + this.pan.of(target)) / 2 });
+    this.schedule('unit.attack.dash', impact, 'sync', { pan: (pan + this.pan.of(target)) / 2, tag });
     if (target && p.heavy === true) this.heavyHint.set(keyOf(target), impact + 0.2);
   }
 
@@ -385,14 +404,14 @@ export class MatchAudio {
     if (volume <= 0) return;
     if (due < this.lastDeathAt + DEATH_STAGGER) due = this.lastDeathAt + DEATH_STAGGER;
     this.lastDeathAt = due;
-    this.schedule('unit.death', due, 'sync', { pan: this.pan.of(unit), volume });
+    this.schedule('unit.death', due, 'sync', { ...this.on(unit), volume });
   }
 
   private onKeyword(p: Params, meta: Meta): void {
     if (p.refreshed === true) return;
     const unit = refOf(p.unit);
     const gained = p.gained === true;
-    const opts: PlayOptions = { pan: this.pan.of(unit) };
+    const opts: PlayOptions = { ...this.on(unit) };
     switch (p.keyword) {
       case 'taunt':
         this.schedule(gained ? 'unit.taunt.gain' : 'unit.taunt.lose', this.at(meta), 'start', opts);
@@ -417,7 +436,7 @@ export class MatchAudio {
       case 'turnStart': {
         if (!own) return;
         const count = Math.max(1, Math.min(4, num(p.mana, Math.max(delta, 1))));
-        for (let i = 0; i < count; i += 1) this.schedule('mana.fill', this.at(meta, 0.06 * i), 'start', { pan: MANA_PAN, rate: 1 + 0.035 * i, volume: 1 - 0.08 * i });
+        for (let i = 0; i < count; i += 1) this.schedule('mana.fill', this.at(meta, 0.06 * i), 'start', { pan: MANA_PAN, rate: 1 + 0.035 * i, volume: 1 - 0.08 * i, tag: `crystal:${i}` });
         return;
       }
       case 'cardPlayed':
@@ -451,10 +470,14 @@ export class MatchAudio {
     const element = spellElement(raw);
     const source = refOf(p.source);
     const now = this.at(meta);
+    // Ownership (README): an effect whose descriptor names a sound plays it itself through the VFX
+    // runtime (`sfx.play`); MatchAudio then adds only the travel loop and keeps its targets'
+    // generic hits quiet. An effect without sounds gets the element family from here.
+    const owned = hasOwnSound(desc);
 
-    if (meta.beatId !== this.heroPowerBeat && this.onceIn(`cast:${meta.beatId}:${String(raw)}`, 0.6)) {
-      if (element) this.schedule(spellCast(element), now, 'start', { pan: this.pan.of(source), volume: 0.9 });
-      else if (raw === 'physical') this.schedule('spell.physical.cast', now, 'start', { pan: this.pan.of(source), volume: 0.9 });
+    if (!owned && meta.beatId !== this.heroPowerBeat && this.onceIn(`cast:${meta.beatId}:${String(raw)}`, 0.6)) {
+      if (element) this.schedule(spellCast(element), now, 'start', { ...this.on(source), volume: 0.9 });
+      else if (raw === 'physical') this.schedule('spell.physical.cast', now, 'start', { ...this.on(source), volume: 0.9 });
     }
     if (!element || !desc) return; // unknown effect: its hits still sound (element impact on the hit)
 
@@ -465,6 +488,10 @@ export class MatchAudio {
     }
 
     const impact = this.at(meta, desc.impactAt);
+    if (owned) {
+      for (const t of targets) this.covered.set(keyOf(t), { from: impact - 0.15, until: impact + 0.3 + 0.06 * targets.length });
+      return;
+    }
     if (targets.length >= 3) {
       if (this.onceIn(`area:${meta.beatId}:${effectId}`, 1)) this.schedule(spellArea(element), impact, 'sync', { pan: 0 });
       const until = impact + 0.45 + 0.05 * targets.length;
@@ -475,9 +502,50 @@ export class MatchAudio {
       if (this.isCovered(keyOf(t), impact)) return;
       const volume = this.burst(`fx:${meta.beatId}:${effectId}`, impact);
       if (volume <= 0) return;
-      this.schedule(spellImpact(element), impact, 'sync', { pan: this.pan.of(t), volume });
+      this.schedule(spellImpact(element), impact, 'sync', { ...this.on(t), volume, tag: keyOf(t) });
       this.covered.set(keyOf(t), { from: impact - 0.15, until: impact + 0.3 });
     });
+  }
+
+  /**
+   * One-shots by id: the lethal stinger from the director, and the sounds effect descriptors
+   * name, which the VFX runtime sends back as `sfx.play` exactly when the effect fires them.
+   * They play as authored (file start), panned to `at`; repeats of one id in a burst (an area
+   * effect's per-target instances) thin out like hits; loops are refused (MatchAudio owns travel
+   * loops: a one-shot request has no stop).
+   */
+  private onSfx(p: Params, meta: Meta): void {
+    const id = str(p.id);
+    if (!id || SFX_COVERED.has(id)) return;
+    if (!isSoundId(id)) {
+      log.warnOnce('audio', `sfx:${id}`, `sfx.play "${id}" is not a sound id (see src/audio/soundIds.ts)`);
+      return;
+    }
+    if (getSound(id)?.loop) {
+      log.warnOnce('audio', `sfx-loop:${id}`, `sfx.play "${id}" is a loop; loops are started by audio/match, not by effect descriptors`);
+      return;
+    }
+    const at = refOf(p.at);
+    const now = this.source.clock.time;
+    const volume = this.burst(`sfx:${id}`, now);
+    if (volume > 0) this.schedule(id, now, 'start', { ...this.on(at), volume, tag: at ? keyOf(at) : undefined });
+    void meta;
+  }
+
+  /** Gold and completed challenges, after the result sting. */
+  private onRewards(p: Params, meta: Meta): void {
+    const rewards = (p.rewards ?? {}) as { gold?: unknown; completedChallenges?: unknown };
+    const start = Math.max(this.at(meta, 0.2), this.rewardsFrom);
+    let t = start;
+    if (num(rewards.gold, 0) > 0) {
+      this.schedule('meta.gold', t, 'start', { tag: 'reward:gold' });
+      t += 0.6;
+    }
+    const completed = Array.isArray(rewards.completedChallenges) ? rewards.completedChallenges.length : 0;
+    for (let i = 0; i < Math.min(completed, 3); i += 1) {
+      this.schedule('meta.challenge', t, 'start', { tag: `reward:challenge:${i}` });
+      t += 0.7;
+    }
   }
 
   private onGameOver(p: Params, meta: Meta): void {
@@ -492,6 +560,7 @@ export class MatchAudio {
     }
     const id: SoundId = result.winner === 'draw' ? 'match.draw' : result.winner === 'self' ? 'match.victory' : 'match.defeat';
     this.schedule(id, this.at(meta, sting), 'start');
+    this.rewardsFrom = this.at(meta, sting + 1.6);
   }
 
   private resync(): void {
@@ -531,38 +600,39 @@ export class MatchAudio {
       const stats = list.find((f): f is Extract<Fact, { kind: 'stats' }> => f.kind === 'stats');
       const first = list[0];
       const pan = this.pan.of(first.target);
+      const tag = key;
       if (pop) {
         const volume = this.burst(`hit:${pop.beat}`, pop.at);
-        if (volume > 0) this.schedule('unit.shield.break', pop.at, 'start', { pan, volume });
+        if (volume > 0) this.schedule('unit.shield.break', pop.at, 'start', { pan, tag, volume });
       } else if (hit) {
-        if (!this.isCovered(key, hit.at)) this.impact(hit, (this.heavyHint.get(key) ?? -Infinity) >= hit.at, pan);
+        if (!this.isCovered(key, hit.at)) this.impact(hit, (this.heavyHint.get(key) ?? -Infinity) >= hit.at, pan, tag);
       } else if (heal) {
         if (!this.isCovered(key, heal.at)) {
           const volume = this.burst(`heal:${heal.beat}`, heal.at);
-          if (volume > 0) this.schedule(heal.target.kind === 'hero' ? 'hero.heal' : 'unit.heal', heal.at, 'start', { pan, volume });
+          if (volume > 0) this.schedule(heal.target.kind === 'hero' ? 'hero.heal' : 'unit.heal', heal.at, 'start', { pan, tag, volume });
         }
       } else if (stats) {
         const volume = this.burst(`stats:${stats.beat}`, stats.at);
-        if (volume > 0) this.schedule(stats.up ? 'unit.buff' : 'unit.debuff', stats.at, 'start', { pan, volume: 0.9 * volume });
+        if (volume > 0) this.schedule(stats.up ? 'unit.buff' : 'unit.debuff', stats.at, 'start', { pan, tag, volume: 0.9 * volume });
       }
     }
     const now = this.source.clock.time;
     for (const [key, until] of this.heavyHint) if (until < now) this.heavyHint.delete(key);
   }
 
-  private impact(hit: Extract<Fact, { kind: 'hit' }>, heavyHint: boolean, pan: number): void {
+  private impact(hit: Extract<Fact, { kind: 'hit' }>, heavyHint: boolean, pan: number, tag: string): void {
     const volume = this.burst(`hit:${hit.beat}`, hit.at);
     if (volume <= 0) return;
     const element = spellElement(hit.element);
     const heavy = hit.heavy || heavyHint;
     if (element) {
       // A zap nobody announced (reaction, unknown effect): land the element's transient now.
-      this.schedule(spellImpact(element), hit.at, 'sync', { pan, volume: 0.9 * volume });
+      this.schedule(spellImpact(element), hit.at, 'sync', { pan, tag, volume: 0.9 * volume });
       return;
     }
     const hero = hit.target.kind === 'hero';
     const id: SoundId = hero ? (heavy || hit.lethal ? 'hero.damage.heavy' : 'hero.damage.light') : heavy ? 'unit.impact.heavy' : 'unit.impact.light';
-    this.schedule(id, hit.at, 'start', { pan, volume });
+    this.schedule(id, hit.at, 'start', { pan, tag, volume });
   }
 
   private isCovered(key: string, at: number): boolean {
@@ -739,7 +809,30 @@ export class MatchAudio {
 
   /** Immediate sound outside the beat timeline (player input, chat). */
   private play(id: SoundId, opts: PlayOptions = {}): void {
-    this.sink.play(id, opts);
+    this.guardedPlay(id, opts);
+  }
+
+  /**
+   * Never starts one sound id twice within {@link DOUBLE_START_MS} for the same target, whichever
+   * path asked (semantic cue, effect descriptor, store): `tag` is the target key; an untagged
+   * request matches any target. Intentional repeats carry distinct tags (mana crystals).
+   */
+  private guardedPlay(id: string, opts: PlayOptions = {}): number | null {
+    const now = this.now();
+    const list = (this.recent.get(id) ?? []).filter((r) => now - r.at < DOUBLE_START_MS);
+    if (list.some((r) => r.tag === undefined || opts.tag === undefined || r.tag === opts.tag)) {
+      this.recent.set(id, list);
+      return null;
+    }
+    const handle = this.sink.play(id, opts);
+    if (handle !== null) list.push({ tag: opts.tag, at: now });
+    this.recent.set(id, list);
+    return handle;
+  }
+
+  /** Pan and double-start guard tag of a sound that belongs to an entity. */
+  private on(ref: EntityRef | null | undefined): { pan: number; tag?: string } {
+    return ref ? { pan: this.pan.of(ref), tag: keyOf(ref) } : { pan: this.pan.of(ref) };
   }
 
   private deckPan(p: Params): number {
@@ -764,6 +857,17 @@ export class MatchAudio {
     }
     return { cost: 0, rarity: str(p.rarity) };
   }
+}
+
+/** Same id, same target, within this many real ms = one sound. */
+export const DOUBLE_START_MS = 80;
+
+/** The descriptor names a sound of its own (start/impact or a `sound` layer). */
+function hasOwnSound(desc: EffectDescriptor | undefined): boolean {
+  if (!desc) return false;
+  const ids = [desc.sound?.start, desc.sound?.impact, ...desc.layers.map((l) => (l.kind === 'sound' ? l.id : undefined))];
+  // Only real sound ids count: a misspelt id must not silence the element sound family.
+  return ids.some((id) => id !== undefined && isSoundId(id));
 }
 
 function effectImpact(id: string, fallback: number): number {

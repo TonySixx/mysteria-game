@@ -46,6 +46,7 @@ export class AudioService {
   private booting: Promise<AudioManager | null> | null = null;
   private scene: AudioScene | null = null;
   private readonly wantedPacks = new Set<PackName>(['ui']);
+  private readonly preparedScenes = new Set<AudioScene>();
   private readonly readyListeners = new Set<(manager: AudioManager) => void>();
   private detach: Array<() => void> = [];
 
@@ -87,6 +88,7 @@ export class AudioService {
     if (!this.booting) this.booting = Promise.resolve(manager);
     for (const pack of this.wantedPacks) void this.loadPack(pack);
     if (this.scene) this.applyScene(this.scene);
+    for (const scene of this.preparedScenes) this.prefetchScene(scene);
     for (const listener of this.readyListeners) listener(manager);
     this.readyListeners.clear();
     if (import.meta.env.DEV && typeof window !== 'undefined') (window as unknown as { __mysteriaAudio?: AudioService }).__mysteriaAudio = this;
@@ -146,6 +148,18 @@ export class AudioService {
     else void this.boot();
   }
 
+  /**
+   * Gets a screen ready without switching to it: loads its packs and starts fetching its music
+   * and ambience bed. Call it ahead of need: `prepareScene('match')` when matchmaking starts,
+   * `prepareScene('store')` when the store opens.
+   */
+  prepareScene(scene: AudioScene): void {
+    this.preparedScenes.add(scene);
+    for (const pack of SCENES[scene].packs) this.wantedPacks.add(pack);
+    if (this.managerInstance) this.prefetchScene(scene);
+    else void this.boot();
+  }
+
   get currentScene(): AudioScene | null {
     return this.scene;
   }
@@ -167,7 +181,7 @@ export class AudioService {
   isPackReady(pack: PackName): boolean {
     const manager = this.managerInstance;
     if (!manager || !isPackLoaded(pack)) return false;
-    const states = manager.loadStates(soundsOfPack(pack).filter((d) => !d.onDemand));
+    const states = manager.loadStates(soundsOfPack(pack).filter((d) => !d.onDemand && !d.stream));
     return states.loading === 0 && states.idle === 0;
   }
 
@@ -178,6 +192,16 @@ export class AudioService {
     if (!pack) return true;
     if (!isPackLoaded(pack)) void this.loadPack(pack);
     return false;
+  }
+
+  private prefetchScene(scene: AudioScene): void {
+    const manager = this.managerInstance;
+    if (!manager) return;
+    const target = SCENES[scene];
+    void Promise.all(target.packs.map((pack) => this.loadPack(pack))).then(() => {
+      if (target.music) manager.prefetch(target.music);
+      if (target.ambience) manager.prefetch(target.ambience);
+    });
   }
 
   private applyScene(scene: AudioScene): void {

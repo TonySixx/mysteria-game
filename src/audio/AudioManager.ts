@@ -318,12 +318,21 @@ export class AudioManager {
     return this.muted;
   }
 
-  /** Loads the sources of these definitions (pack preload). On-demand sounds are skipped. */
+  /**
+   * Loads the sources of these definitions (pack preload). On-demand sounds (ambience beds) and
+   * streamed music are skipped: they load when they start, or ahead of need via `prefetch`.
+   */
   preload(defs: readonly SoundDef[]): void {
     for (const def of defs) {
-      if (def.onDemand) continue;
+      if (def.onDemand || def.stream) continue;
       def.variants.forEach((_, i) => this.loadVariant(def, i));
     }
+  }
+
+  /** Starts loading one sound now, on-demand and streamed ones included (the next screen's music). */
+  prefetch(id: string): void {
+    const def = this.lookup(id);
+    if (def) def.variants.forEach((_, i) => this.loadVariant(def, i));
   }
 
   /** Per-source load states, for the dev panel. */
