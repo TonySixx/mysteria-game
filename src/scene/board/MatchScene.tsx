@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState, type ComponentType } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ComponentType } from 'react';
 import type { Object3D } from 'three';
 import type { MatchController } from '../../match/MatchController';
 import { MatchContext, useMatch } from '../../match/react/matchContext';
@@ -6,11 +6,13 @@ import { useSettings } from '../../settings/settingsStore';
 import { useModelGltf } from '../assets/useModel';
 import { cardArtCache } from '../textures/useCardArt';
 import { VfxLayer } from '../../vfx/runtime/VfxLayer';
+import type { VfxStageProps } from '../../vfx/runtime/VfxStage';
 import { CameraRig } from '../camera/CameraRig';
 import { FrameDriver, type FrameDriven } from '../canvas/FrameDriver';
 import { PlaceholderTable } from '../placeholder/PlaceholderTable';
 import { Battlefield } from './Battlefield';
 import { BoardInput } from './input/BoardInput';
+import { useBoardUi } from './hooks';
 import { useBoardCues } from './useBoardCues';
 
 /**
@@ -59,6 +61,8 @@ export interface MatchSceneProps {
  * lights, environment, the interactive battlefield (WP-BOARD), the hand, input and the VFX
  * layer. The HUD (DOM) is a sibling of the canvas and reads the same controller.
  */
+type VfxOverlayHost = NonNullable<VfxStageProps['host']>;
+
 export function MatchScene({ controller, reducedMotion = false }: MatchSceneProps) {
   return (
     <MatchContext.Provider value={controller}>
@@ -72,6 +76,9 @@ function MatchSceneContent({ reducedMotion }: { reducedMotion: boolean }) {
   const colorBlind = useSettings((s) => s.colorBlind);
   const onFrame = useCallback((dt: number) => controller.tick(dt), [controller]);
   const [shatter, setShatter] = useState<Object3D | null>(null);
+  // The VFX runtime times overlay changes (shield pop, ice shatter); the board's meshes play them.
+  const ui = useBoardUi();
+  const vfxHost = useMemo(() => ({ overlay: (target, overlay, action) => ui.overlays.emit('overlay', { target, overlay, action }) }) satisfies VfxOverlayHost, [ui]);
   // B6: the render loop tells the controller it drives it (`markFrameDriven`, optional until
   // MatchController implements it; the cast only bridges that gap).
   const driven = controller as unknown as FrameDriven;
@@ -89,7 +96,7 @@ function MatchSceneContent({ reducedMotion }: { reducedMotion: boolean }) {
       <Suspense fallback={null}>
         <ModelLoader id="pieces.token.shatter" onLoad={setShatter} />
       </Suspense>
-      <VfxLayer reducedMotion={reducedMotion} colorBlind={colorBlind} shatterTemplate={shatter} art={shatterArt} />
+      <VfxLayer reducedMotion={reducedMotion} colorBlind={colorBlind} shatterTemplate={shatter} art={shatterArt} host={vfxHost} />
     </>
   );
 }

@@ -80,6 +80,7 @@ export const Token = memo(function Token({ unit, side, x, z, mark, friendlyRing,
   const ui = useBoardUi();
   const registry = useProxies();
   const id = unit.instanceId;
+  const self = useMemo(() => unitRef(side, id), [side, id]);
   const slot = useRef<Group>(null);
   const body = useRef<Group>(null);
   const shadow = useRef<Mesh>(null);
@@ -380,8 +381,8 @@ export const Token = memo(function Token({ unit, side, x, z, mark, friendlyRing,
           <Suspense fallback={null}>
             <TokenSeal unit={unit} side={side} artRef={artRef} attackTone={atkTone} healthTone={hpTone} />
           </Suspense>
-          <FrostShell on={unit.frozen} />
-          <DivineShield on={unit.divineShield} />
+          <FrostShell on={unit.frozen} unit={self} />
+          <DivineShield on={unit.divineShield} unit={self} />
           <KeywordBadges icons={icons} />
         </group>
       </group>
