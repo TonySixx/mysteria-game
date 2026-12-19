@@ -3,8 +3,13 @@
  * (and write fresh values the server returned), a few reversible changes are optimistic, and a
  * sign-out or user switch clears everything. Screens therefore only call methods and read
  * hooks; they never invalidate by hand (except `refreshAfterMatch`).
+ *
+ * Every write carries the token of the call that produced it (`ResourceCache.mutation`,
+ * `cache.token()`), so an answer that arrives after a user switch, or after a newer answer,
+ * is dropped (review H1, H2).
  */
-import type { ResourceCache, ResourceTag } from './cache';
+import type { ResourceCache, ResourceTag, WriteToken } from './cache';
+import { DataError } from './errors';
 import { resources, RESOURCE_KEYS } from './resources';
 import type { Services } from './services';
 import type { Account, CardBackCollection, Deck, Profile } from './types';
@@ -16,7 +21,15 @@ function markActive(decks: Deck[], activeId: string | null): Deck[] {
   return decks.map((d) => (d.isActive === (d.id === activeId) ? d : { ...d, isActive: d.id === activeId }));
 }
 
-export function withCache(base: Services, cache: ResourceCache): Services {
+/** The wrapped services plus `dispose()` (drops the session listener; tests and dev tools). */
+export interface CachedServices extends Services {
+  dispose(): void;
+}
+
+/** The documents changed while the prompt was open (`legal_version_mismatch`). */
+const isVersionMismatch = (error: unknown) => error instanceof DataError && error.details.reason === 'legal_version_mismatch';
+
+export function withCache(base: Services, cache: ResourceCache): CachedServices {
   let user: string | null | undefined;
 
   /** Clears the cache when another user (or nobody) is signed in now. */
@@ -24,29 +37,38 @@ export function withCache(base: Services, cache: ResourceCache): Services {
     if (user !== undefined && user !== next) cache.clear();
     user = next;
   };
-  base.auth.onSessionChange((session) => switchUser(session?.userId ?? null));
+  const unsubscribe = base.auth.onSessionChange((session) => switchUser(session?.userId ?? null));
 
-  const invalidateAfter = async <T>(tags: readonly ResourceTag[], action: () => Promise<T>): Promise<T> => {
-    try {
-      return await action();
-    } finally {
-      cache.invalidate(tags);
-    }
+  /**
+   * A second identical purchase / claim while the first is still running gets the first one's
+   * promise (review I12: a double click buys one pack). Keyed per cache generation, so another
+   * user never joins a call of the previous one.
+   */
+  const running = new Map<string, Promise<unknown>>();
+  const once = <T>(name: string, action: () => Promise<T>): Promise<T> => {
+    const key = `${cache.generation()}:${name}`;
+    const existing = running.get(key);
+    if (existing) return existing as Promise<T>;
+    const promise = action().finally(() => running.delete(key));
+    running.set(key, promise);
+    return promise;
   };
 
-  const setGold = (gold: number | null) => {
+  /** Writes a balance the server returned (gold resource and the account's copy). */
+  const setGold = (gold: number | null, token: WriteToken) => {
     if (gold === null) return;
-    cache.set<number>(RESOURCE_KEYS.gold, gold);
+    cache.set<number>(RESOURCE_KEYS.gold, gold, token);
     const account = cache.read<Account>(RESOURCE_KEYS.account).data;
-    if (account) cache.set<Account>(RESOURCE_KEYS.account, { ...account, gold });
+    if (account) cache.set<Account>(RESOURCE_KEYS.account, { ...account, gold }, token);
   };
 
   /** Optimistic change of the account and the profile resource together. */
   const optimisticProfile = <R>(change: (p: Profile) => Profile, action: () => Promise<R>): Promise<R> =>
     cache.optimistic<Account, R>(RESOURCE_KEYS.account, (a) => ({ ...a, profile: change(a.profile) }), () => cache.optimistic<Profile, R>(RESOURCE_KEYS.profile, change, action), ['profile']);
 
-  const wrapped: Services = {
+  const wrapped: CachedServices = {
     ...base,
+    dispose: unsubscribe,
     auth: {
       ...base.auth,
       async signIn(email, password) {
@@ -61,8 +83,21 @@ export function withCache(base: Services, cache: ResourceCache): Services {
         if (result.session) switchUser(result.session.userId);
         return result;
       },
-      async acceptLegal(consent) {
-        return invalidateAfter(['profile'], () => base.auth.acceptLegal(consent));
+      acceptLegal(consent) {
+        return cache.mutation([], async (token) => {
+          try {
+            const result = await base.auth.acceptLegal(consent);
+            // 2.0: apply the server's record at once (review I5); 1.x: re-read the account.
+            const account = cache.read<Account>(RESOURCE_KEYS.account).data;
+            const applied = result.legal !== null && account !== undefined && cache.set<Account>(RESOURCE_KEYS.account, { ...account, legal: result.legal }, token);
+            if (!applied) cache.invalidate(['profile']);
+            return result;
+          } catch (error) {
+            // The documents changed meanwhile: re-read them so the prompt shows the new version.
+            if (isVersionMismatch(error)) cache.invalidate(['profile']);
+            throw error;
+          }
+        });
       },
       async signOut() {
         try {
@@ -76,24 +111,25 @@ export function withCache(base: Services, cache: ResourceCache): Services {
     profile: {
       ...base.profile,
       async getMyAccount() {
+        const token = cache.token();
         const account = await base.profile.getMyAccount();
-        cache.set<number>(RESOURCE_KEYS.gold, account.gold);
-        cache.set<Profile>(RESOURCE_KEYS.profile, account.profile);
+        cache.set<number>(RESOURCE_KEYS.gold, account.gold, token);
+        cache.set<Profile>(RESOURCE_KEYS.profile, account.profile, token);
         return account;
       },
       setHero: (heroId) => optimisticProfile((p) => ({ ...p, heroId }), () => base.profile.setHero(heroId)),
-      setUsername: (username) => invalidateAfter(['profile', 'leaderboard'], () => base.profile.setUsername(username)),
+      setUsername: (username) => cache.mutation(['profile', 'leaderboard'], () => base.profile.setUsername(username)),
     },
     decks: {
       ...base.decks,
-      saveDeck: (input) => invalidateAfter(['decks'], () => base.decks.saveDeck(input)),
+      saveDeck: (input) => cache.mutation(['decks'], () => base.decks.saveDeck(input)),
       deleteDeck: (id) =>
         cache.optimistic<Deck[], Awaited<ReturnType<Services['decks']['deleteDeck']>>>(
           RESOURCE_KEYS.decks,
           (decks) => decks.filter((d) => d.id !== id),
-          async () => {
+          async (token) => {
             const result = await base.decks.deleteDeck(id);
-            cache.set<Deck[]>(RESOURCE_KEYS.decks, (decks) => markActive((decks ?? []).filter((d) => d.id !== id), result.activeDeckId));
+            cache.set<Deck[]>(RESOURCE_KEYS.decks, (decks) => markActive((decks ?? []).filter((d) => d.id !== id), result.activeDeckId), token);
             return result;
           },
           ['decks'],
@@ -101,38 +137,41 @@ export function withCache(base: Services, cache: ResourceCache): Services {
       setActiveDeck: (id) => cache.optimistic<Deck[], void>(RESOURCE_KEYS.decks, (decks) => markActive(decks, id), () => base.decks.setActiveDeck(id), ['decks']),
     },
     store: {
-      async buyPack(packId) {
-        return invalidateAfter(['gold', 'cards', 'profile'], async () => {
-          const purchase = await base.store.buyPack(packId);
-          setGold(purchase.goldBalance);
-          if (purchase.cardBack) cache.invalidate(['cardBacks']);
-          return purchase;
-        });
-      },
+      buyPack: (packId) =>
+        once(`buyPack:${packId}`, () =>
+          cache.mutation(['gold', 'cards', 'profile'], async (token) => {
+            const purchase = await base.store.buyPack(packId);
+            setGold(purchase.goldBalance, token);
+            if (purchase.cardBack) cache.invalidate(['cardBacks']);
+            return purchase;
+          }),
+        ),
     },
     challenges: {
       ...base.challenges,
-      accept: (challengeId) => invalidateAfter(['challenges'], () => base.challenges.accept(challengeId)),
-      async claim(challengeId) {
-        return invalidateAfter(['challenges', 'gold', 'profile'], async () => {
-          const claim = await base.challenges.claim(challengeId);
-          setGold(claim.goldBalance);
-          if (claim.unlockedCardBacks.length) cache.invalidate(['cardBacks']);
-          return claim;
-        });
-      },
+      accept: (challengeId) => once(`accept:${challengeId}`, () => cache.mutation(['challenges'], () => base.challenges.accept(challengeId))),
+      claim: (challengeId) =>
+        once(`claim:${challengeId}`, () =>
+          cache.mutation(['challenges', 'gold', 'profile'], async (token) => {
+            const claim = await base.challenges.claim(challengeId);
+            setGold(claim.goldBalance, token);
+            if (claim.unlockedCardBacks.length) cache.invalidate(['cardBacks']);
+            return claim;
+          }),
+        ),
     },
     cosmetics: {
       ...base.cosmetics,
       equipCardBack: (id) =>
         cache.optimistic<CardBackCollection, void>(RESOURCE_KEYS.cardBacks, (c) => ({ ...c, equippedId: id }), () => base.cosmetics.equipCardBack(id), ['cardBacks', 'profile']),
-      async buyCardBack(id) {
-        return invalidateAfter(['cardBacks', 'gold', 'profile'], async () => {
-          const purchase = await base.cosmetics.buyCardBack(id);
-          setGold(purchase.goldBalance);
-          return purchase;
-        });
-      },
+      buyCardBack: (id) =>
+        once(`buyCardBack:${id}`, () =>
+          cache.mutation(['cardBacks', 'gold', 'profile'], async (token) => {
+            const purchase = await base.cosmetics.buyCardBack(id);
+            setGold(purchase.goldBalance, token);
+            return purchase;
+          }),
+        ),
     },
   };
   return wrapped;

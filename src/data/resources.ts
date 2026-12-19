@@ -12,6 +12,7 @@ import type {
   Challenge,
   ChallengeBoard,
   Deck,
+  Features,
   HeroDef,
   LeaderboardPage,
   LeaderboardQuery,
@@ -35,6 +36,7 @@ export const RESOURCE_KEYS = {
   heroes: 'catalog:heroes',
   packs: 'catalog:packs',
   challenges: 'catalog:challenges',
+  features: 'features:mine',
 } as const;
 
 export function resources(services: Services) {
@@ -50,6 +52,7 @@ export function resources(services: Services) {
     heroes: (): ResourceDescriptor<HeroDef[]> => ({ key: RESOURCE_KEYS.heroes, load: () => services.catalog.getHeroes(), tags: ['catalog'], staleMs: CATALOG_STALE_MS }),
     packs: (): ResourceDescriptor<CardPack[]> => ({ key: RESOURCE_KEYS.packs, load: () => services.catalog.getPacks(), tags: ['catalog'], staleMs: CATALOG_STALE_MS }),
     challenges: (): ResourceDescriptor<Challenge[]> => ({ key: RESOURCE_KEYS.challenges, load: () => services.catalog.getChallenges(), tags: ['catalog'], staleMs: CATALOG_STALE_MS }),
+    features: (): ResourceDescriptor<Features> => ({ key: RESOURCE_KEYS.features, load: () => services.features.getFeatures(), tags: ['cardBacks'], staleMs: CATALOG_STALE_MS }),
     leaderboard: (query: LeaderboardQuery): ResourceDescriptor<LeaderboardPage> => ({
       key: `leaderboard:${query.sort}:${query.direction ?? 'default'}`,
       load: () => services.leaderboard.getLeaderboard(query),
