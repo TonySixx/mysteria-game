@@ -38,13 +38,16 @@ const videoModules = import.meta.glob<string>('../assets/videos/*.{webm,mp4,WEBM
 });
 
 // Upscaled variants. Literal patterns (import.meta.glob cannot take variables).
-const variant512Modules = import.meta.glob<string>('../assets/images/card-art/512/*.webp', {
+// `base` keeps the bundled keys short (`./earth-golem.webp`): the map is ~360 entries.
+const variant512Modules = import.meta.glob<string>('./*.webp', {
+  base: '../assets/images/card-art/512/',
   eager: true,
   query: '?url',
   import: 'default',
 });
 
-const variant1024Modules = import.meta.glob<string>('../assets/images/card-art/1024/*.webp', {
+const variant1024Modules = import.meta.glob<string>('./*.webp', {
+  base: '../assets/images/card-art/1024/',
   eager: true,
   query: '?url',
   import: 'default',

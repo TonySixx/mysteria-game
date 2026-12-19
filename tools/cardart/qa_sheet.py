@@ -197,7 +197,7 @@ def main() -> None:
     for p in render(names, focus, args.mode, args.out, cols, per_sheet):
         print(p)
     reviewed = sum(1 for n in names if n in focus)
-    print(f"{len(names)} arts, {reviewed} with a focus entry, {len(names) - reviewed} default")
+    print(f"{len(names)} arts, {reviewed} with a focus entry, {len(names) - reviewed} without (shown centred, marked NO ENTRY)")
 
 
 if __name__ == "__main__":
