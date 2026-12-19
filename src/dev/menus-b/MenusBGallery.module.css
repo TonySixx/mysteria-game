@@ -1,0 +1,27 @@
+.screens { position: fixed; inset: 0; z-index: var(--z-hud, 10); }
+
+.bar {
+  position: fixed;
+  left: 8px;
+  bottom: 8px;
+  z-index: var(--z-debug, 50);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  font: 600 12px / 1 var(--font-body);
+  color: var(--color-text-muted);
+  background: color-mix(in srgb, var(--color-void-indigo) 88%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-moonstone) 25%, transparent);
+  opacity: 0.55;
+  transition: opacity 150ms ease;
+}
+.bar:hover, .bar:focus-within { opacity: 1; }
+.bar select {
+  font: inherit;
+  color: var(--color-text-body);
+  background: var(--color-deep-violet);
+  border: 1px solid var(--color-dusk-slate);
+  border-radius: 4px;
+}
