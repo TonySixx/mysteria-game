@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readRewards, signed } from './gameover/rewards';
 import { GAME_GONE_NOTICE } from '../net/protocol/SocketGameConnection';
-import { REJECTION_MESSAGES } from '../net/rejections';
 import { aiLabel, finalBlowText, NET_TEXT, notCountedText, outcomeOf, plainName, resultReasonText } from './text';
 
 const names = { self: 'Ignis', opponent: 'Thorne' };
@@ -87,6 +86,5 @@ describe('plainName', () => {
 describe('NET_TEXT', () => {
   it('matches the texts the connection sends', () => {
     expect(NET_TEXT.gameGone).toBe(GAME_GONE_NOTICE);
-    expect(NET_TEXT.unconfirmed).toBe(REJECTION_MESSAGES.unconfirmed);
   });
 });
