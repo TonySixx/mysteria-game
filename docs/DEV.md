@@ -208,8 +208,8 @@ npx playwright install chromium
 | `npm run audio:import` / `audio:check` | WP-AUDIO | import SFX into `src/assets/sounds/v2/` / verify them (`tools/audio/import-sfx.mjs`) |
 | `npm run e2e [-- <playwright args>]` | WP-QA | Playwright test runner (`playwright.config.ts`, `e2e/`) |
 
-Until a tool exists on `remake-2.0`, `legal:build` (so that `npm run build` keeps working) and
-`e2e` print `skipped — … does not exist on this branch yet` and exit 0 (`tools/if-present.mjs`).
+Until a tool exists on `remake-2.0`, `e2e` prints `skipped — … does not exist on this branch
+yet` and exits 0 (`tools/if-present.mjs`).
 The other scripts fail with Node's "Cannot find module" until their tool is delivered.
 
 ## 7. Module boundaries (ESLint)
@@ -222,9 +222,15 @@ The other scripts fail with Node's "Cannot find module" until their tool is deli
   `src/match` must not reach into `src/match/react`), `src/assets`, and the prefixes in `may`.
 - Lower layers have closed lists (amendment 1 of the table), for example `domain` → `core`;
   `match` → `domain`, `net` (not `net/protocol`), `core`, and **types only** from `vfx/types`
-  (never `vfx/registry` or another `import.meta.glob` module; `match/react` may wire
-  `vfx/registry` into the director's `effectTiming` option); `vfx/runtime` → `scene/anchors`,
-  `scene/materials`, `scene/layout`, `quality`, `match/react`, types from `match/cues`;
+  (never `vfx/registry`, `vfx/catalog` or another `import.meta.glob` module); `match/react` may
+  inject `vfx/registry` (the director's `effectTiming`) and `vfx/catalog` (`createMatch`:
+  per-card and hero-power effect ids); `vfx/catalog` → `vfx/types`, `domain/types`, `core`,
+  types from `vfx/runtime`, and runs in plain Node: no React/three, no browser globals
+  (`no-restricted-globals`), no `import.meta.glob/env/hot` (`NODE_RUNNABLE` in
+  `eslint.config.js`); `vfx/runtime` → `scene/anchors`,
+  `scene/materials`, `scene/layout`, `quality`, `match/react`, types from `match/cues` (no
+  `settings`, no `scene/assets`: the mounting scene passes reduced motion, colour-blind mode and
+  templates in as props);
   `settings` → `core` only, `quality` → `core`, `settings`; `legal` → `ui`, `data` (not
   `data/supabase`, not `net`); `net/session` → types from `data/services` / `data/types`
   (AuthService, rule 2); `hud` → no `audio` (match sounds are `audio/match`'s, UI clicks go
@@ -236,7 +242,11 @@ The other scripts fail with Node's "Cannot find module" until their tool is deli
 - Packages with one home: `@supabase/supabase-js` → `src/data/supabase`, `socket.io-client` →
   `src/net`, `howler` → `src/audio`.
 - `screens` may import `scene` / `vfx/runtime` only with dynamic `import()` (or `import type`),
-  never `net/protocol` or `src/dev`. Only `app` (and `dev`) may import `src/dev`; dev tools live
+  never `net/protocol` or `src/dev`. Exception (`eager`): `scene/cardBacks/catalog` and
+  `scene/cardBacks/preview` (the 2D `<CardBackPreview>`) may be imported statically. They and what
+  they load eagerly (`registry`, `backs/*`, `define`, `types`) form a three.js-free island: no
+  `three`/R3F values, and from `scene/cardBacks` only each other (`CARD_BACKS_2D` in
+  `eslint.config.js`). Only `app` (and `dev`) may import `src/dev`; dev tools live
   in `src/dev/<name>/**` and may import any 2.0 code (never shipped to production).
 - No 2.0 code may import legacy 1.x paths, and legacy may import only itself and `src/lib`.
 - Tests (`*.test.*`, `*.spec.*`), `__fixtures__/` and `src/test/` are exempt (integration tests
@@ -245,9 +255,68 @@ The other scripts fail with Node's "Cannot find module" until their tool is deli
   `insertAdjacentHTML` and `document.write` in all non-legacy code.
 
 **Baseline.** Violations already delivered by other work packages are listed in
-`LAYER_OPTIONS.baseline` with their owner. They show as warnings
+`LAYER_OPTIONS.baseline` with their owner (empty at the moment: lint is clean). They show as warnings
 (`mysteria/layers-baseline`) so the gate stays green; the owner removes the entry in the same
 commit as the fix (request it through the orchestrator — `eslint.config.js` is tooling's file).
 New code never gets a baseline entry. If you believe the table is wrong for your case, ask the
 orchestrator (ARCHITECTURE §2.1 changes with the table). The rule's own tests:
 `tools/eslint/layers.test.mjs` (lints snippets through the real `eslint.config.js`).
+
+## 8. Production headers, routes and boot (`vercel.json`, `src/index.jsx`)
+
+`vercel.json` (legacy `routes` format, validated with `@vercel/routing-utils`) sends on every
+response:
+
+| Header | Value / purpose |
+|---|---|
+| `Content-Security-Policy` | `default-src 'self'`; `script-src 'self' blob:` (troika's text worker loads its code with `importScripts(blob:)`); `style-src 'self' 'unsafe-inline'`; `font-src 'self' data:`; `img-src` / `media-src 'self' data: blob:`; `connect-src 'self' data: blob:` + the Supabase project and the game server (https and wss); `worker-src` / `child-src 'self' blob:`; `object-src 'none'`; `base-uri 'self'`; `form-action 'self'`; `frame-ancestors 'none'` |
+| `X-Content-Type-Options` | `nosniff` |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` |
+| `X-Frame-Options` | `DENY` (older browsers; CSP `frame-ancestors` is the real rule) |
+| `Permissions-Policy` | camera, microphone, geolocation, payment, usb disabled |
+
+Notes:
+
+- **Fonts are self-hosted** (1.x: `public/fonts/legacy/fonts.css`; 2.0: `src/ui/fonts.css`), so
+  `style-src` / `font-src` allow no third-party host. A font from a CDN is blocked in production;
+  `tools/vercel.test.mjs` fails if any host other than the backends appears in the CSP.
+- **New backend host** (game server moves off onrender, another Supabase project, an analytics
+  or error-reporting service): the request is blocked in production until `connect-src` lists
+  it. `tools/vercel.test.mjs` fails when the origins in `.env` / `.env.production` are missing.
+- **No `unsafe-eval`, no `wasm-unsafe-eval`:** WebAssembly decoders (meshopt, Draco, Basis) are
+  refused — none are allowed in v1 (ARCHITECTURE §9). drei's `useGLTF(url, draco, meshopt)` must
+  be called with `false, false`, otherwise it compiles the meshopt WASM decoder and the page logs
+  a CSP error.
+- Vercel's preview-deployment toolbar (`vercel.live`) is blocked by this CSP on purpose.
+- Routes: response headers → `/assets/*` cached forever (immutable) → `/legal/*`, `/privacy`,
+  `/terms` cached with `max-age=0, must-revalidate` → files → missing `/assets/*` = 404 (so a
+  stale chunk fails and `preloadRecovery` reloads) → `/privacy[/]` → `/legal/privacy-policy.html`,
+  `/terms[/]` → `/legal/terms-of-service.html` (logged out, static) → everything else
+  `/index.html` (SPA).
+
+**Locally:** `vite.config.ts` mirrors these routes. `npx vite preview --port <port> --strictPort`
+serves a build with the same headers and rewrites (use it to check CSP: `npm run shot` reports
+violations as console errors); the dev server only applies the rewrites — a CSP would break
+Vite's inline HMR scripts. To preview a build that contains the dev tools and accepts `?v2=1`:
+
+```
+VITE_ENABLE_3D_SANDBOX=true VITE_V2_OPT_IN=true npx vite build --outDir <scratch>/dist --emptyOutDir
+npx vite preview --port <port> --strictPort --outDir <scratch>/dist
+```
+
+A production build talks to the live game server (`.env.production`); the legacy app pings it on
+start. Prefer the dev server unless you need the production headers.
+
+**Build flags** (`vite.config.ts` → `define`, declared in `src/vite-env.d.ts`):
+
+| Constant | True when | Used by |
+|---|---|---|
+| `__MYSTERIA_3D_SANDBOX__` | dev server, or build with `VITE_ENABLE_3D_SANDBOX=true` | dev tools and the old 3D sandbox are compiled in |
+| `__MYSTERIA_V2_OPT_IN__` | dev server, or build with `VITE_V2_OPT_IN=true` (preview/staging) | `src/app/featureFlag.ts`: `?v2=1` opt-in before the flip (ARCHITECTURE §14.2, review F2) |
+| `__APP_VERSION__` | always: the `version` of `package.json` (string, semver) | `net/session`: `clientVersion` in the Socket.IO handshake; the server refuses versions below its `MIN_CLIENT_VERSION` with `CLIENT_OUTDATED` |
+
+**Boot (`src/index.jsx`).** The entry chunk is ~6 kB: it picks the app (sandbox, 2.0 or legacy)
+and requests React, ReactDOM and that app's chunk **in parallel**. If one of them cannot be
+loaded even after `preloadRecovery`'s single reload (offline, broken deploy, blocked request),
+the page shows "Mysteria could not start" with a Reload button (plain DOM, `role="alert"`)
+instead of staying blank (review F1).

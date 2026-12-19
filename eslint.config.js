@@ -36,6 +36,14 @@ const FRAMEWORKS = [...REACT, ...THREE];
  * Changing a line here means changing ARCHITECTURE §2.1 in the same commit (and vice versa).
  * Where the table leaves a gap, `domain` and `core` (the shared base) are allowed.
  */
+// Card backs: the collection/store screens import the catalogue and the 2D <CardBackPreview>
+// statically (exempt from the screens' lazy rule below). They and what they load eagerly
+// (registry → backs/* through import.meta.glob → define; types) must stay three.js-free, so each
+// is its own layer that may only reach the others and non-3D layers.
+const CARD_BACKS_2D = ['catalog', 'preview', 'registry', 'types', 'define', 'backs'].map(
+  (module) => `src/scene/cardBacks/${module}`,
+);
+
 const LAYERS = [
   { name: 'core', path: 'src/core', may: [], packages: FRAMEWORKS },
   { name: 'domain', path: 'src/domain', may: ['src/core'], packages: FRAMEWORKS },
@@ -56,8 +64,21 @@ const LAYERS = [
     packages: FRAMEWORKS,
   },
   {
+    // Pure data that match/react injects into the match (createMatch: per-card and hero-power
+    // effect ids), so it must run in plain Node: no React/three/DOM (see NODE_RUNNABLE below),
+    // no vfx/registry (import.meta.glob), vfx/runtime for types only.
+    name: 'vfx/catalog',
+    path: 'src/vfx/catalog',
+    family: 'src/vfx/catalog',
+    may: ['src/vfx/types', 'src/domain/types', 'src/core'],
+    types: ['src/vfx/runtime'],
+    packages: FRAMEWORKS,
+  },
+  {
     name: 'vfx/runtime',
     path: 'src/vfx/runtime',
+    // No settings and no scene/assets: reduced motion, colour-blind mode and the shatter template
+    // are passed in by the mounting scene, which keeps the runtime pure (orchestrator decision).
     may: ['src/scene/anchors', 'src/scene/materials', 'src/scene/layout', 'src/quality', 'src/match/react', 'src/domain', 'src/core'],
     types: ['src/match/cues'],
   },
@@ -76,7 +97,8 @@ const LAYERS = [
     // wiring may fill the director's effectTiming option from vfx/registry.
     name: 'match/react',
     path: 'src/match/react',
-    may: ['src/domain', 'src/net', 'src/vfx/registry', 'src/core'],
+    // vfx/catalog: pure data injected by createMatch (orchestrator decision); plain match/ may not.
+    may: ['src/domain', 'src/net', 'src/vfx/registry', 'src/vfx/catalog', 'src/core'],
     types: ['src/vfx/types'],
     mayNot: ['src/net/protocol'],
     packages: THREE,
@@ -87,6 +109,14 @@ const LAYERS = [
     may: ['src/match', 'src/domain', 'src/vfx', 'src/quality', 'src/settings', 'src/ui/tokens', 'src/lib', 'src/core'],
     mayNot: ['src/net/protocol'],
   },
+  ...CARD_BACKS_2D.map((path) => ({
+    name: 'scene/cardBacks 2D (three-free)',
+    path,
+    family: path,
+    may: [...CARD_BACKS_2D, 'src/settings', 'src/ui', 'src/domain', 'src/core'],
+    packages: THREE,
+    typePackages: true,
+  })),
   {
     // Not audio: match sounds are audio/match's (rule 6); UI clicks go through ui/sound.
     name: 'hud',
@@ -101,6 +131,7 @@ const LAYERS = [
     may: ['*'],
     mayNot: ['src/net/protocol', 'src/dev'],
     lazy: ['src/scene', 'src/vfx/runtime'],
+    eager: ['src/scene/cardBacks/catalog', 'src/scene/cardBacks/preview'], // three-free, see CARD_BACKS_2D
     packages: THREE,
     typePackages: true,
   },
@@ -156,13 +187,20 @@ const LAYER_OPTIONS = {
   // Violations already on remake-2.0. They are warnings (mysteria/layers-baseline) so the gate
   // stays green until the owner fixes them; delete the entry in the same commit as the fix.
   // Never add an entry for new code — fix the import instead.
-  baseline: [
-    { file: 'src/settings/settingsStore.ts', target: 'src/quality/tiers', owner: 'WP-UI (settings ↔ quality cycle, §2.1 rule 5)' },
-    { file: 'src/match/director/Director.ts', target: 'src/vfx/registry', owner: 'WP-MATCH (inject effect timings, §2.1 rule 3)' },
-    { file: 'src/match/MatchController.ts', target: 'src/vfx/registry', owner: 'WP-MATCH (inject effect timings, §2.1 rule 3)' },
-    { file: 'src/match/presenters/rules.ts', target: 'src/vfx/catalog/cardEffects', owner: 'WP-MATCH (inject the card-effect lookup, §2.2)' },
-  ],
+  // Entry shape: { file: 'src/x/y.ts', target: 'src/z/w' | 'package', owner: 'WP-… (why)' }.
+  baseline: [],
 };
+
+// Modules that must run in plain Node (no browser, no Vite): browser-only globals and Vite's
+// import.meta extensions are errors there. Node ≥ 22 has navigator/localStorage, data never needs them.
+const BROWSER_ONLY_GLOBALS = [
+  ...Object.keys(globals.browser).filter((name) => !(name in globals['shared-node-browser']) && !(name in globals.node)),
+  'navigator',
+  'localStorage',
+  'sessionStorage',
+];
+const NODE_RUNNABLE = ['src/vfx/catalog/**/*.{ts,tsx,js,mjs}'];
+const NODE_RUNNABLE_WHY = 'runs in plain Node (match/react injects it into createMatch)';
 
 // Raw-HTML sinks. Server strings (names, chat, notifications, logs) are plain text in 2.0.
 const NO_RAW_HTML = [
@@ -202,7 +240,12 @@ export default defineConfig([
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',
-      globals: { ...globals.browser, __MYSTERIA_3D_SANDBOX__: 'readonly' },
+      globals: {
+        ...globals.browser,
+        __MYSTERIA_3D_SANDBOX__: 'readonly',
+        __MYSTERIA_V2_OPT_IN__: 'readonly',
+        __APP_VERSION__: 'readonly',
+      },
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
     rules: {
@@ -242,6 +285,26 @@ export default defineConfig([
     files: ['**/*.{js,jsx,ts,tsx,mjs}'],
     ignores: LEGACY_GLOBS,
     rules: { 'no-restricted-syntax': ['error', ...NO_RAW_HTML] },
+  },
+
+  // Plain-Node data modules: no DOM/browser globals, no import.meta.glob/env (Vite-only).
+  {
+    files: NODE_RUNNABLE,
+    ignores: ['**/*.{test,spec}.*'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        ...BROWSER_ONLY_GLOBALS.map((name) => ({ name, message: `No browser globals here: this module ${NODE_RUNNABLE_WHY}.` })),
+      ],
+      'no-restricted-syntax': [
+        'error',
+        ...NO_RAW_HTML,
+        {
+          selector: "MemberExpression[object.type='MetaProperty'][property.name=/^(glob|env|hot)$/]",
+          message: `No import.meta.glob/env/hot here (Vite-only): this module ${NODE_RUNNABLE_WHY}.`,
+        },
+      ],
+    },
   },
 
   // Node-side config and tooling files.

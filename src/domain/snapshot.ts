@@ -33,6 +33,12 @@ export interface UnitState {
   sleeping: boolean;
   /** Attacks already made this turn. */
   attacksMade: number;
+  /**
+   * Server-computed (snapshot only): it is the owner's turn and the engine would accept an attack
+   * from this unit now. Drives the attack-ready glow and attack validation; absent from older
+   * servers (then `rules/targets.ts` derives it).
+   */
+  attackReady?: boolean;
   flags: UnitFlags;
 }
 
@@ -120,6 +126,8 @@ export interface GameSnapshot {
   finalBlow?: EntityRef | null;
   hints?: ViewerHints;
   isAIGame?: boolean;
+  /** AI difficulty of an AI game (`easy` / `normal` / `hard`…), as the server names it. */
+  aiDifficulty?: string;
 }
 
 export function createHero(partial: Partial<HeroState> = {}): HeroState {

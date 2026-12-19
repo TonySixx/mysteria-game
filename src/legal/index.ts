@@ -14,3 +14,5 @@ export { LegalLinks, type LegalLinksProps } from './LegalLinks';
 export { LegalGateView, type LegalGateViewProps } from './LegalGateView';
 export { LegalAcceptancePrompt, type LegalAcceptancePromptProps } from './LegalAcceptancePrompt';
 export { PrivacyNotice, type PrivacyNoticeProps } from './PrivacyNotice';
+export { LegalDocument, type LegalDocumentProps } from './LegalDocument';
+export { parseMarkdown, openItems, documentVersion, documentTitle, type Block, type Inline } from './markdown';

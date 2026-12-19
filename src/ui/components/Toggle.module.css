@@ -1,0 +1,54 @@
+.row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 44px; }
+.text { min-width: 0; }
+.label { font: 800 max(14px, calc(21 * var(--u))) / 1.2 var(--font-label); letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-halo-gold); cursor: pointer; }
+.description { margin: 2px 0 0; color: var(--color-text-muted); font-size: max(13px, calc(18 * var(--u))); line-height: 1.35; }
+.switch {
+  --w: max(76px, calc(100 * var(--u)));
+  --h: max(36px, calc(46 * var(--u)));
+  position: relative;
+  flex: none;
+  width: var(--w);
+  height: var(--h);
+  min-height: 44px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: var(--h);
+  background:
+    linear-gradient(180deg, #120c30, #241a58) padding-box,
+    linear-gradient(180deg, #ffe9a8, #c98a2e 60%, #7a4f16) border-box;
+  box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.6);
+  cursor: pointer;
+  transition: background calc(180ms * var(--motion-scale)) ease-out;
+}
+.on {
+  background:
+    linear-gradient(180deg, #0b5b66, #12a3ad 55%, #2ee6d6) padding-box,
+    linear-gradient(180deg, #ffe9a8, #c98a2e 60%, #7a4f16) border-box;
+  box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.45), 0 0 12px rgb(46 230 214 / 0.45);
+}
+.state {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  right: 12%;
+  font: 900 max(11px, calc(15 * var(--u))) / 1 var(--font-label);
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+}
+.on .state { right: auto; left: 13%; color: #fff; text-shadow: 0 1px 0 rgb(4 40 46 / 0.95); }
+.knob {
+  position: absolute;
+  top: 50%;
+  left: 3px;
+  width: calc(var(--h) - 4px);
+  height: calc(var(--h) - 4px);
+  transform: translateY(-50%);
+  border-radius: 50%;
+  background: url('../art/gem-gold.webp') center / 78% no-repeat, radial-gradient(circle at 40% 35%, #3a2a7a, #1a1240 75%);
+  box-shadow: inset 0 0 0 2px #f2c14e, 0 2px 4px rgb(0 0 0 / 0.6);
+  transition: left calc(220ms * var(--motion-scale)) var(--motion-spring);
+}
+.on .knob { left: calc(100% - var(--h) + 1px); }
+.switch:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.disabled { opacity: 0.45; }
+.disabled .switch, .disabled .label { cursor: not-allowed; }

@@ -1,7 +1,19 @@
 import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { getModel, listModels } from '../../scene/assets/modelRegistry';
 import { CanvasHost } from '../../scene/canvas/CanvasHost';
-import { MATERIAL_MODES, VIEWS, formatViewerOptions, groupBySet, parseViewerOptions, type ModelInfo, type ViewerOptions } from './inspect';
+import {
+  MATERIAL_MODES,
+  RARITY_OPTIONS,
+  SIDES,
+  VIEWS,
+  formatViewerOptions,
+  groupBySet,
+  parseViewerOptions,
+  resolveRarity,
+  type ModelInfo,
+  type RarityOption,
+  type ViewerOptions,
+} from './inspect';
 import styles from './ModelsViewer.module.css';
 
 const ModelStage = lazy(() => import('./ModelStage').then((m) => ({ default: m.ModelStage })));
@@ -105,7 +117,25 @@ export default function ModelsViewer() {
             <span className={styles.label}>Look</span>
             {MATERIAL_MODES.map((m) => (
               <button key={m} type="button" aria-pressed={options.mode === m} onClick={() => update({ mode: m })}>
-                {m === 'toon' ? 'slots (toon)' : 'as exported'}
+                {m === 'toon' ? 'runtime' : 'as exported'}
+              </button>
+            ))}
+          </div>
+          <label className={styles.row}>
+            <span className={styles.label}>Rarity</span>
+            <select value={options.rarity} onChange={(e) => update({ rarity: e.target.value as RarityOption })} disabled={options.mode !== 'toon'}>
+              {RARITY_OPTIONS.map((r) => (
+                <option key={r} value={r}>
+                  {r === 'auto' ? `auto (${resolveRarity('auto', current ?? undefined, shown?.meta.asset) ?? 'none'})` : r}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className={styles.row}>
+            <span className={styles.label}>Side</span>
+            {SIDES.map((sd) => (
+              <button key={sd} type="button" aria-pressed={options.side === sd} disabled={options.mode !== 'toon'} onClick={() => update({ side: sd })}>
+                {sd}
               </button>
             ))}
           </div>
@@ -130,6 +160,12 @@ export default function ModelsViewer() {
           )}
           {shown && (
             <dl className={styles.stats}>
+              <dt>GLB</dt>
+              <dd>
+                {shown.meta.asset ?? '(no pipeline metadata)'}
+                {shown.meta.category ? ` · ${shown.meta.category}` : ''}
+                {shown.minY < -0.01 ? ' · centre pivot (disc lowered)' : ''}
+              </dd>
               <dt>Triangles</dt>
               <dd className={budget !== undefined && shown.triangles > budget ? styles.bad : undefined}>
                 {fmt(shown.triangles)}
