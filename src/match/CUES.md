@@ -26,7 +26,11 @@ controller.cues.onAny((name, params, meta) => { … });
    no later than the cue's impact time. Inside one instant, commits come before cues.
    **Removal cues** (`unit.die`, `unit.remove`, `unit.toHand`, `unit.transform` for the old
    unit, `rune.collapse`) arrive right after the unit left the snapshot: keep a ghost of the
-   token where it was (anchors keep the last position for 10 s).
+   token where it was (anchors keep the last position for 10 s). Other cues can also name a
+   unit that has just left: a deathrattle's `unit.trigger` and `fx.effect trigger.pulse`, an
+   impact on a unit the same hit killed, `unit.attackCancel` for an attacker that died to a
+   secret. For every such unit, `meta.ghosts[instanceId]` = `{ side, index, count }` is its
+   last slot, so it can be anchored where it stood.
 4. **Unknown cues are harmless.** New names are added only by WP-MATCH, on request.
 5. **Reduced motion.** The director drops `camera.*`, `time.hitStop` and `time.slowMotion`.
    Everything else still arrives with `meta.reducedMotion = true`: calm the particles and
@@ -40,6 +44,7 @@ controller.cues.onAny((name, params, meta) => { … });
 | `rate` | playback speed at emission (1 normal, up to 2.5 when hurried or catching up) |
 | `reducedMotion?` | reduced motion is on (absent = false) |
 | `catchUp?` | the director is racing through a backlog (rate ≥ 2): keep tails short (absent = false) |
+| `ghosts?` | units the cue names that are no longer on the presented board, with their last slot (rule 3) |
 
 ## Beats and what they emit
 
@@ -97,9 +102,19 @@ summons add a camera push and slow motion.
 - A normal attack takes about 1.2 s (contact at 0.34 s for own units, 0.47 s for the
   opponent's). A turn start holds under 1.4 s. A 4-target AoE with deaths and a deathrattle
   stays under 1.8 s.
-- The director speeds up by **queued actions** (root events): 3 → 1.25×, 5 → 1.6×, 8 → 2.5×.
-  Holding *hurry* (Space / pointer) gives 2.5×. 80 queued events or a tab hidden for 2 s skip
-  to the latest state with `board.resync`.
+- The director speeds up by **queued actions** (root events only; one long chain never speeds
+  itself up): 3 → 1.25×, 5 → 1.6×, 8 → 2.5×. Holding *hurry* (Space / pointer) gives 2.5×. 80
+  queued events or a tab hidden for 2 s skip to the latest state with `board.resync`.
+- An attack wound up for a secret whose hits never come is always settled: when the next
+  action starts (or a skip), `unit.attackCancel { reason: 'interrupted' | <skip reason> }`.
+- A join intro longer than 24 events is cut to its last action (or dropped); the snapshot is
+  already shown.
+- Same-target hits (Magic Arrows twice on one unit) are 0.27 s apart, each with its own number
+  and flinch; a shield pop, stat change or keyword on the hit target follows its hit at once.
+- Input during a blocking beat is not refused: the completed action is queued (`queued`
+  feedback), re-checked against the newest server state when the lock lifts, then sent or
+  bounced. A held gesture is re-checked on every server change and cancelled with `blocked`
+  feedback when it became illegal (turn passed, game over, card gone, mana).
 - `MatchController` rate-limits slow motion (at most one per 1.2 s). It drops slow motion
   above 1.5× and hit-stops above 2×.
 - Own actions: the controller tells the director which action it sent. The confirming beat is
