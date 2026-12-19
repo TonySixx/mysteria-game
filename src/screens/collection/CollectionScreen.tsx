@@ -5,6 +5,7 @@ import { isDataError } from '../../data/errors';
 import type { CardDef } from '../../data/types';
 import { Button } from '../../ui/components/Button';
 import { EmptyState } from '../../ui/components/EmptyState';
+import { ProgressBar } from '../../ui/components/ProgressBar';
 import { RarityGem } from '../../ui/components/RarityGem';
 import { ScreenFrame } from '../../ui/components/ScreenFrame';
 import { cx } from '../../ui/cx';
@@ -18,18 +19,6 @@ import { InspectDialog } from '../decks/shared/InspectDialog';
 import { useCompact } from '../decks/shared/useCompact';
 import { useDeckData } from '../decks/shared/useDeckData';
 import styles from './CollectionScreen.module.css';
-
-/**
- * Progress rail. (The kit's ProgressBar currently paints its frame art over the fill — reported
- * to WP-UI; swap back when fixed.)
- */
-function Meter({ value, max, label, gold = false, small = false }: { value: number; max: number; label: string; gold?: boolean; small?: boolean }) {
-  return (
-    <span className={cx(styles.meter, small && styles.meterSmall)} role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={value}>
-      <span className={cx(styles.meterFill, gold && styles.meterGold)} style={{ transform: `scaleX(${max ? Math.min(1, value / max) : 0})` }} />
-    </span>
-  );
-}
 
 /** The collection shows every card by default (owned and not owned). */
 const COLLECTION_FILTERS: CardFilters = { ...DEFAULT_FILTERS, ownedOnly: false };
@@ -74,7 +63,7 @@ export default function CollectionScreen() {
         <b>{counts.owned}</b>/{counts.total}
         <span>different cards</span>
       </p>
-      <Meter value={counts.owned} max={counts.total} label="Cards collected" gold />
+      <ProgressBar value={counts.owned} max={counts.total || 1} label="Cards collected" tone="gold" />
       <ul className={styles.rarities}>
         {progress.map((p) => (
           <li key={p.rarity} className={styles.rarity}>
@@ -84,7 +73,7 @@ export default function CollectionScreen() {
               <b>{p.owned}</b>/{p.total}
             </span>
             <span className={styles.rarityBar}>
-              <Meter small value={p.owned} max={p.total} label={`${RARITY_LABELS[p.rarity]} cards collected`} gold={p.owned === p.total && p.total > 0} />
+              <ProgressBar size="sm" value={p.owned} max={p.total || 1} label={`${RARITY_LABELS[p.rarity]} cards collected`} tone={p.owned === p.total && p.total > 0 ? 'gold' : 'teal'} />
             </span>
           </li>
         ))}
