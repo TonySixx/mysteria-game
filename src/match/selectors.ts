@@ -2,7 +2,7 @@ import type { TargetRef } from '../domain/entities';
 import { attackTargets, canUseHeroPower, cardAim, hasPlayableAction, heroPowerAim, isMyTurn, playableCardIds, readyAttackers } from '../domain/rules/targets';
 import type { GameSnapshot } from '../domain/snapshot';
 import type { InstanceId } from '../domain/types';
-import type { InteractionState, Pointable } from './interaction/machine';
+import { fullInteraction, type InteractionState, type Pointable } from './interaction/machine';
 import type { MatchState } from './store/matchStore';
 
 /**
@@ -55,7 +55,8 @@ function memo2<A extends object, B extends object, V>(fn: (a: A, b: B) => V): (a
   };
 }
 
-const validTargets = memo2((s: GameSnapshot, i: InteractionState): Highlights => {
+const validTargets = memo2((s: GameSnapshot, stored: InteractionState): Highlights => {
+  const i = fullInteraction(stored);
   switch (i.mode) {
     case 'card': {
       if (i.phase !== 'aim') return { valid: [], hot: null };
@@ -80,7 +81,7 @@ export function selectHighlights(state: MatchState): Highlights {
 
 /** The aiming arrow, when one is drawn. */
 export function selectAimArrow(state: MatchState): AimArrow | null {
-  const i = state.interaction;
+  const i = fullInteraction(state.interaction);
   switch (i.mode) {
     case 'card':
       if (i.phase !== 'aim') return null;

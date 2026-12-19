@@ -47,41 +47,78 @@ export type Pointable = EntityRef | { kind: 'hand'; id: InstanceId };
 
 export type CardKind = 'unit' | 'spell' | 'secret';
 
+/** Card mode as the machine produces it: every field is always set. */
+export interface CardInteraction {
+  mode: 'card';
+  /**
+   * `place`: choosing where it goes (units: an insertion slot; untargeted spells/secrets:
+   * anywhere on the board). `aim`: choosing a target — from the card (targeted spell) or
+   * from the placed ghost at `position` (unit with a chosen battlecry).
+   */
+  phase: 'place' | 'aim';
+  cardId: InstanceId;
+  handIndex: number;
+  cardType: CardKind;
+  /** Tap-armed (no drag): the next tap completes. */
+  armed: boolean;
+  /** Valid targets when the card aims (server hint), else empty. */
+  targets: TargetRef[];
+  /** The card needs a target pick (spell with `chosen` targeting, battlecry with valid targets). */
+  aims: boolean;
+  /** Insertion slot under the pointer (units, phase `place`), else null. */
+  slot: number | null;
+  /** Slot a unit was dropped on (phase `aim`): keep the gap open, draw the arrow from it. */
+  position: number | null;
+  overBoard: boolean;
+  /** Valid target under the pointer / picked by keyboard. */
+  hoverTarget: TargetRef | null;
+  /** @deprecated Scaffold alias of `cardType === 'unit'`; removed once WP-BOARD reads `cardType`. */
+  isUnit: boolean;
+  /** @deprecated Scaffold alias of `aims`; removed once WP-BOARD reads `aims` / `phase`. */
+  requiresTarget: boolean;
+}
+
+/** Fields the scaffold did not have: optional in the stored type only so scaffold-era literals still compile. */
+type CardFieldsSinceFreeze = 'phase' | 'cardType' | 'aims' | 'position';
+
+export type AttackInteraction = { mode: 'attack'; attackerId: InstanceId; armed: boolean; targets: TargetRef[]; hoverTarget: TargetRef | null };
+export type HeroPowerInteraction = { mode: 'heroPower'; targets: TargetRef[]; hoverTarget: TargetRef | null };
+/**
+ * Intent completed. `queued`: waiting for the input lock to lift (not sent yet). Otherwise sent
+ * and waiting for the server; the UI shows the optimistic pose (card held at the slot).
+ */
+export type PendingInteraction = { mode: 'pending'; intent: Intent; since: number; queued: boolean };
+
+/** The interaction as the machine produces it (use `fullInteraction` to read a stored state). */
+export type FullInteractionState = { mode: 'idle' } | CardInteraction | AttackInteraction | HeroPowerInteraction | PendingInteraction;
+
+/**
+ * Interaction state in the match store (FROZEN 2026-12-20). The machine always sets every field;
+ * the card fields added at the freeze and `pending.queued` are optional in this stored type only
+ * for scaffold-era literals — read through `fullInteraction` to get them filled.
+ */
 export type InteractionState =
   | { mode: 'idle' }
-  /** Holding (dragging or tap-armed) a hand card. */
-  | {
-      mode: 'card';
-      /**
-       * `place`: choosing where it goes (units: an insertion slot; untargeted spells/secrets:
-       * anywhere on the board). `aim`: choosing a target — from the card (targeted spell) or
-       * from the placed ghost at `position` (unit with a chosen battlecry).
-       */
-      phase: 'place' | 'aim';
-      cardId: InstanceId;
-      handIndex: number;
-      cardType: CardKind;
-      /** Tap-armed (no drag): the next tap completes. */
-      armed: boolean;
-      /** Valid targets when the card aims (server hint), else empty. */
-      targets: TargetRef[];
-      /** The card needs a target pick (spell with `chosen` targeting, battlecry with valid targets). */
-      aims: boolean;
-      /** Insertion slot under the pointer (units, phase `place`), else null. */
-      slot: number | null;
-      /** Slot a unit was dropped on (phase `aim`): keep the gap open, draw the arrow from it. */
-      position: number | null;
-      overBoard: boolean;
-      /** Valid target under the pointer / picked by keyboard. */
-      hoverTarget: TargetRef | null;
-    }
-  | { mode: 'attack'; attackerId: InstanceId; armed: boolean; targets: TargetRef[]; hoverTarget: TargetRef | null }
-  | { mode: 'heroPower'; targets: TargetRef[]; hoverTarget: TargetRef | null }
-  /**
-   * Intent completed. `queued`: waiting for the input lock to lift (not sent yet). Otherwise sent
-   * and waiting for the server; the UI shows the optimistic pose (card held at the slot).
-   */
-  | { mode: 'pending'; intent: Intent; since: number; queued: boolean };
+  | (Omit<CardInteraction, CardFieldsSinceFreeze> & Partial<Pick<CardInteraction, CardFieldsSinceFreeze>>)
+  | AttackInteraction
+  | HeroPowerInteraction
+  | (Omit<PendingInteraction, 'queued'> & { queued?: boolean });
+
+/** Fills the fields a scaffold-era state may lack (no-op for states the machine produced). */
+export function fullInteraction(state: InteractionState): FullInteractionState {
+  if (state.mode === 'card') {
+    if (state.phase !== undefined && state.cardType !== undefined && state.aims !== undefined && state.position !== undefined) return state as CardInteraction;
+    return {
+      ...state,
+      phase: state.phase ?? (state.requiresTarget && !state.isUnit ? 'aim' : 'place'),
+      cardType: state.cardType ?? (state.isUnit ? 'unit' : 'spell'),
+      aims: state.aims ?? state.requiresTarget,
+      position: state.position ?? null,
+    };
+  }
+  if (state.mode === 'pending') return state.queued === undefined ? { ...state, queued: false } : (state as PendingInteraction);
+  return state;
+}
 
 /** What the inspect view shows (large card / tooltip). */
 export type InspectTarget =
@@ -182,8 +219,9 @@ function bounceOf(intent: Intent, code: RejectionCode | BlockReason, message: st
   };
 }
 
-export function interact(state: InteractionState, input: InteractionInput, ctx: InteractionContext): InteractionResult {
+export function interact(stored: InteractionState, input: InteractionInput, ctx: InteractionContext): InteractionResult {
   const s = ctx.snapshot;
+  const state = fullInteraction(stored);
 
   // Inputs with the same meaning in every mode.
   switch (input.type) {
@@ -278,6 +316,8 @@ function fromIdle(input: InteractionInput, ctx: InteractionContext): Interaction
           position: null,
           overBoard: false,
           hoverTarget: null,
+          isUnit: cardType === 'unit',
+          requiresTarget: aims,
         },
       };
     }
@@ -304,7 +344,7 @@ function fromIdle(input: InteractionInput, ctx: InteractionContext): Interaction
   }
 }
 
-type CardState = Extract<InteractionState, { mode: 'card' }>;
+type CardState = CardInteraction;
 
 function playIntent(state: CardState, position: number | null, target: TargetRef | null): Intent {
   return {
