@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber';
 import { Suspense, memo, useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { Group, Mesh, Vector3, type Object3D, type PerspectiveCamera } from 'three';
+import { Group, Mesh, Object3D, Plane, Raycaster, Vector2, Vector3, type PerspectiveCamera } from 'three';
 import { isHiddenCard, type CardFace } from '../../../domain/cards';
 import type { CueMap } from '../../../match/cues';
 import { useMatch } from '../../../match/react/matchContext';
@@ -108,21 +108,26 @@ interface FlightProps {
   done: (key: number) => void;
 }
 
-const scratch = { v: new Vector3() };
+const scratch = { v: new Vector3(), ndc: new Vector2(), ray: new Raycaster() };
+/**
+ * Effects and aim ribbons run over the table: the card's `card:<id>` anchor is the table point under
+ * the flying card (AimLayer does the same for a held card), so they start where the card is seen.
+ */
+const SOURCE_PLANE = new Plane(new Vector3(0, 1, 0), -0.6);
 
-/** Per-flight frame driver: poses the root (camera space) and the body scale; anchors `card:<id>`. */
+/** Per-flight frame driver: poses the root (camera space) and the body scale; moves the `card:<id>` anchor. */
 function useFlight(flight: Flight, frame: RefObject<HandFrame>, spec: FanSpec, done: (key: number) => void, faceDown: boolean): { root: RefObject<Group | null>; body: RefObject<Group | null> } {
   const controller = useMatch();
   const root = useRef<Group>(null);
   const body = useRef<Group>(null);
   const scratchFrame = useRef({ out: newFlightFrame(), reveal: { x: 0, y: 0, roll: 0, h: 0, z: 0 } as CardPose, to: { x: 0, y: 0, roll: 0, h: 0, z: 0 } as CardPose, finished: false });
+  const [anchor] = useState(() => new Object3D());
   const id = flight.cue.card.instanceId;
 
   useEffect(() => {
-    const g = root.current;
-    if (!g || !id) return;
-    return registerAnchor(`card:${id}`, g);
-  }, [id]);
+    if (!id) return;
+    return registerAnchor(`card:${id}`, anchor);
+  }, [id, anchor]);
 
   useFrame((state) => {
     const g = root.current;
@@ -143,6 +148,13 @@ function useFlight(flight: Flight, frame: RefObject<HandFrame>, spec: FanSpec, d
     g.rotation.set(0, fr.flip * Math.PI, p.roll);
     b.scale.setScalar(Math.max(1e-4, (p.h * vh * fr.scale) / CARD_MODEL_H));
     g.visible = fr.scale > 0.001;
+    // The table point under the card's centre (view units → NDC → ray onto the source plane).
+    scratch.ndc.set((p.x * 2) / f.aspect, p.y * 2);
+    scratch.ray.setFromCamera(scratch.ndc, state.camera);
+    if (scratch.ray.ray.intersectPlane(SOURCE_PLANE, scratch.v)) {
+      anchor.position.copy(scratch.v);
+      anchor.updateMatrixWorld();
+    }
     if (t >= plan.end) {
       work.finished = true;
       g.visible = false;
