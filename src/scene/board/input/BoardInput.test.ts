@@ -13,7 +13,7 @@ import type { Intent } from '../../../domain/intents';
 import { unitFromCard } from '../../../domain/reducer';
 import { createPlayer, createSnapshot, type GameSnapshot } from '../../../domain/snapshot';
 import type { Side } from '../../../domain/types';
-import { devUnit } from '../../../dev/scripts/scriptBuilder';
+import { devCard, devUnit } from '../../../dev/scripts/scriptBuilder';
 import type { InteractionInput } from '../../../match/interaction/machine';
 import { MatchController } from '../../../match/MatchController';
 import type { GameConnection, MatchMessage } from '../../../net/GameConnection';
@@ -75,7 +75,7 @@ interface Rig {
 
 let rig: Rig;
 
-function setup(active: Side = 'self'): Rig {
+function setup(active: Side = 'self', initial?: GameSnapshot): Rig {
   const el = document.createElement('div');
   document.body.appendChild(el);
   el.getBoundingClientRect = () => ({ left: 0, top: 0, right: W, bottom: H, width: W, height: H, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
@@ -87,7 +87,7 @@ function setup(active: Side = 'self'): Rig {
 
   const connection = new TestConnection();
   const controller = new MatchController({ connection, now: () => 0, fallbackTicker: false });
-  connection.emit({ type: 'snapshot', snapshot: snapshot(active), reason: 'join' });
+  connection.emit({ type: 'snapshot', snapshot: initial ?? snapshot(active), reason: 'join' });
   const inputs: InteractionInput[] = [];
   const recording = {
     store: controller.store,
@@ -395,5 +395,118 @@ describe('BoardInput: cancel paths (review M2, M3)', () => {
     key(document.body, 'e');
     window.dispatchEvent(new Event('blur'));
     expect(rig.inputs).toEqual([]);
+  });
+});
+
+describe('BoardInput: the hand (drag to play, touch tap reads)', () => {
+  const recruit = devUnit('Recruit', 'recruit', 2, 2, { cost: 2 });
+  const bolt = devCard('Bolt', 'bolt', { type: 'spell', cost: 1, effect: 'Deal 3 damage.' });
+  const nova = devCard('Nova', 'nova', { type: 'spell', cost: 1, effect: 'Deal 1 damage to all enemies.' });
+  const giant = devUnit('Giant', 'giant', 8, 8, { cost: 9 });
+  const handCards = [recruit, bolt, nova, giant];
+
+  function handSnapshot(): GameSnapshot {
+    const base = snapshot('self');
+    const aimed = { mode: 'chosen' as const, required: true, validTargets: foes.map((f) => unitRef('opponent', f.instanceId)), targetClass: 'enemyMinion' as const };
+    return {
+      ...base,
+      players: { ...base.players, self: { ...base.players.self, hand: handCards } },
+      hints: { targeting: { [bolt.instanceId]: aimed } },
+    };
+  }
+
+  /** Hand proxies in the bottom strip (as the camera-space fan puts them): card i at x = 250 + 150 i, y = 560. */
+  function handLayout(r: Rig) {
+    const at = (i: number) => ({ x: 250 + 150 * i, y: 560 });
+    handCards.forEach((c, i) => {
+      const p = at(i);
+      const dir = new Vector3((p.x / W) * 2 - 1, -((p.y / H) * 2 - 1), 0.5).unproject(r.camera).sub(r.camera.position).normalize();
+      const box = new Mesh(new BoxGeometry(0.15, 0.15, 0.15));
+      box.position.copy(r.camera.position).addScaledVector(dir, 3);
+      box.lookAt(r.camera.position);
+      r.proxy({ kind: 'hand', id: c.instanceId }, box, `card:${c.instanceId}`);
+    });
+    return at;
+  }
+
+  const drag = (r: Rig, from: { x: number; y: number }, to: { x: number; y: number }, kind = 'mouse', release = true) => {
+    r.el.dispatchEvent(ptr('pointerdown', from, { kind }));
+    for (let i = 1; i <= 6; i += 1) r.el.dispatchEvent(ptr('pointermove', { x: from.x + ((to.x - from.x) * i) / 6, y: from.y + ((to.y - from.y) * i) / 6 }, { kind }));
+    if (release) r.el.dispatchEvent(ptr('pointerup', to, { kind }));
+  };
+
+  beforeEach(() => {
+    rig.detach();
+    rig.controller.dispose();
+    rig.el.remove();
+    clearAnchors();
+    rig = setup('self', handSnapshot());
+  });
+
+  it('a unit dragged onto the own row is played at the insertion slot', () => {
+    layout(rig);
+    const at = handLayout(rig);
+    const row = rig.screen(1.5, 0, 2.5);
+    drag(rig, at(0), row);
+    const sent = rig.connection.sent.find((i) => i.type === 'playCard');
+    expect(sent).toMatchObject({ type: 'playCard', cardId: recruit.instanceId });
+    expect(sent && 'position' in sent ? sent.position : undefined).toBeTypeOf('number');
+  });
+
+  it('a unit dragged back into the hand strip is not played', () => {
+    layout(rig);
+    const at = handLayout(rig);
+    drag(rig, at(0), { x: at(0).x + 120, y: 570 });
+    expect(sentTypes(rig)).not.toContain('playCard');
+    expect(rig.mode()).toBe('idle');
+  });
+
+  it('a targeted spell dragged out aims and casts on the unit it is released over', () => {
+    layout(rig);
+    const at = handLayout(rig);
+    const target = rig.screen(2.2, 0.3, -1);
+    drag(rig, at(1), { x: at(1).x, y: 300 }, 'mouse', false);
+    expect(rig.controller.store.getState().interaction).toMatchObject({ mode: 'card', phase: 'aim' });
+    drag(rig, { x: at(1).x, y: 300 }, target, 'mouse', false);
+    rig.el.dispatchEvent(ptr('pointerup', target));
+    const sent = rig.connection.sent.find((i) => i.type === 'playCard');
+    expect(sent).toMatchObject({ cardId: bolt.instanceId, target: unitRef('opponent', foes[2].instanceId) });
+  });
+
+  it('an untargeted spell released over the table is cast', () => {
+    layout(rig);
+    const at = handLayout(rig);
+    drag(rig, at(2), rig.screen(0, 0, 0.8));
+    expect(rig.connection.sent.find((i) => i.type === 'playCard')).toMatchObject({ cardId: nova.instanceId });
+  });
+
+  it('pressing a card I cannot afford is refused with the reason on that card', () => {
+    const at = handLayout(rig);
+    rig.el.dispatchEvent(ptr('pointerdown', at(3)));
+    const fb = rig.controller.store.getState().feedback;
+    expect(fb).toMatchObject({ kind: 'blocked', on: { kind: 'hand', id: giant.instanceId } });
+    rig.el.dispatchEvent(ptr('pointerup', at(3)));
+    expect(rig.mode()).toBe('idle');
+  });
+
+  it('touch: a tap on a hand card opens it in the inspect view and arms nothing', () => {
+    const at = handLayout(rig);
+    tap(rig, at(0));
+    expect(rig.inputs.some((i) => i.type === 'pressHandCard')).toBe(false);
+    expect(rig.mode()).toBe('idle');
+    expect(rig.ui.store.getState().inspect?.target).toEqual({ kind: 'hand', id: recruit.instanceId });
+  });
+
+  it('touch: a press lifts the card, the drag presses it and a release on the row plays it', () => {
+    layout(rig);
+    const at = handLayout(rig);
+    rig.el.dispatchEvent(ptr('pointerdown', at(0), { kind: 'touch' }));
+    expect(rig.ui.store.getState().hoveredHand).toBe(recruit.instanceId);
+    expect(rig.inputs.some((i) => i.type === 'pressHandCard')).toBe(false);
+    const row = rig.screen(1.5, 0, 2.5);
+    for (let i = 1; i <= 6; i += 1) rig.el.dispatchEvent(ptr('pointermove', { x: at(0).x + ((row.x - at(0).x) * i) / 6, y: at(0).y + ((row.y - at(0).y) * i) / 6 }, { kind: 'touch' }));
+    expect(rig.inputs.filter((i) => i.type === 'pressHandCard')).toHaveLength(1);
+    rig.el.dispatchEvent(ptr('pointerup', row, { kind: 'touch' }));
+    expect(rig.connection.sent.find((i) => i.type === 'playCard')).toMatchObject({ cardId: recruit.instanceId });
   });
 });

@@ -60,6 +60,11 @@ interface Gesture {
   longTimer: ReturnType<typeof setTimeout> | null;
   longFired: boolean;
   hurry: boolean;
+  /**
+   * Touch on a hand card: nothing is sent until the finger drags (then the card is pressed and
+   * follows); a tap opens the card in the inspect view instead (no hover on touch).
+   */
+  handTouch: string | null;
 }
 
 const AIMING_MODES = new Set<InteractionState['mode']>(['card', 'attack', 'heroPower']);
@@ -317,6 +322,7 @@ export function attachBoardInput({ el, controller, ui, registry, camera, win = w
       longTimer: null,
       longFired: false,
       hurry: false,
+      handTouch: kind === 'touch' && hit?.kind === 'hand' ? hit.id : null,
     };
     const g = gesture;
     if (hit?.kind === 'cancel') {
@@ -327,7 +333,9 @@ export function attachBoardInput({ el, controller, ui, registry, camera, win = w
       store.setState({ endTurnPressed: true });
       return;
     }
-    if (armed) {
+    if (g.handTouch) {
+      // Touch on a hand card: lift it now, press it in the machine once it drags.
+    } else if (armed) {
       // Tap-tap: the machine is waiting for the second tap.
       if (hit?.kind === 'hand') controller.input({ type: 'pressHandCard', cardId: hit.id });
       else if (hit?.kind === 'unit' && hit.side === 'self' && before.mode === 'attack') controller.input({ type: 'pressUnit', id: hit.id, side: 'self' });
@@ -376,6 +384,10 @@ export function attachBoardInput({ el, controller, ui, registry, camera, win = w
         if (g.longTimer) clearTimeout(g.longTimer);
         g.longTimer = null;
         store.setState({ dragging: true });
+        if (g.handTouch) {
+          controller.input({ type: 'pressHandCard', cardId: g.handTouch });
+          g.started = AIMING_MODES.has(interaction().mode);
+        }
       }
       if (g.pressed?.kind === 'endTurn') {
         const still = pickAt(e.clientX, e.clientY)?.kind === 'endTurn';
@@ -401,6 +413,14 @@ export function attachBoardInput({ el, controller, ui, registry, camera, win = w
     }
     if (g.pressed?.kind === 'endTurn') {
       if (pickAt(e.clientX, e.clientY)?.kind === 'endTurn') endTurn();
+      endGesture();
+      return;
+    }
+    if (g.handTouch && !g.dragging) {
+      // A tap on a hand card reads it (inspect view); whatever was armed is dropped.
+      cancelAction();
+      store.setState({ hoveredHand: null, hoveredKey: null });
+      setInspect({ kind: 'hand', id: g.handTouch }, true);
       endGesture();
       return;
     }

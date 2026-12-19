@@ -1,3 +1,4 @@
+import { useFrame } from '@react-three/fiber';
 import type { GameSnapshot } from '../../domain/snapshot';
 import { SIDES, type Side } from '../../domain/types';
 import { useMatchState } from '../../match/react/matchContext';
@@ -78,6 +79,8 @@ export function Battlefield() {
         );
       })}
       <primitive object={ui.batcher.root} />
+      <primitive object={ui.decals.root} />
+      <DecalClock />
       <LeyLines snapshot={presented} colorBlind={colorBlind} />
       <EndTurnCrystal />
     </group>
@@ -131,4 +134,11 @@ function SideRow({
       })}
     </>
   );
+}
+
+/** Drives the decals' shared shader time (rune spin, pulses). */
+function DecalClock() {
+  const ui = useBoardUi();
+  useFrame((state) => ui.decals.setTime(state.clock.elapsedTime));
+  return null;
 }

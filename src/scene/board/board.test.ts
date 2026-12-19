@@ -13,6 +13,7 @@ import { anchorPosition, clearAnchors, registerAnchor } from '../anchors/anchors
 import { unitPosition } from '../layout/boardLayout';
 import { seedGhostAnchors } from './useBoardCues';
 import { heroModelFit } from './pieces/heroFit';
+import { aimTone } from './aim/aimTone';
 import { clamp01, damp, easeOutBack, spring, stepSpring, stepSpring3 } from './shared/springs';
 
 describe('springs (B10: no jitter, frame-rate independent)', () => {
@@ -268,5 +269,15 @@ describe('hero model fit (layout re-fit: HERO.diameter 1.62)', () => {
     expect(heroModelFit(ring(1.752), 1.62)).toBeCloseTo(1.62 / 1.752);
     expect(heroModelFit(ring(1.62), 1.62)).toBeCloseTo(1);
     expect(heroModelFit(undefined, 1.62)).toBe(1);
+  });
+});
+
+describe('aim ribbon tone', () => {
+  it('is grey over nothing valid, else the highlight tone (teal for own actions)', () => {
+    const from = { kind: 'unit' as const, side: 'self' as const, id: 'a' };
+    expect(aimTone({ from, to: null }, 'enemy')).toBe('none');
+    expect(aimTone({ from, to: heroRef('opponent') }, 'enemy')).toBe('enemy');
+    expect(aimTone({ from, to: unitRef('self', 'b') }, 'friendly')).toBe('friendly');
+    expect(aimTone({ from, to: unitRef('self', 'b') }, null)).toBe('friendly');
   });
 });
