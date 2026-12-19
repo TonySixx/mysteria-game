@@ -91,7 +91,6 @@ export function createLeaderboardService(ctx: DataContext): LeaderboardService {
   async function fromProfiles(query: LeaderboardQuery, me: string | null) {
     const select = (await ctx.caps.has('column.profiles.draws', 'column', () => run(db.from('profiles').select('draws').limit(1)))) ? COLUMNS : COLUMNS_1X;
     const ascending = defaultAscending(query);
-    let list: Row[];
     if (query.sort === 'winRate') {
       const eligible: Row[] = [];
       for (let from = 0; from < MAX_ROWS; from += PAGE) {
@@ -104,7 +103,7 @@ export function createLeaderboardService(ctx: DataContext): LeaderboardService {
       const chosen = (ascending ? positioned.reverse() : positioned).slice(0, LEADERBOARD_SIZE);
       return { entries: chosen.map(({ r, position }) => entry(r, position, me, winRate(r))), totalPlayers: await count('profiles'), minGamesForWinRate: LEADERBOARD_MIN_GAMES };
     }
-    list = rows(
+    const list = rows(
       await run(
         db
           .from('profiles')
