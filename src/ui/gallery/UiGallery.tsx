@@ -165,6 +165,8 @@ function ComponentsView() {
           </Button>
           <Pill size="sm">x3</Pill>
           <AvatarBadge imageUrl={heroUrl} name="Pyra" level={7} />
+          <AvatarBadge imageUrl={heroUrl} name="Pyra" level={1225} levelLabel="rank" />
+          <AvatarBadge imageUrl={heroUrl} name="Pyra" level="12 480" levelLabel="rank" size="lg" />
           <AvatarBadge name="Guest" level={1} size="sm" />
         </div>
         <div className={styles.row}>

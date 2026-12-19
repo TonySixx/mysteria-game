@@ -244,7 +244,7 @@ describe('MatchAudio — store driven', () => {
     h.store.setState({ interaction: { mode: 'attack', attackerId: 'a', armed: true, targets: [target], hoverTarget: target } });
     h.store.setState({ interaction: { mode: 'idle' }, feedback: { kind: 'cancelled', at: 1 } });
     h.store.setState({ feedback: { kind: 'blocked', reason: 'locked', at: 2 } });
-    h.store.setState({ interaction: { mode: 'card', cardId: 'c', handIndex: 0, armed: false, isUnit: true, requiresTarget: false, targets: [], slot: null, overBoard: false, hoverTarget: null } });
+    h.store.setState({ interaction: { mode: 'card', phase: 'place', cardId: 'c', handIndex: 0, cardType: 'unit', armed: false, aims: false, targets: [], slot: null, position: null, overBoard: false, hoverTarget: null } });
     expect(h.played().map((e) => e.id)).toEqual(['ui.target.start', 'ui.target.lock', 'ui.target.cancel', 'ui.invalid', 'card.pickup']);
   });
 });

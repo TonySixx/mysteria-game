@@ -1,0 +1,139 @@
+/* 2D pack card (5:7): gilded frame tinted by rarity, art window, name ribbon, gems. */
+.card {
+  --w: max(120px, calc(260 * var(--u)));
+  --trim: var(--rarity-common);
+  position: relative;
+  width: var(--w);
+  aspect-ratio: 5 / 7;
+  border-radius: calc(var(--w) * 0.06);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--trim) 22%, var(--color-deep-violet)) 0%, var(--color-void-indigo) 100%) padding-box,
+    linear-gradient(160deg, var(--color-halo-gold) 0%, var(--trim) 35%, var(--color-old-bronze) 70%, var(--trim) 100%) border-box;
+  border: calc(var(--w) * 0.04) solid transparent;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--color-outline-gold) 90%, transparent),
+    0 calc(var(--w) * 0.04) calc(var(--w) * 0.1) color-mix(in srgb, var(--color-void-indigo) 80%, transparent),
+    0 0 calc(var(--w) * 0.12) color-mix(in srgb, var(--trim) 45%, transparent);
+  color: var(--color-white);
+  user-select: none;
+}
+.uncommon {
+  --trim: var(--rarity-uncommon);
+}
+.rare {
+  --trim: var(--rarity-rare);
+}
+.epic {
+  --trim: var(--rarity-epic);
+}
+.legendary {
+  --trim: var(--rarity-legendary);
+}
+
+.artWindow {
+  position: absolute;
+  left: 7%;
+  right: 7%;
+  top: 6%;
+  height: 54%;
+  overflow: hidden;
+  border-radius: calc(var(--w) * 0.03);
+  box-shadow: inset 0 0 calc(var(--w) * 0.05) color-mix(in srgb, var(--color-void-indigo) 85%, transparent), 0 0 0 calc(var(--w) * 0.012) var(--color-old-bronze);
+  background: var(--color-deep-violet);
+}
+.artWindow img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.mana {
+  position: absolute;
+  left: -6%;
+  top: -5%;
+}
+.attack {
+  position: absolute;
+  left: -5%;
+  bottom: -4%;
+}
+.health {
+  position: absolute;
+  right: -5%;
+  bottom: -4%;
+}
+.mana span,
+.attack span,
+.health span {
+  font-size: calc(var(--w) * 0.13);
+}
+
+.ribbon {
+  position: absolute;
+  left: 3%;
+  right: 3%;
+  top: 57%;
+  height: 15%;
+  display: grid;
+  place-items: center;
+  padding: 0 8%;
+  border-radius: calc(var(--w) * 0.02);
+  background: linear-gradient(180deg, var(--color-halo-gold), var(--color-gilded-gold) 45%, var(--color-old-bronze));
+  box-shadow: 0 calc(var(--w) * 0.012) 0 var(--color-outline-gold), inset 0 1px 0 color-mix(in srgb, var(--color-white) 55%, transparent);
+}
+.name {
+  font-family: var(--font-body);
+  font-weight: 900;
+  font-size: calc(var(--w) * 0.075);
+  line-height: 1.05;
+  text-align: center;
+  color: var(--color-text-outline);
+  overflow-wrap: anywhere;
+}
+
+.rarity {
+  position: absolute;
+  left: 50%;
+  bottom: 9%;
+  transform: translateX(-50%);
+}
+
+.kind {
+  position: absolute;
+  left: 50%;
+  bottom: 18%;
+  transform: translateX(-50%);
+  font-family: var(--font-label);
+  font-weight: 800;
+  font-size: calc(var(--w) * 0.06);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.marker {
+  position: absolute;
+  top: 3%;
+  right: -6%;
+  padding: calc(var(--w) * 0.012) calc(var(--w) * 0.05);
+  border-radius: 999px;
+  font-family: var(--font-label);
+  font-weight: 800;
+  font-size: max(11px, calc(var(--w) * 0.065));
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transform: rotate(8deg);
+  box-shadow: 0 calc(var(--w) * 0.01) calc(var(--w) * 0.03) color-mix(in srgb, var(--color-void-indigo) 80%, transparent);
+}
+.new {
+  color: var(--color-text-outline);
+  background: linear-gradient(180deg, var(--color-white), var(--color-arcane-teal));
+  border: 1px solid var(--color-outline-teal);
+}
+.copy {
+  color: var(--color-text-body);
+  background: linear-gradient(180deg, var(--color-astral-violet), var(--color-deep-violet));
+  border: 1px solid color-mix(in srgb, var(--color-moonstone) 40%, transparent);
+}
