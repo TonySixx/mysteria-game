@@ -121,7 +121,6 @@ export interface PackOdds {
   total: number;
 }
 
-/** `odds`, `cardCount` and `guaranteed` are always set by the data layer; optional only for hand-made fakes. */
 export interface CardPack {
   id: number;
   name: string;
@@ -131,11 +130,11 @@ export interface CardPack {
   /** Pack art id as stored (`'basic_pack'` / `'premium_pack'`); the store picks the 3D variant by it. */
   image: string;
   /** `null` when the database has no readable distribution. */
-  odds?: PackOdds | null;
+  odds: PackOdds | null;
   /** Cards per pack (`card_packs.card_count` when present, else 3). */
-  cardCount?: number;
+  cardCount: number;
   /** Rarity of the guaranteed card (`card_packs.guaranteed_rarity` when present), else `null` — then the description states it. */
-  guaranteed?: Rarity | null;
+  guaranteed: Rarity | null;
 }
 
 /** A card from a pack. */
@@ -192,9 +191,9 @@ export interface ChallengeBoard {
   available: Challenge[];
   /**
    * Claiming rewards works. Always `true`: the 1.x payout runs until the release lock-down and
-   * `claim_challenge` from then on (the switch is automatic). Optional only for hand-made fakes.
+   * `claim_challenge` from then on (the switch is automatic).
    */
-  canClaim?: boolean;
+  canClaim: boolean;
 }
 
 export interface ChallengeClaim {
@@ -212,8 +211,12 @@ export interface LeaderboardQuery {
 }
 
 export interface LeaderboardEntry {
-  /** 1-based place: the server's position for rank, wins and win rate (also when sorted ascending). */
-  position: number;
+  /**
+   * 1-based place in a ranking: only for rank, wins and win rate sorted high → low (the server's
+   * position on 2.0). `null` for every other sort (losses, games, username, any ascending order),
+   * where the row number is not a place and must not earn a medal.
+   */
+  position: number | null;
   username: string;
   rank: number;
   wins: number;
@@ -222,10 +225,10 @@ export interface LeaderboardEntry {
   totalGames: number;
   /** Wins per game, 0–1 (4 decimals); `null` below `minGamesForWinRate` games. */
   winRate: number | null;
-  /** The player's hero (portrait). Always set by the data layer; optional for hand-made fakes. */
-  heroId?: number | null;
-  /** The player's equipped card back; `null` before migration a30. Optional like `heroId`. */
-  cardBackId?: number | null;
+  /** The player's hero (portrait). */
+  heroId: number | null;
+  /** The player's equipped card back; `null` before migration a30. */
+  cardBackId: number | null;
   /** The signed-in player. */
   isMe: boolean;
 }
@@ -235,9 +238,9 @@ export interface LeaderboardPage {
   /**
    * The signed-in player's own row with the server's position for this sort (also when not in
    * the top 100). `null` when signed out, not listed (win rate below the minimum games), or
-   * before the 2.0 leaderboard view. Always set by the data layer; optional for hand-made fakes.
+   * before the 2.0 leaderboard view.
    */
-  me?: LeaderboardEntry | null;
+  me: LeaderboardEntry | null;
   /** "Total Players: N". */
   totalPlayers: number;
   /** Win-rate sorting lists only players with at least this many games. */
@@ -309,15 +312,12 @@ export interface CardBackCollection {
   equippedId: number;
   /** All active backs in catalogue order, owned or not. */
   backs: CardBack[];
-  /**
-   * The card-back catalogue exists (migration a30); `false` = only the default back is shown.
-   * The three flags are always set by the data layer; optional only so hand-made fakes compile.
-   */
-  available?: boolean;
+  /** The card-back catalogue exists (migration a30); `false` = only the default back is shown. */
+  available: boolean;
   /** Buying is open (`buy_card_back` callable — from the lock-down on). */
-  canBuy?: boolean;
+  canBuy: boolean;
   /** Equipping is open (`equip_card_back` callable — from the lock-down on). */
-  canEquip?: boolean;
+  canEquip: boolean;
 }
 
 export interface CardBackPurchase {

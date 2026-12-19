@@ -61,9 +61,9 @@ export interface AuthService {
    * Sends a password-reset e-mail whose link opens `/reset-password` (a `passwordRecovery`
    * session). Resolves the same way whether or not an account uses the address.
    */
-  requestPasswordReset?(email: string): Promise<void>;
+  requestPasswordReset(email: string): Promise<void>;
   /** Sets a new password — in a `passwordRecovery` session, or when signed in. */
-  updatePassword?(newPassword: string): Promise<void>;
+  updatePassword(newPassword: string): Promise<void>;
   /** Privacy Policy changed: remember the version the player has seen. */
   markPrivacySeen(version: string): Promise<void>;
   /** New access token now (e.g. the game server said the token expired). */
@@ -153,9 +153,5 @@ export interface Services {
   challenges: ChallengeService;
   leaderboard: LeaderboardService;
   cosmetics: CosmeticsService;
-  /**
-   * Always present in the real services. `requestPasswordReset`, `updatePassword` and `features`
-   * are optional only until every hand-made fake implements them (coordinator, 2026-12-19).
-   */
-  features?: FeatureService;
+  features: FeatureService;
 }
