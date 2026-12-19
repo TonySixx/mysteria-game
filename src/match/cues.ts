@@ -158,7 +158,7 @@ export interface CueMap {
   /** Keyword appears/disappears with its transition (taunt wall rises/crumbles, ice shell grows/melts, bubble forms). */
   'unit.keyword': { unit: UnitRef; keyword: Keyword; gained: boolean; refreshed: boolean };
   /** Divine Shield absorbed a hit: the bubble cracks along hex edges and shatters into gold shards. */
-  'unit.shieldPop': { unit: UnitRef; source: EntityRef | null };
+  'unit.shieldPop': { unit: UnitRef; source?: EntityRef | null };
   /** Stats changed: gems flash and tick with a bounce; buff ribbon up / debuff drip down. */
   'unit.stats': { unit: UnitRef; attackDelta: number; healthDelta: number; attack: number; health: number; maxHealth: number; reason: string };
   /** An ability fires (battlecry, deathrattle, end of turn…): rune pulse on the unit (or its ghost). */
@@ -277,7 +277,8 @@ export const SOUNDS = {
   'stinger.lethal': 'The lethal blow lands (under the slow motion).',
 } as const satisfies Record<string, string>;
 
-export type SoundId = keyof typeof SOUNDS;
+/** A director one-off (`SOUNDS`) or a sound an effect descriptor names (`EffectDescriptor.sound`). */
+export type SoundId = keyof typeof SOUNDS | (string & {});
 
 /**
  * Effect ids the director itself asks for (besides the per-card ids from
@@ -333,10 +334,10 @@ export interface CueMeta {
   beatId: number;
   /** Playback rate at emission (1 = normal; 2.5 = hurry). Divide cue durations by it. */
   rate: number;
-  /** Reduced motion is on: fewer particles, fades instead of flashes (ARCHITECTURE §6.12). */
-  reducedMotion: boolean;
-  /** The director is racing through a backlog (rate ≥ 2): keep tails short. */
-  catchUp: boolean;
+  /** Reduced motion is on: fewer particles, fades instead of flashes (ARCHITECTURE §6.12). Absent = false. */
+  reducedMotion?: boolean;
+  /** The director is racing through a backlog (rate ≥ 2): keep tails short. Absent = false. */
+  catchUp?: boolean;
 }
 
 type CuePayloads = { [K in CueName]: { params: CueMap[K]; meta: CueMeta } };

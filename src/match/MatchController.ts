@@ -11,7 +11,7 @@ import { CueBus, cue, type Cue, type CueMeta } from './cues';
 import { Director, type DirectorOptions } from './director/Director';
 import type { BeatRule, OwnActionHint } from './director/planner';
 import type { PlaybackPolicy } from './director/policy';
-import { interact, PENDING_TIMEOUT_MS, QUEUED_TIMEOUT_MS, type InteractionInput, type InteractionResult } from './interaction/machine';
+import { interact, PENDING_TIMEOUT_MS, QUEUED_TIMEOUT_MS, type InspectTarget, type InteractionInput, type InteractionResult } from './interaction/machine';
 import { describeEvent, MAX_LOG, type LogEntry } from './log/combatLog';
 import { DEFAULT_BEAT_RULES } from './presenters';
 import { createMatchStore, MAX_CHAT, MAX_NOTICES, type MatchStore, type Notice } from './store/matchStore';
@@ -123,6 +123,20 @@ export class MatchController {
     this.advance(realDt);
   }
 
+  /**
+   * The canvas frame loop is driving this match (called every rendered frame by the scene's
+   * FrameDriver). While it is, the ~30 Hz fallback ticker stays idle (review B6).
+   */
+  markFrameDriven(): void {
+    this.lastOutsideTick = this.now();
+    this.lastFallbackTick = null;
+  }
+
+  /** Show / hide the large card or tooltip (hover, long-press, right click). Same as `input({type:'inspect'})`. */
+  setInspect(target: InspectTarget | null): void {
+    this.store.setState({ inspect: target });
+  }
+
   /** Pointer/keyboard input from the board or HUD. */
   input(input: InteractionInput): void {
     if (input.type === 'hurry') {
@@ -130,7 +144,7 @@ export class MatchController {
       return;
     }
     if (input.type === 'inspect') {
-      this.store.setState({ inspect: input.target });
+      this.setInspect(input.target);
       return;
     }
     const state = this.store.getState();
