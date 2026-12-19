@@ -33,9 +33,13 @@ describe('materialForSlot', () => {
     expect(materialForSlot('M_Frame', { side: 'self' })).toBe(materialForSlot('M_Frame.003', { side: 'self' }));
   });
 
-  it('recolours the frame and the rarity gem by rarity', () => {
-    const rare = materialForSlot('M_Frame', { rarity: 'rare' });
-    const legendary = materialForSlot('M_Frame', { rarity: 'legendary' });
+  it('keeps frames gold by default and recolours the rarity gem (frames only on request)', () => {
+    const plain = materialForSlot('M_Frame', { rarity: 'rare' });
+    if (!isArcaneMaterial(plain)) throw new Error('arcane expected');
+    expect(plain.color.getHex()).toBe(new Color(RAMPS.gold.mid).getHex());
+    expect(plain).toBe(materialForSlot('M_Frame', { rarity: 'epic' }));
+    const rare = materialForSlot('M_Frame', { rarity: 'rare', frameByRarity: true });
+    const legendary = materialForSlot('M_Frame', { rarity: 'legendary', frameByRarity: true });
     if (!isArcaneMaterial(rare) || !isArcaneMaterial(legendary)) throw new Error('arcane expected');
     expect(rare.color.getHex()).toBe(new Color(RAMPS.sapphire.mid).getHex());
     expect(legendary.color.getHex()).toBe(new Color(RAMPS.sunGold.mid).getHex());
@@ -82,7 +86,7 @@ describe('applySlotMaterials', () => {
 
   it('assigns slot materials, outline hulls, art materials and anchors', () => {
     const root = sample();
-    const parts = applySlotMaterials(root, { side: 'self', rarity: 'epic' });
+    const parts = applySlotMaterials(root, { side: 'self', rarity: 'epic', frameByRarity: true });
     const frame = parts.nodes.token__frame as Mesh;
     if (!isArcaneMaterial(frame.material)) throw new Error('arcane expected');
     expect(frame.material.vertexColors).toBe(true);
