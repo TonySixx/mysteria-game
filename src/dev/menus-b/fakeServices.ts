@@ -55,6 +55,8 @@ export interface FakeWorld {
   takenUsernames: string[];
   /** The last rename (2.0: one rename per 30 days). */
   lastRenameAt: number | null;
+  /** Release lock-down: buying and equipping card backs are closed until the 2.0 release. */
+  releaseLocked?: boolean;
 }
 
 /** `area.method` of a service call, e.g. `profile.getMatchHistory`. */
@@ -138,9 +140,10 @@ export function createFakeServices(world: FakeWorld, options: FakeOptions = {}):
   const collection = (): CardBackCollectionView => {
     if (!is2()) {
       const def = world.cardBacks.find((b) => b.id === 1) ?? world.cardBacks[0];
-      return { equippedId: 1, backs: def ? [{ ...def, owned: true, source: 'default', progress: null }] : [] };
+      return { equippedId: 1, backs: def ? [{ ...def, owned: true, source: 'default', progress: null }] : [], available: false, canBuy: false, canEquip: false };
     }
-    return { equippedId: world.equippedCardBackId, backs: clone(world.cardBacks) };
+    const open = !world.releaseLocked;
+    return { equippedId: world.equippedCardBackId, backs: clone(world.cardBacks), available: true, canBuy: open, canEquip: open };
   };
 
   const meAsPlayer = (): FakePlayer => ({
@@ -194,18 +197,19 @@ export function createFakeServices(world: FakeWorld, options: FakeOptions = {}):
       totalGames: total(p),
       winRate: rate(p),
       isMe: me,
-      ...(is2() ? { heroId: p.heroId, cardBackId: p.cardBackId } : {}),
+      heroId: is2() ? p.heroId : null,
+      cardBackId: is2() ? p.cardBackId : null,
     });
     const ranked = ordered.map((row, i) => toEntry(row, i + 1));
     const flipped = query.direction === (query.sort === 'username' ? 'desc' : 'asc') ? [...ranked].reverse() : ranked;
     const entries = flipped.slice(0, 100);
     const me = ranked.find((e) => e.isMe) ?? null;
-    return { entries, totalPlayers: everyone.length, minGamesForWinRate: min, ...(is2() ? { me } : {}) };
+    return { entries, totalPlayers: everyone.length, minGamesForWinRate: min, me: is2() ? me : null };
   }
 
   const board = () => {
     const accepted = new Set(world.mine.map((m) => m.challenge.id));
-    return { active: clone(world.mine), available: world.challenges.filter((c) => !accepted.has(c.id)) };
+    return { active: clone(world.mine), available: world.challenges.filter((c) => !accepted.has(c.id)), canClaim: true };
   };
 
   const services: FakeServices = {
@@ -228,7 +232,7 @@ export function createFakeServices(world: FakeWorld, options: FakeOptions = {}):
           const taken = world.takenUsernames.some((u) => u.toLowerCase() === username.toLowerCase());
           return { username, available: !taken, problem: taken ? 'taken' : null };
         }),
-      acceptLegal: () => call('auth.acceptLegal', session),
+      acceptLegal: () => call('auth.acceptLegal', () => ({ ...session(), legal: legalStatus() })),
       markPrivacySeen: () => call('auth.markPrivacySeen', () => undefined),
       refreshSession: () => call('auth.refreshSession', session),
       signOut: () => call('auth.signOut', () => undefined),
@@ -242,8 +246,18 @@ export function createFakeServices(world: FakeWorld, options: FakeOptions = {}):
           const visible = world.history.filter((m) => is2() || m.mode !== 'ai');
           const items = visible.slice(page * pageSize, page * pageSize + pageSize).map((m) => {
             if (is2()) return clone(m);
-            // 1.x rows: no end reason, turns, rewards or reasons.
-            return { id: m.id, createdAt: m.createdAt, opponentName: m.opponentName, result: m.result === 'draw' ? 'loss' : m.result, won: m.won, durationSeconds: m.durationSeconds, endReason: null, turns: null };
+            // 1.x rows: online games only, no draws, end reasons, turns or any of the 2.0 extras.
+            const row: MatchRecordView = {
+              id: m.id,
+              createdAt: m.createdAt,
+              opponentName: m.opponentName,
+              result: m.result === 'draw' ? 'loss' : m.result,
+              won: m.won,
+              durationSeconds: m.durationSeconds,
+              endReason: null,
+              turns: null,
+            };
+            return row;
           });
           return { items, total: visible.length, hasMore: (page + 1) * pageSize < visible.length };
         }),
@@ -341,6 +355,7 @@ export function createFakeServices(world: FakeWorld, options: FakeOptions = {}):
       equipCardBack: (id) =>
         call('cosmetics.equipCardBack', () => {
           if (!is2() && id !== 1) throw new DataError('validation', { message: 'Only the default card back is available.' });
+          if (world.releaseLocked) throw new DataError('unavailable');
           const back = world.cardBacks.find((b) => b.id === id);
           if (!back) throw new DataError('notFound');
           if (!back.owned) throw new DataError('forbidden', { message: "You don't own this card back yet." });
@@ -348,7 +363,7 @@ export function createFakeServices(world: FakeWorld, options: FakeOptions = {}):
         }),
       buyCardBack: (id) =>
         call('cosmetics.buyCardBack', () => {
-          if (!is2()) throw new DataError('unavailable', { message: 'Card backs cannot be bought yet.' });
+          if (!is2() || world.releaseLocked) throw new DataError('unavailable', { message: 'Card backs cannot be bought yet.' });
           const back = world.cardBacks.find((b) => b.id === id);
           if (!back) throw new DataError('notFound');
           if (back.owned) throw new DataError('alreadyDone', { message: 'You already own this card back.' });

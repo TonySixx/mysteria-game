@@ -7,7 +7,7 @@ import { CARD_BACK_CATALOGUE } from '../../scene/cardBacks/catalog';
 import { CardBackPreview } from '../../scene/cardBacks/preview/CardBackPreview';
 import coinUrl from '../../ui/art/coin.webp';
 import { Button, ConfirmDialog, cx, Icon, Modal, Panel, ProgressBar, RarityChip, ScreenFrame, Skeleton, toast, toastError } from '../../ui';
-import { cardBackFeatures, type CardBackCollectionView } from '../profile/shared/dataExtras';
+import { cardBackFeatures, OPENS_WITH_RELEASE, type CardBackCollectionView } from '../profile/shared/dataExtras';
 import { formatDate, formatNumber } from '../profile/shared/format';
 import { HeaderGold } from '../profile/shared/HeaderGold';
 import { playSound } from '../profile/shared/sound';
@@ -144,7 +144,8 @@ export default function CardBacksScreen() {
       playSound('meta.cardBack.unlock');
       toast({ tone: 'success', message: `${item.name} is now your card back.` });
     } catch (error) {
-      toastError(error, `Could not equip ${item.name}. Please try again.`);
+      if (isDataError(error, 'unavailable')) toast({ tone: 'info', message: `Equipping card backs ${OPENS_WITH_RELEASE}` });
+      else toastError(error, `Could not equip ${item.name}. Please try again.`);
     } finally {
       setBusy(null);
     }
@@ -162,7 +163,8 @@ export default function CardBacksScreen() {
       if (isDataError(error, 'insufficientGold')) {
         const missing = Number(error.details.missing ?? 0);
         toast({ tone: 'warning', message: missing > 0 ? `You need ${formatNumber(missing)} more gold for ${item.name}.` : `Not enough gold for ${item.name}.` });
-      } else toastError(error, `Could not buy ${item.name}. Please try again.`);
+      } else if (isDataError(error, 'unavailable')) toast({ tone: 'info', message: `Buying card backs ${OPENS_WITH_RELEASE}` });
+      else toastError(error, `Could not buy ${item.name}. Please try again.`);
     } finally {
       setBusy(null);
     }
@@ -212,6 +214,13 @@ export default function CardBacksScreen() {
     const price = selected.priceGold;
     const canBuyThis = features.canBuy && !selected.owned && selected.unlockType === 'gold' && price !== null;
     const short = canBuyThis && goldAmount !== null && price !== null ? Math.max(0, price - goldAmount) : 0;
+    // Buying and equipping open with the 2.0 release lock-down (the data layer's flags).
+    const closed =
+      features.available && !selected.owned && selected.unlockType === 'gold' && !features.canBuy
+        ? 'Buying card backs'
+        : features.available && selected.owned && !selected.equipped && !features.canEquip
+          ? 'Equipping card backs'
+          : null;
     content = (
       <div className={styles.layout}>
         <Panel variant="ornate" padding="lg" className={styles.showcase} data-rarity={selected.rarity} aria-labelledby="back-name">
@@ -255,6 +264,11 @@ export default function CardBacksScreen() {
                 Inspect <Icon name="eye" />
               </Button>
             </div>
+            {closed && (
+              <p className={styles.closed}>
+                <Icon name="lock" /> {closed} {OPENS_WITH_RELEASE}
+              </p>
+            )}
             {short > 0 && <p className={styles.short}>You need {formatNumber(short)} more gold. Win games and claim challenge rewards to earn it.</p>}
           </div>
         </Panel>
