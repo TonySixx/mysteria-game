@@ -225,7 +225,7 @@ export const PAINTED_GLOWS: readonly PaintedGlow[] = [
 {glows}
 ];
 """
-    with open(LAYOUT_TS, "w", newline="\n") as f:
+    with open(LAYOUT_TS, "w", encoding="utf-8", newline="\n") as f:
         f.write(ts)
 
     print(f"[split] wrote {len(CARDS) + 2} textures, {total / 1024:.0f} KiB on disk")
