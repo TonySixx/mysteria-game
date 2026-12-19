@@ -147,9 +147,13 @@ def save_rgb(rgb: Array, path: str, size: tuple[int, int]) -> None:
 
 
 def save_mask(mask: Array, path: str, size: tuple[int, int]) -> None:
-    img = Image.fromarray(np.clip(mask * 255.0 + 0.5, 0, 255).astype(np.uint8), 'RGBA')
-    if img.size != size:
-        img = img.resize(size, Image.LANCZOS)
+    # Resize every channel on its own: Pillow resizes RGBA premultiplied, which would wipe the
+    # data channels wherever the gilding channel (A) is zero.
+    chans = [Image.fromarray(np.clip(mask[..., i] * 255.0 + 0.5, 0, 255).astype(np.uint8), 'L') for i in range(4)]
+    if chans[0].size != size:
+        chans = [c.resize(size, Image.LANCZOS) for c in chans]
+    img = Image.merge('RGBA', chans)
+    # exact=True keeps RGB under zero alpha (the encoder would clear it otherwise).
     img.save(path, 'WEBP', lossless=True, quality=100, method=6, exact=True)
 
 
@@ -336,6 +340,8 @@ def main() -> None:
         mask = None
         if design.masks:
             mask = np.clip(design.masks(albedo), 0.0, 1.0)
+            # The deep-window channel only weights soft effects: feather it so no hard edge shows.
+            mask[..., 2] = np.clip(blur(mask[..., 2], 5.0), 0.0, 1.0)
             save_mask(mask, os.path.join(out_dir, 'mask-512.webp'), (W512, H512))
             stale = os.path.join(out_dir, 'mask-1024.webp')
             if os.path.exists(stale):

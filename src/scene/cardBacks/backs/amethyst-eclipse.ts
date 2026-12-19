@@ -18,7 +18,7 @@ export const cardBack = defineCardBack(
     glint: 0.45,
     pulse: { speed: 0.28, amount: 0.45 },
     flow: { color: '#A64DFF', color2: '#FFC2F4', mode: 'radial', speed: 0.32, scale: 3, strength: 1.0 },
-    field: { mode: 'nebula', colors: ['#12082E', '#4A2483', '#C27BFF'], depth: 0.09, speed: 0.05, scale: 0.55, strength: 0.7, stars: 0.8 },
+    field: { mode: 'nebula', colors: ['#12082E', '#4A2483', '#C27BFF'], depth: 0.09, speed: 0.05, scale: 1.1, strength: 0.7, stars: 0.8 },
     motes: { color: '#E8B8FF', density: 9, speed: 0.045, direction: [0.15, 1], size: 0.11, where: 'window' },
   },
   { accent: '#A64DFF', glow: '#C77DFF' },

@@ -1,9 +1,9 @@
-import { Html, PerspectiveCamera } from '@react-three/drei';
+import { PerspectiveCamera } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Bloom, EffectComposer, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
 import { useMemo, useRef, type ReactNode } from 'react';
-import { Color, HalfFloatType, MeshBasicMaterial, type Group, type Material } from 'three';
+import { Color, HalfFloatType, MeshBasicMaterial, Vector3, type Group, type Material } from 'three';
 import { computeFraming } from '../../scene/camera/framing';
 import { CARD, PROPS } from '../../scene/layout/dimensions';
 import { createToonMaterial } from '../../scene/materials/toon';
@@ -12,7 +12,7 @@ import { listCardBacks } from '../../scene/cardBacks/registry';
 import type { CardBackSlug, CardBackTextureSize } from '../../scene/cardBacks/types';
 import { useCardBackMaterial } from '../../scene/cardBacks/useCardBackMaterial';
 import { createCardGeometry } from './cardGeometry';
-import styles from './CardBackGallery.module.css';
+import { labelElement } from './labels';
 
 export type GalleryView = 'row' | 'focus' | 'context';
 
@@ -59,7 +59,7 @@ function Card({ slug, size, still, aura = true, renderOrder = 0 }: CardProps) {
 }
 
 /** Card group whose back faces +Z (toward a default camera) and tilts gently. */
-function TiltingCard({ slug, size, still, tilt, phase, position, scale = 1, label }: {
+function TiltingCard({ slug, size, still, tilt, phase, position, scale = 1 }: {
   slug: CardBackSlug;
   size: CardBackTextureSize;
   still: boolean;
@@ -67,7 +67,6 @@ function TiltingCard({ slug, size, still, tilt, phase, position, scale = 1, labe
   phase: number;
   position: [number, number, number];
   scale?: number;
-  label?: ReactNode;
 }) {
   const ref = useRef<Group>(null);
   useFrame((state) => {
@@ -82,11 +81,6 @@ function TiltingCard({ slug, size, still, tilt, phase, position, scale = 1, labe
       <group ref={ref}>
         <Card slug={slug} size={size} still={still} />
       </group>
-      {label && (
-        <Html position={[0, -CARD.height / 2 - 0.18, 0]} center zIndexRange={[5, 0]}>
-          {label}
-        </Html>
-      )}
     </group>
   );
 }
@@ -114,17 +108,32 @@ function RowView({ opts }: { opts: GalleryOptions }) {
             phase={def.sortOrder * 0.9}
             position={[(i - (list.length - 1) / 2) * pitch, y, 0]}
             scale={0.92}
-            label={
-              <div className={styles.label} data-rarity={def.rarity}>
-                <strong>{def.name}</strong>
-                <span>{def.rarity}</span>
-              </div>
-            }
           />
         )),
       )}
+      <LabelProjector
+        anchors={rows.flatMap(({ list, y }) =>
+          list.map((def, i) => ({ key: def.slug, at: [(i - (list.length - 1) / 2) * pitch, y - CARD.height * 0.46 - 0.12, 0] as const })),
+        )}
+      />
     </>
   );
+}
+
+/** Moves the DOM labels (CardBackGallery) under their cards every frame. */
+function LabelProjector({ anchors }: { anchors: { key: string; at: readonly [number, number, number] }[] }) {
+  const v = useMemo(() => new Vector3(), []);
+  useFrame((state) => {
+    const { width, height } = state.size;
+    for (const a of anchors) {
+      const el = labelElement(a.key);
+      if (!el) continue;
+      v.set(a.at[0], a.at[1], a.at[2]).project(state.camera);
+      el.style.transform = `translate3d(${((v.x + 1) / 2) * width}px, ${((1 - v.y) / 2) * height}px, 0) translate(-50%, 0)`;
+      el.style.opacity = '1';
+    }
+  });
+  return null;
 }
 
 /** Straight-on camera at a distance that fits `width` × `height` world units. */

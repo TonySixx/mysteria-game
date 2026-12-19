@@ -81,3 +81,12 @@
   gap: 10px;
   margin: 0;
 }
+
+.floating {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  opacity: 0;
+  will-change: transform;
+}

@@ -8,6 +8,7 @@ import { CardBackPreview } from '../../scene/cardBacks/preview/CardBackPreview';
 import { listCardBacks } from '../../scene/cardBacks/registry';
 import type { CardBackSlug, CardBackTextureSize } from '../../scene/cardBacks/types';
 import { GalleryScene, type GalleryOptions, type GalleryView } from './GalleryScene';
+import { registerLabel } from './labels';
 import styles from './CardBackGallery.module.css';
 
 type View = GalleryView | 'dom';
@@ -70,9 +71,18 @@ export default function CardBackGallery() {
   return (
     <div className={styles.root}>
       {view !== 'dom' ? (
-        <CanvasHost>
-          <GalleryScene opts={opts} lowTier={tier === 'low'} />
-        </CanvasHost>
+        <>
+          <CanvasHost>
+            <GalleryScene opts={opts} lowTier={tier === 'low'} />
+          </CanvasHost>
+          {view === 'row' &&
+            backs.map((def) => (
+              <div key={def.slug} ref={(el) => registerLabel(def.slug, el)} className={`${styles.label} ${styles.floating}`} data-rarity={def.rarity}>
+                <strong>{def.name}</strong>
+                <span>{def.rarity}</span>
+              </div>
+            ))}
+        </>
       ) : (
         <div className={styles.domGrid}>
           {backs.map((def) => (

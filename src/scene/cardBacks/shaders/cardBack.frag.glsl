@@ -100,44 +100,36 @@ float moteLayer(vec2 p, float t, float seed) {
 #endif
 
 #ifdef FIELD
-// Living deep layer: domain-warped clouds (nebula / frost) or rising fire (flame), ramped through
-// the design's three colours, plus twinkling stars.
-vec3 deepField(vec2 p, float t) {
+// Living deep layer: a smooth density field (domain-warped clouds for nebula / frost, rising
+// tongues for flame). It never replaces the painting: it drifts light and shadow over it, tints
+// the dark pockets with the design's deep colours and lets its densest wisps glow.
+float fieldDensity(vec2 p, float t) {
   float s = uField.z;
   float sp = uField.y;
-  vec3 col;
 #if defined(FIELD_FLAME)
   vec2 q = p * vec2(1.6, 1.0) / s;
-  vec2 w = texture2D(uNoise, q * 0.45 + vec2(0.0, -t * sp * 0.35)).rg - 0.5;
-  float n1 = texture2D(uNoise, q * 0.8 + w * 0.5 + vec2(0.0, -t * sp)).b;
-  float n2 = texture2D(uNoise, q * 1.9 + w * 0.3 + vec2(0.13, -t * sp * 1.7)).a;
+  vec2 w = texture2D(uNoise, q * 0.4 + vec2(0.0, -t * sp * 0.35)).rg - 0.5;
+  float n1 = texture2D(uNoise, q * 0.7 + w * 0.5 + vec2(0.0, -t * sp)).b;
+  float n2 = texture2D(uNoise, q * 1.2 + w * 0.3 + vec2(0.13, -t * sp * 1.7)).g;
   float heat = clamp(0.62 - p.y * 0.55, 0.0, 1.0);
-  float f = smoothstep(0.35, 1.0, (n1 * 0.7 + n2 * 0.45) * (0.55 + heat));
-  col = mix(uField0, uField1, smoothstep(0.0, 0.55, f));
-  col = mix(col, uField2, smoothstep(0.55, 0.95, f));
+  return smoothstep(0.3, 1.0, (n1 * 0.7 + n2 * 0.45) * (0.55 + heat));
 #else
   vec2 q = p / s;
-  vec2 w = texture2D(uNoise, q * 0.35 + t * sp * vec2(0.6, 0.35)).rg - 0.5;
-  float n1 = texture2D(uNoise, q * 0.7 + w * 0.65 + t * sp * vec2(-0.25, 0.4)).b;
-  float n2 = texture2D(uNoise, q * 1.6 - w * 0.4 + t * sp * vec2(0.5, -0.15)).a;
-  float neb = smoothstep(0.2, 0.9, n1 * 0.75 + n2 * 0.4);
-  col = mix(uField0, uField1, neb);
-  col = mix(col, uField2, smoothstep(0.62, 0.98, n1 * n2 * 1.7));
-#if defined(FIELD_FROST)
-  col += uField2 * 0.25 * smoothstep(0.75, 0.95, n2);
+  vec2 w = texture2D(uNoise, q * 0.3 + t * sp * vec2(0.6, 0.35)).rg - 0.5;
+  float n1 = texture2D(uNoise, q * 0.55 + w * 0.6 + t * sp * vec2(-0.25, 0.4)).b;
+  float n2 = texture2D(uNoise, q * 0.9 - w * 0.4 + t * sp * vec2(0.5, -0.15)).g;
+  return smoothstep(0.15, 0.95, n1 * 0.75 + n2 * 0.4);
 #endif
-#endif
-  if (uFieldStars > 0.0) {
-    vec2 sp2 = p * 26.0;
-    vec2 cell = floor(sp2);
-    float h = hash12(cell + 7.0);
-    vec2 o = hash22(cell + 3.0) - 0.5;
-    float d = length(fract(sp2) - 0.5 - o * 0.7);
-    float tw = 0.55 + 0.45 * sin(t * (1.5 + h * 3.0) + h * 50.0);
-    float star = step(0.86, h) * smoothstep(0.09, 0.0, d) * tw;
-    col += uField2 * star * uFieldStars * 1.6;
-  }
-  return col;
+}
+
+float fieldStars(vec2 p, float t) {
+  vec2 sp2 = p * 26.0;
+  vec2 cell = floor(sp2);
+  float h = hash12(cell + 7.0);
+  vec2 o = hash22(cell + 3.0) - 0.5;
+  float d = length(fract(sp2) - 0.5 - o * 0.7);
+  float tw = 0.55 + 0.45 * sin(t * (1.5 + h * 3.0) + h * 50.0);
+  return step(0.86, h) * smoothstep(0.09, 0.0, d) * tw;
 }
 #endif
 
@@ -181,10 +173,16 @@ void main() {
 #ifdef FIELD
   {
     vec2 p = cardSpace(uv) - parallax * uField.x;
-    vec3 deep = deepField(p, t);
-    float win = m.b * uField.w;
-    // Keep the painted values as a light veil so the field reads as part of the painting.
-    col = mix(col, deep + base * 0.25, win);
+    float d = fieldDensity(p, t);
+    float w = m.b * uField.w;
+    float lum = dot(base, vec3(0.2126, 0.7152, 0.0722));
+    float pocket = 1.0 - smoothstep(0.01, 0.3, lum);
+    // Light and shadow drift over the painting (±12 %), the dark pockets take on the deep
+    // colours (never lighter than the paint) and only the densest wisps glow.
+    col *= mix(1.0, 0.88 + 0.24 * d, w);
+    col = mix(col, min(mix(uField0, uField1, d), col * 1.6 + 0.01), w * pocket * 0.25);
+    emissive += uField2 * smoothstep(0.8, 1.0, d) * w * 0.35;
+    emissive += uField2 * fieldStars(p, t) * uFieldStars * w * 1.8;
   }
 #endif
 
@@ -210,7 +208,10 @@ void main() {
   glow *= (1.0 - uPulse.z) + uPulse.z * (0.5 + 0.5 * sin(t * 2.6 + phase)) * 1.6;
 #endif
 #endif
-  emissive += uGlow * m.r * glow;
+  // The glow takes the painted hue where the paint is saturated (gems, coloured wisps) so a
+  // warm design colour never bleaches a cool painted detail.
+  vec3 hue = base / max(max(base.r, max(base.g, base.b)), 0.04);
+  emissive += mix(uGlow, hue, 0.55) * m.r * glow;
 
 #ifdef WAVE
   {
@@ -250,17 +251,20 @@ void main() {
 #endif
     float streak = smoothstep(0.45, 0.95, n);
     vec3 fc = mix(uFlowColor, uFlowColor2, streak);
-    emissive += fc * m.g * (0.25 + 1.4 * streak * streak) * uFlow.z;
+    emissive += fc * m.g * (0.1 + 1.5 * streak * streak) * uFlow.z;
   }
 #endif
 
 #ifdef GLINT
   {
     // A broad virtual key light from the upper left: the gilding flashes as the card tilts.
+    // Both lights sit off-axis, so a card facing the camera squarely shows almost nothing and the
+    // flash comes with the tilt. Metal reflects its own colour, so the gold never turns white.
     vec3 L = normalize(vec3(-0.45, 0.65, 0.62));
-    float spec = pow(max(dot(N, normalize(L + V)), 0.0), 36.0);
-    float sheen = pow(max(dot(N, normalize(vec3(0.55, -0.3, 0.78) + V)), 0.0), 18.0);
-    emissive += vec3(1.0, 0.88, 0.62) * m.a * (spec * 0.9 + sheen * 0.25) * uGlint;
+    float spec = pow(max(dot(N, normalize(L + V)), 0.0), 48.0);
+    float sheen = pow(max(dot(N, normalize(vec3(0.75, -0.45, 0.5) + V)), 0.0), 24.0);
+    vec3 metal = base / max(max(base.r, base.g), 0.05);
+    emissive += metal * m.a * (spec * 2.4 + sheen * 0.7) * uGlint;
   }
 #endif
 
@@ -269,10 +273,11 @@ void main() {
     float phase = dot(parallax, vec2(1.35, 0.95)) + uv.x * 0.85 + uv.y * 1.25 + t * 0.03;
     vec3 rainbow = 0.5 + 0.5 * cos(TAU * (phase + vec3(0.0, 0.33, 0.67)));
     float sweep = 0.5 + 0.5 * cos(TAU * (uv.x * 0.55 - uv.y * 0.75 + parallax.x * 0.9 + parallax.y * 0.6 + t * 0.045));
-    sweep = pow(sweep, 5.0);
+    sweep = pow(sweep, 8.0);
     float fm = (m.a + uFoil.y * (1.0 - m.a)) * uFoil.x;
-    col = mix(col, col * (0.75 + 0.5 * rainbow), fm * 0.6);
-    emissive += rainbow * fm * (0.08 + 0.55 * sweep) + vec3(1.0, 0.95, 0.8) * fm * sweep * sweep * 0.35;
+    // A travelling holographic band; outside it only a faint tint, so the gold stays gold.
+    col = mix(col, col * (0.85 + 0.4 * rainbow), fm * (0.06 + 0.45 * sweep));
+    emissive += rainbow * fm * 0.85 * sweep + vec3(1.0, 0.95, 0.8) * fm * sweep * sweep * 0.45;
   }
 #endif
 

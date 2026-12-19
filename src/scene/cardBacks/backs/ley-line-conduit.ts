@@ -12,11 +12,11 @@ export const cardBack = defineCardBack(
   { albedo: { 512: albedo512, 1024: albedo1024 }, mask },
   {
     glow: '#2EE6D6',
-    glowLevel: 0.55,
+    glowLevel: 0.45,
     center: [0.5, 0.5],
     glint: 0.45,
-    pulse: { speed: 0.32, amount: 0.55 },
-    wave: { color: '#B8FFF8', speed: 0.42, spacing: 0.62, direction: 'in', strength: 1.15 },
+    pulse: { speed: 0.32, amount: 0.45 },
+    wave: { color: '#45FFE4', speed: 0.42, spacing: 0.62, direction: 'in', strength: 0.85 },
   },
   { accent: '#3D8BFF', glow: '#2EE6D6' },
 );

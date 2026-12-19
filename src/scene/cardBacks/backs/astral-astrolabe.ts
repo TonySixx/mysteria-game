@@ -17,7 +17,7 @@ export const cardBack = defineCardBack(
     center: [0.5, 0.533],
     glint: 0.55,
     pulse: { speed: 0.25, amount: 0.35, twinkle: 0.65 },
-    sweep: { color: '#FFE3A0', inner: 0.3, outer: 0.42, speed: 0.55, strength: 0.95 },
+    sweep: { color: '#FFE3A0', inner: 0.3, outer: 0.42, speed: 0.55, strength: 1.7 },
   },
   { accent: '#3D8BFF', glow: '#5FA4FF' },
 );
