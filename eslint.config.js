@@ -170,8 +170,12 @@ const NO_RAW_HTML = [
     message: 'No innerHTML/outerHTML in 2.0 code (XSS): use textContent or React.',
   },
   {
-    selector: "CallExpression > MemberExpression.callee[property.name=/^(insertAdjacentHTML|write|writeln)$/]",
-    message: 'No insertAdjacentHTML / document.write in 2.0 code (XSS): use textContent or React.',
+    selector: "CallExpression > MemberExpression.callee[property.name='insertAdjacentHTML']",
+    message: 'No insertAdjacentHTML in 2.0 code (XSS): use textContent or React.',
+  },
+  {
+    selector: "CallExpression > MemberExpression.callee[object.name='document'][property.name=/^(write|writeln)$/]",
+    message: 'No document.write in 2.0 code (XSS): use textContent or React.',
   },
 ];
 

@@ -112,6 +112,8 @@ const cases = [
   ['src/ui/x.ts', 'export function f(el: HTMLElement, s: string) {\n  el.innerHTML = s;\n}', [RAW_HTML]],
   ['src/ui/x.ts', "export function f(el: HTMLElement, s: string) {\n  el.insertAdjacentHTML('beforeend', s);\n}", [RAW_HTML]],
   ['src/ui/x.ts', 'export function f(el: HTMLElement, s: string) {\n  el.textContent = s;\n}', []],
+  ['src/ui/x.ts', 'export function f(s: string) {\n  document.write(s);\n}', [RAW_HTML]],
+  ['tools/x.mjs', "process.stdout.write('ok');\n", []],
   ['src/components/X.jsx', 'export const X = ({ s }) => <div dangerouslySetInnerHTML={{ __html: s }} />;', []],
 ];
 
