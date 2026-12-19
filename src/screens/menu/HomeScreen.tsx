@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useGameChecked, useRejoinSignal } from '../../app/gameSession';
 import { useAudioScene } from '../../audio/react';
 import { getServices, isClaimable } from '../../data';
 import { getHeroPortraitUrl } from '../../lib/cardAssets';
@@ -62,7 +63,12 @@ export default function HomeScreen() {
   const hero = heroes.data?.find((h) => h.id === heroId) ?? null;
   const claimable = board.data?.active.filter(isClaimable).length ?? 0;
   const inGame = status.activity.kind === 'inGame' && !status.activity.over;
-  const showWelcome = userId !== null && account.data !== undefined && welcomeClosedFor !== userId && !isTutorialDone(userId);
+  // The first-visit welcome never covers a game in progress (QA D1): it waits until the server has
+  // said whether this account has one, and stays away while one runs or the shell is rejoining it.
+  const gameChecked = useGameChecked();
+  const rejoining = useRejoinSignal() !== null;
+  const showWelcome =
+    userId !== null && account.data !== undefined && welcomeClosedFor !== userId && !isTutorialDone(userId) && gameChecked && !inGame && !rejoining;
 
   const logout = () => {
     setLoggingOut(true);
@@ -201,7 +207,7 @@ export default function HomeScreen() {
 
       </div>
 
-      <RunningGamePrompt session={gameSession} suppressed={showWelcome} />
+      <RunningGamePrompt session={gameSession} suppressed={rejoining} />
       <WelcomeDialog open={showWelcome} username={username} note={note && note.userId === userId ? note : null} onDone={closeWelcome} />
       <ConfirmDialog
         open={confirmLogout}

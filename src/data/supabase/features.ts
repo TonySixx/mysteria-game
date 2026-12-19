@@ -1,29 +1,31 @@
 /**
  * What the backend offers right now (review L6, M2), so screens can disable a button up front.
  *
- * Card-back purchases and equipping only work once the lock-down migration (b20) grants
- * `buy_card_back` / `equip_card_back`. Whether a function is callable is learned without
- * side effects: it is called with card back id 0, which every version refuses with
- * `unknown_card_back` before touching anything; "permission denied" / "not found" means closed.
+ * Card backs are a 2.0 feature (a30); `buy_card_back` / `equip_card_back` are opened to players
+ * by the release lock-down (b20). They are NOT probed by calling them (QA D2: a probe call that
+ * the function refuses is a failed HTTP request in every player's console): with the card-back
+ * schema there (`get_my_card_backs`, a harmless read the screens make anyway) they count as open
+ * unless a real call was refused — `cosmetics.ts` then remembers them as closed (permission
+ * denied / not found) and reports "cannot be bought / changed yet". A 1.x backend has no
+ * card backs, so both stay closed there.
  */
 import type { FeatureService } from '../services';
 import type { DataContext } from './context';
-import { SupabaseFailure } from './raw';
 
-/** A call that proves the function runs for this user: only an error raised inside it (P0001) counts as "open". */
-function probe(ctx: DataContext, fn: string, args: Record<string, unknown>) {
-  return async () => {
-    try {
-      await ctx.rpc(fn, args);
-    } catch (error) {
-      if (error instanceof SupabaseFailure && error.raw.code === 'P0001') return;
-      throw error;
-    }
-  };
+type CardBackAction = 'rpc.buy_card_back' | 'rpc.equip_card_back';
+
+/** Open unless a real call was refused; needs the card-back schema (known, or learned by a read). */
+async function cardBackActionOpen(ctx: DataContext, name: CardBackAction): Promise<boolean> {
+  const known = ctx.caps.state(name);
+  if (known !== 'unknown') return known === 'present';
+  return ctx.caps.has('rpc.get_my_card_backs', 'function', () => ctx.rpc('get_my_card_backs'));
 }
 
-export const canBuyCardBacks = (ctx: DataContext) => ctx.caps.has('rpc.buy_card_back', 'function', probe(ctx, 'buy_card_back', { p_card_back_id: 0 }));
-export const canEquipCardBacks = (ctx: DataContext) => ctx.caps.has('rpc.equip_card_back', 'function', probe(ctx, 'equip_card_back', { p_card_back_id: 0 }));
+/** After `get_my_card_backs` answered: the schema is there, so only a remembered refusal closes it. */
+export const cardBackActionOpenNow = (ctx: DataContext, name: CardBackAction): boolean => ctx.caps.state(name) !== 'absent';
+
+export const canBuyCardBacks = (ctx: DataContext) => cardBackActionOpen(ctx, 'rpc.buy_card_back');
+export const canEquipCardBacks = (ctx: DataContext) => cardBackActionOpen(ctx, 'rpc.equip_card_back');
 
 export function createFeatureService(ctx: DataContext): FeatureService {
   return {
