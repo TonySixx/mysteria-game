@@ -13,7 +13,9 @@ export interface TabItem<T extends string = string> {
 
 export interface TabsProps<T extends string = string> {
   items: readonly TabItem<T>[];
-  value: T;
+  /** Selected tab; `null` (or an id no tab has) = none selected, e.g. a list sorted by a column
+   *  without a tab. The first enabled tab then stays in the tab order. */
+  value: T | null;
   onChange: (id: T) => void;
   /** Accessible name of the tab list. */
   label: string;
@@ -27,6 +29,9 @@ export interface TabsProps<T extends string = string> {
 export function Tabs<T extends string>({ items, value, onChange, label, idPrefix, size = 'md', className }: TabsProps<T>) {
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const enabled = items.map((item, i) => (item.disabled ? -1 : i)).filter((i) => i >= 0);
+  const selectedIndex = items.findIndex((item) => item.id === value && !item.disabled);
+  /** Roving tabindex: the selected tab, or the first enabled one when nothing is selected. */
+  const tabStop = selectedIndex >= 0 ? selectedIndex : (enabled[0] ?? -1);
 
   const select = (index: number) => {
     const item = items[index];
@@ -39,11 +44,10 @@ export function Tabs<T extends string>({ items, value, onChange, label, idPrefix
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const current = items.findIndex((item) => item.id === value);
-    const pos = enabled.indexOf(current);
+    const pos = enabled.indexOf(selectedIndex);
     let next: number | undefined;
     if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = enabled[(pos + 1) % enabled.length];
-    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = enabled[(pos - 1 + enabled.length) % enabled.length];
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = pos < 0 ? enabled[enabled.length - 1] : enabled[(pos - 1 + enabled.length) % enabled.length];
     else if (event.key === 'Home') next = enabled[0];
     else if (event.key === 'End') next = enabled[enabled.length - 1];
     if (next === undefined) return;
@@ -66,7 +70,7 @@ export function Tabs<T extends string>({ items, value, onChange, label, idPrefix
             id={idPrefix ? `${idPrefix}-tab-${item.id}` : undefined}
             aria-controls={idPrefix ? `${idPrefix}-${item.id}` : undefined}
             aria-selected={selected}
-            tabIndex={selected ? 0 : -1}
+            tabIndex={i === tabStop ? 0 : -1}
             disabled={item.disabled}
             className={cx(styles.tab, selected && styles.selected)}
             onPointerEnter={(e) => {
