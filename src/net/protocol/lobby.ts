@@ -3,15 +3,20 @@
  * start, reconnect, presence. The session (`src/net/session`) owns the socket and the flows;
  * every payload field name it sends or reads is built or parsed here.
  */
-import type { OnlinePlayer, PresenceStatus } from '../session/types';
-import type { AIDifficulty } from '../session/types';
-import type { WireClientMessages, WireHandshakeAuth } from './wire';
+import type { AIDifficulty, OnlinePlayer, PresenceStatus } from '../session/types';
+import { PROTOCOL_VERSION, type WireClientMessages, type WireHandshakeAuth } from './wire';
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 export function handshakeAuth(input: { token: string; userId: string; username: string; clientVersion: string }): WireHandshakeAuth {
-  return { token: input.token, userId: input.userId, username: input.username, clientVersion: input.clientVersion };
+  return {
+    token: input.token,
+    userId: input.userId,
+    username: input.username,
+    clientVersion: input.clientVersion,
+    protocolVersion: PROTOCOL_VERSION,
+  };
 }
 
 export function joinGamePayload(userId: string, username: string): WireClientMessages['joinGame'] {
@@ -57,14 +62,36 @@ export function readOnlinePlayers(raw: unknown, selfUserId: string | null): Onli
   return players;
 }
 
-/** `joinGameResponse`: the gameId when it is usable (PvP sends `{}`, B2), and the AI flag. */
-export function readJoinResponse(raw: unknown): { joined: boolean; gameId: string | null; isAIGame: boolean } {
-  if (!isObj(raw)) return { joined: false, gameId: null, isAIGame: false };
+export interface JoinResponse {
+  joined: boolean;
+  /** Usable gameId (PvP sends `{}` in b2c036a, B2). */
+  gameId: string | null;
+  isAIGame: boolean;
+  /** Agreed refusal (`status: 'error'`): the server's code and text. */
+  error: { code: string; message: string | null } | null;
+}
+
+/** `joinGameResponse`: joined (with the gameId when usable), or a refusal. */
+export function readJoinResponse(raw: unknown): JoinResponse {
+  if (!isObj(raw)) return { joined: false, gameId: null, isAIGame: false, error: null };
   return {
     joined: raw.status === 'joined',
     gameId: typeof raw.gameId === 'string' && raw.gameId ? raw.gameId : null,
     isAIGame: raw.isAIGame === true,
+    error:
+      raw.status === 'error'
+        ? { code: typeof raw.code === 'string' ? raw.code : 'server_error', message: typeof raw.message === 'string' && raw.message.trim() ? raw.message.trim() : null }
+        : null,
   };
+}
+
+/** AI flag and difficulty named by the view (agreed contract), else null. */
+export function aiInfoOf(state: unknown): { isAIGame: boolean | null; difficulty: AIDifficulty | null } {
+  if (!isObj(state)) return { isAIGame: null, difficulty: null };
+  const d = state.aiDifficulty;
+  const difficulty = d === 'easy' || d === 'medium' || d === 'hard' ? d : null;
+  const isAIGame = typeof state.isAIGame === 'boolean' ? state.isAIGame : difficulty ? true : null;
+  return { isAIGame, difficulty };
 }
 
 /** `gameStarted` (PvP): the gameId string, or null. */

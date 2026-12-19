@@ -7,7 +7,7 @@
  * texts are still Czech; the 2.0 UI is English (PARITY 76, B3), so they are translated here.
  * Unknown texts keep their wording and get no specific code.
  */
-import { REJECTION_MESSAGES, type RejectionCode } from '../rejections';
+import { REJECTION_CODES, REJECTION_MESSAGES, type RejectionCode } from '../rejections';
 
 interface TextRule {
   pattern: RegExp;
@@ -46,6 +46,47 @@ export function readServerText(text: string): ServerText {
     if (rule.pattern.test(trimmed)) return { code: rule.code, message: rule.english ?? trimmed };
   }
   return { code: null, message: trimmed };
+}
+
+/** The server's stable rejection codes (agreed for protocol-2 clients) → typed reasons. */
+export const SERVER_REJECTION_CODES: Readonly<Record<string, RejectionCode>> = {
+  INVALID_REQUEST: 'invalid',
+  NOT_YOUR_TURN: 'notYourTurn',
+  GAME_OVER: 'gameOver',
+  NOT_ENOUGH_MANA: 'notEnoughMana',
+  BOARD_FULL: 'boardFull',
+  SECRET_ALREADY_ACTIVE: 'secretActive',
+  NO_VALID_TARGET: 'noValidTarget',
+  TARGET_REQUIRED: 'targetRequired',
+  INVALID_TARGET: 'invalidTarget',
+  UNIT_FROZEN: 'frozen',
+  UNIT_CANNOT_ATTACK: 'cannotAttack',
+  TAUNT_BLOCKS: 'mustAttackTaunt',
+  ABILITY_ALREADY_USED: 'heroPowerUsed',
+  EMOTE_UNKNOWN: 'invalid',
+  RATE_LIMITED: 'rateLimited',
+};
+
+/** A server code → typed reason: the agreed UPPER_SNAKE codes, or a client code name. */
+export function rejectionCodeOf(code: string | null | undefined): RejectionCode | null {
+  if (!code) return null;
+  if (Object.prototype.hasOwnProperty.call(SERVER_REJECTION_CODES, code)) return SERVER_REJECTION_CODES[code];
+  return (REJECTION_CODES as readonly string[]).includes(code) ? (code as RejectionCode) : null;
+}
+
+/**
+ * A server text with an optional stable code (agreed for protocol-2 clients: English text +
+ * `code`). A known code wins; otherwise the text table above is the fallback (b2c036a texts).
+ */
+export function classifyServerText(code: string | null, text: string): ServerText {
+  const known = rejectionCodeOf(code);
+  if (known) {
+    // The curated English text, unless the server's wording is a known, more specific one
+    // (e.g. "Spell costs 1 more due to enemy Spell Breaker!").
+    const table = readServerText(text);
+    return { code: known, message: table.code === known && table.message ? table.message : REJECTION_MESSAGES[known] };
+  }
+  return readServerText(text);
 }
 
 /** True when a notification text means "your move was refused" (not an informational toast). */

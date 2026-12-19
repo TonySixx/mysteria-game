@@ -52,6 +52,17 @@ export interface MatchRewards {
   gold: number;
   completedChallenges: Array<{ name: string; rewardGold: number }>;
   challengeProgress: Array<{ name: string; progress: number; target: number }>;
+  /** 2.0 summary (absent from 1.x servers). */
+  result?: 'win' | 'loss' | 'draw';
+  goldBalance?: number;
+  /** Server text explaining the reward (plain text). */
+  message?: string;
+  /** False when the game paid nothing (`blockedReason` says why). */
+  countsForRewards?: boolean;
+  blockedReason?: 'shortGame' | 'sameOpponentCap' | null;
+  /** PvP only. */
+  rank?: { before: number; after: number; delta: number };
+  unlockedCardBacks?: Array<{ id: number; slug: string; name: string; rarity: string }>;
 }
 
 /**

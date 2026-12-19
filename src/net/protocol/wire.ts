@@ -84,10 +84,14 @@ export type WireCard = WireCardView | WireHiddenCardView;
 
 // ── §8 events ───────────────────────────────────────────────────────────────
 
+/** Agreed (A8): how `target` on a cause event was chosen. */
+export type WireTargetMode = 'chosen' | 'random';
+
 /** `source` of most effect events: what caused it, or null for game rules (§5.1). */
 type Source = WireEntity | null;
 
-export type WireGameOverReason = 'heroDefeated' | 'surrender' | 'disconnect';
+/** `draw`: both heroes fell at once (agreed contract: with `winner: null` + `isDraw: true`). */
+export type WireGameOverReason = 'heroDefeated' | 'surrender' | 'disconnect' | 'draw';
 
 export type WireManaReason = 'turnStart' | 'cardPlayed' | 'heroAbility' | 'effect' | 'bonusMana' | 'overload';
 
@@ -117,7 +121,11 @@ export interface WireEventMap {
   gameStarted: { firstPlayer: WireSide };
   turnEnded: { player: WireSide };
   turnStarted: { player: WireSide; turnNumber: number };
-  gameOver: { winner: WireSide; reason: WireGameOverReason; surrenderedBy: WireSide | null; draw?: boolean };
+  /**
+   * A draw: `winner: null` + `isDraw: true` + `reason: 'draw'` (agreed contract); the b2c036a
+   * build still names a winner and sets `draw: true`.
+   */
+  gameOver: { winner: WireSide | null; reason: WireGameOverReason; surrenderedBy: WireSide | null; draw?: boolean; isDraw?: boolean };
 
   // Mana
   manaChanged: {
@@ -145,9 +153,10 @@ export interface WireEventMap {
   handRedrawn: { player: WireSide; returned: WireCard[]; kept: string[]; drawn: WireCard[]; deckSize: number };
 
   // Playing cards
-  cardPlayed: { player: WireSide; card: WireCard; handIndex: number; cost: number; extraCost?: number };
+  /** `target`: the player-chosen target (agreed contract, A8); absent/null = random or none. */
+  cardPlayed: { player: WireSide; card: WireCard; handIndex: number; cost: number; extraCost?: number; target?: WireTargetRef | null; targetMode?: WireTargetMode };
   unitSummoned: { player: WireSide; unit: WireCardView; position: number; reason: 'played' | 'summoned'; source: Source };
-  spellCast: { player: WireSide; card: WireCardView; targets: WireEntity[] };
+  spellCast: { player: WireSide; card: WireCardView; targets: WireEntity[]; target?: WireTargetRef | null; targetMode?: WireTargetMode };
   spellCountered: { player: WireSide; card: WireCardRef; source: Source };
   secretSet: { player: WireSide; secret: WireCard };
   secretTriggered: {
@@ -157,8 +166,8 @@ export interface WireEventMap {
     triggeredBy: WireEntity | null;
     targets: WireEntity[];
   };
-  heroAbilityUsed: { player: WireSide; heroId: number; abilityName: string | null; cost: number; targets: WireEntity[] };
-  triggered: { source: WireUnitRef; name: string; trigger: WireTrigger; targets: WireEntity[] };
+  heroAbilityUsed: { player: WireSide; heroId: number; abilityName: string | null; cost: number; targets: WireEntity[]; target?: WireTargetRef | null; targetMode?: WireTargetMode };
+  triggered: { source: WireUnitRef; name: string; trigger: WireTrigger; targets: WireEntity[]; target?: WireTargetRef | null; targetMode?: WireTargetMode };
 
   // Combat
   attackDeclared: { attacker: WireUnitRef; target: WireTargetRef };
@@ -282,8 +291,10 @@ export interface WireHero {
   abilityDescription?: string;
   abilityCost?: number;
   image?: string;
-  /** §9 reserved. */
+  /** §9 targeting of the hero power (agreed shape, A8). */
   abilityTargeting?: WireTargeting;
+  /** Agreed contract: the hero power can be used now. */
+  abilityUsable?: boolean;
 }
 
 /** Engine unit on a board (`UnitCard` + flags the engine sets). Extra engine flags are ignored. */
@@ -313,6 +324,14 @@ export interface WireUnit {
   /** Phantom Mirage: borrowed unit. */
   temporaryOwnerChange?: boolean;
   turnsUntilReturn?: number;
+  /** Agreed contract (B5): never attacks (Ancient Guardian). */
+  cannotAttack?: boolean;
+  /** Agreed contract (B5): entered the board this turn and cannot attack yet. */
+  sleeping?: boolean;
+  /** Early name of `sleeping` in the contract discussion; read when `sleeping` is absent. */
+  summonedThisTurn?: boolean;
+  /** Agreed: its owner's turn and the engine would accept an attack by it now. */
+  attackReady?: boolean;
 }
 
 /** Own hand card (full engine card; `manaCost` is the current price). */
@@ -330,8 +349,10 @@ export interface WireOwnHandCard {
   maxHealth?: number;
   hasTaunt?: boolean;
   hasDivineShield?: boolean;
-  /** §9 reserved. */
+  /** §9 targeting of this card (agreed shape, A8). */
   targeting?: WireTargeting;
+  /** Agreed contract: the card can be played now (turn, mana, board space, a valid target). */
+  playable?: boolean;
 }
 
 /** Opponent hand placeholder (`playerView.js`): only `instanceId` means anything. */
@@ -371,8 +392,17 @@ interface WirePlayerBase {
   nextTurnExtraMana?: number;
   username: string;
   secrets: WireSecret[];
-  /** 2.0 cosmetics: equipped card back slug (planned, WP-SRV-META; not in PROTOCOL.md yet). */
-  cardBack?: string | null;
+  /** 2.0 cosmetics: the equipped card back slug (agreed contract). Older shapes are tolerated. */
+  cardBack?: string | number | WireCardBackRef | null;
+  /** Agreed contract (B5): damage of the last fatigue draw (engine `fatigueDamage`; 0 = none yet). */
+  fatigueDamage?: number;
+}
+
+/** Tolerated card-back shape (the agreed one is a slug string). */
+export interface WireCardBackRef {
+  slug?: string;
+  key?: string;
+  id?: string | number;
 }
 
 /** `gameState.player`: the receiver. */
@@ -389,6 +419,21 @@ export interface WireOpponentPlayer extends WirePlayerBase {
 }
 
 export type WirePlayer = WireSelfPlayer | WireOpponentPlayer;
+
+/** One answered request (agreed contract, A2). `code`/`text` explain a refusal. */
+export interface WireReply {
+  requestId: number;
+  ok: boolean;
+  code?: string;
+  text?: string;
+}
+
+/** Agreed contract (A3): a notification sent once, with an id to dedupe and an optional stable code. */
+export interface WireNotice {
+  id: string | number;
+  code?: string;
+  text: string;
+}
 
 /** Legacy per-player notification object (still produced by some server paths). */
 export interface WireNotificationObject {
@@ -408,7 +453,7 @@ export interface WireGameState {
   turn?: number;
   turnNumber: number;
   gameOver: boolean;
-  /** Seat once the game is over (seat 0 on a draw, §7 / PARITY B20). */
+  /** Seat once the game is over; b2c036a names seat 0 on a draw (B20), agreed: null + `isDraw`. */
   winner: WireSeat | null;
   gameOverReason: WireGameOverReason | null;
   surrenderedBy: WireSide | null;
@@ -419,7 +464,19 @@ export interface WireGameState {
   player: WireSelfPlayer;
   opponent: WireOpponentPlayer;
   /** Plain text for this receiver (or the legacy object form). */
-  notification: string | WireNotificationObject | null;
+  /** b2c036a: a string that is never cleared (repeats, A3); agreed: `WireNotice`, sent once. */
+  notification: string | WireNotice | WireNotificationObject | null;
+  /** Agreed contract (A4): true on a draw (then `winner` is null). */
+  isDraw?: boolean;
+  /** BACKEND-DESIGN §10 spelling of `isDraw`. */
+  draw?: boolean;
+  /** Agreed contract: the game is against the AI, and its difficulty. */
+  isAIGame?: boolean;
+  aiDifficulty?: WireDifficulty;
+  /** Agreed contract (A2): the `requestId` of the (last) intent this message answers (sender only). */
+  replyTo?: number;
+  /** Agreed contract (A2): every request this message answers (merged refusals, §6.2). */
+  replies?: WireReply[];
   /** Legacy HTML strings: never rendered by 2.0 (§10.8, SECURITY-AUDIT H1). */
   combatLogMessages?: unknown[];
   /** Legacy animation payload: ignored. */
@@ -436,6 +493,14 @@ export type WireTargetRequest = { kind: 'hero'; owner: WireSide } | { kind: 'uni
 export type WireDifficulty = 'easy' | 'medium' | 'hard';
 
 /** Every message the client sends, with its payload (`undefined` = no payload). */
+/**
+ * Agreed contract (A2): an integer id per intent, echoed as `replyTo` on the answer (only to the
+ * sender). b2c036a tolerates extra payload keys (only `target` must have exact keys).
+ */
+export interface WireRequestId {
+  requestId?: number;
+}
+
 export interface WireClientMessages {
   /** `userId` must equal the authenticated user; `username` is ignored by the 2.0 server. */
   joinGame: { userId: string; username: string };
@@ -448,11 +513,12 @@ export interface WireClientMessages {
   /** "The player left the result screen": sets both players `online` (PARITY B11). */
   gameEnded: string;
   request_online_players: undefined;
-  playCard: { cardIndex: number; destinationIndex: number | null; target?: WireTargetRequest };
-  attack: { attackerIndex: number; targetIndex: number | null; isHeroTarget: boolean };
-  useHeroAbility: { target: WireTargetRequest } | undefined;
-  endTurn: undefined;
-  surrender: undefined;
+  playCard: { cardIndex: number; destinationIndex: number | null; target?: WireTargetRequest } & WireRequestId;
+  attack: { attackerIndex: number; targetIndex: number | null; isHeroTarget: boolean } & WireRequestId;
+  useHeroAbility: ({ target?: WireTargetRequest } & WireRequestId) | undefined;
+  /** b2c036a reads no payload; the request id rides along for the answer echo. */
+  endTurn: WireRequestId | undefined;
+  surrender: WireRequestId | undefined;
   /** Without `lastEventSeq` the reply carries no events: adopt it. */
   resync: { lastEventSeq?: number };
   chatMessage: { message: string };
@@ -473,16 +539,28 @@ export interface WireHandshakeAuth {
   username: string;
   /** Version gate (SECURITY-AUDIT §4.8, Phase 4). */
   clientVersion: string;
+  /** Protocol generation (agreed contract); servers that do not know it ignore it. */
+  protocolVersion: number;
 }
+
+/** The protocol generation this client speaks: 2 = event stream (PROTOCOL.md). */
+export const PROTOCOL_VERSION = 2;
 
 // ── §3 server → client ──────────────────────────────────────────────────────
 
-export interface WireJoinGameResponse {
-  status: 'joined';
-  /** PvP: serialises as `{}` today (B2) — use `gameState.gameId`. */
-  gameId: unknown;
-  isAIGame?: boolean;
-}
+export type WireJoinGameResponse =
+  | {
+      status: 'joined';
+      /** PvP: serialises as `{}` in b2c036a (B2) — use `gameState.gameId`. */
+      gameId: unknown;
+      isAIGame?: boolean;
+    }
+  /** Agreed (BACKEND-DESIGN §10 §2): always answered; a refusal names a code. */
+  | { status: 'error'; code: WireJoinErrorCode | string; message?: string }
+  /** b2c036a internal statuses (never emitted there; tolerated). */
+  | { status: 'already_in_game' | 'already_searching' | 'waiting' };
+
+export type WireJoinErrorCode = 'legal_acceptance_required' | 'profile_missing' | 'already_searching' | 'server_error';
 
 export interface WireOnlinePlayer {
   id: string;
@@ -491,17 +569,28 @@ export interface WireOnlinePlayer {
   status: 'online' | 'searching' | 'in_game';
 }
 
+/** `rewardEarned`: 1.x fields, plus the 2.0 summary (BACKEND-DESIGN §10 §3), all optional. */
 export interface WireRewards {
   gold: number;
   message?: string;
-  completedChallenges: Array<{ challengeName: string; reward: number }>;
-  challengeProgress: Array<{ challengeName: string; currentProgress: number; targetProgress: number }>;
+  completedChallenges: Array<{ challengeId?: number; challengeName: string; reward: number }>;
+  challengeProgress: Array<{ challengeId?: number; challengeName: string; currentProgress: number; targetProgress: number }>;
+  result?: 'win' | 'loss' | 'draw';
+  goldBalance?: number;
+  countsForRewards?: boolean;
+  rewardBlockedReason?: 'short_game' | 'same_opponent_cap' | null;
+  rankBefore?: number;
+  rankAfter?: number;
+  rankDelta?: number;
+  unlockedCardBacks?: Array<{ id: number; slug: string; name: string; rarity: string }>;
 }
 
 export interface WireChatMessage {
   sender: string;
   message: string;
   timestamp: number;
+  /** Agreed contract (B4): the sender from the receiver's view. b2c036a: absent (compare names). */
+  senderSide?: WireSide;
 }
 
 /** Every message the server sends, with its payload. */
@@ -522,7 +611,8 @@ export interface WireServerMessages {
   /** Broadcast; old builds wrapped it as `{ players }`. */
   online_players_update: WireOnlinePlayer[] | { players: WireOnlinePlayer[] };
   /** Legacy error channel: a string, or `{ message, details }` (AI start). */
-  error: string | { message: string; details?: unknown };
+  /** Agreed: `{ message, code?, replyTo? }` for protocol-2 clients; b2c036a: a string or `{ message, details }`. */
+  error: string | { message: string; details?: unknown; code?: string; replyTo?: number };
   /** Planned (WP-SRV-GAME). */
   emote: { player: WireSide; emote: string };
 }

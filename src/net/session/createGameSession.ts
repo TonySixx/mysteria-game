@@ -23,6 +23,7 @@ import { log } from '../../core/log';
 import type { AuthService } from '../../data/services';
 import type { Session } from '../../data/types';
 import {
+  aiInfoOf,
   attemptReconnectPayload,
   authRefreshPayload,
   gameIdOf,
@@ -120,6 +121,7 @@ const ERROR_TEXT: Record<SessionErrorCode, string> = {
   connectionLost: 'The connection to the game server was lost.',
   serverError: 'The game server refused the request.',
   legalAcceptanceRequired: 'Please accept the current Terms of Service first.',
+  profileMissing: 'Your player profile is not ready yet. Please try again.',
   versionRejected: 'A new version of the game is available. Please reload the page.',
   closed: 'The session was closed.',
 };
@@ -636,6 +638,15 @@ class GameSessionImpl implements GameSession {
   private onJoinResponse(payload: unknown): void {
     const response = readJoinResponse(payload);
     const request = this.request;
+    if (response.error && request && !request.matched) {
+      // Agreed refusal (BACKEND-DESIGN §10 §2): always answered, with a code.
+      const { code, message } = response.error;
+      if (code === 'already_searching' && request.kind === 'search') return; // queued already: keep waiting
+      const sessionCode: SessionErrorCode =
+        code === 'legal_acceptance_required' ? 'legalAcceptanceRequired' : code === 'profile_missing' ? 'profileMissing' : code === 'already_in_game' ? 'alreadyInGame' : 'serverError';
+      this.finishRequest(request, { ok: false, error: sessionError(sessionCode, sessionCode === 'serverError' ? message ?? undefined : undefined, code) });
+      return;
+    }
     if (!response.joined || !request || request.kind !== 'search' || request.matched) return;
     request.matched = true;
     // `createGame` runs after this reply; if it fails no game state ever comes.
@@ -798,6 +809,10 @@ class GameSessionImpl implements GameSession {
       isAIGame = recent ? recent.kind === 'ai' : null;
       difficulty = recent?.difficulty;
     }
+    // The view names it once the server sends `isAIGame` / `aiDifficulty` (agreed contract).
+    const named = aiInfoOf(state);
+    if (named.isAIGame !== null) isAIGame = named.isAIGame;
+    if (named.difficulty) difficulty = named.difficulty;
 
     const connection = this.newConnection(gameId, isAIGame);
     const record: GameRecord = { gameId, isAIGame, connection, over: false, lastState: state, surrenderWhenBack: false };

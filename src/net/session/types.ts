@@ -111,6 +111,8 @@ export type SessionErrorCode =
   | 'serverError'
   /** The server wants the current terms accepted first (open the legal prompt). */
   | 'legalAcceptanceRequired'
+  /** The player has no profile yet (create it, e.g. `ensure_my_profile`, then retry). */
+  | 'profileMissing'
   | 'versionRejected'
   | 'closed';
 

@@ -21,10 +21,11 @@ import type {
   UnitState,
   ViewerHints,
 } from '../../domain/snapshot';
+import { log } from '../../core/log';
 import { RARITIES, type CardType, type GameOverReason, type Keyword, type Rarity, type Side } from '../../domain/types';
 import type { MatchMessage, MatchRewards } from '../GameConnection';
 import type { RejectionCode } from '../rejections';
-import { readServerText } from './serverText';
+import { classifyServerText } from './serverText';
 import type {
   WireEventMap,
   WireEventOf,
@@ -33,7 +34,6 @@ import type {
   WireHero,
   WireRewards,
   WireSecret,
-  WireTargeting,
   WireUnit,
 } from './wire';
 
@@ -149,7 +149,20 @@ export function unitCard(raw: unknown): UnitCard {
     taunt: c.hasTaunt === true,
     divineShield: c.hasDivineShield === true,
     frozen: c.frozen === true,
+    ...curseAndBlind(c),
   };
+}
+
+/**
+ * `isCursed` / `isBlind` of a unit card view → `UnitCard.cursed` / `.blind` (set only when true,
+ * like the snapshot's `flags`). Typed loosely so this file builds before and after the domain
+ * adds the two optional fields (WP-MATCH contract item 2).
+ */
+function curseAndBlind(c: Obj): Partial<Record<'cursed' | 'blind', true>> {
+  const extra: Partial<Record<'cursed' | 'blind', true>> = {};
+  if (c.isCursed === true) extra.cursed = true;
+  if (c.isBlind === true) extra.blind = true;
+  return extra;
 }
 
 /** A board unit of the snapshot (§4): live stats, keywords, attack readiness, rule flags. */
@@ -161,6 +174,8 @@ export function unitState(raw: WireUnit): UnitState {
   if (raw.isCursed) flags.cursed = true;
   if (raw.canAttackTwice) flags.attackTwice = true;
   if (raw.temporaryOwnerChange && typeof raw.turnsUntilReturn === 'number') flags.returnsInTurns = raw.turnsUntilReturn;
+  // Agreed field (B5); b2c036a does not send it yet, and Ancient Guardian is the only such unit.
+  if (raw.cannotAttack === true || (raw.cannotAttack === undefined && raw.name === 'Ancient Guardian')) flags.cannotAttack = true;
   const state: UnitState = {
     instanceId: card.instanceId as string,
     card,
@@ -170,9 +185,16 @@ export function unitState(raw: WireUnit): UnitState {
     taunt: card.taunt,
     divineShield: card.divineShield,
     frozen: card.frozen,
-    // Mysteria has no summoning sickness: `canAttack === false` on an unused, unfrozen unit
-    // means a card rule stops it this turn ("cannot attack the turn it is played").
-    sleeping: raw.canAttack === false && !hasAttacked && raw.frozen !== true,
+    // A unit cannot attack the turn it enters the board (the engine sets `canAttack = false` on
+    // play/summon and back to true at its owner's turn start). Agreed field `summonedThisTurn`
+    // (B5); until the server sends it: not allowed to attack, has not attacked, not frozen and
+    // not a never-attacking unit.
+    sleeping:
+      typeof raw.sleeping === 'boolean'
+        ? raw.sleeping
+        : typeof raw.summonedThisTurn === 'boolean'
+          ? raw.summonedThisTurn
+          : raw.canAttack === false && !hasAttacked && raw.frozen !== true && flags.cannotAttack !== true,
     attacksMade: Math.max(num(raw.attacksThisTurn), hasAttacked ? 1 : 0),
     flags,
   };
@@ -229,10 +251,34 @@ function keyword(v: unknown): Keyword {
   throw new WireError(`unknown keyword ${String(v)}`);
 }
 
+/**
+ * The domain reason of a draw. `'draw'` joins `GameOverReason` with WP-MATCH's next domain
+ * delivery (contract item 3); the widening cast keeps this file building before that.
+ */
+export const DRAW_REASON = 'draw' as string as GameOverReason;
+
 export function gameOverReason(v: unknown): GameOverReason {
   if (v === 'heroDefeated' || v === 'surrender' || v === 'disconnect') return v;
+  if (v === 'draw') return DRAW_REASON;
   if (v === 'opponent_disconnected') return 'disconnect';
   return 'unknown';
+}
+
+/**
+ * The player-chosen target of a cause event (A8). Set only for `targetMode: 'chosen'` (or a
+ * `target` without a mode); a random pick stays in `targets` only.
+ */
+function withTarget<E extends object>(event: E, raw: unknown, mode?: unknown): E {
+  if (raw === undefined || mode === 'random') return event;
+  const ref = raw === null ? null : entityRef(raw);
+  if (ref && ref.kind === 'card') return event;
+  if (raw !== null && !ref) {
+    log.warnOnce('net', 'event-target', 'unreadable event target', raw);
+    return event;
+  }
+  // Typed loosely: `target` joins these domain events with WP-MATCH's next delivery (item 1).
+  (event as E & { target?: TargetRef | null }).target = ref as TargetRef | null;
+  return event;
 }
 
 // ── events (§8) ─────────────────────────────────────────────────────────────
@@ -242,11 +288,14 @@ const MAPPERS: EventMappers = {
   gameStarted: (w) => ({ firstSide: side(w.firstPlayer) }),
   turnEnded: (w) => ({ side: side(w.player) }),
   turnStarted: (w) => ({ side: side(w.player), turn: reqNum(w.turnNumber, 'turnNumber') }),
-  gameOver: (w) => ({
-    winner: w.draw === true ? 'draw' : side(w.winner),
-    reason: gameOverReason(w.reason),
-    surrenderedBy: optSide(w.surrenderedBy),
-  }),
+  gameOver: (w) => {
+    const draw = w.isDraw === true || w.draw === true || w.reason === 'draw' || w.winner === null;
+    return {
+      winner: draw ? 'draw' : side(w.winner),
+      reason: draw ? DRAW_REASON : gameOverReason(w.reason),
+      surrenderedBy: optSide(w.surrenderedBy),
+    };
+  },
 
   // Mana
   manaChanged: (w) => ({
@@ -302,13 +351,18 @@ const MAPPERS: EventMappers = {
   }),
 
   // Playing cards
-  cardPlayed: (w) => ({
-    side: side(w.player),
-    card: handCard(w.card),
-    handIndex: reqNum(w.handIndex, 'handIndex'),
-    cost: num(w.cost),
-    extraCost: num(w.extraCost),
-  }),
+  cardPlayed: (w) =>
+    withTarget(
+      {
+        side: side(w.player),
+        card: handCard(w.card),
+        handIndex: reqNum(w.handIndex, 'handIndex'),
+        cost: num(w.cost),
+        extraCost: num(w.extraCost),
+      },
+      w.target,
+      w.targetMode,
+    ),
   unitSummoned: (w) => ({
     side: side(w.player),
     unit: unitCard(w.unit),
@@ -316,7 +370,7 @@ const MAPPERS: EventMappers = {
     reason: str(w.reason, 'summoned'),
     source: source(w.source),
   }),
-  spellCast: (w) => ({ side: side(w.player), card: cardFace(w.card), targets: refList(w.targets) }),
+  spellCast: (w) => withTarget({ side: side(w.player), card: cardFace(w.card), targets: refList(w.targets) }, w.target, w.targetMode),
   spellCountered: (w) => {
     const card = entityRef(w.card);
     return { side: side(w.player), cardId: card && card.kind !== 'hero' ? card.id : null, by: source(w.source) };
@@ -329,14 +383,20 @@ const MAPPERS: EventMappers = {
     triggeredBy: entityRef(w.triggeredBy),
     targets: refList(w.targets),
   }),
-  heroAbilityUsed: (w) => ({
-    side: side(w.player),
-    heroId: num(w.heroId),
-    abilityName: typeof w.abilityName === 'string' ? w.abilityName : null,
-    cost: num(w.cost),
-    targets: refList(w.targets),
-  }),
-  triggered: (w) => ({ source: unitRef(w.source), name: str(w.name), trigger: str(w.trigger), targets: refList(w.targets) }),
+  heroAbilityUsed: (w) =>
+    withTarget(
+      {
+        side: side(w.player),
+        heroId: num(w.heroId),
+        abilityName: typeof w.abilityName === 'string' ? w.abilityName : null,
+        cost: num(w.cost),
+        targets: refList(w.targets),
+      },
+      w.target,
+      w.targetMode,
+    ),
+  triggered: (w) =>
+    withTarget({ source: unitRef(w.source), name: str(w.name), trigger: str(w.trigger), targets: refList(w.targets) }, w.target, w.targetMode),
 
   // Combat
   attackDeclared: (w) => ({ attacker: unitRef(w.attacker), target: targetRef(w.target) }),
@@ -469,44 +529,82 @@ function playerState(p: WireGameState['player'] | WireGameState['opponent'], whi
     secrets: list(p.secrets)
       .filter(isObj)
       .map((s) => secretState(s as unknown as WireSecret, own)),
-    fatigue: 0,
-    cardBack: typeof p.cardBack === 'string' && p.cardBack ? p.cardBack : 'classic',
+    // Agreed view field (B5); without it the caller fills it from `fatigue` events.
+    fatigue: num(p.fatigueDamage),
+    cardBack: cardBackOf(p.cardBack),
   };
 }
 
-function targeting(raw: WireTargeting | undefined): Targeting | undefined {
-  if (!isObj(raw)) return undefined;
-  const mode = raw.mode;
-  if (mode !== 'none' && mode !== 'random' && mode !== 'chosen') return undefined;
+/** Card back used when the server does not name one (the 1.x back). */
+export const DEFAULT_CARD_BACK = 'classic';
+
+/** The equipped card back: a slug string (agreed); a number or `{ slug | key | id }` is tolerated. */
+export function cardBackOf(raw: unknown): string {
+  if (typeof raw === 'string' && raw) return raw;
+  if (typeof raw === 'number' && Number.isFinite(raw)) return String(raw);
+  if (isObj(raw)) {
+    for (const key of ['slug', 'key', 'id'] as const) {
+      const v = raw[key];
+      if ((typeof v === 'string' && v) || (typeof v === 'number' && Number.isFinite(v))) return String(v);
+    }
+  }
+  return DEFAULT_CARD_BACK;
+}
+
+/** `{ mode, required, validTargets }` (agreed shape, A8). Other shapes are logged, not guessed. */
+function targeting(raw: unknown): Targeting | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  const mode = isObj(raw) ? raw.mode : undefined;
+  if (!isObj(raw) || (mode !== 'none' && mode !== 'random' && mode !== 'chosen')) {
+    log.warnOnce('net', 'targeting-shape', 'unknown targeting shape, card played untargeted', raw);
+    return undefined;
+  }
   const validTargets = list(raw.validTargets)
     .map(entityRef)
     .filter((r): r is TargetRef => r !== null && r.kind !== 'card');
   return { mode, required: raw.required === true, validTargets };
 }
 
-/** §9 reserved fields → `hints`; absent (undefined) until the server's targeting task lands. */
+function chosenTargets(t: Targeting | undefined): { targets?: TargetRef[]; requiresTarget?: boolean } {
+  return t && t.mode === 'chosen' ? { targets: t.validTargets, requiresTarget: t.required } : {};
+}
+
+/**
+ * §9 view fields → `hints`: `hand[i].targeting` / `hero.abilityTargeting` and `hand[i].playable`
+ * / `hero.abilityUsable` (agreed contract, A8). Each hint exists only when the server sends its
+ * field; until then the client pre-checks the simple rules itself (`domain/rules`).
+ */
 function hintsFromWire(player: WireGameState['player']): ViewerHints | undefined {
   const byCard: Record<string, Targeting> = {};
+  let playable: NonNullable<ViewerHints['playable']> | null = null;
   for (const card of list(player.hand)) {
     if (!isObj(card) || typeof card.instanceId !== 'string') continue;
-    const t = targeting(card.targeting as WireTargeting | undefined);
+    const t = targeting(card.targeting);
     if (t) byCard[card.instanceId] = t;
+    if (typeof card.playable === 'boolean') {
+      playable ??= {};
+      if (card.playable) playable[card.instanceId] = chosenTargets(t);
+    }
   }
-  const hero = isObj(player.hero) ? targeting(player.hero.abilityTargeting) : undefined;
+  const heroView = isObj(player.hero) ? player.hero : null;
+  const hero = heroView ? targeting(heroView.abilityTargeting) : undefined;
+  const usable = heroView && typeof heroView.abilityUsable === 'boolean' ? heroView.abilityUsable : null;
   const hasCards = Object.keys(byCard).length > 0;
-  if (!hasCards && !hero) return undefined;
+  if (!hasCards && !hero && !playable && usable === null) return undefined;
   const hints: ViewerHints = {};
   if (hasCards) hints.targeting = byCard;
   if (hero) hints.heroPowerTargeting = hero;
+  if (playable) hints.playable = playable;
+  if (usable !== null) hints.heroPower = { usable, ...chosenTargets(hero) };
   return hints;
 }
 
 export interface SnapshotContext {
-  /** The game ended in a draw (the `gameOver` event said so; the view still names seat 0, B20). */
+  /** The game ended in a draw (the `gameOver` event said so; b2c036a's view names seat 0, B20). */
   draw?: boolean;
-  /** Known from how the game was started (the view does not say). */
+  /** Known from how the game was started (b2c036a's view does not say). */
   isAIGame?: boolean;
-  /** Last fatigue damage per side, carried over from events (the view does not include it). */
+  /** Last fatigue damage per side, carried over from events (b2c036a's view does not include it). */
   fatigue?: Partial<Record<Side, number>>;
 }
 
@@ -533,35 +631,79 @@ export function snapshotFromWire(state: WireGameState, context: SnapshotContext 
   const hints = hintsFromWire(state.player);
   const self = playerState(state.player, 'self');
   const opponent = playerState(state.opponent, 'opponent');
-  if (context.fatigue?.self) self.fatigue = context.fatigue.self;
-  if (context.fatigue?.opponent) opponent.fatigue = context.fatigue.opponent;
+  if (typeof state.player.fatigueDamage !== 'number' && context.fatigue?.self) self.fatigue = context.fatigue.self;
+  if (typeof state.opponent.fatigueDamage !== 'number' && context.fatigue?.opponent) opponent.fatigue = context.fatigue.opponent;
   let result: GameResult | null = null;
   if (state.gameOver === true) {
     const winnerSeat = seat(state.winner);
+    const draw = state.isDraw === true || state.draw === true || context.draw === true || state.gameOverReason === 'draw' || winnerSeat === null;
     result = {
-      winner: context.draw ? 'draw' : winnerSeat === null ? 'draw' : winnerSeat === viewer ? 'self' : 'opponent',
-      reason: gameOverReason(state.gameOverReason),
+      winner: draw ? 'draw' : winnerSeat === viewer ? 'self' : 'opponent',
+      reason: draw ? DRAW_REASON : gameOverReason(state.gameOverReason),
       surrenderedBy: optSide(state.surrenderedBy),
     };
   }
+  const activeSide: Side = seat(state.currentPlayer) === viewer ? 'self' : 'opponent';
+  applyAttackReady(activeSide === 'self' ? self : opponent, activeSide === 'self' ? state.player.field : state.opponent.field);
   const snapshot: GameSnapshot = {
     gameId: String(state.gameId),
     seq: num(state.eventSeq),
     turn: num(state.turnNumber, 1),
-    activeSide: seat(state.currentPlayer) === viewer ? 'self' : 'opponent',
+    activeSide,
     players: { self, opponent },
     result,
   };
   if (hints) snapshot.hints = hints;
-  if (context.isAIGame !== undefined) snapshot.isAIGame = context.isAIGame;
+  const isAIGame = typeof state.isAIGame === 'boolean' ? state.isAIGame : state.aiDifficulty ? true : context.isAIGame;
+  if (isAIGame !== undefined) snapshot.isAIGame = isAIGame;
   return snapshot;
 }
 
-/** The plain-text notification of a `gameState` meant for this receiver, or null. */
-export function notificationOf(state: WireGameState): string | null {
+/**
+ * `attackReady` (agreed: its owner's turn and the engine would accept an attack now) settles
+ * `sleeping` for the active side's units without an explicit `sleeping` field: ready → awake;
+ * not ready although nothing else stops it → asleep. The domain rules then agree with the engine.
+ */
+function applyAttackReady(player: PlayerState, field: unknown): void {
+  const raws = list(field).filter(isObj);
+  player.board.forEach((unit, i) => {
+    const raw = raws[i];
+    if (!isObj(raw) || typeof raw.attackReady !== 'boolean' || typeof raw.sleeping === 'boolean') return;
+    if (raw.attackReady) {
+      unit.sleeping = false;
+      return;
+    }
+    const allowed = unit.flags.attackTwice ? 2 : 1;
+    if (!unit.frozen && !unit.flags.cannotAttack && unit.attack > 0 && unit.attacksMade < allowed) unit.sleeping = true;
+  });
+}
+
+/**
+ * The notification of a `gameState` for this receiver. Agreed shape `{ id, code?, text }` (A3,
+ * sent once); b2c036a sends a plain string that is never cleared (`id` null: dedupe by text).
+ */
+export interface ServerNotice {
+  id: string | null;
+  code: string | null;
+  text: string;
+}
+
+export function notificationOf(state: WireGameState): ServerNotice | null {
   const n: unknown = state.notification;
-  if (typeof n === 'string') return n.trim() || null;
-  if (isObj(n) && n.forPlayer === state.playerIndex && typeof n.message === 'string') return n.message.trim() || null;
+  if (typeof n === 'string') {
+    const text = n.trim();
+    return text ? { id: null, code: null, text } : null;
+  }
+  if (!isObj(n)) return null;
+  if (typeof n.text === 'string') {
+    const text = n.text.trim();
+    const id = typeof n.id === 'string' || typeof n.id === 'number' ? String(n.id) : null;
+    return text ? { id, code: typeof n.code === 'string' && n.code ? n.code : null, text } : null;
+  }
+  if (n.forPlayer === state.playerIndex && typeof n.message === 'string') {
+    const text = n.message.trim();
+    return text ? { id: null, code: null, text } : null;
+  }
   return null;
 }
 
@@ -575,69 +717,80 @@ export interface ReadOptions {
   context?: SnapshotContext;
 }
 
+/**
+ * What one `gameState` is relative to what the client holds:
+ *  - `adopt`: the first state of this game (no base) → `snapshot` (join, or reconnect);
+ *  - `batch`: events that continue `lastSeq` exactly → one `batch`;
+ *  - `unchanged`: nothing new (a refused move, a resync answer) → empty `batch`;
+ *  - `late`: older than what we hold → nothing;
+ *  - `gap`: newer, but the events do not continue `lastSeq` → `messages` holds the fallback
+ *    `snapshot`; the caller first asks for the missing events (`resync { lastEventSeq }`, §6.2).
+ */
+export type ReadKind = 'adopt' | 'batch' | 'unchanged' | 'late' | 'gap';
+
 export interface ReadResult {
-  /** What the match layer gets (may be empty: a late or duplicate message). */
+  kind: ReadKind;
+  /** What the match layer gets (for `gap`: the fallback; may be empty: late message). */
   messages: MatchMessage[];
-  /** New `lastSeq` after this message. */
+  /** `lastSeq` after delivering `messages`. */
   lastSeq: number | null;
   /** Domain events that were new in this message (also inside `messages`). */
   newEvents: GameEvent[];
-  /** The message carried nothing new: same seq, no events (a refused move or a resync answer). */
+  /** Same seq and no events: nothing happened (the answer to a refused move or a resync). */
   unchanged: boolean;
-  /** Plain-text notification for this receiver, if any (not yet turned into a message). */
-  notification: string | null;
+  notification: ServerNotice | null;
+  /** The snapshot of this message (null for `late`). */
   snapshot: GameSnapshot | null;
   /** Context after this message (draw flag, fatigue): pass it to the next read. */
   context: SnapshotContext;
+  /** New events the adapter could not read (mapped to `unknown`); the snapshot repairs them. */
+  unreadable: GameEvent[];
 }
 
 /**
- * Turns one `gameState` (or `reconnectedToGame.gameState`) into match messages (§10).
- *  - no snapshot yet → adopt the snapshot; its events only feed the intro (§10.2);
- *  - an older state than the one we hold (late message) → nothing;
- *  - events continue `lastSeq` → one `batch` (animate, then settle on the snapshot);
- *  - nothing new → empty `batch` (refreshes things without events: hand costs, readiness);
- *  - a gap, or a reconnect without usable events → `snapshot` (the board snaps). §10.3 asks for
- *    a `resync` round trip on a gap; the snapshot in hand is already complete and
- *    authoritative, so adopting it directly gives the same result one round trip sooner
- *    (ARCHITECTURE §4.2).
+ * Turns one `gameState` (or `reconnectedToGame.gameState`) into match messages (§10). The
+ * intro (events that came with the first snapshot) is kept only for a fresh game (it contains
+ * `gameStarted`); a reconnect or a page reload just snaps to the snapshot (review A1).
  * Notifications are NOT turned into messages here: the caller decides whether a notification
- * explains a refused move (`rejected`) or is information (`notice`).
+ * explains a refused move (`rejected`) or is information (`notice`), and dedupes it.
  */
 export function readGameState(state: WireGameState, opts: ReadOptions): ReadResult {
   const notification = notificationOf(state);
   const all = list(state.events).map(eventToDomain);
-  const drawEvent = all.some((e) => e.type === 'gameOver' && e.winner === 'draw');
+  const lastSeq = opts.lastSeq;
+  const fresh = lastSeq === null ? all : all.filter((e) => e.seq > lastSeq);
+  const drawEvent = fresh.some((e) => e.type === 'gameOver' && e.winner === 'draw');
   const context: SnapshotContext = { ...opts.context, ...(drawEvent ? { draw: true } : {}) };
   const fatigue = { ...context.fatigue };
-  for (const e of all) if (e.type === 'fatigue' && (opts.lastSeq === null || e.seq > opts.lastSeq)) fatigue[e.side] = e.amount;
+  for (const e of fresh) if (e.type === 'fatigue') fatigue[e.side] = e.amount;
   context.fatigue = fatigue;
   const snapshot = snapshotFromWire(state, context);
-  const lastSeq = opts.lastSeq;
+  const unreadable = fresh.filter((e) => e.type === 'unknown');
+  const base = { notification, context, unreadable };
 
   if (lastSeq === null) {
     const reason = opts.reconnect ? 'reconnect' : 'join';
-    const message: MatchMessage = { type: 'snapshot', snapshot, reason, ...(all.length && reason === 'join' ? { intro: all } : {}) };
-    return { messages: [message], lastSeq: snapshot.seq, newEvents: [], unchanged: false, notification, snapshot, context };
+    const intro = reason === 'join' && all.some((e) => e.type === 'gameStarted') ? all : null;
+    const message: MatchMessage = { type: 'snapshot', snapshot, reason, ...(intro ? { intro } : {}) };
+    return { ...base, kind: 'adopt', messages: [message], lastSeq: snapshot.seq, newEvents: [], unchanged: false, snapshot };
   }
   if (snapshot.seq < lastSeq) {
-    return { messages: [], lastSeq, newEvents: [], unchanged: true, notification: null, snapshot: null, context: opts.context ?? {} };
+    return { ...base, kind: 'late', messages: [], lastSeq, newEvents: [], unchanged: true, notification: null, snapshot: null, context: opts.context ?? {}, unreadable: [] };
   }
-  const events = all.filter((e) => e.seq > lastSeq);
-  if (events.length > 0 && events[0].seq === lastSeq + 1 && isContiguous(events) && events[events.length - 1].seq === snapshot.seq) {
-    return { messages: [{ type: 'batch', events, snapshot }], lastSeq: snapshot.seq, newEvents: events, unchanged: false, notification, snapshot, context };
+  if (fresh.length > 0 && fresh[0].seq === lastSeq + 1 && isContiguous(fresh) && fresh[fresh.length - 1].seq === snapshot.seq) {
+    return { ...base, kind: 'batch', messages: [{ type: 'batch', events: fresh, snapshot }], lastSeq: snapshot.seq, newEvents: fresh, unchanged: false, snapshot };
   }
-  if (events.length === 0 && snapshot.seq === lastSeq) {
-    return { messages: [{ type: 'batch', events: [], snapshot }], lastSeq, newEvents: [], unchanged: true, notification, snapshot, context };
+  if (fresh.length === 0 && snapshot.seq === lastSeq) {
+    return { ...base, kind: 'unchanged', messages: [{ type: 'batch', events: [], snapshot }], lastSeq, newEvents: [], unchanged: true, snapshot };
   }
   return {
+    ...base,
+    kind: 'gap',
     messages: [{ type: 'snapshot', snapshot, reason: opts.reconnect ? 'reconnect' : 'resync' }],
     lastSeq: snapshot.seq,
     newEvents: [],
     unchanged: false,
-    notification,
     snapshot,
-    context,
   };
 }
 
@@ -647,20 +800,20 @@ function isContiguous(events: readonly GameEvent[]): boolean {
 }
 
 /**
- * Convenience form of `readGameState` (tests, replays): the match messages, with the
- * notification as a `notice`. `lastSeq` null (or 0 for a client that holds nothing) = no
- * snapshot yet.
+ * Convenience form of `readGameState` (tests, replays): the match messages, with a new
+ * notification as a `notice`. `lastSeq` null — or 0, a client that holds no game — means
+ * "no base": always a `snapshot` (review A1).
  */
 export function messagesFromGameState(state: WireGameState, lastSeq: number | null, reconnect = false, context?: SnapshotContext): MatchMessage[] {
   const read = readGameState(state, { lastSeq: lastSeq === 0 ? null : lastSeq, reconnect, context });
-  return read.notification ? [...read.messages, { type: 'notice', message: read.notification }] : read.messages;
+  return read.notification ? [...read.messages, { type: 'notice', message: classifyServerText(read.notification.code, read.notification.text).message }] : read.messages;
 }
 
 // ── other server messages ───────────────────────────────────────────────────
 
 export function rewardsFromWire(raw: WireRewards): MatchRewards {
   const r: Obj = isObj(raw) ? raw : {};
-  return {
+  const rewards: MatchRewards = {
     gold: num(r.gold),
     completedChallenges: list(r.completedChallenges)
       .filter(isObj)
@@ -669,6 +822,22 @@ export function rewardsFromWire(raw: WireRewards): MatchRewards {
       .filter(isObj)
       .map((c) => ({ name: str(c.challengeName), progress: num(c.currentProgress), target: num(c.targetProgress) })),
   };
+  if (r.result === 'win' || r.result === 'loss' || r.result === 'draw') rewards.result = r.result;
+  if (typeof r.goldBalance === 'number' && Number.isFinite(r.goldBalance)) rewards.goldBalance = r.goldBalance;
+  if (typeof r.message === 'string' && r.message.trim()) rewards.message = r.message.trim();
+  if (typeof r.countsForRewards === 'boolean') rewards.countsForRewards = r.countsForRewards;
+  if ('rewardBlockedReason' in r) {
+    rewards.blockedReason = r.rewardBlockedReason === 'short_game' ? 'shortGame' : r.rewardBlockedReason === 'same_opponent_cap' ? 'sameOpponentCap' : null;
+  }
+  if (typeof r.rankBefore === 'number' && typeof r.rankAfter === 'number') {
+    rewards.rank = { before: r.rankBefore, after: r.rankAfter, delta: typeof r.rankDelta === 'number' ? r.rankDelta : r.rankAfter - r.rankBefore };
+  }
+  const backs = list(r.unlockedCardBacks)
+    .filter(isObj)
+    .filter((b) => typeof b.slug === 'string' && b.slug)
+    .map((b) => ({ id: num(b.id), slug: str(b.slug), name: str(b.name, str(b.slug)), rarity: str(b.rarity, 'common') }));
+  if (backs.length) rewards.unlockedCardBacks = backs;
+  return rewards;
 }
 
 export interface ServerError {
@@ -676,20 +845,30 @@ export interface ServerError {
   code: RejectionCode | null;
   /** `details` of `{ message, details }` errors (e.g. "Player already in game"). */
   details: string | null;
+  /** The `requestId` this error answers (agreed contract, A2), when echoed. */
+  replyTo: number | null;
 }
 
-/** Server `error` payloads: a string, or `{ message, details }`. Plain text, English. */
+/**
+ * Server `error` payloads: a string (b2c036a, some Czech), `{ message, details }`, or the agreed
+ * `{ message, code?, replyTo? }`. Plain text, English.
+ */
 export function serverError(raw: unknown): ServerError {
   if (typeof raw === 'string') {
-    const text = readServerText(raw);
-    return { message: text.message || 'Action rejected', code: text.code, details: null };
+    const text = classifyServerText(null, raw);
+    return { message: text.message || 'Action rejected', code: text.code, details: null, replyTo: null };
   }
   if (isObj(raw)) {
     const details = typeof raw.details === 'string' ? raw.details : null;
-    const text = readServerText(str(raw.message, 'Action rejected'));
-    return { message: text.message || 'Action rejected', code: text.code, details };
+    const text = classifyServerText(typeof raw.code === 'string' ? raw.code : null, str(raw.message, 'Action rejected'));
+    return { message: text.message || 'Action rejected', code: text.code, details, replyTo: requestIdOf(raw.replyTo) };
   }
-  return { message: 'Action rejected', code: null, details: null };
+  return { message: 'Action rejected', code: null, details: null, replyTo: null };
+}
+
+/** A request id as sent (positive safe integer), else null. */
+export function requestIdOf(v: unknown): number | null {
+  return typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : null;
 }
 
 /** Exposed for exhaustive tests: the wire event types the adapter maps. */

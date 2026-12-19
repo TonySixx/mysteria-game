@@ -10,6 +10,8 @@ export type RejectionCode =
   | 'boardFull'
   | 'heroPowerUsed'
   | 'alreadyAttacked'
+  /** The unit cannot attack now (just summoned, never attacks, no attacks left). */
+  | 'cannotAttack'
   | 'frozen'
   | 'mustAttackTaunt'
   | 'noValidTarget'
@@ -24,6 +26,8 @@ export type RejectionCode =
   | 'offline'
   /** Sent, but the server did not answer in time. */
   | 'timeout'
+  /** Too many requests in a short time (server rate limit). */
+  | 'rateLimited'
   /** The server refused the request without saying why (strict validation). */
   | 'invalid';
 
@@ -34,6 +38,7 @@ export const REJECTION_MESSAGES: Record<RejectionCode, string> = {
   boardFull: 'Your board is full!',
   heroPowerUsed: 'Hero ability already used this turn!',
   alreadyAttacked: 'This unit has already attacked this turn!',
+  cannotAttack: 'That unit cannot attack right now.',
   frozen: 'Frozen units cannot attack!',
   mustAttackTaunt: 'You must attack a Taunt unit first!',
   noValidTarget: 'There is no valid target for that.',
@@ -45,6 +50,7 @@ export const REJECTION_MESSAGES: Record<RejectionCode, string> = {
   gameOver: 'The game is over.',
   offline: 'Not connected to the server. Your action was not sent.',
   timeout: 'The server did not answer. Your action may not have been played.',
+  rateLimited: 'Too many actions at once. Please slow down.',
   invalid: 'That action is not allowed.',
 };
 

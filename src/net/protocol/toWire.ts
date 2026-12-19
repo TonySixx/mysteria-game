@@ -91,6 +91,25 @@ export function translateIntent(intent: Intent, snapshot: GameSnapshot): IntentT
   }
 }
 
+/**
+ * Adds the request id (agreed contract, A2: echoed as `replyTo` / in `replies`) to an intent
+ * command. Payload-less commands get `{ requestId }` (b2c036a reads no payload for them).
+ */
+export function withRequestId(command: WireCommand, requestId: number): WireCommand {
+  switch (command.name) {
+    case 'playCard':
+    case 'attack':
+      return { name: command.name, payload: { ...command.payload, requestId } } as WireCommand;
+    case 'useHeroAbility':
+      return { name: 'useHeroAbility', payload: { ...(command.payload ?? {}), requestId } };
+    case 'endTurn':
+    case 'surrender':
+      return { name: command.name, payload: { requestId } };
+    default:
+      return command;
+  }
+}
+
 /** Kept for the scaffold's callers: the command, or null when it cannot be sent. */
 export function intentToWire(intent: Intent, snapshot: GameSnapshot): WireCommand | null {
   const result = translateIntent(intent, snapshot);
