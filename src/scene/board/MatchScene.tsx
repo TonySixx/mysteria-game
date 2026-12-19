@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, type ComponentType } from 'react';
 import type { MatchController } from '../../match/MatchController';
 import { MatchContext, useMatch } from '../../match/react/matchContext';
+import { useSettings } from '../../settings/settingsStore';
 import { VfxLayer } from '../../vfx/runtime/VfxLayer';
 import { CameraRig } from '../camera/CameraRig';
 import { FrameDriver, type FrameDriven } from '../canvas/FrameDriver';
@@ -57,6 +58,7 @@ export function MatchScene({ controller, reducedMotion = false }: MatchSceneProp
 
 function MatchSceneContent({ reducedMotion }: { reducedMotion: boolean }) {
   const controller = useMatch();
+  const colorBlind = useSettings((s) => s.colorBlind);
   const onFrame = useCallback((dt: number) => controller.tick(dt), [controller]);
   // B6: the render loop tells the controller it drives it (`markFrameDriven`, optional until
   // MatchController implements it; the cast only bridges that gap).
@@ -74,7 +76,7 @@ function MatchSceneContent({ reducedMotion }: { reducedMotion: boolean }) {
       <BoardInput />
       <DeathGhosts />
       <FloatingNumbers />
-      <VfxLayer />
+      <VfxLayer reducedMotion={reducedMotion} colorBlind={colorBlind} />
     </>
   );
 }
