@@ -277,10 +277,9 @@ response:
 
 | Header | Value / purpose |
 |---|---|
-| `Content-Security-Policy` | `default-src 'self'`; `script-src 'self' blob:` (troika's text worker loads its code with `importScripts(blob:)`); `style-src 'self' 'unsafe-inline'`; `font-src 'self' data:`; `img-src` / `media-src 'self' data: blob:`; `connect-src 'self' data: blob:` + the Supabase project and the game server (https and wss); `worker-src` / `child-src 'self' blob:`; `object-src 'none'`; `base-uri 'self'`; `form-action 'self'`; `frame-ancestors 'none'` |
+| `Content-Security-Policy` | `default-src 'self'`; `script-src 'self' blob:` (troika's text worker loads its code with `importScripts(blob:)`); `style-src 'self' 'unsafe-inline'`; `font-src 'self' data:`; `img-src` / `media-src 'self' data: blob:`; `connect-src 'self' data: blob:` + the Supabase project and the game server (https and wss); `worker-src` / `child-src 'self' blob:`; `object-src 'none'`; `base-uri 'self'`; `form-action 'self'`; `frame-ancestors 'self'` + itch.io (`https://itch.io`, `https://*.itch.io`, `https://*.itch.zone`) and Game Jolt (`https://gamejolt.com`, `https://*.gamejolt.com`, `https://*.gamejolt.net`), where the game is listed and embedded |
 | `X-Content-Type-Options` | `nosniff` |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` |
-| `X-Frame-Options` | `DENY` (older browsers; CSP `frame-ancestors` is the real rule) |
 | `Permissions-Policy` | camera, microphone, geolocation, payment, usb disabled |
 
 Notes:

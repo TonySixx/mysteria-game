@@ -1,8 +1,8 @@
 # Mysteria — Privacy Policy
 
-**Version 1.0** · Effective from [TO CONFIRM: launch date of Mysteria 2.0]
+**Version 1.0** · Effective from 19 December 2026
 
-This policy explains what personal data the online card game **Mysteria** (the website at [TO CONFIRM: production web address, e.g. https://mysteria.vercel.app], its game server and player accounts) processes, why, for how long, who else gets it, and what your rights are.
+This policy explains what personal data the online card game **Mysteria** (the website at https://mysteria.vercel.app, its game server and player accounts) processes, why, for how long, who else gets it, and what your rights are.
 
 ## The short version
 
@@ -17,7 +17,7 @@ This policy explains what personal data the online card game **Mysteria** (the w
 
 The controller of your personal data is:
 
-**Antonín Fiala**, a private individual based in [TO CONFIRM: the Czech Republic]
+**Antonín Fiala**, a private individual based in the Czech Republic
 E-mail: **magicsoldier2@gmail.com**
 
 In this policy, "we" and "us" mean Antonín Fiala as the operator of Mysteria. We have not appointed a data protection officer because the law does not require one for a project of this kind. Please send any question about your data to the e-mail address above.
@@ -69,8 +69,8 @@ We use a few service providers (processors) that process data only on our behalf
 
 | Provider | What it does for us | Data involved | Where |
 |---|---|---|---|
-| **Supabase** | Login service and database: stores your account, profile, progress, decks and match records, and sends the e-mails of the login service (for example a password-reset link when you ask for one) | Account, record of acceptance, profile and progress, match records, login session, and technical data (IP address, browser type) when your browser or the game server connects to it | Database hosted in [TO CONFIRM: Supabase project region, e.g. EU (Frankfurt)] |
-| **Render** | Runs the game server (matches, matchmaking, chat relay, rewards) | Account ID, username, login token (checked, not stored), match data, chat messages in transit, online status, technical data, server logs | [TO CONFIRM: Render service region] |
+| **Supabase** | Login service and database: stores your account, profile, progress, decks and match records, and sends the e-mails of the login service (for example a password-reset link when you ask for one) | Account, record of acceptance, profile and progress, match records, login session, and technical data (IP address, browser type) when your browser or the game server connects to it | Database hosted in the EU (Frankfurt, Germany) |
+| **Render** | Runs the game server (matches, matchmaking, chat relay, rewards) | Account ID, username, login token (checked, not stored), match data, chat messages in transit, online status, technical data, server logs | United States (Oregon) |
 | **Vercel** | Hosts and delivers the website files | Technical data (IP address, browser type) | Global content delivery network |
 | **Google (Gmail)** | Our e-mail service, only if you e-mail us or we e-mail you | Your e-mail address and the content of the messages | Google's data centres |
 
@@ -83,7 +83,7 @@ We do not sell your data, and we do not share it with advertisers or data broker
 
 ## 6. Transfers outside the EU
 
-Supabase, Render, Vercel and Google are companies based in the United States or belonging to US groups [TO CONFIRM: Supabase's contracting entity as named in its Data Processing Addendum]. Even where data is stored in the EU, these companies or their support staff may be able to access it from outside the European Economic Area. Such transfers are protected by [TO CONFIRM: for each provider, the EU Standard Contractual Clauses in its Data Processing Addendum, or its certification under the EU-U.S. Data Privacy Framework]. You can ask us for more information about these safeguards at magicsoldier2@gmail.com.
+Supabase, Render, Vercel and Google are companies based in the United States or belonging to US groups (our contracting party for Supabase is Supabase, Inc., United States). Even where data is stored in the EU, these companies or their support staff may be able to access it from outside the European Economic Area. Such transfers are protected by the EU Standard Contractual Clauses included in each provider's Data Processing Addendum, and the EU–U.S. Data Privacy Framework where the provider is certified under it. You can ask us for more information about these safeguards at magicsoldier2@gmail.com.
 
 ## 7. Data stored in your browser
 
@@ -112,10 +112,10 @@ The "Community" button opens our Discord server in a new tab. Discord is a separ
 | Game state of a match in progress | Only in the game server's memory, during the match. It is discarded about 5 seconds after the match ends (or after 30 seconds if a player disconnects and does not come back). |
 | Chat messages | **Not stored.** The server passes them on and forgets them. They stay visible in your and your opponent's browser until the match screen is closed or the page is reloaded. |
 | Online status | Only while you are connected |
-| Game server logs (Render) | [TO CONFIRM: 7 days on Render's Hobby plan; 14 or 30 days on paid plans], then deleted automatically |
-| Database and access logs (Supabase) | [TO CONFIRM: 1 day on Supabase's Free plan; 7 days on the Pro plan], then deleted automatically |
+| Game server logs (Render) | 7 days, then deleted automatically |
+| Database and access logs (Supabase) | 1 day, then deleted automatically |
 | Security log of the login service (sign-ins, sign-ups, logouts, with IP address) | 90 days |
-| Database backups | [TO CONFIRM: none on Supabase's Free plan; on the Pro plan, daily backups kept for 7 days] |
+| Database backups | None: the database is not backed up |
 | E-mails with us | As long as needed to deal with your message. Records of requests about your data rights are kept for up to 3 years after we answer them, so that we can show how we handled them. |
 
 Vercel and Render also keep their own short-term security and request logs under their data processing terms.

@@ -37,15 +37,25 @@ describe('vercel.json security headers', () => {
     expect(headerRoute.headers).toMatchObject({
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'strict-origin-when-cross-origin',
-      'X-Frame-Options': 'DENY',
     });
+    // X-Frame-Options cannot express an allow-list (DENY would also block itch.io / Game Jolt);
+    // CSP frame-ancestors is the rule.
+    expect(headerRoute.headers).not.toHaveProperty('X-Frame-Options');
   });
 
-  it('allows no inline or eval script and no framing', () => {
+  it('allows no inline or eval script, and framing only by itself, itch.io and Game Jolt', () => {
     expect(csp['script-src']).toEqual(["'self'", 'blob:']);
     expect(csp['default-src']).toEqual(["'self'"]);
     expect(csp['object-src']).toEqual(["'none'"]);
-    expect(csp['frame-ancestors']).toEqual(["'none'"]);
+    expect(csp['frame-ancestors']).toEqual([
+      "'self'",
+      'https://itch.io',
+      'https://*.itch.io',
+      'https://*.itch.zone',
+      'https://gamejolt.com',
+      'https://*.gamejolt.com',
+      'https://*.gamejolt.net',
+    ]);
     expect(csp['base-uri']).toEqual(["'self'"]);
     for (const values of Object.values(csp)) {
       expect(values).not.toContain("'unsafe-eval'");
@@ -67,9 +77,11 @@ describe('vercel.json security headers', () => {
   });
 
   it('allows only the expected third-party hosts', () => {
+    // Every directive that loads or connects to something; frame-ancestors only says who may embed us.
     const hosts = new Set(
-      Object.values(csp)
-        .flat()
+      Object.entries(csp)
+        .filter(([name]) => name !== 'frame-ancestors')
+        .flatMap(([, values]) => values)
         .filter((v) => /^(https|wss):\/\//.test(v))
         .map((v) => new URL(v).host),
     );

@@ -1,8 +1,8 @@
 # Mysteria — Terms of Service
 
-**Version 1.0** · Effective from [TO CONFIRM: launch date of Mysteria 2.0]
+**Version 1.0** · Effective from 19 December 2026
 
-These Terms are the agreement between you and the operator of **Mysteria**, the free online card game at [TO CONFIRM: production web address, e.g. https://mysteria.vercel.app]. Please read them before you create an account. If you created your account before these Terms existed, you will be asked to accept them the next time you log in.
+These Terms are the agreement between you and the operator of **Mysteria**, the free online card game at https://mysteria.vercel.app. Please read them before you create an account. If you created your account before these Terms existed, you will be asked to accept them the next time you log in.
 
 ## 1. Who runs Mysteria
 
@@ -68,7 +68,7 @@ You can play against computer-controlled opponents, whose names end in "(AI)". T
 
 ## 9. Content and intellectual property
 
-- The game, including its software, card names and texts, card and hero artwork, music, sound effects and voice lines, belongs to the operator or is used under licence from its creators [TO CONFIRM: origin and licences of the card art, hero art, music, sound effects and voice lines]. You may use it only to play Mysteria. You may not copy, extract or redistribute it, or use it to make another game or service.
+- The game, including its software, card names and texts, card and hero artwork, music, sound effects and voice lines, belongs to the operator or is used under licence from its creators. You may use it only to play Mysteria. You may not copy, extract or redistribute it, or use it to make another game or service.
 - You may take screenshots and record or stream your own games and share them, as long as you do not suggest that your content is official or endorsed by us.
 - You are responsible for what you write in chat and for your username. You allow us to display them to other players as part of the game.
 
@@ -87,7 +87,7 @@ We may update these Terms, for example when we add features. The version and eff
 
 ## 13. Law and disputes
 
-These Terms are governed by the law of [TO CONFIRM: the Czech Republic]. If you are a consumer living in another country, you also keep the protection of the mandatory consumer laws of that country, and you may bring a claim in the courts where you live. If you have a problem, please e-mail us first. Most things can be sorted out quickly.
+These Terms are governed by the law of the Czech Republic. If you are a consumer living in another country, you also keep the protection of the mandatory consumer laws of that country, and you may bring a claim in the courts where you live. If you have a problem, please e-mail us first. Most things can be sorted out quickly.
 
 ## 14. Contact
 

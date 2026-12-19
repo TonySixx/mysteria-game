@@ -13,7 +13,7 @@ export const TERMS_VERSION = '1.0';
 export const PRIVACY_VERSION = '1.0';
 
 /** Shown at the top of both pages. */
-export const LEGAL_EFFECTIVE_DATE = '[TO CONFIRM: launch date of Mysteria 2.0]';
+export const LEGAL_EFFECTIVE_DATE = '19 December 2026';
 
 /** The operator and controller named in both documents. */
 export const OPERATOR_NAME = 'Antonín Fiala';
