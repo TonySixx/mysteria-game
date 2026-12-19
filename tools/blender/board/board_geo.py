@@ -15,6 +15,7 @@ import bpy
 from mathutils import Euler, Matrix, Vector
 
 import board_layout as L
+from _lib.mesh import canonical_order  # shared (tools/blender/_lib, adopted from this set)
 
 
 # --------------------------------------------------------------------------------------------
@@ -32,25 +33,9 @@ def game_matrix(loc=(0.0, 0.0, 0.0), rot=(0.0, 0.0, 0.0), scale=(1.0, 1.0, 1.0))
     return Matrix.Translation(Vector(L.to_blender(gx, gy, gz))) @ basis @ r @ s @ basis.inverted()
 
 
-def _rounded(co, nd=5):
-    return (round(co.x, nd), round(co.y, nd), round(co.z, nd))
-
-
-def canonical_order(bm: bmesh.types.BMesh):
-    """Sorts vertices and faces by geometry. bisect_plane, holes_fill and remove_doubles hand back
-    faces in an order that depends on memory addresses, so the exported index buffers differed
-    from run to run (same triangles, permuted); a geometric order makes the build byte-identical."""
-    def sort_seq(seq, key):  # BMesh sequences sort by a number: rank by the tuple key first
-        seq.index_update()
-        rank = {e.index: r for r, e in enumerate(sorted(seq, key=key))}
-        seq.sort(key=lambda e: rank[e.index])
-        seq.index_update()
-
-    sort_seq(bm.verts, lambda v: (_rounded(v.co), _rounded(v.normal, 3)))
-    sort_seq(bm.faces, lambda f: (f.material_index, _rounded(f.calc_center_median()), len(f.verts), tuple(sorted(v.index for v in f.verts))))
-
-
 def obj_from_bm(name: str, bm: bmesh.types.BMesh, collection=None) -> bpy.types.Object:
+    # geometric element order before anything order-sensitive runs (vertex-colour bake, decimate);
+    # the export canonicalises again
     canonical_order(bm)
     me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
@@ -205,19 +190,37 @@ def polygon_area_sign(poly) -> float:
 
 
 def outward_samples(poly, step):
-    """(point, outward normal, tangent, edge_length) samples along a closed polygon."""
+    """(point, outward normal, tangent, spacing) samples at even arc-length spacing along a closed
+    polygon; the tangent is the chord over one spacing, so curves sampled as many short edges
+    (the organic floor outline) get smooth normals and sharp corners get a mitred one."""
     sign = 1.0 if polygon_area_sign(poly) > 0 else -1.0
-    out = []
+    edges = []
+    total = 0.0
     for (ax, az), (bx, bz) in L.polygon_edges(poly):
-        ex, ez = bx - ax, bz - az
-        length = math.hypot(ex, ez)
-        if length < 1e-6:
-            continue
+        length = math.hypot(bx - ax, bz - az)
+        if length > 1e-6:
+            edges.append((ax, az, bx, bz, length, total))
+            total += length
+
+    def point_at(s):
+        s %= total
+        for ax, az, bx, bz, length, s0 in edges:
+            if s <= s0 + length:
+                t = (s - s0) / length
+                return ax + (bx - ax) * t, az + (bz - az) * t
+        ax, az, bx, bz, _l, _s = edges[-1]
+        return bx, bz
+
+    n = max(3, int(round(total / step)))
+    spacing = total / n
+    out = []
+    for k in range(n):
+        s = (k + 0.5) * spacing
+        p = point_at(s)
+        a, b = point_at(s - spacing / 2), point_at(s + spacing / 2)
+        ex, ez = b[0] - a[0], b[1] - a[1]
+        length = math.hypot(ex, ez) or 1.0
         tx, tz = ex / length, ez / length
         # for a CCW polygon (in x/z with z down-screen) the outward normal is (tz, -tx) * sign
-        nx, nz = tz * sign, -tx * sign
-        n = max(1, int(round(length / step)))
-        for k in range(n):
-            t = (k + 0.5) / n
-            out.append(((ax + ex * t, az + ez * t), (nx, nz), (tx, tz), length / n))
+        out.append((p, (tz * sign, -tx * sign), (tx, tz), spacing))
     return out
