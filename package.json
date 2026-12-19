@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "vite",
     "start": "vite",
+    "prebuild": "npm run -s legal:check",
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b",
@@ -20,6 +21,9 @@
     "assets:build": "node tools/build-assets.mjs build",
     "assets:check": "node tools/build-assets.mjs check",
     "assets:preview": "node tools/build-assets.mjs preview",
+    "legal:build": "node tools/if-present.mjs tools/legal/build-legal.mjs build",
+    "legal:check": "node tools/if-present.mjs tools/legal/build-legal.mjs check",
+    "e2e": "node tools/if-present.mjs --needs playwright.config.ts node_modules/@playwright/test/cli.js test",
     "setup": "../scripts/dev-setup.sh",
     "deploy": "vercel --prod"
   },
