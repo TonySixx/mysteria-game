@@ -87,17 +87,36 @@ export type HeroPowerInteraction = { mode: 'heroPower'; targets: TargetRef[]; ho
  */
 export type PendingInteraction = { mode: 'pending'; intent: Intent; since: number; queued: boolean };
 
-/**
- * Interaction state in the match store (FROZEN 2026-12-20). The machine always sets every field.
- * `pending.queued` stays optional until WP-BOARD's test fixture sets it (absent = false).
- */
-export type InteractionState = { mode: 'idle' } | CardInteraction | AttackInteraction | HeroPowerInteraction | (Omit<PendingInteraction, 'queued'> & { queued?: boolean });
+/** Card fields added at the freeze: optional in the STORED type only, while two other teams' test fixtures still build scaffold-era literals. */
+type CardFieldsSinceFreeze = 'phase' | 'cardType' | 'aims' | 'position';
 
-/** The interaction as the machine produces it: `pending.queued` always set. */
+/**
+ * Interaction state in the match store (FROZEN 2026-12-20). The machine always sets every field;
+ * the card fields added at the freeze and `pending.queued` are optional here only for
+ * scaffold-era literals in other teams' tests — read through `fullInteraction` to get them filled.
+ */
+export type InteractionState =
+  | { mode: 'idle' }
+  | (Omit<CardInteraction, CardFieldsSinceFreeze> & Partial<Pick<CardInteraction, CardFieldsSinceFreeze>>)
+  | AttackInteraction
+  | HeroPowerInteraction
+  | (Omit<PendingInteraction, 'queued'> & { queued?: boolean });
+
+/** The interaction as the machine produces it: every field set. */
 export type FullInteractionState = { mode: 'idle' } | CardInteraction | AttackInteraction | HeroPowerInteraction | PendingInteraction;
 
-/** Reads a stored state with every field set (`pending.queued` defaults to false). */
+/** Reads a stored state with every field set (no-op for states the machine produced). */
 export function fullInteraction(state: InteractionState): FullInteractionState {
+  if (state.mode === 'card') {
+    if (state.phase !== undefined && state.cardType !== undefined && state.aims !== undefined && state.position !== undefined) return state as CardInteraction;
+    return {
+      ...state,
+      phase: state.phase ?? (state.requiresTarget && !state.isUnit ? 'aim' : 'place'),
+      cardType: state.cardType ?? (state.isUnit ? 'unit' : 'spell'),
+      aims: state.aims ?? state.requiresTarget ?? false,
+      position: state.position ?? null,
+    };
+  }
   if (state.mode === 'pending') return state.queued === undefined ? { ...state, queued: false } : (state as PendingInteraction);
   return state;
 }
