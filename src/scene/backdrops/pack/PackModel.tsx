@@ -40,8 +40,8 @@ function packMaterial(slot: string, original: Material, uniforms: BackdropUnifor
   switch (slot) {
     case 'M_Leather':
       return paintedMaterial(uniforms, map, {
-        color: map ? '#E8E8F4' : '#2B3A66',
-        ambient: 0.6,
+        color: map ? '#FFFFFF' : '#3F5694',
+        ambient: 0.78,
       });
     case 'M_Parchment':
       return paintedMaterial(uniforms, map, {
@@ -56,8 +56,8 @@ function packMaterial(slot: string, original: Material, uniforms: BackdropUnifor
       });
     case 'M_Metal':
       return bakedMetalMaterial(uniforms, {
-        color: '#66708C',
-        shine: 0.8,
+        color: '#9AA6C6',
+        shine: 0.9,
         lit: true,
       });
     case 'M_Gold':
@@ -69,7 +69,7 @@ function packMaterial(slot: string, original: Material, uniforms: BackdropUnifor
     case 'M_Crystal_Blue':
       return emissiveMaterial(uniforms, null, {
         color: '#5CCBFF',
-        intensity: 1.35,
+        intensity: 2.6,
         pulse: 0.3,
         speed: 0.6,
       });
@@ -84,7 +84,7 @@ function packMaterial(slot: string, original: Material, uniforms: BackdropUnifor
       return ribbonMaterial(map, '#2EE6D6');
     case 'M_Glow':
       return new MeshBasicMaterial({
-        color: new Color(PACK_COLORS.packLight).multiplyScalar(0.55),
+        color: new Color(PACK_COLORS.packLight).multiplyScalar(0.9),
         transparent: true,
         opacity: 0,
         blending: AdditiveBlending,

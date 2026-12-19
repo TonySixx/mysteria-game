@@ -18,6 +18,9 @@ export interface BackdropCameraProps {
   offsetOut?: { current: [number, number] };
   /** Dolly toward the target, 0..1 (read every frame; e.g. the legendary push-in). */
   push?: { current: number };
+  /** Re-aim at `focusPoint` and dolly toward it, 0..1 (read every frame). */
+  focus?: { current: number };
+  focusPoint?: readonly [number, number, number];
 }
 
 /**
@@ -25,7 +28,7 @@ export interface BackdropCameraProps {
  * viewport aspect by `frameShot`), a slow idle drift and a gentle pointer parallax. Becomes the
  * default camera while mounted (drei restores the previous one on unmount).
  */
-export function BackdropCamera({ shot, position, target, near, far, drift = 0.12, parallax = 0.35, offsetOut, push }: BackdropCameraProps) {
+export function BackdropCamera({ shot, position, target, near, far, drift = 0.12, parallax = 0.35, offsetOut, push, focus, focusPoint }: BackdropCameraProps) {
   const ref = useRef<ThreePerspectiveCamera>(null);
   const pointer = useRef<[number, number]>([0, 0]);
   const smooth = useRef<[number, number]>([0, 0]);
@@ -47,7 +50,7 @@ export function BackdropCamera({ shot, position, target, near, far, drift = 0.12
     const t = state.clock.elapsedTime;
     const dx = Math.sin(t * 0.11) * drift + sx * parallax;
     const dy = Math.sin(t * 0.083 + 1.3) * drift * 0.5 - sy * parallax * 0.5;
-    poseBackdropCamera(cam, { shot, position, target, dx, dy, push: push?.current ?? 0, width: state.size.width, height: state.size.height });
+    poseBackdropCamera(cam, { shot, position, target, dx, dy, push: push?.current ?? 0, focus: focus?.current ?? 0, focusPoint, width: state.size.width, height: state.size.height });
     if (offsetOut) {
       const dist = Math.max(1e-3, Math.abs(position[2] - target[2]));
       writePair(offsetOut, (dx * 0.5) / dist, (dy * 0.5) / dist);
