@@ -117,4 +117,47 @@ function fullBoard(): MatchScript {
   return builder.build('board-full', 'Board: full 7 v 7 (perf)', 'Seven units per side, secrets, full hands: the medium-tier 60 fps check.');
 }
 
-export const BOARD_SCENARIOS: readonly MatchScript[] = [referenceBoard(), fullBoard()];
+/**
+ * Played cards on the table (cue `card.play`): the opponent plays a unit, an aimed Fireball that
+ * kills a unit, a hidden secret, then a legendary; my own spell follows without a drag.
+ */
+function playedCards(): MatchScript {
+  const self = [devUnit('Light Champion', 'lightChampion', 5, 6, { rarity: 'epic', cost: 6 }), devUnit('Phoenix', 'phoenix', 4, 5, { rarity: 'rare', cost: 5 })];
+  const opponent = [devUnit('Earth Golem', 'earthGolem', 5, 9, { rarity: 'rare', cost: 5 }), devUnit('Spirit Guardian', 'spiritGuardian', 3, 5, { cost: 3 })];
+  const golem = devUnit('Water Elemental', 'waterElemental', 6, 11, { rarity: 'rare', cost: 6 });
+  const fireball = devCard('Fireball', 'fireball', { type: 'spell', rarity: 'common', cost: 4, effect: 'Deal 6 damage.' });
+  const trap = devCard('Counterspell', 'counterspell', { type: 'secret', rarity: 'rare', cost: 3 });
+  const dragon = devUnit('Fire Dragon', 'fireDragon', 8, 12, { rarity: 'legendary', cost: 8 });
+  const bolt = devCard('Lightning Bolt', 'lightningBolt', { type: 'spell', rarity: 'rare', cost: 3, effect: 'Deal 3 damage.' });
+  const back = (c: HandCard): HandCard => ({ instanceId: c.instanceId, hidden: true }) as HandCard;
+  let initial: GameSnapshot = createSnapshot({
+    gameId: 'board-plays',
+    turn: 9,
+    activeSide: 'opponent',
+    players: {
+      self: createPlayer('self', { username: 'Ignis', hero: createHero({ heroId: 1, image: 'mage', health: 27 }), mana: 0, maxMana: 9, deckSize: 14, hand: [bolt, devCard('Frostbolt', 'frostbolt', { cost: 2 })] }),
+      opponent: createPlayer('opponent', {
+        username: 'Elder Thorne',
+        hero: createHero({ heroId: 3, image: 'seer', health: 24 }),
+        mana: 10,
+        maxMana: 10,
+        deckSize: 11,
+        hand: [back(golem), back(fireball), ...hidden('plays-opp', 2), back(trap), back(dragon)],
+      }),
+    },
+  });
+  initial = withBoard(initial, 'self', self);
+  initial = withBoard(initial, 'opponent', opponent);
+  const champion = unitRef('self', self[0].instanceId);
+  const spirit = unitRef('opponent', opponent[1].instanceId);
+  return new ScriptBuilder(initial)
+    .batch(2500, (b) => b.playUnit('opponent', golem, 1))
+    .batch(2600, (b) => b.spell('opponent', fireball, { target: champion }, (s, source) => s.damage(champion, 6, source)))
+    .batch(3200, (b) => b.setSecret('opponent', trap))
+    .batch(2600, (b) => b.playUnit('opponent', dragon, 3))
+    .batch(3500, (b) => b.turn('self', 10, 10))
+    .batch(1800, (b) => b.spell('self', bolt, { target: spirit }, (s, source) => s.damage(spirit, 3, source)))
+    .build('board-plays', 'Board: played cards', 'Opponent unit, aimed Fireball (kills), hidden secret, legendary; then an own spell without a drag.');
+}
+
+export const BOARD_SCENARIOS: readonly MatchScript[] = [referenceBoard(), fullBoard(), playedCards()];
