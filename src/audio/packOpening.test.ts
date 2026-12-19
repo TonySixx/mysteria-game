@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { AudioService } from './index';
+import { loadPack } from './registry';
 import { packOpeningAudio } from './packOpening';
 import { FakeBackend } from './testing/fakeBackend';
 
@@ -28,6 +29,11 @@ function setup() {
   const played = () => service.manager?.log().filter((e) => e.outcome === 'played') ?? [];
   return { service, backend, pack, advance, played, timers };
 }
+
+// The first import of a pack module is transformed on demand: slow on a busy machine.
+beforeAll(async () => {
+  await Promise.all([loadPack('ui'), loadPack('store')]);
+}, 60_000);
 
 describe('packOpeningAudio', () => {
   it('times the charge so its peak lands on the burst, then tears and bursts', async () => {
