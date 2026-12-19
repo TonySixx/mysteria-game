@@ -12,14 +12,18 @@
   animation: fade calc(var(--motion-base) * var(--motion-scale)) var(--motion-out);
 }
 
+/* Icon and words on one line; the button joins them when there is room, else it goes under them. */
 .card {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: max(10px, calc(20 * var(--u)));
-  max-width: min(92vw, max(320px, calc(760 * var(--u))));
+  max-width: min(92vw, max(340px, calc(760 * var(--u))));
 }
 
 .copy {
+  flex: 1 1 14em;
   min-width: 0;
 }
 
