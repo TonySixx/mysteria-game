@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { type Group } from 'three';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type Group, type Object3D } from 'three';
 import { GameClock } from '../../core/clock';
 import { entityKey, type EntityRef } from '../../domain/entities';
 import { SIDES, type Side } from '../../domain/types';
@@ -8,6 +8,8 @@ import { CueBus } from '../../match/cues';
 import { useQuality } from '../../quality/qualityStore';
 import { TIER_SETTINGS, type QualityTier } from '../../quality/tiers';
 import { registerAnchor } from '../../scene/anchors/anchors';
+import { useModel } from '../../scene/assets/useModel';
+import { cardArtCache } from '../../scene/textures/useCardArt';
 import { CameraRig } from '../../scene/camera/CameraRig';
 import { CanvasHost } from '../../scene/canvas/CanvasHost';
 import { heroPosition, unitPosition } from '../../scene/layout/boardLayout';
@@ -15,6 +17,7 @@ import { HERO, TOKEN } from '../../scene/layout/dimensions';
 import { registerEffects } from '../../vfx/registry';
 import { DEFAULT_CRACK_FOR, VfxStage } from '../../vfx/runtime/VfxStage';
 import type { VfxRuntime } from '../../vfx/runtime/VfxRuntime';
+import type { ArtProvider } from '../../vfx/runtime/shatter/ShatterSystem';
 import { GALLERY_EFFECTS, GALLERY_ENTRIES, STAGE_UNITS, type GalleryEntry } from './showcase';
 
 registerEffects(GALLERY_EFFECTS);
@@ -70,6 +73,7 @@ export function VfxGallery() {
   const entry = GALLERY_ENTRIES.find((e) => e.id === entryId) ?? GALLERY_ENTRIES[0];
   const timeline = useRef<Timeline>({ entry, t: 0, fired: 0, hidden: new Set() });
   const [hidden, setHidden] = useState<readonly string[]>([]);
+  const [shatterTemplate, setShatterTemplate] = useState<Object3D | null>(null);
   const pendingSeek = useRef<number | null>(params.has('t') ? Number(params.get('t')) : null);
 
   useEffect(() => {
@@ -114,11 +118,14 @@ export function VfxGallery() {
         const a = actions[tl.fired];
         tl.fired += 1;
         if (a.kind === 'fx') runtime.play({ effect: a.effect, source: a.source ?? null, targets: a.targets ?? [], element: a.element });
-        else if (a.kind === 'number') cues.emit({ name: 'number.float', params: { target: a.target, value: a.value, kind: a.numberKind } }, META);
-        else if (a.kind === 'shieldPop') cues.emit({ name: 'unit.shieldPop', params: { unit: a.unit as Extract<EntityRef, { kind: 'unit' }> } }, META);
+        else if (a.kind === 'number') cues.emit({ name: 'number.float', params: { target: a.target, value: a.value, kind: a.numberKind, variant: a.variant } }, META);
+        else if (a.kind === 'shieldPop') {
+          cues.emit({ name: 'unit.shieldPop', params: { unit: a.unit as Extract<EntityRef, { kind: 'unit' }> } }, META);
+          runtime.play({ effect: 'keyword.divineShield.pop', targets: [a.unit] });
+        }
         else if (a.kind === 'die') {
           const unit = a.unit as Extract<EntityRef, { kind: 'unit' }>;
-          runtime.onUnitDie(unit, DEFAULT_CRACK_FOR, 1);
+          runtime.onUnitDie(unit, DEFAULT_CRACK_FOR, 1, a.art ?? GALLERY_DEATH_ART);
           tl.hidden.add(entityKey(unit));
           setHidden([...tl.hidden]);
         }
@@ -188,7 +195,10 @@ export function VfxGallery() {
         <GalleryDriver onFrame={driver} />
         <CameraRig cues={cues} reducedMotion={reduced} />
         <GalleryStage hidden={hidden} />
-        <VfxStage cues={cues} clock={clock} reducedMotion={reduced} onRuntime={onRuntime} manual />
+        <Suspense fallback={null}>
+          <ShatterTemplate onLoad={setShatterTemplate} />
+        </Suspense>
+        <VfxStage cues={cues} clock={clock} reducedMotion={reduced} colorBlind={false} onRuntime={onRuntime} manual shatterTemplate={shatterTemplate} art={galleryArt} />
       </CanvasHost>
       {hud ? (
         <div style={panel}>
@@ -243,6 +253,17 @@ export function VfxGallery() {
       ) : null}
     </div>
   );
+}
+
+/** Card art of the stand-in tokens that die in the gallery. */
+const GALLERY_DEATH_ART = 'earth-golem';
+const galleryArt: ArtProvider = (key) => cardArtCache().acquire(key, 512);
+
+/** Loads the pre-fractured token (the real board passes the same scene). */
+function ShatterTemplate({ onLoad }: { onLoad: (root: Object3D) => void }) {
+  const gltf = useModel('pieces.token.shatter');
+  useEffect(() => onLoad(gltf.scene), [gltf.scene, onLoad]);
+  return null;
 }
 
 function GalleryDriver({ onFrame }: { onFrame: (dt: number) => void }) {
@@ -322,7 +343,9 @@ const btn: React.CSSProperties = {
   padding: '2px 6px',
   background: '#2B2460',
   color: '#E8E6F5',
-  border: '1px solid #4B3F98',
+  borderWidth: 1,
+  borderStyle: 'solid',
+  borderColor: '#4B3F98',
   borderRadius: 4,
   font: 'inherit',
   cursor: 'pointer',

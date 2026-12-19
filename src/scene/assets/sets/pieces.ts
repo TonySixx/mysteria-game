@@ -1,6 +1,7 @@
 /**
  * WP-ASSET-PIECES models: unit tokens, taunt add-on, death-shatter token, physical cards, hero
- * medallion and hero power buttons (props follow: deck, mana, End Turn, secret, frozen, taunt wall).
+ * medallion, hero power buttons and the props (deck, End Turn, mana crystal + tray for the
+ * camera-space mana bar, secret sigil, frozen shell, taunt wall).
  * Built by `npm run assets:build -- pieces` from tools/blender/pieces/make_*.py.
  *
  * Node names are shared across variants (prefix `token` / `card`): token__frame, token__art,
@@ -10,7 +11,10 @@
  * rarityGem, name, art, text, fx. Hero (prefix `hero`): hero__frame, hero__wings, hero__art,
  * hero__gemHealth; anchors healthGem, art, fx, armor, power. Hero power (prefix `hero-power`):
  * bezel, well, crystal; anchors fx, cost. Shatter: token-shatter__chunk00…14, __gemAttack,
- * __gemHealth (node origin = chunk centre), anchor fx.
+ * __gemHealth (node origin = chunk centre), anchor fx. Deck: deck__stack, deck__back (M_CardBack,
+ * top card, back up, card top away from the player); anchors top, count, fx. End Turn: frame,
+ * crystal, studs; anchors label, fx. Mana (stand upright facing +Z, base on y = 0): crystal
+ * anchor fx; tray anchors socket0…socket9 (where a crystal's base goes), label, fx.
  */
 import type { ModelDef } from '../modelRegistry';
 import tokenCommon from '../../../assets/models/pieces/token-common.glb';
@@ -23,6 +27,14 @@ import tokenShatter from '../../../assets/models/pieces/token-shatter.glb';
 import hero from '../../../assets/models/pieces/hero.glb';
 import heroPowerSelf from '../../../assets/models/pieces/hero-power-self.glb';
 import heroPowerOpponent from '../../../assets/models/pieces/hero-power-opponent.glb';
+import deck from '../../../assets/models/pieces/deck.glb';
+import endTurn from '../../../assets/models/pieces/end-turn.glb';
+import manaCrystal from '../../../assets/models/pieces/mana-crystal.glb';
+import manaCrystalSpent from '../../../assets/models/pieces/mana-crystal-spent.glb';
+import manaTray from '../../../assets/models/pieces/mana-tray.glb';
+import secret from '../../../assets/models/pieces/secret.glb';
+import frozenShell from '../../../assets/models/pieces/frozen-shell.glb';
+import tauntWall from '../../../assets/models/pieces/taunt-wall.glb';
 import cardCommonUnit from '../../../assets/models/pieces/card-common-unit.glb';
 import cardCommonSpell from '../../../assets/models/pieces/card-common-spell.glb';
 import cardCommonSecret from '../../../assets/models/pieces/card-common-secret.glb';
@@ -48,7 +60,7 @@ export const models: ModelDef[] = [
   { id: 'pieces.token.epic', url: tokenEpic, triangles: 2300, preload: true },
   { id: 'pieces.token.legendary', url: tokenLegendary, triangles: 2500, preload: true },
   /** Heavy shield frame placed under a token that has taunt. */
-  { id: 'pieces.token.taunt', url: tokenTaunt, triangles: 400, preload: true },
+  { id: 'pieces.token.taunt', url: tokenTaunt, triangles: 900, preload: true },
   /** Pre-fractured seal for the death shatter (WP-VFX-CORE): 17 chunks, art UVs as on the token. */
   { id: 'pieces.token.shatter', url: tokenShatter, triangles: 2800, preload: true },
 
@@ -74,4 +86,15 @@ export const models: ModelDef[] = [
   { id: 'pieces.card.legendary.unit', url: cardLegendaryUnit, triangles: 1500, preload: true },
   { id: 'pieces.card.legendary.spell', url: cardLegendarySpell, triangles: 1300, preload: true },
   { id: 'pieces.card.legendary.secret', url: cardLegendarySecret, triangles: 1400, preload: true },
+
+  // Table props and token overlays.
+  { id: 'pieces.deck', url: deck, triangles: 1200, preload: true },
+  { id: 'pieces.endTurn', url: endTurn, triangles: 400, preload: true },
+  { id: 'pieces.secret', url: secret, triangles: 200, preload: true },
+  { id: 'pieces.frozenShell', url: frozenShell, triangles: 300 },
+  { id: 'pieces.tauntWall', url: tauntWall, triangles: 500 },
+  // Camera-space mana bar parts (WP-BOARD): crystals stand in the tray's sockets.
+  { id: 'pieces.mana.crystal', url: manaCrystal, triangles: 150, preload: true },
+  { id: 'pieces.mana.crystalSpent', url: manaCrystalSpent, triangles: 150, preload: true },
+  { id: 'pieces.mana.tray', url: manaTray, triangles: 1300, preload: true },
 ];

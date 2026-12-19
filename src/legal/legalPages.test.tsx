@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { cwd } from 'node:process';
 import { describe, expect, it } from 'vitest';
@@ -94,6 +95,34 @@ describe('in-app viewer', () => {
   });
 });
 
+/** Generous: the scan reads every source file, and gates run on a busy machine. */
+const SCAN_TIMEOUT_MS = 30_000;
+const SOURCE_FILE = /\.(ts|tsx|js|jsx|mjs)$/;
+/** Folders without app code: `src/assets` holds art, sounds, fonts and offline generator scripts. */
+const SKIPPED_DIRS = new Set(['src/assets']);
+
+/** Every non-test source file under `src/` with its text — walked and read once per run, in parallel. */
+let sourceScan: Promise<Map<string, string>> | null = null;
+function sourceFiles(): Promise<Map<string, string>> {
+  sourceScan ??= (async () => {
+    const paths: string[] = [];
+    const walk = async (dir: string): Promise<void> => {
+      const entries = await readdir(join(ROOT, dir), { withFileTypes: true });
+      await Promise.all(
+        entries.map(async (e) => {
+          const path = `${dir}/${e.name}`;
+          if (e.isDirectory()) return SKIPPED_DIRS.has(path) ? undefined : walk(path);
+          if (SOURCE_FILE.test(e.name) && !/\.test\./.test(e.name)) paths.push(path);
+        }),
+      );
+    };
+    await walk('src');
+    const texts = await Promise.all(paths.map((path) => readFile(join(ROOT, path), 'utf8')));
+    return new Map(paths.map((path, i) => [path, texts[i]]));
+  })();
+  return sourceScan;
+}
+
 describe('browser storage disclosure (Privacy Policy §7, ARCHITECTURE §10.6)', () => {
   /** Files that touch browser storage, and the keys they write. A new entry needs a row in PP §7. */
   const KNOWN: Record<string, string[]> = {
@@ -104,20 +133,17 @@ describe('browser storage disclosure (Privacy Policy §7, ARCHITECTURE §10.6)',
     'src/components/tutorial/TutorialGuide.jsx': ['tutorial_completed_'],
   };
 
-  function sources(dir: string): string[] {
-    return readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((e) => {
-      const path = `${dir}/${e.name}`;
-      if (e.isDirectory()) return sources(path);
-      return /\.(ts|tsx|js|jsx|mjs)$/.test(e.name) && !/\.test\./.test(e.name) ? [path] : [];
-    });
-  }
-
-  it('every file using localStorage / sessionStorage is known, and nothing uses cookies or IndexedDB', () => {
-    const users = sources('src').filter((f) => /\b(localStorage|sessionStorage)\b/.test(read(f)));
-    expect(users.sort()).toEqual(Object.keys(KNOWN).sort());
-    const forbidden = sources('src').filter((f) => /document\.cookie|indexedDB/.test(read(f)));
-    expect(forbidden).toEqual([]);
-  });
+  it(
+    'every file using localStorage / sessionStorage is known, and nothing uses cookies or IndexedDB',
+    async () => {
+      const files = await sourceFiles();
+      const users = [...files].filter(([, text]) => /\b(localStorage|sessionStorage)\b/.test(text)).map(([path]) => path);
+      expect(users.sort()).toEqual(Object.keys(KNOWN).sort());
+      const forbidden = [...files].filter(([, text]) => /document\.cookie|indexedDB/.test(text)).map(([path]) => path);
+      expect(forbidden).toEqual([]);
+    },
+    SCAN_TIMEOUT_MS,
+  );
 
   it('every key is listed in the Privacy Policy', () => {
     const section = privacyMd.slice(privacyMd.indexOf('## 7.'), privacyMd.indexOf('## 8.'));

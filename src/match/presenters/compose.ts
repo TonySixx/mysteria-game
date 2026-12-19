@@ -1,5 +1,5 @@
 import { entityKey, heroRef, sameEntity, unitRef, type EntityRef } from '../../domain/entities';
-import { eventSource, primaryTarget, type GameEvent, type GameEventOf } from '../../domain/events';
+import { eventSource, primaryTarget, type GameEvent, type GameEventOf, type TargetMode } from '../../domain/events';
 import type { Element, Keyword, Side } from '../../domain/types';
 import type { EffectId } from '../../vfx/types';
 import { cue, type Cue, type FxOutcome, type SoundId } from '../cues';
@@ -23,7 +23,39 @@ export const at = (time: number, c: Cue): TimedCue => ({ at: time, cue: c });
 
 export const sfx = (time: number, id: SoundId, where: EntityRef | null = null): TimedCue => at(time, cue('sfx.play', { id, at: where }));
 
-export function fx(time: number, effectId: EffectId, source: EntityRef | null, targets: EntityRef[], element?: Element | null, outcomes?: FxOutcome[]): TimedCue {
+/** What an effect id does to its targets when no event says more (keeps `outcomes` aligned). */
+export function defaultOutcome(effectId: EffectId): FxOutcome {
+  if (effectId.startsWith('unit.summon')) return 'summon';
+  if (effectId === 'unit.death' || effectId === 'hero.defeat') return 'lethal';
+  if (effectId === 'unit.transform') return 'transform';
+  if (effectId === 'unit.control') return 'control';
+  if (effectId === 'unit.bounce') return 'bounce';
+  if (effectId === 'keyword.freeze') return 'freeze';
+  if (effectId === 'keyword.divineShield.pop') return 'shieldPop';
+  if (effectId.startsWith('keyword.')) return 'keyword';
+  if (effectId === 'stat.buff') return 'buff';
+  if (effectId === 'stat.debuff') return 'debuff';
+  if (effectId.startsWith('heal.')) return 'heal';
+  if (effectId.startsWith('mana.')) return 'mana';
+  if (effectId === 'hero.swap') return 'swap';
+  if (effectId.startsWith('impact.') || effectId === 'deck.fatigue') return 'damage';
+  return 'none';
+}
+
+/**
+ * An `fx.effect` cue. `outcomes` (one per target) defaults to the effect's own outcome, so the
+ * runtime can always read `outcomes[i]` for `targets[i]`.
+ */
+export function fx(
+  time: number,
+  effectId: EffectId,
+  source: EntityRef | null,
+  targets: EntityRef[],
+  element?: Element | null,
+  outcomes?: FxOutcome[],
+  targetMode?: TargetMode | null,
+): TimedCue {
+  const aligned = outcomes && outcomes.length === targets.length ? outcomes : targets.map(() => defaultOutcome(effectId));
   return at(
     time,
     cue('fx.effect', {
@@ -31,7 +63,8 @@ export function fx(time: number, effectId: EffectId, source: EntityRef | null, t
       source,
       targets,
       ...(element ? { element } : {}),
-      ...(outcomes && outcomes.length === targets.length ? { outcomes } : {}),
+      outcomes: aligned,
+      ...(targetMode ? { targetMode } : {}),
     }),
   );
 }
@@ -311,6 +344,7 @@ interface Reaction {
   element: Element;
   castId: EffectId;
   at: number;
+  targetMode: TargetMode | null;
 }
 
 /** Lays a chain out on the timeline and produces its cues. Commits are non-decreasing. */
@@ -346,7 +380,7 @@ export function composeChain(events: readonly GameEvent[], opts: ChainOptions, c
   for (const e of events) {
     let time: number;
     let element = opts.element;
-    let impactFx: { id: EffectId; source: EntityRef | null; lead: number } | null = null;
+    let impactFx: { id: EffectId; source: EntityRef | null; lead: number; targetMode?: TargetMode | null } | null = null;
     const outer = e.type !== 'triggered' && isOuter(e);
     const reaction = !outer ? reactionFor(e, reactions) : undefined;
 
@@ -355,7 +389,7 @@ export function composeChain(events: readonly GameEvent[], opts: ChainOptions, c
       const face = ctx.card(e.source.id);
       const el: Element = e.trigger === 'curse' ? 'shadow' : elementOfCard(ctx.effects, face?.name ?? e.name);
       const castId = (face && ctx.effects.card(face.name)?.cast) ?? `projectile.${el}`;
-      reactions.set(entityKey(e.source), { source: e.source, element: el, castId, at: time });
+      reactions.set(entityKey(e.source), { source: e.source, element: el, castId, at: time, targetMode: e.targetMode ?? null });
       reactionCount += 1;
       interrupted = true;
       cues.push(at(time, cue('unit.trigger', { unit: e.source, trigger: e.trigger, name: e.name })), fx(time, 'trigger.pulse', null, [e.source], el));
@@ -379,7 +413,7 @@ export function composeChain(events: readonly GameEvent[], opts: ChainOptions, c
       if (target && !sameEntity(target, reaction.source)) {
         const lead = ctx.effects.timing(reaction.castId).impactAt;
         time = Math.max(after(c.nested), reaction.at + Math.max(TIMINGS.trigger.zapMin, lead));
-        impactFx = { id: reaction.castId, source: reaction.source, lead };
+        impactFx = { id: reaction.castId, source: reaction.source, lead, targetMode: reaction.targetMode };
       } else {
         time = Math.max(after(c.nested), reaction.at + TIMINGS.trigger.selfDelay);
       }
@@ -389,7 +423,7 @@ export function composeChain(events: readonly GameEvent[], opts: ChainOptions, c
 
     if (impactFx) {
       const target = primaryTarget(e) as EntityRef;
-      cues.push(fx(Math.max(lastCommit ?? 0, time - impactFx.lead), impactFx.id, impactFx.source, [target], element));
+      cues.push(fx(Math.max(lastCommit ?? 0, time - impactFx.lead), impactFx.id, impactFx.source, [target], element, [outcomeOf(e)], impactFx.targetMode));
     }
 
     const result = eventCues(e, time, element, covered, ctx, early);

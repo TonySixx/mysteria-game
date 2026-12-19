@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { isHiddenCard } from '../../domain/cards';
+import { fullInteraction } from '../../match/interaction/machine';
 import { useMatch } from '../../match/react/matchContext';
 import { useBoardUi } from './hooks';
 
@@ -40,8 +41,8 @@ export function useBoardCues(): void {
       controller.cues.on('board.resync', clearGap),
     ];
     const unsubscribe = controller.store.subscribe((next, prev) => {
-      const was = prev.interaction;
-      const now = next.interaction;
+      const was = fullInteraction(prev.interaction);
+      const now = fullInteraction(next.interaction);
       if (was.mode !== 'pending' || now.mode === 'pending') return;
       const intent = was.intent;
       const bounced = next.feedback !== prev.feedback && next.feedback?.kind === 'bounce';

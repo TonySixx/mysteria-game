@@ -1,12 +1,12 @@
-import { Color, Group, Vector3, type Camera } from 'three';
+import { Color, Group, Vector3, type Camera, type Object3D, type Quaternion } from 'three';
 import { log } from '../../core/log';
 import type { EntityRef } from '../../domain/entities';
 import { entityKey } from '../../domain/entities';
 import type { Element, Side } from '../../domain/types';
 import { customLayers } from '../custom';
-import { getEffect } from '../registry';
+import { getEffect, MAX_LAYERS } from '../registry';
 import { ELEMENT_THEMES, SIDE_COLORS, SIDE_COLORS_COLOR_BLIND, resolveThemeColor, type ElementTheme } from '../themes';
-import type { Anchor, EffectDescriptor, EffectId, EffectLayer, ThemeColor } from '../types';
+import type { Anchor, EffectDescriptor, EffectId, EffectLayer, ThemeColor, VfxOutcome, VfxTargetMode } from '../types';
 import { AnchorResolver, ENTITY_HIT_HEIGHT, GROUND_Y } from './core/anchors';
 import { linearColor } from './core/colors';
 import { normalize } from './core/math';
@@ -15,10 +15,12 @@ import { Beams } from './controllers/Beams';
 import { Projectiles, type ProjectileLanding } from './controllers/Projectiles';
 import { Ribbons } from './controllers/Ribbons';
 import { TimedQuads } from './controllers/TimedQuads';
+import { NumberSystem, type NumberKind, type NumberVariant } from './numbers/NumberSystem';
 import { emitParticles, type EmitContext, type EmitRequest } from './particles/emit';
 import { ParticleSystem } from './particles/ParticleSystem';
 import { QuadPool, type QuadItem, type QuadMode } from './systems/QuadPool';
 import { StripPool } from './systems/StripPool';
+import { ShatterSystem, type ArtHandle, type ArtProvider } from './shatter/ShatterSystem';
 import { RAMP } from './textures/atlasLayout';
 import type { VfxTextures } from './textures/vfxTextures';
 
@@ -31,8 +33,11 @@ export interface VfxHost {
   /** Freeze-frame in real milliseconds (`GameClock.hitStop`). */
   hitStop?(ms: number): void;
   slowMotion?(ms: number): void;
-  /** Sound id (WP-AUDIO ids, e.g. `spell.fire.impact`). */
-  sound?(id: string): void;
+  /** One-shot sound (WP-AUDIO ids, e.g. `spell.fire.impact`); `at` positions / pans it. */
+  sound?(id: string, at: EntityRef | null): void;
+  /** A looping effect's sound bed starts (`key` pairs it with `loopStop`). */
+  loopStart?(key: string, id: string, at: EntityRef | null): void;
+  loopStop?(key: string): void;
   /** A persistent overlay owned by the board changes (shield bubble pops, frost shell grows…). */
   overlay?(target: EntityRef, overlay: OverlayKind, action: OverlayAction): void;
 }
@@ -66,12 +71,30 @@ export interface PlayRequest {
   direction?: Vector3 | null;
   /** Deterministic seed (gallery); default: next of the runtime's sequence. */
   seed?: number;
+  /** No sounds (the director is racing through a backlog: `meta.catchUp`). */
+  silent?: boolean;
+  /** What happened to each target (parallel to `targets`): drives `when` layers. */
+  outcomes?: readonly VfxOutcome[] | null;
+  /** How the targets were picked: drives `mode` layers. */
+  targetMode?: VfxTargetMode | null;
 }
 
 type Layer<K extends EffectLayer['kind']> = Extract<EffectLayer, { kind: K }>;
 
 const MAX_TARGETS = 16;
-const MAX_LAYERS = 64;
+/** Impact sounds one play may emit for staggered targets, and their minimum spacing (s). */
+const MAX_IMPACT_SOUNDS = 4;
+const IMPACT_SOUND_SPACING = 0.08;
+/** Pending token bursts: a full board wipe is 7 + 7 units, plus a margin. */
+const SHATTER_RECORDS = 16;
+/** Instance slots only nested plays (projectile landings, composed effects) may take. */
+const NEST_RESERVE = 4;
+/** Emergency growth of the instance pool (× tier size) before a play is refused. */
+const OVERFLOW_FACTOR = 2;
+/** Build-up layers a lean (over-budget) instance skips before its impact. */
+const LEAN_SKIP: ReadonlySet<EffectLayer['kind']> = new Set<EffectLayer['kind']>(['castCircle', 'ribbon', 'godRays', 'column', 'light', 'burst', 'decal']);
+/** Seconds a `unit.die` is remembered so a `shatter` layer of the same death does not burst twice. */
+const DIED_MEMORY = 1.5;
 const MAX_DEPTH = 4;
 const TIER_RANK: Record<VfxTier, number> = { low: 0, medium: 1, high: 2 };
 const TIER_COUNT: Record<VfxTier, number> = { low: 0.55, medium: 0.8, high: 1 };
@@ -91,6 +114,13 @@ interface Slot {
   side: Side | null;
   point: Vector3;
   hasPoint: boolean;
+  /** Caster's hero key for a `card` ref (spells: the card has no anchor until the board registers one). */
+  heroKey: string | null;
+  /** Key / kind the last anchor lookup used (the card's own, or its hero's). */
+  useKey: string | null;
+  useKind: EntityRef['kind'];
+  /** Outcome of this target (`fx.effect.outcomes`), null when unknown. */
+  outcome: VfxOutcome | null;
 }
 
 interface Instance {
@@ -113,17 +143,74 @@ interface Instance {
   impactSound: boolean;
   /** Order of creation (oldest tail is dropped first when over budget). */
   serial: number;
+  hasOutcomes: boolean;
+  targetMode: VfxTargetMode | null;
+  /** Started over the effect budget: cosmetic build-up layers are skipped, impacts still play. */
+  lean: boolean;
+  silent: boolean;
+  /** Impact sounds emitted this period, and the age of the last one (staggered targets). */
+  impactSounds: number;
+  lastImpactSound: number;
+  /** Key of the running loop sound, null when none. */
+  loopKey: string | null;
 }
 
-const newSlot = (): Slot => ({ ref: null, key: null, kind: 'unit', side: null, point: new Vector3(), hasPoint: false });
+/** A token burst waiting for its time (`unit.die` + crack, or the `shatter` layer's fallback). */
+interface ShatterRecord {
+  active: boolean;
+  key: string | null;
+  at: number;
+  point: Vector3;
+  rate: number;
+  fallback: boolean;
+  art: ArtHandle | null;
+}
 
-function setSlot(slot: Slot, ref: EntityRef | null, point: Vector3 | null | undefined): void {
+function newInstance(): Instance {
+  const rng = new SeededRng();
+  return {
+    id: 0,
+    active: false,
+    effect: null,
+    theme: ELEMENT_THEMES.arcane,
+    element: 'arcane',
+    age: 0,
+    rate: 1,
+    depth: 0,
+    rng,
+    ctx: { rng, theme: ELEMENT_THEMES.arcane, sideColor: SIDE_COLORS.self, rate: 1, countScale: 1 },
+    source: newSlot(),
+    targets: Array.from({ length: MAX_TARGETS }, newSlot),
+    targetCount: 0,
+    dir: new Vector3(0, 0, -1),
+    fired: new Uint8Array(MAX_LAYERS),
+    startSound: false,
+    impactSound: false,
+    serial: 0,
+    hasOutcomes: false,
+    targetMode: null,
+    lean: false,
+    silent: false,
+    impactSounds: 0,
+    lastImpactSound: 0,
+    loopKey: null,
+  };
+}
+
+const newSlot = (): Slot => ({ ref: null, key: null, kind: 'unit', side: null, point: new Vector3(), hasPoint: false, heroKey: null, useKey: null, useKind: 'unit', outcome: null });
+const HERO_KEYS: Record<Side, string> = { self: 'hero:self', opponent: 'hero:opponent' };
+
+function setSlot(slot: Slot, ref: EntityRef | null, point: Vector3 | null | undefined, outcome: VfxOutcome | null = null): void {
   slot.ref = ref;
   slot.key = ref ? entityKey(ref) : null;
   slot.kind = ref ? ref.kind : 'unit';
   slot.side = ref ? ref.side : null;
   slot.hasPoint = Boolean(point);
   if (point) slot.point.copy(point);
+  slot.heroKey = ref && ref.kind === 'card' ? HERO_KEYS[ref.side] : null;
+  slot.useKey = slot.key;
+  slot.useKind = slot.kind;
+  slot.outcome = outcome;
 }
 
 /**
@@ -145,10 +232,18 @@ export class VfxRuntime {
   readonly projectiles: Projectiles;
   readonly beams: Beams;
   readonly ribbons: Ribbons;
+  readonly numbers: NumberSystem;
 
   private settings: VfxSettings;
   private camera: Camera | null = null;
+  private viewportW = 1920;
+  private viewportH = 1080;
   private readonly instances: Instance[] = [];
+  private poolSize = 0;
+  /** Instances whose `step()` is on the stack (never evicted: H1). */
+  private readonly stepping: Instance[] = [];
+  /** Set by `allocate()`: the new instance is over the effect budget. */
+  private allocLean = false;
   private time = 0;
   private serial = 0;
   private seedSeq = 1;
@@ -158,9 +253,15 @@ export class VfxRuntime {
   private readonly tmpColor = new Color();
   private readonly req: EmitRequest = { preset: 'sparks', count: 1 };
   private readonly forward = new Vector3();
+  private readonly refs: { source: EntityRef | null; target: EntityRef | null } = { source: null, target: null };
   private readonly burstCtx: EmitContext = { rng: new SeededRng(), theme: ELEMENT_THEMES.arcane, sideColor: SIDE_COLORS.self, rate: 1, countScale: 1 };
   /** Scheduled token bursts (the `shatter` layer waits for `unit.die`). */
-  private readonly shatters: { active: boolean; key: string | null; at: number; point: Vector3; rate: number; fallback: boolean }[] = [];
+  private readonly shatters: ShatterRecord[] = [];
+  private artProvider: ArtProvider | null = null;
+  private overlayHandler: VfxHost['overlay'] | null = null;
+  /** Units whose real `unit.die` burst is done or scheduled (key → runtime time): the `shatter` layer's fallback skips them. */
+  private readonly diedAt = new Map<string, number>();
+  readonly shards: ShatterSystem;
 
   constructor(
     textures: VfxTextures,
@@ -179,35 +280,39 @@ export class VfxRuntime {
     this.projectiles = new Projectiles(this.quads, this.strips, this.particles, pools.projectiles, (landing) => this.land(landing));
     this.beams = new Beams(this.strips, pools.beams);
     this.ribbons = new Ribbons(this.strips, this.particles, this.anchors, pools.ribbons);
-    this.group.add(this.quads.group, this.strips.group, this.particles.mesh);
-    for (let i = 0; i < 12; i += 1) this.shatters.push({ active: false, key: null, at: 0, point: new Vector3(), rate: 1, fallback: false });
-    for (let i = 0; i < pools.instances; i += 1) {
-      const rng = new SeededRng();
-      this.instances.push({
-        id: 0,
-        active: false,
-        effect: null,
-        theme: ELEMENT_THEMES.arcane,
-        element: 'arcane',
-        age: 0,
-        rate: 1,
-        depth: 0,
-        rng,
-        ctx: { rng, theme: ELEMENT_THEMES.arcane, sideColor: SIDE_COLORS.self, rate: 1, countScale: 1 },
-        source: newSlot(),
-        targets: Array.from({ length: MAX_TARGETS }, newSlot),
-        targetCount: 0,
-        dir: new Vector3(0, 0, -1),
-        fired: new Uint8Array(MAX_LAYERS),
-        startSound: false,
-        impactSound: false,
-        serial: 0,
-      });
-    }
+    this.numbers = new NumberSystem();
+    this.group.add(this.quads.group, this.strips.group, this.particles.mesh, this.numbers.mesh);
+    for (let i = 0; i < SHATTER_RECORDS; i += 1) this.shatters.push({ active: false, key: null, at: 0, point: new Vector3(), rate: 1, fallback: false, art: null });
+    this.shards = new ShatterSystem(TIER_RANK[settings.tier] === 0 ? 4 : 6);
+    this.group.add(this.shards.group);
+    this.poolSize = pools.instances;
+    for (let i = 0; i < pools.instances; i += 1) this.instances.push(newInstance());
   }
 
   setCamera(camera: Camera | null): void {
     this.camera = camera;
+  }
+
+  /** Canvas size in CSS pixels (numbers are sized in screen pixels). */
+  setViewport(width: number, height: number): void {
+    this.viewportW = width;
+    this.viewportH = height;
+  }
+
+  /** Floating combat number over an entity (`number.float`). */
+  number(target: EntityRef, value: number, kind: NumberKind, rate = 1, variant?: NumberVariant): void {
+    const key = entityKey(target);
+    if (!this.anchors.hit(key, target.kind, this.tmpA)) {
+      if (import.meta.env.DEV) log.warnOnce('vfx', `anchor:${key}`, `no anchor for ${key}: number skipped`);
+      return;
+    }
+    this.tmpA.y += 0.35;
+    this.numbers.spawn(this.tmpA, value, kind, rate, key, variant);
+  }
+
+  /** Floating number at a world point. */
+  numberAt(point: Vector3, value: number, kind: NumberKind, rate = 1): void {
+    this.numbers.spawn(point, value, kind, rate);
   }
 
   /** Budget / accessibility changes. Particle budget reallocates (drops what is in flight). */
@@ -228,8 +333,13 @@ export class VfxRuntime {
       return 0;
     }
     if (depth > MAX_DEPTH) return 0;
+    if (effect.layers.length > MAX_LAYERS) log.warnOnce('vfx', `layers:${effect.id}`, `${effect.id} has ${effect.layers.length} layers; only the first ${MAX_LAYERS} play`);
     const inst = this.allocate(depth > 0);
-    if (!inst) return 0;
+    if (!inst) {
+      log.warnOnce('vfx', 'pool-full', `instance pool exhausted (${this.instances.length}): ${effect.id} dropped`);
+      return 0;
+    }
+    inst.lean = this.allocLean;
     this.serial += 1;
     inst.id = this.serial;
     inst.serial = this.serial;
@@ -238,17 +348,25 @@ export class VfxRuntime {
     inst.element = request.element ?? effect.element;
     inst.theme = ELEMENT_THEMES[inst.element] ?? ELEMENT_THEMES.arcane;
     inst.age = 0;
-    inst.rate = Math.max(0.05, request.rate ?? 1);
+    const rate = request.rate ?? 1;
+    inst.rate = Number.isFinite(rate) && rate > 0 ? Math.max(0.05, rate) : 1;
     inst.depth = depth;
     inst.rng.seed(request.seed ?? Math.imul(this.seedSeq++, 0x9e3779b1));
     inst.startSound = false;
     inst.impactSound = false;
+    inst.silent = request.silent === true;
+    inst.impactSounds = 0;
+    inst.lastImpactSound = -1;
+    inst.loopKey = null;
     inst.fired.fill(0);
     setSlot(inst.source, request.source ?? null, request.sourcePoint);
     const targets = request.targets ?? [];
+    const outcomes = request.outcomes ?? null;
+    inst.hasOutcomes = Boolean(outcomes && outcomes.length > 0);
+    inst.targetMode = request.targetMode ?? null;
     inst.targetCount = 0;
     for (let i = 0; i < targets.length && i < MAX_TARGETS; i += 1) {
-      setSlot(inst.targets[i], targets[i], i === 0 ? request.targetPoint : null);
+      setSlot(inst.targets[i], targets[i], i === 0 ? request.targetPoint : null, outcomes?.[i] ?? null);
       inst.targetCount += 1;
     }
     if (inst.targetCount === 0 && request.targetPoint) {
@@ -274,7 +392,7 @@ export class VfxRuntime {
 
   /** Stops an instance (looping auras); what it already spawned fades out naturally. */
   stop(id: number): void {
-    for (const inst of this.instances) if (inst.active && inst.id === id) inst.active = false;
+    for (const inst of this.instances) if (inst.active && inst.id === id) this.retire(inst);
   }
 
   isPlaying(id: number): boolean {
@@ -284,7 +402,7 @@ export class VfxRuntime {
 
   /** Drops everything (board resync, scene change, gallery seek). */
   clear(): void {
-    for (const inst of this.instances) inst.active = false;
+    for (const inst of this.instances) if (inst.active) this.retire(inst);
     this.timed.clear();
     this.projectiles.clear();
     this.beams.clear();
@@ -292,7 +410,14 @@ export class VfxRuntime {
     this.quads.releaseAll();
     this.strips.releaseAll();
     this.particles.clear();
-    for (const rec of this.shatters) rec.active = false;
+    this.numbers.clear();
+    this.shards.clear();
+    this.diedAt.clear();
+    for (const rec of this.shatters) {
+      rec.active = false;
+      rec.art?.release();
+      rec.art = null;
+    }
   }
 
   /** Restarts the seed sequence (deterministic gallery frames). */
@@ -309,13 +434,24 @@ export class VfxRuntime {
     this.beams.update(dt);
     this.ribbons.update(dt);
     this.updateShatters();
+    this.shards.update(dt);
     this.particles.update(this.time);
+    this.numbers.update(dt, this.viewportW, this.viewportH);
   }
 
-  stats(): { effects: number; quads: number; projectiles: number; particles: number } {
+  /**
+   * Live counts. `effects` = active instances; `lean` = those started over the budget (impact
+   * layers only), so `effects - lean` ≤ `maxEffects`.
+   */
+  stats(): { effects: number; lean: number; quads: number; projectiles: number; particles: number } {
     let effects = 0;
-    for (const inst of this.instances) if (inst.active) effects += 1;
-    return { effects, quads: this.quads.activeCount, projectiles: this.projectiles.active, particles: this.particles.size };
+    let lean = 0;
+    for (const inst of this.instances) {
+      if (!inst.active) continue;
+      effects += 1;
+      if (inst.lean) lean += 1;
+    }
+    return { effects, lean, quads: this.quads.activeCount, projectiles: this.projectiles.active, particles: this.particles.size };
   }
 
   dispose(): void {
@@ -323,35 +459,85 @@ export class VfxRuntime {
     this.particles.dispose();
     this.quads.dispose();
     this.strips.dispose();
+    this.numbers.dispose();
+    this.shards.dispose();
+  }
+
+  /** Board hook for persistent overlays (the board may remount with a new handler). */
+  setOverlayHandler(handler: VfxHost['overlay'] | null): void {
+    this.overlayHandler = handler ?? null;
+  }
+
+  /** The loaded `pieces.token.shatter` scene (null: procedural fracture). */
+  setShatterTemplate(root: Object3D | null): void {
+    this.shards.setTemplate(root);
+  }
+
+  /** Card art for shattered tokens (the scene passes its card-art cache). */
+  setArtProvider(provider: ArtProvider | null): void {
+    this.artProvider = provider;
   }
 
   // ------------------------------------------------------------------ scheduling
 
+  /**
+   * A slot for a new instance. `maxEffects` caps active instances (nested ones included): over
+   * it the oldest finished tail makes room, and when there is none the new effect plays lean
+   * (impact layers only) instead of being dropped. Never evicted: instances before their impact,
+   * looping effects (auras), and instances whose `step()` is running (a nested play's parent).
+   * The last `NEST_RESERVE` slots are kept for nested plays; in an emergency the pool grows.
+   */
   private allocate(nested: boolean): Instance | null {
+    let full = 0;
+    let freeCount = 0;
     let free: Instance | null = null;
-    let active = 0;
     for (const inst of this.instances) {
-      if (inst.active) active += 1;
-      else if (!free) free = inst;
-    }
-    // Over the tier budget: drop the oldest instance already in its tail (never an impact).
-    if (active >= this.settings.maxEffects && !nested) {
-      let oldest: Instance | null = null;
-      for (const inst of this.instances) {
-        if (!inst.active || !inst.effect) continue;
-        if (inst.age < inst.effect.impactAt) continue;
-        if (!oldest || inst.serial < oldest.serial) oldest = inst;
-      }
-      if (oldest) {
-        oldest.active = false;
-        return oldest;
+      if (inst.active) {
+        if (!inst.lean) full += 1;
+      } else {
+        freeCount += 1;
+        if (!free) free = inst;
       }
     }
-    if (free) return free;
-    // Hard cap: drop the oldest of all.
+    let slot: Instance | null = null;
+    if (full >= this.settings.maxEffects) {
+      // Over budget: the oldest finished tail makes room.
+      const tail = this.oldestTail();
+      if (tail) {
+        if (!tail.lean) full -= 1;
+        this.retire(tail);
+        slot = tail;
+      }
+    }
+    if (!slot && free && (nested || freeCount > NEST_RESERVE)) slot = free;
+    if (!slot) {
+      const tail = this.oldestTail();
+      if (tail) {
+        if (!tail.lean) full -= 1;
+        this.retire(tail);
+        slot = tail;
+      }
+    }
+    if (!slot && this.instances.length < this.poolSize * OVERFLOW_FACTOR) {
+      log.warnOnce('vfx', 'pool-grow', `effect instance pool grew past ${this.poolSize} (all effects before their impact)`);
+      slot = newInstance();
+      this.instances.push(slot);
+    }
+    if (!slot) slot = free;
+    // Still no room in the budget: the new effect plays lean (impact layers only).
+    this.allocLean = full >= this.settings.maxEffects;
+    return slot;
+  }
+
+  /** The oldest instance past its impact that may be dropped (not looping, not stepping). */
+  private oldestTail(): Instance | null {
     let oldest: Instance | null = null;
-    for (const inst of this.instances) if (!oldest || inst.serial < oldest.serial) oldest = inst;
-    if (oldest) oldest.active = false;
+    for (const inst of this.instances) {
+      const effect = inst.effect;
+      if (!inst.active || !effect || effect.loop || inst.age < effect.impactAt) continue;
+      if (this.stepping.includes(inst)) continue;
+      if (!oldest || inst.serial < oldest.serial) oldest = inst;
+    }
     return oldest;
   }
 
@@ -365,15 +551,25 @@ export class VfxRuntime {
     const age = inst.age;
     if (!inst.startSound) {
       inst.startSound = true;
-      if (effect.sound?.start) this.host.sound?.(effect.sound.start);
+      if (effect.sound?.start) this.emitSound(inst, effect.sound.start, inst.source.ref ?? inst.targets[0].ref);
+      if (effect.loop && effect.sound?.loop && !inst.silent && this.host.loopStart) {
+        inst.loopKey = `vfx:${inst.serial}`;
+        this.host.loopStart(inst.loopKey, effect.sound.loop, inst.targets[0].ref ?? inst.source.ref);
+      }
     }
     if (!inst.impactSound && age >= effect.impactAt) {
       inst.impactSound = true;
-      if (effect.sound?.impact) this.host.sound?.(effect.sound.impact);
+      if (effect.sound?.impact) {
+        this.emitSound(inst, effect.sound.impact, inst.targetCount > 0 ? inst.targets[0].ref : null);
+        inst.impactSounds = 1;
+        inst.lastImpactSound = age;
+      }
     }
     const layers = effect.layers;
     const n = Math.min(layers.length, MAX_LAYERS);
+    const serial = inst.serial;
     let pending = false;
+    this.stepping.push(inst);
     for (let i = 0; i < n; i += 1) {
       const layer = layers[i];
       const count = this.fanOut(inst, layer);
@@ -381,28 +577,66 @@ export class VfxRuntime {
       while (inst.fired[i] < count && age >= layer.at + inst.fired[i] * stagger) {
         const k = inst.fired[i];
         inst.fired[i] += 1;
-        if (this.allowed(layer)) this.fire(inst, layer, k);
-        if (!inst.active) return;
+        if (this.allowed(layer) && this.matches(inst, layer, k) && !(inst.lean && layer.at < effect.impactAt - 0.02 && LEAN_SKIP.has(layer.kind))) {
+          if (k > 0 && stagger > 0) this.staggeredImpactSound(inst, effect, layer, k);
+          this.fire(inst, layer, k);
+        }
+        // A nested play may have stopped this instance (clear) — never continue as another effect.
+        if (!inst.active || inst.serial !== serial) {
+          this.stepping.pop();
+          return;
+        }
       }
       if (inst.fired[i] < count) pending = true;
     }
+    this.stepping.pop();
     if (!pending && age >= effect.duration) {
       if (effect.loop && effect.loop.period > 0) {
         inst.age = age % effect.loop.period;
-        inst.fired.fill(0);
-      } else inst.active = false;
+        this.nextPeriod(inst);
+      } else this.retire(inst);
     } else if (effect.loop && effect.loop.period > 0 && age >= effect.loop.period && !pending) {
       inst.age = age - effect.loop.period;
-      inst.fired.fill(0);
+      this.nextPeriod(inst);
     }
+  }
+
+  /** A looping effect starts its next period: layers and the impact sound play again. */
+  private nextPeriod(inst: Instance): void {
+    inst.fired.fill(0);
+    inst.impactSound = false;
+    inst.impactSounds = 0;
+  }
+
+  /** Ends an instance (finished, stopped, evicted): a running loop sound stops with it. */
+  private retire(inst: Instance): void {
+    inst.active = false;
+    if (inst.loopKey) {
+      this.host.loopStop?.(inst.loopKey);
+      inst.loopKey = null;
+    }
+  }
+
+  private emitSound(inst: Instance, id: string, at: EntityRef | null): void {
+    if (!inst.silent) this.host.sound?.(id, at);
+  }
+
+  /** Impact sound again for the k-th staggered target of an impact layer (capped, spaced). */
+  private staggeredImpactSound(inst: Instance, effect: EffectDescriptor, layer: EffectLayer, k: number): void {
+    const id = effect.sound?.impact;
+    if (!id || Math.abs(layer.at - effect.impactAt) > 0.03) return;
+    if (inst.impactSounds >= MAX_IMPACT_SOUNDS || inst.age - inst.lastImpactSound < IMPACT_SOUND_SPACING) return;
+    inst.impactSounds += 1;
+    inst.lastImpactSound = inst.age;
+    this.emitSound(inst, id, inst.targets[Math.min(k, inst.targetCount - 1)]?.ref ?? null);
   }
 
   /** How many times a layer fires: once, or once per target for `allTargets` and chains. */
   private fanOut(inst: Instance, layer: EffectLayer): number {
     const many = inst.targetCount > 1 ? inst.targetCount : 1;
-    if (layer.kind === 'beam') return layer.chain || layer.to === 'allTargets' ? many : 1;
+    if (layer.kind === 'beam') return layer.chain || layer.to === 'allTargets' || layer.from === 'allTargets' ? many : 1;
+    if (layer.kind === 'projectile') return layer.to === 'allTargets' || layer.from === 'allTargets' ? many : 1;
     if ('on' in layer && layer.on === 'allTargets') return many;
-    if (layer.kind === 'projectile' && layer.to === 'allTargets') return many;
     return 1;
   }
 
@@ -415,13 +649,51 @@ export class VfxRuntime {
     return true;
   }
 
+  /** Entity a sound layer is positioned at (its `on` anchor when it has one). */
+  private soundAt(inst: Instance, layer: EffectLayer, k: number): EntityRef | null {
+    const anchor = 'on' in layer ? layer.on : undefined;
+    const slot = anchor !== undefined ? this.slotOf(inst, anchor, k) : inst.targetCount > 0 ? inst.targets[0] : inst.source;
+    return slot?.ref ?? null;
+  }
+
+  /** `mode` / `when` filters (targeting mode of the play, per-target outcomes). */
+  private matches(inst: Instance, layer: EffectLayer, k: number): boolean {
+    if (layer.mode && inst.targetMode && layer.mode !== inst.targetMode) return false;
+    const when = layer.when;
+    if (!when || !inst.hasOutcomes) return true;
+    const anchor = this.perTargetAnchor(layer);
+    if (anchor === 'allTargets' || anchor === 'target') {
+      const index = anchor === 'target' ? 0 : Math.min(k, inst.targetCount - 1);
+      const outcome = inst.targetCount > 0 ? inst.targets[index].outcome : null;
+      return outcome === null || when.includes(outcome);
+    }
+    for (let i = 0; i < inst.targetCount; i += 1) {
+      const outcome = inst.targets[i].outcome;
+      if (outcome === null || when.includes(outcome)) return true;
+    }
+    return false;
+  }
+
+  /** The anchor that makes a layer per-target (`on`, or `to` of projectiles/beams). */
+  private perTargetAnchor(layer: EffectLayer): Anchor | null {
+    if (layer.kind === 'beam' && layer.chain) return 'allTargets';
+    if (layer.kind === 'projectile' || layer.kind === 'beam') return layer.from === 'allTargets' ? 'allTargets' : layer.to;
+    return 'on' in layer && layer.on !== undefined ? layer.on : null;
+  }
+
   // ------------------------------------------------------------------ anchors
 
   private slotPoint(slot: Slot, out: Vector3, ground: boolean): boolean {
     if (slot.key) {
-      const ok = ground ? this.anchors.base(slot.key, out) : this.anchors.hit(slot.key, slot.kind, out);
-      if (ok) {
-        if (ground) out.y = GROUND_Y;
+      if (this.anchorPoint(slot.key, slot.kind, out, ground)) {
+        slot.useKey = slot.key;
+        slot.useKind = slot.kind;
+        return true;
+      }
+      // Spells: the caster is a card with no anchor of its own → the caster's hero.
+      if (slot.heroKey && this.anchorPoint(slot.heroKey, 'hero', out, ground)) {
+        slot.useKey = slot.heroKey;
+        slot.useKind = 'hero';
         return true;
       }
     }
@@ -430,7 +702,14 @@ export class VfxRuntime {
       if (ground) out.y = GROUND_Y;
       return true;
     }
+    if (slot.key && import.meta.env.DEV) log.warnOnce('vfx', `anchor:${slot.key}`, `no anchor for ${slot.key}: its layers are skipped`);
     return false;
+  }
+
+  private anchorPoint(key: string, kind: EntityRef['kind'], out: Vector3, ground: boolean): boolean {
+    const ok = ground ? this.anchors.base(key, out) : this.anchors.hit(key, kind, out);
+    if (ok && ground) out.y = GROUND_Y;
+    return ok;
   }
 
   private slotOf(inst: Instance, anchor: Anchor, k: number): Slot | null {
@@ -479,7 +758,10 @@ export class VfxRuntime {
   private followOf(inst: Instance, layer: EffectLayer & { on?: Anchor }, k: number, byDefault: boolean): Slot | null {
     if (!(layer.follow ?? byDefault) || layer.on === undefined) return null;
     const slot = this.slotOf(inst, layer.on, k);
-    return slot && slot.key ? slot : null;
+    if (!slot || !slot.key) return null;
+    // Settles `useKey` (a spell's card falls back to its hero).
+    this.slotPoint(slot, this.tmpC, false);
+    return slot;
   }
 
   private color(inst: Instance, token: ThemeColor | undefined, fallback: ThemeColor, intensity: number): Color {
@@ -520,13 +802,14 @@ export class VfxRuntime {
         this.host.shake?.(layer.level);
         return;
       case 'hitStop':
-        this.host.hitStop?.(Math.min(200, layer.ms));
+        // Racing through a backlog: no freeze frames (same rule as the director's accents).
+        if (inst.rate <= 2) this.host.hitStop?.(Math.min(200, layer.ms));
         return;
       case 'slowMotion':
-        this.host.slowMotion?.(layer.ms);
+        if (inst.rate <= 1.5) this.host.slowMotion?.(layer.ms);
         return;
       case 'sound':
-        this.host.sound?.(layer.id);
+        this.emitSound(inst, layer.id, this.soundAt(inst, layer, k));
         return;
       case 'effect':
         return this.compose(inst, layer, k);
@@ -572,7 +855,8 @@ export class VfxRuntime {
 
   private land(landing: ProjectileLanding): void {
     if (!landing.impact) return;
-    this.play({
+    this.play(
+      {
       effect: landing.impact,
       source: landing.source,
       targets: landing.target ? [landing.target] : [],
@@ -580,7 +864,9 @@ export class VfxRuntime {
       element: landing.elementName as Element,
       rate: landing.rate,
       direction: landing.direction,
-    }, 1);
+      },
+      landing.depth + 1,
+    );
   }
 
   private quad(mode: QuadMode, orient: 'ground' | 'billboard' | 'aligned' | 'upright', renderOrder: number, inst: Instance): QuadItem | null {
@@ -597,14 +883,14 @@ export class VfxRuntime {
     if (!q) return;
     // Wider than what stands on it, so the glyph ring shows around a token or hero.
     const on = this.slotOf(inst, layer.on, k);
-    const r = (on?.key ? (on.kind === 'hero' ? 1.85 : 1.3) : 1.25) * (layer.scale ?? 1);
+    const r = (on?.useKey ? (on.useKind === 'hero' ? 1.85 : on.useKind === 'card' ? 1.1 : 1.3) : 1.25) * (layer.scale ?? 1);
     q.u.uCenter.value.copy(this.tmpA);
     q.u.uSize.value.set(r, r);
     const style = layer.style === 'holy' ? 1 : layer.style === 'hex' ? 2 : layer.style === 'star' ? 3 : 0;
     q.u.uParams.value.set(layer.spin ?? 0.25, style, 0, 0);
     q.u.uColor.value.copy(this.color(inst, layer.color, 'core', GLOW.sigil));
     const follow = this.followOf(inst, layer, k, true);
-    this.timed.start(q, layer.duration, inst.rate, { followKey: follow?.key, followKind: follow?.kind, ground: true, offset: offsetOf(layer.offset) });
+    this.timed.start(q, layer.duration, inst.rate, { followKey: follow?.useKey, followKind: follow?.useKind, ground: true, offset: offsetOf(layer.offset) });
   }
 
   private projectile(inst: Instance, layer: Layer<'projectile'>, k: number): void {
@@ -614,10 +900,9 @@ export class VfxRuntime {
     if (!this.resolve(inst, layer.to, k, to, false)) return;
     const target = this.slotOf(inst, layer.to, k);
     const source = this.slotOf(inst, layer.from, k);
-    this.projectiles.launch(layer, from, to, inst.ctx, inst.element, Math.floor(inst.rng.next() * 0xffffffff), {
-      source: source?.ref ?? null,
-      target: target?.ref ?? null,
-    });
+    this.refs.source = source?.ref ?? null;
+    this.refs.target = target?.ref ?? null;
+    this.projectiles.launch(layer, from, to, inst.ctx, inst.element, Math.floor(inst.rng.next() * 0xffffffff), this.refs, inst.depth);
   }
 
   private beam(inst: Instance, layer: Layer<'beam'>, k: number): void {
@@ -725,14 +1010,14 @@ export class VfxRuntime {
     q.u.uRampRow.value = style === inst.theme.column ? RAMP[inst.theme.ramp] : style === 'light' ? RAMP.holy : style === 'fire' ? RAMP.fire : style === 'frost' ? RAMP.frost : RAMP.shadow;
     q.u.uColor.value.copy(this.color(inst, layer.color, 'white', GLOW.column));
     const follow = this.followOf(inst, layer, k, true);
-    this.timed.start(q, layer.duration, inst.rate, { followKey: follow?.key, followKind: follow?.kind, ground: true, offset: offsetOf(layer.offset) });
+    this.timed.start(q, layer.duration, inst.rate, { followKey: follow?.useKey, followKind: follow?.useKind, ground: true, offset: offsetOf(layer.offset) });
     // The stone lights up under the column.
     const pool = this.quad('lightPool', 'ground', 10, inst);
     if (pool) {
       pool.u.uCenter.value.copy(this.tmpA);
       pool.u.uSize.value.set(radius * 2.4, radius * 2.4);
       pool.u.uColor.value.copy(this.color(inst, layer.color, 'core', style === 'shadow' ? 0.9 : GLOW.light));
-      this.timed.start(pool, layer.duration, inst.rate, { followKey: follow?.key, followKind: follow?.kind, ground: true });
+      this.timed.start(pool, layer.duration, inst.rate, { followKey: follow?.useKey, followKind: follow?.useKind, ground: true });
     }
   }
 
@@ -752,14 +1037,14 @@ export class VfxRuntime {
   private ribbon(inst: Instance, layer: Layer<'ribbon'>, k: number): void {
     if (!this.resolve(inst, layer.on, k, this.tmpA, true, layer.offset)) return;
     const follow = this.followOf(inst, layer, k, true);
-    const hero = follow?.kind === 'hero';
+    const hero = follow?.useKind === 'hero';
     const ramp = layer.ramp ? (layer.ramp === 'element' ? inst.theme.ramp : layer.ramp) : inst.theme.ramp;
     this.tmpA.y += 0.05;
     this.ribbons.start(
       {
         center: this.tmpA,
-        followKey: follow?.key ?? null,
-        followKind: follow?.kind ?? 'unit',
+        followKey: follow?.useKey ?? null,
+        followKind: follow?.useKind ?? 'unit',
         duration: layer.duration,
         radius: layer.radius ?? (hero ? 1.35 : 0.98),
         height: layer.height ?? 1.5,
@@ -784,7 +1069,7 @@ export class VfxRuntime {
     q.u.uSize.value.set(r, r);
     q.u.uColor.value.copy(this.color(inst, layer.color, 'core', GLOW.light * (layer.intensity ?? 1)));
     const follow = this.followOf(inst, layer, k, true);
-    this.timed.start(q, layer.duration, inst.rate, { followKey: follow?.key, followKind: follow?.kind, ground: true });
+    this.timed.start(q, layer.duration, inst.rate, { followKey: follow?.useKey, followKind: follow?.useKind, ground: true });
   }
 
   /**
@@ -819,9 +1104,25 @@ export class VfxRuntime {
    * Schedules a token burst `delay` scaled seconds from now. `fallback` bursts are cancelled
    * when `unit.die` for the same unit schedules the real one (`onUnitDie`).
    */
-  private scheduleShatter(key: string | null, at: Vector3, delay: number, rate: number, fallback: boolean): void {
-    let rec = this.shatters.find((s) => !s.active);
-    if (!rec) rec = this.shatters[0];
+  private scheduleShatter(key: string | null, at: Vector3, delay: number, rate: number, fallback: boolean, art: ArtHandle | null = null): void {
+    if (fallback && key !== null) {
+      const died = this.diedAt.get(key);
+      if (died !== undefined && this.time - died < DIED_MEMORY) return;
+    }
+    let rec: ShatterRecord | null = null;
+    for (const s of this.shatters) {
+      if (!s.active) {
+        rec = s;
+        break;
+      }
+    }
+    if (!rec) {
+      // Every record pending (more deaths than a full board): burst this one now.
+      this.tmpC.set(at.x, GROUND_Y, at.z);
+      this.burstShatter(this.tmpC, '#B678FF', rate, art);
+      return;
+    }
+    rec.art = art;
     rec.active = true;
     rec.key = key;
     rec.at = this.time + delay;
@@ -834,23 +1135,41 @@ export class VfxRuntime {
    * `unit.die`: the unit left the snapshot; the board's ghost token cracks for `crackFor`
    * seconds, then the token bursts here.
    */
-  onUnitDie(ref: EntityRef, crackFor: number, rate = 1): void {
+  onUnitDie(ref: EntityRef, crackFor: number, rate = 1, artKey?: string | null): void {
     const key = entityKey(ref);
-    for (const rec of this.shatters) if (rec.active && rec.fallback && rec.key === key) rec.active = false;
+    for (const rec of this.shatters) {
+      if (rec.active && rec.fallback && rec.key === key) {
+        rec.active = false;
+        rec.art?.release();
+        rec.art = null;
+      }
+    }
+    this.diedAt.set(key, this.time);
+    if (this.diedAt.size > 32) {
+      for (const [k, t] of this.diedAt) if (this.time - t >= DIED_MEMORY) this.diedAt.delete(k);
+    }
     if (!this.anchors.base(key, this.tmpC)) return;
-    this.scheduleShatter(key, this.tmpC, crackFor / Math.max(0.05, rate), rate, false);
+    // Acquire the art now: it loads while the ghost token cracks.
+    const art = artKey && this.artProvider ? this.artProvider(artKey) : null;
+    this.scheduleShatter(key, this.tmpC, crackFor / Math.max(0.05, rate), rate, false, art);
   }
 
   private updateShatters(): void {
     for (const rec of this.shatters) {
       if (!rec.active || this.time < rec.at) continue;
       rec.active = false;
-      this.burstShatter(rec.point, '#B678FF', rec.rate);
+      this.burstShatter(rec.point, '#B678FF', rec.rate, rec.art);
+      rec.art = null;
     }
   }
 
-  /** Burst of a dying token (from the `shatter` fallback or `unit.die`). */
-  burstShatter(at: Vector3, color = '#B678FF', rate = 1): void {
+  /**
+   * Burst of a dying token (from the `shatter` fallback or `unit.die`): the fractured token
+   * with the unit's art, plus debris, violet light and a ground ring. `art` is handed over
+   * (released when the chunks are gone).
+   */
+  burstShatter(at: Vector3, color = '#B678FF', rate = 1, art: ArtHandle | null = null, orientation: Quaternion | null = null): void {
+    this.shards.burst(at, art, rate, orientation);
     const local = this.burstCtx;
     (local.rng as SeededRng).seed(Math.imul(this.seedSeq++, 0x85ebca6b));
     local.rate = rate;
@@ -860,7 +1179,7 @@ export class VfxRuntime {
     const r = this.req;
     resetRequest(r);
     r.preset = 'rocks';
-    r.count = 22;
+    r.count = 10;
     r.shape = 'token';
     r.direction = 'radial';
     emitParticles(this.particles, r, origin, local);
@@ -898,8 +1217,9 @@ export class VfxRuntime {
 
   private overlay(inst: Instance, layer: Layer<'overlay'>, k: number): void {
     const slot = this.slotOf(inst, layer.on, k);
-    if (slot?.ref) this.host.overlay?.(slot.ref, layer.overlay, layer.action);
-    if (!this.resolve(inst, layer.on, k, this.tmpA, false, layer.offset)) return;
+    if (slot?.ref) (this.overlayHandler ?? this.host.overlay)?.(slot.ref, layer.overlay, layer.action);
+    // `quiet`: the overlay itself (board material) is the whole visual; content adds the rest.
+    if (layer.quiet || !this.resolve(inst, layer.on, k, this.tmpA, false, layer.offset)) return;
     const gold = layer.overlay === 'divineShield';
     const frost = layer.overlay === 'frostShell';
     const ramp = gold ? RAMP.shieldGold : frost ? RAMP.ice : layer.overlay === 'silence' ? RAMP.arcane : layer.overlay === 'stealth' ? RAMP.smoke : RAMP.physical;
@@ -922,16 +1242,6 @@ export class VfxRuntime {
       r.color = tint as ThemeColor;
       r.impact = true;
       emitParticles(this.particles, r, this.tmpA, inst.ctx);
-    }
-    if (layer.action === 'pop') {
-      const glow = this.quad('glow', 'billboard', 52, inst);
-      if (glow) {
-        glow.u.uCenter.value.copy(this.tmpA);
-        glow.u.uSize.value.set(1.3, 1.3);
-        glow.u.uRampRow.value = ramp;
-        glow.u.uColor.value.copy(linearColor(tint)).multiplyScalar(2.0);
-        this.timed.start(glow, 0.3, inst.rate);
-      }
     }
   }
 }
