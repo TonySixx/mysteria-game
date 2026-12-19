@@ -1,13 +1,15 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { setServices, USERNAME_PROBLEM_MESSAGES } from '../../data';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { navigate, useLocation } from '../../app/router';
+import { DataError, setServices, USERNAME_PROBLEM_MESSAGES } from '../../data';
 import { CONSENT_ERROR } from '../../legal/copy';
-import { createFakeServices, type FakeWorld } from '../menu/fakeServices';
+import { useToasts } from '../../ui/components/toastStore';
+import { createFakeServices, fakeSession, type FakeWorld } from '../menu/fakeServices';
 import { useWelcomeNote } from '../menu/welcome';
 import LoginScreen from './LoginScreen';
 import RegisterScreen from './RegisterScreen';
 import ResetPasswordScreen from './ResetPasswordScreen';
-import { isRecoveryLink } from './recovery';
+import { EXPIRED_LINK_MESSAGE, PASSWORD_SAVED_MESSAGE, RECOVERY_WAIT_MS, recoveryHint } from './recovery';
 import { USERNAME_CHECK_DELAY_MS } from './useUsernameCheck';
 
 function install(world: Partial<FakeWorld> = {}, extraAuth: Record<string, unknown> = {}) {
@@ -202,46 +204,113 @@ describe('RegisterScreen', () => {
 
 describe('ResetPasswordScreen', () => {
   const query = (search = '') => new URLSearchParams(search);
+  const later = { timeout: RECOVERY_WAIT_MS + 2000 };
 
-  it('never reveals whether the address is registered', async () => {
-    const request = vi.fn().mockResolvedValue(undefined);
-    install({}, { requestPasswordReset: request });
+  beforeEach(() => {
+    window.location.hash = '';
+    navigate('/reset-password');
+  });
+  afterEach(() => {
+    window.location.hash = '';
+    useToasts.getState().clear();
+  });
+
+  async function openRecovery(extraAuth: Record<string, unknown> = {}) {
+    const fake = install({ session: fakeSession() }, extraAuth);
+    render(<ResetPasswordScreen params={{}} query={query('code=abc')} />);
+    await act(async () => {
+      fake.emit(fake.world.session, 'passwordRecovery');
+    });
+    expect(await screen.findByRole('heading', { name: 'Choose a new password' })).toBeInTheDocument();
+    return fake;
+  }
+
+  it('asks for the e-mail and never reveals whether the address is registered', async () => {
+    const fake = install();
     render(<ResetPasswordScreen params={{}} query={query()} />);
-    type('E-mail', 'someone@example.test');
+    await screen.findByLabelText('E-mail');
+    type('E-mail', ' someone@example.test ');
     fireEvent.click(screen.getByRole('button', { name: 'Send reset link' }));
     expect(await screen.findByText(/If an account exists for/)).toBeInTheDocument();
-    expect(request).toHaveBeenCalledWith('someone@example.test');
+    expect(fake.args['auth.requestPasswordReset']).toEqual(['someone@example.test']);
   });
 
-  it('offers the e-mail path while the reset API is missing', async () => {
-    install();
+  it('shows a refusal the player can act on', async () => {
+    install({ failures: { 'auth.requestPasswordReset': 'rateLimited' } });
     render(<ResetPasswordScreen params={{}} query={query()} />);
+    await screen.findByLabelText('E-mail');
     type('E-mail', 'someone@example.test');
     fireEvent.click(screen.getByRole('button', { name: 'Send reset link' }));
-    expect(await screen.findByRole('button', { name: 'Write an e-mail' })).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/.+/);
+    expect(screen.queryByText(/If an account exists for/)).toBeNull();
   });
 
-  it('opens the new-password step from the recovery link', async () => {
-    const update = vi.fn().mockResolvedValue(undefined);
-    install({ session: createFakeServices().world.session }, { updatePassword: update });
-    render(<ResetPasswordScreen params={{}} query={query('step=new')} />);
-    expect(await screen.findByRole('heading', { name: 'Choose a new password' })).toBeInTheDocument();
+  it('never opens the new-password step from the URL alone', async () => {
+    install({ session: fakeSession() });
+    render(<ResetPasswordScreen params={{}} query={query('step=new&type=recovery')} />);
+    await waitFor(() => expect(useLocation.getState().pathname).toBe('/'), later);
+    expect(screen.queryByRole('heading', { name: 'Choose a new password' })).toBeNull();
+  });
+
+  it('sends any other signed-in visitor home', async () => {
+    install({ session: fakeSession() });
+    render(<ResetPasswordScreen params={{}} query={query()} />);
+    await waitFor(() => expect(useLocation.getState().pathname).toBe('/'));
+    expect(screen.queryByRole('textbox', { name: 'E-mail' })).toBeNull();
+  });
+
+  it('opens the step on the recovery event; saving signs the player in at home with a toast', async () => {
+    const fake = await openRecovery();
     type(/^New password/, 'better1');
     type(/^Repeat new password/, 'better1');
     fireEvent.click(screen.getByRole('button', { name: 'Save new password' }));
-    expect(await screen.findByRole('heading', { name: 'Password changed' })).toBeInTheDocument();
-    expect(update).toHaveBeenCalledWith('better1');
+    await waitFor(() => expect(useLocation.getState().pathname).toBe('/'));
+    expect(useToasts.getState().items.map((t) => t.message)).toContain(PASSWORD_SAVED_MESSAGE);
+    expect(fake.calls).toContain('auth.updatePassword');
   });
 
-  it('says an expired link has expired', async () => {
+  it('shows weak, same and expired refusals on the password field', async () => {
+    const update = vi
+      .fn()
+      .mockRejectedValueOnce(new DataError('weakPassword', { message: 'Password should be at least 8 characters.', details: { field: 'password' } }))
+      .mockRejectedValueOnce(new DataError('validation', { message: 'Choose a password that is different from your current one.' }))
+      .mockRejectedValueOnce(new DataError('unauthenticated', { message: 'This password-reset link has expired. Please request a new one.' }));
+    await openRecovery({ updatePassword: update });
+    type(/^New password/, 'better1');
+    type(/^Repeat new password/, 'better1');
+    const save = screen.getByRole('button', { name: 'Save new password' });
+    const field = () => screen.getByLabelText(/^New password/);
+    fireEvent.click(save);
+    expect(await screen.findByText('Password should be at least 8 characters.')).toBeInTheDocument();
+    expect(field()).toHaveAttribute('aria-invalid', 'true');
+    fireEvent.click(save);
+    expect(await screen.findByText('Choose a password that is different from your current one.')).toBeInTheDocument();
+    fireEvent.click(save);
+    expect(await screen.findByText(EXPIRED_LINK_MESSAGE)).toBeInTheDocument();
+    expect(field()).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('button', { name: 'Request a new link' })).toBeInTheDocument();
+  });
+
+  it('says a link that brought no recovery session has expired', async () => {
     install({ session: null });
     render(<ResetPasswordScreen params={{}} query={query('step=new')} />);
+    expect(await screen.findByRole('heading', { name: 'Link expired' }, later)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Request a new link' }));
+    expect(screen.getByRole('button', { name: 'Send reset link' })).toBeInTheDocument();
+  });
+
+  it('says a link the server refused has expired at once', async () => {
+    window.location.hash = '#error=access_denied&error_code=otp_expired';
+    install({ session: null });
+    render(<ResetPasswordScreen params={{}} query={query()} />);
     expect(await screen.findByRole('heading', { name: 'Link expired' })).toBeInTheDocument();
   });
 
-  it('recognises recovery links', () => {
-    expect(isRecoveryLink(query('step=new'), '')).toBe(true);
-    expect(isRecoveryLink(query(''), '#access_token=x&type=recovery')).toBe(true);
-    expect(isRecoveryLink(query(''), '')).toBe(false);
+  it('reads recovery hints from the URL', () => {
+    expect(recoveryHint(query('step=new'), '')).toBe('link');
+    expect(recoveryHint(query('code=abc'), '')).toBe('link');
+    expect(recoveryHint(query(''), '#access_token=x&type=recovery')).toBe('link');
+    expect(recoveryHint(query(''), '#error=access_denied&error_code=otp_expired')).toBe('failed');
+    expect(recoveryHint(query(''), '')).toBe('none');
   });
 });

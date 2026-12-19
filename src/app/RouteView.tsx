@@ -2,6 +2,7 @@ import { createElement, lazy, Suspense, useEffect, useRef, type ComponentType, t
 import { Button } from '../ui/components/Button';
 import { LoadingScreen, StatusScreen } from '../ui/components/StatusScreen';
 import { ErrorBoundary } from './ErrorBoundary';
+import { RETURN_PARAM, safeReturnPath } from './returnPath';
 import { navigate, routeTable, type CurrentRoute } from './router';
 import type { RouteComponentProps, RouteDef } from './routeTypes';
 import { useSession } from '../data/react/hooks';
@@ -17,10 +18,10 @@ function screenOf(route: RouteDef) {
   return screen;
 }
 
-function Redirect({ to }: { to: string }) {
+function Redirect({ to, query }: { to: string; query?: string }) {
   useEffect(() => {
-    navigate(to, undefined, { replace: true });
-  }, [to]);
+    navigate(to, undefined, { replace: true, query });
+  }, [to, query]);
   return <LoadingScreen overlay />;
 }
 
@@ -69,8 +70,13 @@ export function RouteView({ current, homeFallback: HomeFallback }: RouteViewProp
   const access = route.access ?? 'authed';
   if (access !== 'public') {
     if (status === 'unknown') return <LoadingScreen overlay label="Opening the sanctum…" />;
-    if (access === 'authed' && status === 'signedOut' && routeTable().has('auth.login')) return <Redirect to="auth.login" />;
-    if (access === 'guest' && status === 'signedIn' && routeTable().has('menu.home')) return <Redirect to="menu.home" />;
+    // Deep links survive sign-in: the login screen gets `?next=<path>` and, once signed in, the
+    // guest redirect follows it when `safeReturnPath` accepts it (WP-MENUS-A, review M1).
+    if (access === 'authed' && status === 'signedOut' && routeTable().has('auth.login')) {
+      const query = current.pathname !== '/' ? new URLSearchParams({ [RETURN_PARAM]: current.pathname }).toString() : undefined;
+      return <Redirect to="auth.login" query={query} />;
+    }
+    if (access === 'guest' && status === 'signedIn' && routeTable().has('menu.home')) return <Redirect to={safeReturnPath(current.query.get(RETURN_PARAM)) ?? 'menu.home'} />;
   }
 
   // Lazy screen components are cached per route id (screenOf), so identity is stable.

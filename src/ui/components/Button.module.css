@@ -169,18 +169,34 @@
 }
 
 .menu .label {
-  /* text sits on the bar, right of the crystal: crystal cap ≈ 1.1 h wide, chevron ≈ 0.47 h */
-  padding: 0 calc(var(--h) * 0.42) 0 calc(var(--h) * 1.0);
+  /* text sits on the bar, right of the crystal: crystal cap ≈ 1.1 h wide, chevron ≈ 0.47 h.
+     --pad-l/--pad-r move the label's centre to where menu.png has it (lg: +0.144 h). */
+  padding: 0 calc(var(--h) * var(--pad-r, 0.42)) 0 calc(var(--h) * var(--pad-l, 1));
   font-family: var(--font-label);
   font-weight: 900;
-  letter-spacing: 0.012em;
+  letter-spacing: -0.015em;
   text-transform: uppercase;
 }
 
 .menu .text {
-  /* the reference labels lean forward */
+  /* menu.png letters lean forward and are narrower than Ysabeau Office at the same cap height
+     (≈ 0.92 measured over all six labels; there is no width axis, and tighter tracking alone
+     makes the heavy letters touch). The horizontal outline offsets are divided by the same
+     factor, so the outline stays even after the squash. */
+  --sx: 0.92;
   display: inline-block;
-  transform: skewX(-7deg);
+  transform: skewX(-7deg) scaleX(var(--sx));
+  text-shadow:
+    calc(max(1px, 0.03em) / var(--sx)) 0 0 var(--outline, #1a1240),
+    calc(-1 * max(1px, 0.03em) / var(--sx)) 0 0 var(--outline, #1a1240),
+    0 max(1px, 0.03em) 0 var(--outline, #1a1240),
+    0 calc(-1 * max(1px, 0.03em)) 0 var(--outline, #1a1240),
+    calc(max(0.75px, 0.021em) / var(--sx)) max(0.75px, 0.021em) 0 var(--outline, #1a1240),
+    calc(-1 * max(0.75px, 0.021em) / var(--sx)) max(0.75px, 0.021em) 0 var(--outline, #1a1240),
+    calc(max(0.75px, 0.021em) / var(--sx)) calc(-1 * max(0.75px, 0.021em)) 0 var(--outline, #1a1240),
+    calc(-1 * max(0.75px, 0.021em) / var(--sx)) calc(-1 * max(0.75px, 0.021em)) 0 var(--outline, #1a1240),
+    0 0.08em 0 rgb(8 6 26 / 0.85),
+    0 0 0.4em rgb(8 6 26 / 0.45);
 }
 
 .cta .label {
@@ -195,12 +211,16 @@
 /* ---- sizes ----------------------------------------------------------------------------- */
 .menu.lg {
   --h: max(54px, calc(111 * var(--u)));
-  --fs: max(20px, calc(45 * var(--u)));
+  /* menu.png cap height ≈ 33 px at 1920 */
+  --fs: max(22px, calc(49.5 * var(--u)));
+  --pad-l: 1.144;
+  --pad-r: 0.276;
   --minw: calc(488 * var(--u));
 }
 .menu.md {
   --h: max(46px, calc(83 * var(--u)));
-  --fs: max(16px, calc(33 * var(--u)));
+  /* menu.png cap height ≈ 23.5 px at 1920 */
+  --fs: max(17px, calc(35 * var(--u)));
   --minw: calc(385 * var(--u));
 }
 .menu.sm {
