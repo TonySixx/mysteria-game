@@ -47,7 +47,7 @@ export function winRate(r: Row): number | null {
   return played >= LEADERBOARD_MIN_GAMES ? Math.round((num(r.wins) / played) * 10_000) / 10_000 : null;
 }
 
-function entry(r: Row, position: number | null, me: string | null, rate: number | null): LeaderboardEntry {
+function entry(r: Row, position: number, me: string | null, rate: number | null): LeaderboardEntry {
   return {
     position,
     username: str(r.username),
@@ -81,7 +81,6 @@ export function createLeaderboardService(ctx: DataContext): LeaderboardService {
   async function fromView(query: LeaderboardQuery, me: string | null) {
     const position = POSITION_COLUMN[query.sort];
     const ascending = defaultAscending(query);
-    const ranked = position !== undefined && !ascending;
     const base = () => {
       const request = db.from('leaderboard').select('*');
       return query.sort === 'winRate' ? request.not('win_rate', 'is', null) : request;
@@ -94,11 +93,11 @@ export function createLeaderboardService(ctx: DataContext): LeaderboardService {
       run(list.limit(LEADERBOARD_SIZE)),
       count('leaderboard'),
       // The player's own row with the server's position (also outside the top 100).
-      me && ranked ? run<Row | null>(base().eq('id', me).maybeSingle()) : Promise.resolve(null),
+      me && position ? run<Row | null>(base().eq('id', me).maybeSingle()) : Promise.resolve(null),
     ]);
-    const toEntry = (r: Row) => entry(r, ranked ? numOrNull(r[position]) : null, me, numOrNull(r.win_rate));
+    const toEntry = (r: Row, i: number) => entry(r, position ? num(r[position], i + 1) : i + 1, me, numOrNull(r.win_rate));
     const entries = rows(top).map(toEntry);
-    const own = mine ? toEntry(mine) : (entries.find((e) => e.isMe) ?? null);
+    const own = mine ? toEntry(mine, 0) : (entries.find((e) => e.isMe) ?? null);
     return { entries, me: own, totalPlayers: total, minGamesForWinRate: LEADERBOARD_MIN_GAMES };
   }
 
@@ -113,7 +112,7 @@ export function createLeaderboardService(ctx: DataContext): LeaderboardService {
         if (page.length < PAGE) break;
       }
       const ordered = eligible.filter((r) => winRate(r) !== null).sort(compareWinRate);
-      const positioned = ordered.map((r, i) => ({ r, position: ascending ? null : i + 1 }));
+      const positioned = ordered.map((r, i) => ({ r, position: i + 1 }));
       const chosen = (ascending ? positioned.reverse() : positioned).slice(0, LEADERBOARD_SIZE);
       return { entries: chosen.map(({ r, position }) => entry(r, position, me, winRate(r))), me: null, totalPlayers: await count('profiles'), minGamesForWinRate: LEADERBOARD_MIN_GAMES };
     }
@@ -128,9 +127,7 @@ export function createLeaderboardService(ctx: DataContext): LeaderboardService {
           .limit(LEADERBOARD_SIZE),
       ),
     );
-    // Row numbers are places only for rank and wins, high → low.
-    const ranked = (query.sort === 'rank' || query.sort === 'wins') && !ascending;
-    return { entries: list.map((r, i) => entry(r, ranked ? i + 1 : null, me, winRate(r))), me: null, totalPlayers: await count('profiles'), minGamesForWinRate: LEADERBOARD_MIN_GAMES };
+    return { entries: list.map((r, i) => entry(r, i + 1, me, winRate(r))), me: null, totalPlayers: await count('profiles'), minGamesForWinRate: LEADERBOARD_MIN_GAMES };
   }
 
   return {

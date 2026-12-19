@@ -211,12 +211,8 @@ export interface LeaderboardQuery {
 }
 
 export interface LeaderboardEntry {
-  /**
-   * 1-based place in a ranking: only for rank, wins and win rate sorted high → low (the server's
-   * position on 2.0). `null` for every other sort (losses, games, username, any ascending order),
-   * where the row number is not a place and must not earn a medal.
-   */
-  position: number | null;
+  /** 1-based place: the server's position for rank, wins and win rate (also when sorted ascending). */
+  position: number;
   username: string;
   rank: number;
   wins: number;
