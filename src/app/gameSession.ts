@@ -17,7 +17,7 @@ import { createGameSession, type GameSession, type GameSessionOptions, type Game
  *
  * Screens: `useGameSession()`, `useGameSessionStatus()`, `useOnlinePlayers()`.
  */
-type Factory = (auth: ReturnType<typeof getServices>['auth'], options?: GameSessionOptions) => GameSession;
+export type GameSessionFactory = (auth: ReturnType<typeof getServices>['auth'], options?: GameSessionOptions) => GameSession;
 
 interface HolderState {
   session: GameSession | null;
@@ -30,8 +30,10 @@ export class GameSessionHolder {
   private readonly listeners = new Set<() => void>();
   private detach: Unsubscribe[] = [];
 
+  private lastSession: Session | null = null;
+
   constructor(
-    private readonly factory: Factory,
+    private factory: GameSessionFactory,
     private readonly services: () => ReturnType<typeof getServices>,
   ) {}
 
@@ -46,6 +48,7 @@ export class GameSessionHolder {
 
   /** Follows the auth session: creates, keeps or closes the game session. */
   sync(session: Session | null): void {
+    this.lastSession = session;
     const userId = session?.userId ?? null;
     if (userId === this.state.userId) return;
     this.closeCurrent();
@@ -58,6 +61,15 @@ export class GameSessionHolder {
     const start = this.pending;
     this.pending = null;
     return start;
+  }
+
+  /** Swaps the factory (dev `?mock=1`) and re-creates the current session with it. */
+  useFactory(factory: GameSessionFactory): void {
+    this.factory = factory;
+    const session = this.lastSession;
+    this.closeCurrent();
+    if (session) this.open(session.userId);
+    this.emit();
   }
 
   /** Closes everything (sign-out, tests). */
@@ -114,9 +126,21 @@ export class GameSessionHolder {
 const holder = new GameSessionHolder(createGameSession, getServices);
 let following: Unsubscribe | null = null;
 
+/** Dev only: `?mock=1` plays against `MockGameSession` (scripted games, no server). */
+export function wantsMockSession(search: string = typeof location === 'undefined' ? '' : location.search): boolean {
+  return import.meta.env.DEV && new URLSearchParams(search).get('mock') === '1';
+}
+
 /** Starts following sign-in/sign-out (idempotent; the app shell calls it once). */
 export function startGameSessionSync(): Unsubscribe {
   if (!following) {
+    // the literal DEV check lets the build drop the mock chunk entirely
+    if (import.meta.env.DEV && wantsMockSession()) {
+      void import('./mockGameSession').then(
+        (m) => holder.useFactory(m.mockGameSessionFactory),
+        (error: unknown) => log.error('session', 'mock session unavailable', error),
+      );
+    }
     const store = getSessionStore();
     const apply = () => {
       const { ready, session } = store.get();
@@ -166,4 +190,14 @@ export function useOnlinePlayers(): readonly OnlinePlayer[] {
   const session = useGameSession();
   const stream = session?.onlinePlayers$ ?? { get: () => NO_PLAYERS, subscribe: NO_STATUS.subscribe };
   return useSyncExternalStore(stream.subscribe, stream.get);
+}
+
+/** What the shell shows for a session status: a blocking screen, a banner, or nothing. */
+export function sessionNotice(status: SessionStatus | null): { kind: 'block' | 'banner'; problem: string } | null {
+  if (!status) return null;
+  const { problem, connection } = status;
+  if (problem === 'sessionReplaced' || problem === 'versionRejected' || problem === 'authFailed' || problem === 'accountRequired') return { kind: 'block', problem };
+  if (problem === 'offline' || problem === 'serverUnavailable') return { kind: 'banner', problem };
+  if (connection === 'reconnecting') return { kind: 'banner', problem: 'reconnecting' };
+  return null;
 }

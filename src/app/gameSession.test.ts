@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { GameSession, GameStartListener } from '../net/session';
-import { GameSessionHolder } from './gameSession';
+import type { GameSession, GameStartListener, SessionStatus } from '../net/session';
+import { GameSessionHolder, sessionNotice } from './gameSession';
 
 function fakeSession() {
   let listener: GameStartListener | null = null;
@@ -74,5 +74,38 @@ describe('game session holder', () => {
     expect(conn.close).toHaveBeenCalledOnce();
     expect(holder.takeStartedGame()).toBeNull();
     expect(seen).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('session notices', () => {
+  const status = (over: Partial<SessionStatus>): SessionStatus => ({ connection: 'connected', activity: { kind: 'idle' }, problem: null, attempts: 0, userId: 'a', ...over });
+
+  it('blocks for problems the player must act on, banners for ones that heal', () => {
+    expect(sessionNotice(null)).toBeNull();
+    expect(sessionNotice(status({}))).toBeNull();
+    for (const problem of ['sessionReplaced', 'versionRejected', 'authFailed', 'accountRequired'] as const) {
+      expect(sessionNotice(status({ connection: 'closed', problem }))).toEqual({ kind: 'block', problem });
+    }
+    expect(sessionNotice(status({ problem: 'offline', connection: 'reconnecting' }))).toEqual({ kind: 'banner', problem: 'offline' });
+    expect(sessionNotice(status({ problem: 'serverUnavailable', connection: 'reconnecting' }))).toEqual({ kind: 'banner', problem: 'serverUnavailable' });
+    expect(sessionNotice(status({ connection: 'reconnecting' }))).toEqual({ kind: 'banner', problem: 'reconnecting' });
+  });
+});
+
+describe('factory swap (dev ?mock=1)', () => {
+  it('re-creates the signed-in session with the new factory and closes the old one', () => {
+    const first = fakeSession();
+    const second = fakeSession();
+    const holder = new GameSessionHolder(() => first.session, services);
+    holder.sync(session('a'));
+    holder.useFactory(() => second.session);
+    expect(first.raw.close).toHaveBeenCalledOnce();
+    expect(holder.get().session).toBe(second.session);
+  });
+
+  it('is off outside dev or without the flag', async () => {
+    const { wantsMockSession } = await import('./gameSession');
+    expect(wantsMockSession('?v2=1')).toBe(false);
+    expect(wantsMockSession('?mock=1')).toBe(import.meta.env.DEV);
   });
 });
