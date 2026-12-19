@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ComponentType } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState, type ComponentType } from 'react';
 import { BackdropHost } from '../../app/BackdropHost';
 import type { RouteComponentProps } from '../../app/routeTypes';
 import { setServices } from '../../data';
@@ -27,6 +27,8 @@ import styles from './MenusGallery.module.css';
 /**
  * WP-MENUS-A state gallery (`?v2=1&dev=menus&state=<id>`, `&chrome=0` hides the picker for
  * screenshots): every menu screen against in-memory services and a scripted game session.
+ * `&shell=1` mounts the real app shell on the same fakes instead (see `shell.tsx`): use that for
+ * every look check, the gallery has no footer slot and no shell stacking context.
  */
 interface StateDef {
   id: string;
@@ -121,9 +123,8 @@ const STATES: readonly StateDef[] = [
   { id: 'register', screen: RegisterScreen, world: GUEST },
   { id: 'register-confirm', screen: RegisterScreen, world: { ...GUEST, confirmEmail: true } },
   { id: 'register-taken', screen: RegisterScreen, world: { ...GUEST, failures: { 'auth.signUp': 'emailTaken' } } },
-  { id: 'reset', screen: ResetPasswordScreen, world: GUEST, extraAuth: { requestPasswordReset: () => new Promise((r) => setTimeout(r, 600)) } },
-  { id: 'reset-fallback', screen: ResetPasswordScreen, world: GUEST },
-  { id: 'reset-new', screen: ResetPasswordScreen, query: 'step=new', extraAuth: { updatePassword: () => new Promise((r) => setTimeout(r, 600)) } },
+  { id: 'reset', screen: ResetPasswordScreen, world: { ...GUEST, delayMs: 600 } },
+  { id: 'reset-expired', screen: ResetPasswordScreen, world: GUEST, query: 'step=new' },
 ];
 
 function readParam(name: string): string | null {
@@ -173,7 +174,20 @@ function Stage({ def }: { def: StateDef }) {
   return <Screen params={{}} query={query} />;
 }
 
+const ShellHarness = lazy(() => import('./shell'));
+
 export default function MenusGallery() {
+  if (readParam('shell') === '1') {
+    return (
+      <Suspense fallback={null}>
+        <ShellHarness />
+      </Suspense>
+    );
+  }
+  return <Gallery />;
+}
+
+function Gallery() {
   const [stateId, setStateId] = useState(() => readParam('state') ?? 'home');
   const def = STATES.find((s) => s.id === stateId) ?? STATES[0];
   const chrome = readParam('chrome') !== '0';
