@@ -208,8 +208,8 @@ npx playwright install chromium
 | `npm run audio:import` / `audio:check` | WP-AUDIO | import SFX into `src/assets/sounds/v2/` / verify them (`tools/audio/import-sfx.mjs`) |
 | `npm run e2e [-- <playwright args>]` | WP-QA | Playwright test runner (`playwright.config.ts`, `e2e/`) |
 
-Until a tool exists on `remake-2.0`, `legal:build` (so that `npm run build` keeps working) and
-`e2e` print `skipped — … does not exist on this branch yet` and exit 0 (`tools/if-present.mjs`).
+Until a tool exists on `remake-2.0`, `e2e` prints `skipped — … does not exist on this branch
+yet` and exits 0 (`tools/if-present.mjs`).
 The other scripts fail with Node's "Cannot find module" until their tool is delivered.
 
 ## 7. Module boundaries (ESLint)
@@ -238,7 +238,11 @@ The other scripts fail with Node's "Cannot find module" until their tool is deli
 - Packages with one home: `@supabase/supabase-js` → `src/data/supabase`, `socket.io-client` →
   `src/net`, `howler` → `src/audio`.
 - `screens` may import `scene` / `vfx/runtime` only with dynamic `import()` (or `import type`),
-  never `net/protocol` or `src/dev`. Only `app` (and `dev`) may import `src/dev`; dev tools live
+  never `net/protocol` or `src/dev`. Exception (`eager`): `scene/cardBacks/catalog` and
+  `scene/cardBacks/preview` (the 2D `<CardBackPreview>`) may be imported statically. They and what
+  they load eagerly (`registry`, `backs/*`, `define`, `types`) form a three.js-free island: no
+  `three`/R3F values, and from `scene/cardBacks` only each other (`CARD_BACKS_2D` in
+  `eslint.config.js`). Only `app` (and `dev`) may import `src/dev`; dev tools live
   in `src/dev/<name>/**` and may import any 2.0 code (never shipped to production).
 - No 2.0 code may import legacy 1.x paths, and legacy may import only itself and `src/lib`.
 - Tests (`*.test.*`, `*.spec.*`), `__fixtures__/` and `src/test/` are exempt (integration tests

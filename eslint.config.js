@@ -36,6 +36,14 @@ const FRAMEWORKS = [...REACT, ...THREE];
  * Changing a line here means changing ARCHITECTURE §2.1 in the same commit (and vice versa).
  * Where the table leaves a gap, `domain` and `core` (the shared base) are allowed.
  */
+// Card backs: the collection/store screens import the catalogue and the 2D <CardBackPreview>
+// statically (exempt from the screens' lazy rule below). They and what they load eagerly
+// (registry → backs/* through import.meta.glob → define; types) must stay three.js-free, so each
+// is its own layer that may only reach the others and non-3D layers.
+const CARD_BACKS_2D = ['catalog', 'preview', 'registry', 'types', 'define', 'backs'].map(
+  (module) => `src/scene/cardBacks/${module}`,
+);
+
 const LAYERS = [
   { name: 'core', path: 'src/core', may: [], packages: FRAMEWORKS },
   { name: 'domain', path: 'src/domain', may: ['src/core'], packages: FRAMEWORKS },
@@ -89,6 +97,14 @@ const LAYERS = [
     may: ['src/match', 'src/domain', 'src/vfx', 'src/quality', 'src/settings', 'src/ui/tokens', 'src/lib', 'src/core'],
     mayNot: ['src/net/protocol'],
   },
+  ...CARD_BACKS_2D.map((path) => ({
+    name: 'scene/cardBacks 2D (three-free)',
+    path,
+    family: path,
+    may: [...CARD_BACKS_2D, 'src/settings', 'src/ui', 'src/domain', 'src/core'],
+    packages: THREE,
+    typePackages: true,
+  })),
   {
     // Not audio: match sounds are audio/match's (rule 6); UI clicks go through ui/sound.
     name: 'hud',
@@ -103,6 +119,7 @@ const LAYERS = [
     may: ['*'],
     mayNot: ['src/net/protocol', 'src/dev'],
     lazy: ['src/scene', 'src/vfx/runtime'],
+    eager: ['src/scene/cardBacks/catalog', 'src/scene/cardBacks/preview'], // three-free, see CARD_BACKS_2D
     packages: THREE,
     typePackages: true,
   },
