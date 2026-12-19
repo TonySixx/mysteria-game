@@ -141,6 +141,46 @@ export function endTurnCrystalMaterial(state: EndTurnCrystalState): Material {
   return material;
 }
 
+export type ManaCrystalState = 'lit' | 'spent';
+
+const manaCrystals = new Map<ManaCrystalState, Material>();
+
+/** Lit mana crystal body (shown ≈ #3FE8F0 with glow, as battlefield.png) and its empty socket (≈ #131F31). */
+const MANA_CYAN = '#12D6EA';
+const MANA_SOCKET = '#152234';
+
+/**
+ * The crystals of the mana bar (`pieces.mana.crystal` geometry, instanced) as in the reference.
+ * `lit`: a faceted bright cyan crystal with the crystal family's shading (deep teal facets turned
+ * away, near-white glint and rim on the facets facing the painted upper-left light) whose body
+ * passes the bloom threshold a little, so a soft cyan halo spills onto the tray on medium/high and
+ * it stays the brightest thing in the bar on low. The instance colour multiplies the body: keep it
+ * neutral (1, 1, 1) at rest, raise it for flashes. `spent`: an EMPTY socket — flat near-black
+ * navy, no facets, no light (only the tray's gold bezel shows around it). Shared and cached:
+ * swap, do not mutate.
+ */
+export function manaCrystalMaterial(state: ManaCrystalState): Material {
+  const known = manaCrystals.get(state);
+  if (known) return known;
+  const material =
+    state === 'spent'
+      ? new MeshBasicMaterial({ name: 'mana-crystal:spent', color: MANA_SOCKET })
+      : createArcaneMaterial({
+          name: 'mana-crystal:lit',
+          family: 'crystal',
+          manaCut: true,
+          vertexColors: true,
+          ramp: { shadow: MANA_CYAN, mid: MANA_CYAN, lit: MANA_CYAN },
+          albedo: MANA_CYAN,
+          core: MANA_CYAN,
+          edge: hex(new Color(MANA_CYAN).lerp(new Color('#FFFFFF'), 0.6)),
+          glow: 2.6,
+          stageRim: 0.15,
+        });
+  manaCrystals.set(state, material);
+  return material;
+}
+
 /** Long side of unlit GLB face textures on the low tier (px). */
 export const UNLIT_LOW_MAX = 512;
 const lowTier = () => useQuality.getState().tier === 'low';

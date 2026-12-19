@@ -19,7 +19,7 @@ import type { Side } from '../../../domain/types';
 import { useQuality } from '../../../quality/qualityStore';
 import { useModel, useModelGltf } from '../../assets/useModel';
 import { attachOutline } from '../../materials/outline';
-import { materialForSlot } from '../../materials/slotMaterials';
+import { manaCrystalMaterial, materialForSlot } from '../../materials/slotMaterials';
 import { GameText } from '../../text/GameText';
 import { glowMaterial } from '../shared/materials';
 import { ManaAnimator } from './manaAnimator';
@@ -31,10 +31,8 @@ import { compactValues, counterText, MANA_SLOTS, type ManaValues } from './manaS
 export const BAR_DISTANCE = 4;
 /** Render order band of camera-space HUD pieces (ARCHITECTURE section 6.5: 80 = hand). */
 const ORDER = { plate: 80, crystals: 81, glow: 82, lock: 83, label: 84 } as const;
-/** Inner light of a lit crystal (M_Gem_Mana, below the bloom threshold: render team). */
-const LIT_INTENSITY = 1;
-/** Lit crystal albedo tint: the gem ramp pulled toward the reference's cyan. */
-const LIT_TINT = [0.85, 1.25, 1.15] as const;
+/** Lit crystal tint over `manaCrystalMaterial('lit')` (already the reference's cyan): neutral. */
+const LIT_TINT = [1, 1, 1] as const;
 /** Crystals sit inside their bezels with a dark rim around them (battlefield.png). */
 const CRYSTAL_SCALE = 0.86;
 /** Glow halo and lock rune sizes (plate units). */
@@ -216,8 +214,9 @@ function instanced(geometry: BufferGeometry, material: Material, count: number, 
  * overload lock runes. A part with nothing to show is hidden (no draw call).
  */
 function createCrystalMeshes(geometry: BufferGeometry, slots: number): CrystalMeshes {
-  const lit = instanced(geometry, materialForSlot('M_Gem_Mana', { vertexColors: true, extras: { intensity: LIT_INTENSITY } }), slots, ORDER.crystals, 'mana:lit');
-  const spent = instanced(geometry, materialForSlot('M_Enamel', { vertexColors: true }), slots, ORDER.crystals, 'mana:spent');
+  // Lit: faceted blooming cyan; spent: an empty dark socket (render team, battlefield.png).
+  const lit = instanced(geometry, manaCrystalMaterial('lit'), slots, ORDER.crystals, 'mana:lit');
+  const spent = instanced(geometry, manaCrystalMaterial('spent'), slots, ORDER.crystals, 'mana:spent');
   const glow = instanced(unitQuad(), glowMaterial('#FFFFFF', 1), slots, ORDER.glow, 'mana:glow');
   const lock = instanced(unitQuad(), lockMaterial(), slots, ORDER.lock, 'mana:lock');
   return { lit, spent, glow, lock, all: [lit, spent, glow, lock], slots };

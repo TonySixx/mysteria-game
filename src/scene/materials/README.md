@@ -119,6 +119,11 @@ vertex, no material) and get the outline colour of their part's slot. Code-made 
 
 ## Code-made meshes
 
+Prop materials (shared, cached per state: swap, never mutate): `endTurnCrystalMaterial(state)`
+(End Turn face) and `manaCrystalMaterial('lit' | 'spent')` (mana bar: lit = faceted bright cyan
+crystal whose core passes the bloom threshold a little, cyan-only halo; spent = an empty socket,
+flat near-black navy, no facets; the instance colour multiplies the lit body, neutral at rest).
+
 `createArcaneMaterial(opts)` (full control), `createToonMaterial({ color, map, emissive, rim })`
 (simple), `createGlowMaterial`, `createShadowMaterial`, `createArtMaterial`. Slot materials and
 outline materials are shared: never mutate or dispose them.
