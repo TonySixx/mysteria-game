@@ -17,6 +17,7 @@ export function useApplySettings(): void {
   const colorBlind = useSettings((s) => s.colorBlind);
   const animationSpeed = useSettings((s) => s.animationSpeed);
   const quality = useSettings((s) => s.quality);
+  const autoTierFloor = useSettings((s) => s.autoTierFloor);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -41,9 +42,11 @@ export function useApplySettings(): void {
     document.documentElement.style.setProperty('--anim-speed', String(animationSpeed));
   }, [animationSpeed]);
 
+  // Same wiring as scene/canvas/useQualitySync, so the tier (and the detection the settings
+  // screen shows) follows the settings even while no canvas is mounted.
   useEffect(() => {
-    useQuality.getState().refresh();
-  }, [quality]);
+    useQuality.getState().refresh({ quality, autoTierFloor });
+  }, [quality, autoTierFloor]);
 
   useEffect(() => {
     const known = new Set<string>(UI_SOUND_IDS);
