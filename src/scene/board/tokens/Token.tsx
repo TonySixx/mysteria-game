@@ -2,6 +2,7 @@ import { useFrame } from '@react-three/fiber';
 import { Suspense, memo, useEffect, useMemo, useRef } from 'react';
 import { Color, CylinderGeometry, Group, Mesh, MeshBasicMaterial, Quaternion, Vector3 } from 'three';
 import { sameEntity, unitRef } from '../../../domain/entities';
+import { refusedOn } from '../boardView';
 import type { UnitState } from '../../../domain/snapshot';
 import type { Side } from '../../../domain/types';
 import { useMatch } from '../../../match/react/matchContext';
@@ -33,13 +34,21 @@ const DEATH = new Color('#C98CFF');
 const DIM = new Color('#4A4566');
 
 interface AttackAnim {
-  target: Vector3;
+  /** Null while holding a wind-up whose target is not known yet (lean toward the enemy row). */
+  target: Vector3 | null;
   t: number;
+  /** End of the wind-up (tilt back), then the lunge to contact at `impactAt`. */
+  windup: number;
   impactAt: number;
   duration: number;
   rate: number;
   contact: number;
+  /** `unit.attackWindup`: stop at the end of the wind-up until `unit.attack` (resume) or `unit.attackCancel`. */
+  hold: boolean;
 }
+
+/** Settling back from an interrupted attack (`unit.attackCancel`), seconds. */
+export const ATTACK_SETTLE_S = 0.28;
 
 export interface TokenProps {
   unit: UnitState;
@@ -91,6 +100,11 @@ export const Token = memo(function Token({ unit, side, x, z, mark, friendlyRing,
     spawn: null as null | { t: number; legendary: boolean; rate: number; landed: boolean },
     ignite: 1,
     attack: null as AttackAnim | null,
+    /** Pose the token had when an attack was cancelled; eases back to rest over ATTACK_SETTLE_S. */
+    settle: null as null | { t: number; off: Vector3; lean: number; dir: Vector3 },
+    lastOff: new Vector3(),
+    lastLean: 0,
+    lastDir: new Vector3(0, 0, -1),
     recoilAt: -1,
     recoilDir: new Vector3(),
     flash: 0,
@@ -127,12 +141,29 @@ export const Token = memo(function Token({ unit, side, x, z, mark, friendlyRing,
         if (sameEntity(p.attacker, me)) {
           const target = new Vector3();
           if (!anchorPosition(p.target, target)) return;
-          a.attack = { target, t: 0, impactAt: p.impactAt, duration: p.duration, rate: meta.rate, contact: p.target.kind === 'hero' ? 1.45 : TOKEN.diameter * 0.82 };
+          const windup = Math.min(p.windup > 0 ? p.windup : p.impactAt * 0.38, p.impactAt * 0.9);
+          // A resumed attack starts from the held wind-up pose.
+          const t = p.resume && a.attack?.hold ? windup : 0;
+          a.attack = { target, t, windup, impactAt: p.impactAt, duration: p.duration, rate: meta.rate, contact: p.target.kind === 'hero' ? 1.45 : TOKEN.diameter * 0.82, hold: false };
+          a.settle = null;
         } else if (sameEntity(p.target, me)) {
           const from = new Vector3();
           if (anchorPosition(p.attacker, from)) a.recoilDir.copy(a.pos).sub(from).setY(0).normalize();
           a.recoilAt = a.time + p.impactAt / Math.max(0.01, meta.rate);
         }
+      }),
+      controller.cues.on('unit.attackWindup', (p, meta) => {
+        if (!sameEntity(p.attacker, me)) return;
+        const target = new Vector3();
+        const known = p.target !== null && anchorPosition(p.target, target);
+        a.attack = { target: known ? target : null, t: 0, windup: Math.max(0.05, p.windup), impactAt: 1, duration: 1, rate: meta.rate, contact: TOKEN.diameter * 0.82, hold: true };
+        a.settle = null;
+      }),
+      controller.cues.on('unit.attackCancel', (p) => {
+        if (p.attacker !== null && !sameEntity(p.attacker, me)) return;
+        if (!a.attack) return;
+        a.attack = null;
+        a.settle = { t: 0, off: a.lastOff.clone(), lean: a.lastLean, dir: a.lastDir.clone() };
       }),
       controller.cues.on('number.float', (p) => {
         if (!sameEntity(p.target, me)) return;
@@ -148,8 +179,16 @@ export const Token = memo(function Token({ unit, side, x, z, mark, friendlyRing,
       controller.cues.on('fx.effect', (p) => {
         if (p.effectId.startsWith('unit.death') && p.targets.some((t) => sameEntity(t, me))) a.dying = 0;
       }),
+      // Refused on this unit (blocked / invalid target): a short "no" shake with a red flash.
+      controller.store.subscribe((next, prev) => {
+        if (!refusedOn(next.feedback, prev.feedback, me)) return;
+        a.shake = 0.8;
+        a.flash = 0.55;
+        a.flashColor = HIT;
+      }),
       controller.cues.on('board.resync', () => {
         a.attack = null;
+        a.settle = null;
         a.spawn = null;
         a.recoilAt = -1;
         a.dying = -1;
@@ -186,14 +225,16 @@ export const Token = memo(function Token({ unit, side, x, z, mark, friendlyRing,
     const atk = a.attack;
     if (atk) {
       atk.t += dt * atk.rate;
-      const dir = tmp.dir.copy(atk.target).sub(a.pos).setY(0);
+      if (atk.hold) atk.t = Math.min(atk.t, atk.windup);
+      const dir = atk.target ? tmp.dir.copy(atk.target).sub(a.pos).setY(0) : tmp.dir.set(0, 0, side === 'self' ? -1 : 1);
       const dist = Math.max(0, dir.length() - atk.contact);
+      if (dir.lengthSq() < 1e-6) dir.set(0, 0, side === 'self' ? -1 : 1);
       dir.normalize();
-      const wind = atk.impactAt * 0.38;
+      const wind = atk.windup;
       let along: number;
       let up: number;
-      if (atk.t < wind) {
-        const u = easeInOutCubic(atk.t / wind);
+      if (atk.hold || atk.t < wind) {
+        const u = easeInOutCubic(Math.min(1, atk.t / wind));
         along = -0.32 * u;
         up = 0.32 * u;
         lean = -0.32 * u;
@@ -213,7 +254,19 @@ export const Token = memo(function Token({ unit, side, x, z, mark, friendlyRing,
       off.addScaledVector(dir, along);
       off.y += up;
       leanAxisFrom = dir;
-      if (atk.t >= atk.duration) a.attack = null;
+      a.lastOff.set(dir.x * along, up, dir.z * along);
+      a.lastLean = lean;
+      a.lastDir.copy(dir);
+      if (!atk.hold && atk.t >= atk.duration) a.attack = null;
+    } else if (a.settle) {
+      // Interrupted attack: ease the held pose back to rest.
+      const st = a.settle;
+      st.t += dt;
+      const k = 1 - easeInOutCubic(clamp01(st.t / ATTACK_SETTLE_S));
+      off.addScaledVector(st.off, k);
+      lean = st.lean * k;
+      leanAxisFrom = tmp.dir.copy(st.dir);
+      if (st.t >= ATTACK_SETTLE_S) a.settle = null;
     }
 
     if (a.recoilAt >= 0 && a.time >= a.recoilAt) {
