@@ -4,7 +4,7 @@ import type { EntityRef } from '../../domain/entities';
 import { entityKey } from '../../domain/entities';
 import type { Element, Side } from '../../domain/types';
 import { customLayers } from '../custom';
-import { unitPosition } from '../../scene/layout/boardLayout';
+import { rowScale, unitPosition } from '../../scene/layout/boardLayout';
 import { FLASH_LIMITS, getEffect, MAX_LAYERS } from '../registry';
 import { ELEMENT_THEMES, SIDE_COLORS, SIDE_COLORS_COLOR_BLIND, resolveThemeColor, type ElementTheme } from '../themes';
 import type { Anchor, EffectDescriptor, EffectId, EffectLayer, ThemeColor, VfxOutcome, VfxTargetMode } from '../types';
@@ -16,6 +16,7 @@ import { Beams } from './controllers/Beams';
 import { Projectiles, type ProjectileLanding } from './controllers/Projectiles';
 import { Ribbons } from './controllers/Ribbons';
 import { TimedQuads } from './controllers/TimedQuads';
+import { AimRibbon } from './aim/AimRibbon';
 import { GlowCards } from './glow/GlowCards';
 import { NumberSystem, type NumberKind, type NumberVariant } from './numbers/NumberSystem';
 import { emitParticles, type EmitContext, type EmitRequest } from './particles/emit';
@@ -99,6 +100,24 @@ export interface GhostSlot {
 type Layer<K extends EffectLayer['kind']> = Extract<EffectLayer, { kind: K }>;
 
 const MAX_TARGETS = 16;
+/** Aim ribbons shown at once (`aim.show`). */
+const AIM_RIBBONS = 3;
+/** Gold for targets picked by chance (`aim.show` style `random`). */
+const AIM_RANDOM_COLOR = '#FFC93C';
+
+/** One running `aim.show`: the ribbon, its ends (they follow the anchors) and its head glow. */
+interface AimSlot {
+  ribbon: AimRibbon;
+  active: boolean;
+  age: number;
+  duration: number;
+  rate: number;
+  from: Slot;
+  to: Slot;
+  head: QuadItem | null;
+  color: Color;
+}
+
 /** Travel loops one play may run at once, and the runtime-wide number of running travel loops. */
 const MAX_TRAVEL_SOUNDS = 3;
 /** Longest step `update` takes (s): longer gaps are not fast-forwarded. */
@@ -134,6 +153,8 @@ const POOLS: Record<VfxTier, { quads: number; strips: number; projectiles: numbe
  * Emissive multipliers (A10: bloom threshold ≥ 1). Bodies are painted at ≤ 1 by the shaders
  * (`bounded()`), so these only drive the small hot cores that bloom.
  */
+const easeOutQuad = (x: number): number => 1 - (1 - x) * (1 - x);
+
 const GLOW = { flash: 1.8, ring: 1.8, sigil: 2.0, decal: 1.5, column: 1.6, godRays: 1.3, light: 1.0, beam: 2.1, ribbon: 1.7 } as const;
 
 /**
@@ -253,6 +274,12 @@ function newInstance(): Instance {
   };
 }
 
+/** A unit's last board slot (`meta.ghosts`): the per-side row layout, token top scaled for crowded rows. */
+function ghostPoint(ghost: GhostSlot, ground: boolean, out: Vector3): Vector3 {
+  const [x, , z] = unitPosition(ghost.side, ghost.index, ghost.count);
+  return out.set(x, ground ? GROUND_Y : ENTITY_HIT_HEIGHT.unit * rowScale(ghost.count), z);
+}
+
 const newSlot = (): Slot => ({ ref: null, key: null, kind: 'unit', side: null, point: new Vector3(), hasPoint: false, heroKey: null, useKey: null, useKind: 'unit', outcome: null, ghost: null });
 const HERO_KEYS: Record<Side, string> = { self: 'hero:self', opponent: 'hero:opponent' };
 
@@ -292,6 +319,8 @@ export class VfxRuntime {
   readonly numbers: NumberSystem;
   /** Bloom stand-in halos (used while `setBloom(false)`). */
   readonly glow: GlowCards;
+  private readonly aims: AimSlot[] = [];
+  private readonly aimOwner = { stolen: (item: QuadItem) => this.aimQuadStolen(item) };
   private bloom = true;
 
   private settings: VfxSettings;
@@ -347,6 +376,12 @@ export class VfxRuntime {
     this.numbers = new NumberSystem();
     this.glow = new GlowCards(TIER_RANK[settings.tier] === 0 ? 24 : 32);
     this.group.add(this.quads.group, this.strips.group, this.particles.mesh, this.numbers.mesh, this.glow.mesh);
+    for (let i = 0; i < AIM_RIBBONS; i += 1) {
+      const ribbon = new AimRibbon(textures.sprites);
+      ribbon.mesh.visible = false;
+      this.group.add(ribbon.mesh);
+      this.aims.push({ ribbon, active: false, age: 0, duration: 1, rate: 1, from: newSlot(), to: newSlot(), head: null, color: new Color() });
+    }
     for (let i = 0; i < SHATTER_RECORDS; i += 1) this.shatters.push({ active: false, key: null, at: 0, point: new Vector3(), rate: 1, fallback: false, art: null });
     this.shards = new ShatterSystem(TIER_RANK[settings.tier] === 0 ? 4 : 6);
     this.group.add(this.shards.group);
@@ -380,8 +415,7 @@ export class VfxRuntime {
     const ghost = 'id' in target && ghosts ? ghosts[target.id] : undefined;
     if (ghost && !this.anchors.hit(key, target.kind, this.tmpA)) {
       // The unit already left the board (killed by this hit): its last slot.
-      const [x, , z] = unitPosition(ghost.side, ghost.index, ghost.count);
-      this.tmpA.set(x, ENTITY_HIT_HEIGHT.unit, z);
+      ghostPoint(ghost, false, this.tmpA);
     } else if (!this.anchors.hit(key, target.kind, this.tmpA)) {
       if (import.meta.env.DEV) log.warnOnce('vfx', `anchor:${key}`, `no anchor for ${key}: number skipped`);
       return;
@@ -471,7 +505,96 @@ export class VfxRuntime {
     return inst.id;
   }
 
-  /** Stops an instance (looping auras); what it already spawned fades out naturally. */
+  /**
+   * `aim.show`: where an effect goes before it lands. A rune ribbon arcs from `from` (a card
+   * resolves to its hero) to `to`, draws in over the first ~0.25 s with a hot head, holds, and
+   * clears from the caster end over the last 40 % of `duration`; a sigil marks the target.
+   * Side colour (teal mine, magenta theirs), gold when the target was picked at random.
+   */
+  aim(from: EntityRef, to: EntityRef, duration: number, style: 'chosen' | 'random', rate = 1): void {
+    let slot: AimSlot | null = null;
+    for (const a of this.aims) if (!a.active && !slot) slot = a;
+    if (!slot) {
+      slot = this.aims[0];
+      for (const a of this.aims) if (a.age / a.duration > slot.age / slot.duration) slot = a;
+      this.endAim(slot);
+    }
+    setSlot(slot.from, from, null);
+    setSlot(slot.to, to, null);
+    if (!this.slotPoint(slot.from, this.tmpA, false) || !this.slotPoint(slot.to, this.tmpB, false)) return;
+    const sides = this.settings.colorBlind ? SIDE_COLORS_COLOR_BLIND : SIDE_COLORS;
+    slot.color.copy(linearColor(style === 'random' ? AIM_RANDOM_COLOR : sides[from.side]));
+    slot.active = true;
+    slot.age = 0;
+    slot.duration = Math.max(0.3, Number.isFinite(duration) ? duration : 1);
+    slot.rate = Number.isFinite(rate) && rate > 0 ? rate : 1;
+    const r = slot.ribbon;
+    r.setColor(slot.color);
+    r.setPath(this.tmpA, this.tmpB);
+    r.setDraw(0, 0);
+    r.mesh.visible = true;
+    const head = this.quads.acquire('glow', 'billboard', 52);
+    if (head) {
+      head.owner = this.aimOwner;
+      head.u.uSize.value.set(0.42, 0.42);
+      head.u.uColor.value.copy(slot.color).multiplyScalar(GLOW.flash);
+      head.u.uP.value = 0;
+      head.u.uAge.value = 0;
+      head.u.uRampRow.value = RAMP.linear;
+      r.pointAt(head.u.uCenter.value, 0);
+    }
+    slot.head = head;
+    // The target's sigil for the whole aim.
+    const ring = this.quads.acquire('sigil', 'ground', 20);
+    if (ring && this.slotPoint(slot.to, this.tmpC, true)) {
+      const rr = slot.to.useKind === 'hero' ? 1.85 : 1.3;
+      ring.u.uRampRow.value = RAMP.linear;
+      ring.u.uCenter.value.copy(this.tmpC);
+      ring.u.uSize.value.set(rr, rr);
+      ring.u.uParams.value.set(style === 'random' ? 0.6 : 0.25, style === 'random' ? 3 : 0, 0, 0);
+      ring.u.uColor.value.copy(slot.color).multiplyScalar(GLOW.sigil);
+      this.timed.start(ring, slot.duration, slot.rate, { followKey: slot.to.useKey ?? undefined, followKind: slot.to.useKind, ground: true });
+    } else if (ring) this.quads.release(ring);
+  }
+
+  private updateAims(dt: number): void {
+    for (const a of this.aims) {
+      if (!a.active) continue;
+      a.age += dt * a.rate;
+      if (a.age >= a.duration) {
+        this.endAim(a);
+        continue;
+      }
+      // Ends follow their anchors (lunges, re-flows); a vanished end keeps its last point.
+      const r = a.ribbon;
+      if (this.slotPoint(a.from, this.tmpA, false) && this.slotPoint(a.to, this.tmpB, false)) r.setPath(this.tmpA, this.tmpB);
+      const drawIn = Math.min(0.28, a.duration * 0.35);
+      const head = easeOutQuad(Math.min(1, a.age / drawIn));
+      const clear = Math.min(1, Math.max(0, (a.age - a.duration * 0.6) / (a.duration * 0.4)));
+      r.setDraw(head, clear * clear * (3 - 2 * clear));
+      r.update(dt * a.rate);
+      if (a.head) {
+        r.pointAt(a.head.u.uCenter.value, head);
+        // Burns while drawing in, then settles on the target and fades with the ribbon.
+        a.head.u.uP.value = head < 1 ? 0 : Math.min(0.9, 0.35 + clear * 0.55);
+        a.head.u.uAge.value = Math.max(0, a.age - drawIn);
+      }
+    }
+  }
+
+  private endAim(a: AimSlot): void {
+    a.active = false;
+    a.ribbon.mesh.visible = false;
+    if (a.head) {
+      this.quads.release(a.head);
+      a.head = null;
+    }
+  }
+
+  private aimQuadStolen(item: QuadItem): void {
+    for (const a of this.aims) if (a.head === item) a.head = null;
+  }
+
   /**
    * An attack wind-up was dropped (`unit.attackCancel`): effects the attacker started that have
    * not reached their impact yet end now.
@@ -483,6 +606,7 @@ export class VfxRuntime {
     }
   }
 
+  /** Stops an instance (looping auras); what it already spawned fades out naturally. */
   stop(id: number): void {
     for (const inst of this.instances) if (inst.active && inst.id === id) this.retire(inst);
   }
@@ -496,6 +620,7 @@ export class VfxRuntime {
   clear(): void {
     for (const inst of this.instances) if (inst.active) this.retire(inst);
     this.stopTravelSounds(true);
+    for (const a of this.aims) if (a.active) this.endAim(a);
     this.timed.clear();
     this.projectiles.clear();
     this.beams.clear();
@@ -536,6 +661,7 @@ export class VfxRuntime {
     this.particles.update(this.time);
     this.numbers.update(dt, this.viewportW, this.viewportH);
     this.glow.update(dt);
+    this.updateAims(dt);
   }
 
   /**
@@ -560,6 +686,7 @@ export class VfxRuntime {
     this.strips.dispose();
     this.numbers.dispose();
     this.glow.dispose();
+    for (const a of this.aims) a.ribbon.dispose();
     this.shards.dispose();
   }
 
@@ -793,8 +920,7 @@ export class VfxRuntime {
       }
       // A unit (or its card) that already left the board: its last slot (`meta.ghosts`).
       if (slot.ghost) {
-        const [x, , z] = unitPosition(slot.ghost.side, slot.ghost.index, slot.ghost.count);
-        out.set(x, ground ? GROUND_Y : ENTITY_HIT_HEIGHT.unit, z);
+        ghostPoint(slot.ghost, ground, out);
         slot.useKey = null;
         slot.useKind = 'unit';
         return true;

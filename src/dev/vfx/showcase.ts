@@ -23,7 +23,8 @@ export type GalleryAction =
   | { at: number; kind: 'fx'; effect: string | EffectDescriptor; source?: EntityRef | null; targets?: EntityRef[]; element?: Element }
   | { at: number; kind: 'number'; target: EntityRef; value: number; numberKind: 'damage' | 'heal' | 'buff' | 'mana'; variant?: 'fatigue' | 'miss' | 'debuff' }
   | { at: number; kind: 'die'; unit: EntityRef; art?: string }
-  | { at: number; kind: 'shieldPop'; unit: EntityRef };
+  | { at: number; kind: 'shieldPop'; unit: EntityRef }
+  | { at: number; kind: 'aim'; from: EntityRef; to: EntityRef; duration: number; style: 'chosen' | 'random' };
 
 export interface GalleryEntry {
   id: string;
@@ -320,6 +321,18 @@ export const GALLERY_ENTRIES: GalleryEntry[] = [
     (r, i): GalleryEntry => ({ id: `summon-${r}`, group: 'Showcase', label: `Summon ${r}`, length: 2.2 + i * 0.4, actions: [fx(0.1, `gallery.summon.${r}`, null, [S(i)])] }),
   ),
   { id: 'attack', group: 'Showcase', label: 'Attack impact', length: 1.4, actions: [fx(0.2, 'gallery.attack', S(1), [O(1)]), { at: 0.25, kind: 'number', target: O(1), value: -5, numberKind: 'damage' }] },
+  {
+    id: 'aim',
+    group: 'Showcase',
+    label: 'Aim ribbon (theirs chosen, mine chosen, random)',
+    length: 3.2,
+    actions: [
+      { at: 0.1, kind: 'aim', from: { kind: 'hero', side: 'opponent' }, to: S(1), duration: 1.4, style: 'chosen' },
+      { at: 1.0, kind: 'fx', effect: 'gallery.fireball', source: { kind: 'hero', side: 'opponent' }, targets: [S(1)] },
+      { at: 1.6, kind: 'aim', from: ME, to: O(2), duration: 1.3, style: 'chosen' },
+      { at: 1.8, kind: 'aim', from: ME, to: O(0), duration: 1.2, style: 'random' },
+    ],
+  },
   { id: 'overlays', group: 'Showcase', label: 'Overlays (shield, frost, stealth, silence, auras)', length: 3.8, actions: [], overlays: true },
   { id: 'shield', group: 'Showcase', label: 'Shield gain / hit / pop', length: 2.6, actions: [fx(0.1, 'gallery.shield', null, [S(2)])] },
   {
