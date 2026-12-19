@@ -96,6 +96,19 @@ vec3 outgoingLight = aAlbedo * ( aTint * uKeyColor + aFill );
 		aCrystalGlow = aBand * ( 0.45 + 0.55 * aCv ) + ( 1.0 - aBand ) * 0.06 * aInner;
 		aCrystalEdge = 0.45;
 	#endif
+	#ifdef ARCANE_CRYSTAL_MANA
+		// Mana bar crystal (camera space, facing the viewer; manaCrystalMaterial): steady facets (no
+		// shimmer in the HUD), deep teal → bright cyan from the painted upper-left light, a pale
+		// glint facet that stays under the bloom threshold, and a cyan core on the facets facing the
+		// camera that passes it a little: the bloom halo is cyan, never white, and the outer facets
+		// stay deep, so the cut still reads through the bloom.
+		float aMg = smoothstep( 0.9, 0.98, aXd );
+		float aMv = clamp( 0.75 * aXd + 0.25 * aFacing, 0.0, 1.0 );
+		aBody = mix( aAlbedo * ( 0.08 + 0.45 * aAlbedo ), aAlbedo, aMv );
+		aBody = mix( aBody, vec3( 0.7, 0.95, 0.95 ), aMg * 0.6 );
+		aCrystalGlow = pow( aFacing, 6.0 ) * ( 1.0 - aMg ) * 0.5;
+		aCrystalEdge = 0.35;
+	#endif
 	outgoingLight = aBody + aAlbedo * aFill;
 	outgoingLight += aEdgeCol * pow( aFres, 2.2 ) * aCrystalEdge;
 	outgoingLight += arcaneGlow( aCore * uGlow * aCrystalGlow );
