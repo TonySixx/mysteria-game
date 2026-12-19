@@ -1,12 +1,13 @@
-import { lazy, Suspense, useCallback, type ComponentType } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState, type ComponentType } from 'react';
+import type { Object3D } from 'three';
 import type { MatchController } from '../../match/MatchController';
 import { MatchContext, useMatch } from '../../match/react/matchContext';
 import { useSettings } from '../../settings/settingsStore';
+import { useModelGltf } from '../assets/useModel';
+import { cardArtCache } from '../textures/useCardArt';
 import { VfxLayer } from '../../vfx/runtime/VfxLayer';
 import { CameraRig } from '../camera/CameraRig';
 import { FrameDriver, type FrameDriven } from '../canvas/FrameDriver';
-import { DeathGhosts } from '../placeholder/DeathGhosts';
-import { FloatingNumbers } from '../placeholder/FloatingNumbers';
 import { PlaceholderTable } from '../placeholder/PlaceholderTable';
 import { Battlefield } from './Battlefield';
 import { BoardInput } from './input/BoardInput';
@@ -38,6 +39,16 @@ const Environment: ComponentType = (() => {
   });
 })();
 
+/** Shatter chunks keep the dead unit's art (VFX runtime ArtProvider). */
+const shatterArt = (key: string) => cardArtCache().acquire(key, 512);
+
+/** Loads a raw GLB and hands its scene up (keeps the VFX layer mounted while it loads). */
+function ModelLoader({ id, onLoad }: { id: string; onLoad: (scene: Object3D) => void }) {
+  const gltf = useModelGltf(id);
+  useEffect(() => onLoad(gltf.scene), [gltf, onLoad]);
+  return null;
+}
+
 export interface MatchSceneProps {
   controller: MatchController;
   reducedMotion?: boolean;
@@ -60,6 +71,7 @@ function MatchSceneContent({ reducedMotion }: { reducedMotion: boolean }) {
   const controller = useMatch();
   const colorBlind = useSettings((s) => s.colorBlind);
   const onFrame = useCallback((dt: number) => controller.tick(dt), [controller]);
+  const [shatter, setShatter] = useState<Object3D | null>(null);
   // B6: the render loop tells the controller it drives it (`markFrameDriven`, optional until
   // MatchController implements it; the cast only bridges that gap).
   const driven = controller as unknown as FrameDriven;
@@ -73,9 +85,11 @@ function MatchSceneContent({ reducedMotion }: { reducedMotion: boolean }) {
       <Battlefield />
       <BoardCueBridge />
       <BoardInput />
-      <DeathGhosts />
-      <FloatingNumbers />
-      <VfxLayer reducedMotion={reducedMotion} colorBlind={colorBlind} />
+      {/* Damage numbers and the death shatter are the VFX runtime's (b384923). */}
+      <Suspense fallback={null}>
+        <ModelLoader id="pieces.token.shatter" onLoad={setShatter} />
+      </Suspense>
+      <VfxLayer reducedMotion={reducedMotion} colorBlind={colorBlind} shatterTemplate={shatter} art={shatterArt} />
     </>
   );
 }

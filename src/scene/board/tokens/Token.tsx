@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber';
-import { Suspense, memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, memo, useEffect, useMemo, useRef } from 'react';
 import { Color, CylinderGeometry, Group, Mesh, MeshBasicMaterial, Quaternion, Vector3 } from 'three';
 import { sameEntity, unitRef } from '../../../domain/entities';
 import type { UnitState } from '../../../domain/snapshot';
@@ -74,7 +74,6 @@ export const Token = memo(function Token({ unit, side, x, z, mark, dimmed, canAt
   const { angle: tiltAngle, lift: tiltLift } = pieceTilt('token', side, useLayoutProfile());
   const ring = useMemo(() => createRuneRingMaterial(sideColor(side, colorBlind), (id.charCodeAt(0) % 17) / 17), [side, colorBlind, id]);
   const props = useRef({ x, z, dimmed, canAttack, selected, hovered, mark, tiltAngle, tiltLift });
-  const [shieldHitAt, setShieldHitAt] = useState(0);
 
   const anim = useRef({
     pos: new Vector3(x, 0, z),
@@ -140,9 +139,6 @@ export const Token = memo(function Token({ unit, side, x, z, mark, dimmed, canAt
           a.flash = 0.8;
           a.flashColor = HEAL;
         }
-      }),
-      controller.cues.on('unit.shieldPop', (p) => {
-        if (sameEntity(p.unit, me)) setShieldHitAt(performance.now());
       }),
       controller.cues.on('fx.effect', (p) => {
         if (p.effectId.startsWith('unit.death') && p.targets.some((t) => sameEntity(t, me))) a.dying = 0;
@@ -319,7 +315,7 @@ export const Token = memo(function Token({ unit, side, x, z, mark, dimmed, canAt
             <TokenSeal unit={unit} side={side} artRef={artRef} attackTone={atkTone} healthTone={hpTone} />
           </Suspense>
           <FrostShell on={unit.frozen} />
-          <DivineShield on={unit.divineShield} hitAt={shieldHitAt} />
+          <DivineShield on={unit.divineShield} />
         </group>
       </group>
     </group>
