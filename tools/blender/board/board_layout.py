@@ -263,23 +263,25 @@ def seam_branches(seed: int = 11) -> list[Crack]:
 # Dressing placements (game coordinates). Heights in world units.
 # --------------------------------------------------------------------------------------------
 
+CRYSTAL_BASE_TOP = 0.45  # top of the rough stone block each spire grows from
+
 CRYSTAL_SPIRES = [
-    # (x, z, crystal height, lean_x, lean_z, yaw) — teal spires on low plinths at the back
-    # corners, placed so the whole crystal shows at the top of the 16:9 frame like the reference;
-    # the right one stays behind the opponent deck.
-    (-(FLOOR_SIDE - 0.35), FLOOR_BACK + FLOOR_CHAMFER_BACK * 0.65, 1.75, -0.08, -0.05, 0.35),
-    (FLOOR_SIDE + 0.15, DECK_OPP_Z - DECK_HALF[1] - 0.85, 1.6, 0.08, -0.05, -0.25),
+    # (x, z, crystal height, lean_x, lean_z, yaw): one slender teal spire per back corner. The left
+    # one stands on the gold chamfer, the right one further in, clear of the opponent deck; heights
+    # put both tips at the top edge of the 16:9 frame like the reference (solved with proj2.py).
+    (-(GOLD_X - 0.25), GOLD_BACK + GOLD_CHAMFER_BACK * 0.65, 2.0, -0.06, -0.04, 0.35),
+    (GOLD_X - 0.85, GOLD_BACK + 0.75, 1.7, 0.06, -0.04, -0.3),
 ]
 
 ARCHES = [
-    # (x, z, width, height, yaw, broken_side) — ruins on the terrace behind the back wall
-    (-3.9, FLOOR_BACK - 1.25, 2.4, 3.0, 0.06, "right"),
-    (4.3, FLOOR_BACK - 1.4, 2.3, 2.9, -0.10, "left"),
+    # (x, z, width, height, yaw, broken_side): small ruined archways on the back border band,
+    # framing the opponent's side (reference: top-left and top-right behind the crystals)
+    (-4.3, GOLD_BACK - 0.35, 1.3, 1.5, 0.05, "right"),
+    (4.3, GOLD_BACK - 0.35, 1.25, 1.45, -0.05, "left"),
 ]
 
 PILLARS = [
-    # (x, z, height, broken) — on rocks beside the platform
-    (FLOOR_LEFT - 0.95, -1.9, 2.7, False),
-    (FLOOR_RIGHT + 0.9, -2.6, 2.2, True),
-    (FLOOR_LEFT + 0.2, FLOOR_BACK - 1.0, 1.6, True),
+    # (x, z, height, broken): on rock outcrops beside the island, left and right of the opponent side
+    (FLOOR_LEFT - 0.75, -1.7, 2.2, False),
+    (FLOOR_RIGHT + 0.7, -1.4, 1.8, True),
 ]
