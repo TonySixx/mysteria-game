@@ -9,6 +9,9 @@ declare const __MYSTERIA_3D_SANDBOX__: boolean;
  */
 declare const __MYSTERIA_V2_OPT_IN__: boolean;
 
+/** Build-time constant from vite.config.ts: `version` of package.json, sent as `clientVersion`. */
+declare const __APP_VERSION__: string;
+
 interface ImportMetaEnv {
   /** Socket.IO game server, e.g. http://localhost:3001 */
   readonly VITE_SERVER_URL?: string;

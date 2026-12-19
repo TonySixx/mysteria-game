@@ -17,6 +17,8 @@
 //   family        override of the "top-level module" (default: first two path segments)
 //   types         prefixes this layer may import with `import type` only
 //   lazy          prefixes that may only be imported with dynamic import() or `import type`
+//   eager         prefixes under a `lazy` prefix that may be imported statically anyway
+//                 (three.js-free modules inside a 3D module; guard them with their own layer)
 //   packages      package names/prefixes this layer must not import ("three", "@react-three/")
 //   typePackages  true: `import type` from a denied package is allowed
 //
@@ -182,7 +184,7 @@ const layersRule = {
         report(source, 'legacy', data, target);
         return;
       }
-      if (named(layer.lazy)) {
+      if (named(layer.lazy) && !named(layer.eager)) {
         if (!dynamic && !typeOnly) report(source, 'lazy', data, target);
         return;
       }
