@@ -1,0 +1,277 @@
+/* DOM layer over the pack-opening canvas (pack-opening.png): corners, one big action, banners, summary. */
+.overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: var(--z-hud);
+}
+.overlay > * {
+  pointer-events: auto;
+}
+.overlay > .hint,
+.overlay > .banner,
+.overlay > .loading {
+  pointer-events: none;
+}
+
+.topLeft {
+  position: absolute;
+  left: calc(var(--safe-left) + max(12px, calc(40 * var(--u))));
+  top: calc(var(--safe-top) + max(10px, calc(34 * var(--u))));
+}
+.topRight {
+  position: absolute;
+  right: calc(var(--safe-right) + max(12px, calc(40 * var(--u))));
+  top: calc(var(--safe-top) + max(12px, calc(40 * var(--u))));
+}
+.pillPack {
+  display: block;
+  height: max(34px, calc(84 * var(--u)));
+  width: auto;
+  transform: rotate(-6deg);
+  filter: drop-shadow(0 0 calc(8 * var(--u)) color-mix(in srgb, var(--color-mana-cyan) 60%, transparent));
+}
+.pillCount {
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: max(18px, calc(40 * var(--u)));
+  color: var(--color-white);
+  text-shadow: 0 2px 0 var(--color-text-outline);
+}
+
+.hint {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-bottom) + max(78px, calc(170 * var(--u))));
+  transform: translateX(-50%);
+  margin: 0;
+  font-family: var(--font-label);
+  font-weight: 700;
+  font-size: max(13px, calc(22 * var(--u)));
+  letter-spacing: 0.04em;
+  color: var(--color-text-body);
+  text-shadow: 0 1px 0 var(--color-text-outline), 0 0 calc(12 * var(--u)) var(--color-void-indigo);
+  white-space: nowrap;
+  animation: hint-in calc(600ms * var(--motion-scale)) var(--motion-out) both;
+  animation-delay: calc(1.2s * var(--motion-scale));
+}
+
+.bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--safe-bottom) + max(10px, calc(46 * var(--u))));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: max(10px, calc(28 * var(--u)));
+  pointer-events: none;
+}
+.bottom > * {
+  pointer-events: auto;
+}
+.primary {
+  min-width: max(200px, calc(430 * var(--u)));
+}
+
+.skip {
+  position: absolute;
+  right: calc(var(--safe-right) + max(12px, calc(44 * var(--u))));
+  bottom: calc(var(--safe-bottom) + max(16px, calc(60 * var(--u))));
+}
+
+.loading {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+/* Legendary name / new card back: a gilded inscription over the stage. */
+.banner {
+  position: absolute;
+  left: 50%;
+  top: max(54px, calc(110 * var(--u)));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(4 * var(--u));
+  transform: translateX(-50%);
+  padding: calc(10 * var(--u)) calc(60 * var(--u)) calc(14 * var(--u));
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--color-void-indigo) 75%, transparent), transparent);
+  text-align: center;
+  animation: banner calc(3.2s / var(--anim-speed)) var(--motion-out) both;
+}
+.bannerTitle {
+  font-family: var(--font-label);
+  font-weight: 800;
+  font-size: max(14px, calc(26 * var(--u)));
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--color-halo-gold);
+  text-shadow: 0 1px 0 var(--color-text-outline);
+}
+.bannerName {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: max(26px, calc(64 * var(--u)));
+  line-height: 1.05;
+  color: var(--color-white);
+  background: linear-gradient(180deg, var(--color-white) 0%, var(--color-halo-gold) 45%, var(--color-gilded-gold) 70%, var(--color-old-bronze) 100%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px 0 var(--color-text-outline)) drop-shadow(0 0 calc(18 * var(--u)) color-mix(in srgb, var(--rarity-legendary) 70%, transparent));
+}
+.cardBack .bannerName {
+  filter: drop-shadow(0 2px 0 var(--color-text-outline)) drop-shadow(0 0 calc(18 * var(--u)) color-mix(in srgb, var(--rarity-epic) 80%, transparent));
+}
+
+/* Summary: a slim list under the cards (names, rarity, NEW / copies). */
+.summary {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-bottom) + max(70px, calc(150 * var(--u))));
+  transform: translateX(-50%);
+  width: min(calc(100% - 24px), max(300px, calc(1100 * var(--u))));
+  padding: max(8px, calc(14 * var(--u))) max(12px, calc(28 * var(--u)));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-void-indigo) 72%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-gilded-gold) 45%, transparent);
+  box-shadow: 0 0 calc(30 * var(--u)) color-mix(in srgb, var(--color-void-indigo) 80%, transparent);
+  animation: rise calc(var(--motion-slow) * var(--motion-scale)) var(--motion-out) both;
+}
+.summaryTitle {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: calc(16 * var(--u));
+  margin: 0 0 calc(8 * var(--u));
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: max(15px, calc(26 * var(--u)));
+  color: var(--color-halo-gold);
+}
+.newCount {
+  font-family: var(--font-label);
+  font-size: max(12px, calc(18 * var(--u)));
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-arcane-teal);
+}
+.summaryList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(max(130px, calc(260 * var(--u))), 1fr));
+  gap: calc(6 * var(--u)) calc(24 * var(--u));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.summaryItem {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(4 * var(--u));
+  min-width: 0;
+  text-align: center;
+}
+.summaryName {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-body);
+  font-weight: 800;
+  font-size: max(13px, calc(21 * var(--u)));
+  color: var(--color-white);
+}
+.summaryMeta {
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  font-size: max(11px, calc(16 * var(--u)));
+}
+.copy {
+  font-family: var(--font-label);
+  font-weight: 700;
+  color: var(--color-text-muted);
+}
+.copyNew {
+  font-family: var(--font-label);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-arcane-teal);
+}
+.dropItem {
+  flex-direction: row;
+  justify-content: center;
+  grid-column: 1 / -1;
+  gap: calc(14 * var(--u));
+  padding-top: calc(6 * var(--u));
+  border-top: 1px solid color-mix(in srgb, var(--color-gilded-gold) 25%, transparent);
+}
+.dropThumb {
+  width: max(24px, calc(40 * var(--u)));
+  flex: none;
+}
+
+@keyframes hint-in {
+  from {
+    opacity: 0;
+    translate: 0 calc(10 * var(--u));
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 calc(24 * var(--u));
+  }
+}
+@keyframes banner {
+  0% {
+    opacity: 0;
+    scale: 0.7;
+    letter-spacing: 0.1em;
+  }
+  14% {
+    opacity: 1;
+    scale: 1.04;
+  }
+  22% {
+    scale: 1;
+  }
+  82% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+html[data-motion='reduce'] .banner {
+  animation: banner-fade calc(3.2s / var(--anim-speed)) linear both;
+}
+@keyframes banner-fade {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  10%,
+  85% {
+    opacity: 1;
+  }
+}
+
+@media (max-height: 640px) {
+  .summary {
+    bottom: calc(var(--safe-bottom) + 60px);
+  }
+  .summaryList {
+    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  }
+  .hint {
+    bottom: calc(var(--safe-bottom) + 66px);
+  }
+}
