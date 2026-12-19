@@ -55,6 +55,7 @@ export function VfxStage({ cues, clock, reducedMotion, colorBlind, crackFor, hos
   const tier = useQuality((s) => s.tier);
   const particleBudget = useQuality((s) => s.settings.particleBudget);
   const maxEffects = useQuality((s) => s.settings.maxEffects);
+  const bloom = useQuality((s) => s.settings.bloom);
   const calm = reducedMotion;
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
@@ -71,8 +72,8 @@ export function VfxStage({ cues, clock, reducedMotion, colorBlind, crackFor, hos
           slowMotion: (ms) => clock.slowMotion(ms),
           // The runtime is the only emitter of descriptor sounds (audio/match plays `sfx.play`).
           sound: (id, at) => cues.emit({ name: 'sfx.play', params: { id, at } }, META),
-          // Loop beds (`sound.loop`) need a start/stop cue pair from WP-MATCH; until it exists
-          // looping effects play their one-shots only.
+          loopStart: (key, id, from, to, travel) => cues.emit({ name: 'sfx.loopStart', params: { key, id, from, to, travel } }, META),
+          loopStop: (key, fadeMs) => cues.emit({ name: 'sfx.loopStop', params: { key, fadeMs } }, META),
         },
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- settings below are applied live
@@ -82,6 +83,10 @@ export function VfxStage({ cues, clock, reducedMotion, colorBlind, crackFor, hos
   useEffect(() => {
     runtime.configure({ particleBudget, maxEffects, reducedMotion: calm, colorBlind });
   }, [runtime, particleBudget, maxEffects, calm, colorBlind]);
+
+  useEffect(() => {
+    runtime.setBloom(bloom);
+  }, [runtime, bloom]);
 
   // The runtime outlives prop changes (rebuilt per tier only): hooks are applied live.
   const overlay = host?.overlay;

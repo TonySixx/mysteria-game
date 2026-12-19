@@ -142,7 +142,32 @@ describe('VfxRuntime', () => {
     for (let i = 0; i < 200; i += 1) runtime.update(1 / 60);
     expect(events).toHaveLength(1);
     runtime.stop(id);
-    expect(events).toEqual([`start hum vfx:${id}`, `stop vfx:${id}`]);
+    expect(events).toHaveLength(2);
+    expect(events[0]).toMatch(/^start hum \d+:loop:0$/);
+    expect(events[1]).toBe(`stop ${events[0].split(' ')[2]}`);
+    runtime.dispose();
+  });
+
+  it('runs a travel loop per projectile (max 3) from source to target and stops it on landing', () => {
+    const events: string[] = [];
+    const runtime = new VfxRuntime(textures, settings, {
+      loopStart: (_key, id, from, to, travel) => events.push(`start ${id} ${from?.kind}>${to?.kind} ${travel.toFixed(2)}`),
+      loopStop: (key) => events.push(`stop ${key}`),
+    });
+    offs.push(anchorAt('hero:self', 0, 3.6), anchorAt('unit:m', 0, -1.35));
+    const missiles: EffectDescriptor = {
+      id: 'test.missiles',
+      element: 'arcane',
+      impactAt: 0.5,
+      duration: 1.5,
+      layers: [{ kind: 'projectile', at: 0, from: 'source', to: 'target', travel: 0.5, arc: 1, model: 'orb', stagger: 0.1 }, { kind: 'projectile', at: 0.05, from: 'source', to: 'target', travel: 0.5, arc: 1, model: 'orb' }, { kind: 'projectile', at: 0.1, from: 'source', to: 'target', travel: 0.5, arc: 1, model: 'orb' }, { kind: 'projectile', at: 0.15, from: 'source', to: 'target', travel: 0.5, arc: 1, model: 'orb' }],
+      sound: { travel: 'spell.arcane.travel' },
+    };
+    runtime.play({ effect: missiles, source: { kind: 'hero', side: 'self' }, targets: [{ kind: 'unit', side: 'opponent', id: 'm' }], rate: 2 });
+    for (let i = 0; i < 6; i += 1) runtime.update(1 / 60);
+    expect(events.filter((e) => e.startsWith('start'))).toEqual(Array(3).fill('start spell.arcane.travel hero>unit 0.25'));
+    for (let i = 0; i < 60; i += 1) runtime.update(1 / 60);
+    expect(events.filter((e) => e.startsWith('stop'))).toHaveLength(3);
     runtime.dispose();
   });
 
