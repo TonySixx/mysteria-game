@@ -114,7 +114,8 @@ export class AudioService {
       void this.boot();
       return null;
     }
-    this.ensurePackFor(id);
+    // A sound whose pack is still loading is skipped (never played late); the load starts now.
+    if (!this.ensurePackFor(id)) return null;
     return manager.play(id, opts);
   }
 
@@ -125,7 +126,7 @@ export class AudioService {
   startLoop(id: SoundId, opts?: PlayOptions): number | null {
     const manager = this.managerInstance;
     if (!manager) return null;
-    this.ensurePackFor(id);
+    if (!this.ensurePackFor(id)) return null;
     return manager.startLoop(id, opts);
   }
 
@@ -170,10 +171,13 @@ export class AudioService {
     return states.loading === 0 && states.idle === 0;
   }
 
-  private ensurePackFor(id: string): void {
-    if (getSound(id)) return;
+  /** True when the sound is registered; otherwise starts loading its pack (unknown ids: true, the mixer reports them). */
+  private ensurePackFor(id: string): boolean {
+    if (getSound(id)) return true;
     const pack = packOf(id);
-    if (pack && !isPackLoaded(pack)) void this.loadPack(pack);
+    if (!pack) return true;
+    if (!isPackLoaded(pack)) void this.loadPack(pack);
+    return false;
   }
 
   private applyScene(scene: AudioScene): void {

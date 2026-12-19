@@ -158,7 +158,7 @@ export const sounds: SoundDef[] = [
     id: 'amb.menu',
     pack: 'menu',
     bus: 'ambience',
-    volume: 0.55,
+    volume: 0.44,
     priority: 100,
     loop: true,
     maxInstances: 1,
