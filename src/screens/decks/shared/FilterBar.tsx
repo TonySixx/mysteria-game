@@ -8,7 +8,7 @@ import { cx } from '../../../ui/cx';
 import { playUiSound, UI_SOUNDS } from '../../../ui/sound';
 import { RARITY_LABELS } from '../../../ui/tokens';
 import { activeFilterCount, DEFAULT_FILTERS, KEYWORDS, MANA_BUCKETS, manaBucketLabel, RARITY_ORDER, SORT_LABELS, TYPE_LABELS, type CardFilters, type KeywordId, type SortKey } from './cardModel';
-import { Drawer } from './Drawer';
+import { Drawer } from '../../../ui';
 import { Glyph } from './glyphs';
 import styles from './FilterBar.module.css';
 

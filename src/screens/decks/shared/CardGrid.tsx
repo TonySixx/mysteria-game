@@ -47,7 +47,8 @@ export interface CardGridProps {
   className?: string;
 }
 
-const OVERSCAN_ROWS = 1;
+/** Rows rendered above and below the viewport (fast flings, filter changes while scrolled). */
+const OVERSCAN_ROWS = 2;
 const VIDEO_DELAY_MS = 320;
 const LONG_PRESS_MS = 480;
 
@@ -78,10 +79,14 @@ interface CellProps extends Omit<GridTileState, 'status'> {
   description: string;
 }
 
+/** The kit frame art reaches past the 5:7 box: 10.5 % / 6.9 % of the height = 0.147 / 0.097 of the width. */
+const FRAME_TOP = 0.15;
+const FRAME_BOTTOM = 0.1;
+
 const Cell = memo(function Cell({ card, index, label, owned, inDeck, notOwned, atLimit, invalid, selected, overlay, focusable, playVideo, width, description }: CellProps) {
   const videoUrl = cardVideoUrl(card.image);
   return (
-    <li className={styles.cell} style={{ width, paddingTop: Math.round(width * 0.07) }} data-index={index} data-card-id={card.id}>
+    <li className={styles.cell} style={{ width, paddingTop: Math.round(width * FRAME_TOP) }} data-index={index} data-card-id={card.id}>
       <CardTile
         as="button"
         size="grid"
@@ -133,15 +138,23 @@ export function CardGrid({ cards, tileState, onActivate, onSecondary, onInspect,
     if (!el || !p) return;
     const measure = () => {
       const cs = getComputedStyle(el);
-      const width = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      const width = el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+      if (width <= 0) return; // hidden or not laid out (jsdom): keep the last geometry
       const min = p.offsetWidth || 150;
-      const gap = Math.max(10, Math.round(min * 0.1));
+      // The kit frame overflows the tile box by 4.3 % per side, so the gap must cover 8.6 %.
+      const gap = Math.max(14, Math.round(min * 0.16));
       const cols = Math.max(1, Math.floor((width + gap) / (min + gap)));
       const tileW = Math.floor((width - gap * (cols - 1)) / cols);
-      // tile 1.4 × width + room above for the badges
-      const rowH = Math.round(tileW * 1.4) + gap + Math.round(tileW * 0.08);
+      // tile 1.4 × width + the frame's overflow (crest 10.5 % of the height above, point 6.9 %
+      // below; FRAME_TOP / FRAME_BOTTOM in widths). Only legendaries have the crest, so the other
+      // rows read as spaced by it.
+      const rowH = Math.round(tileW * (1.4 + FRAME_TOP + FRAME_BOTTOM));
       setGeo((g) => (g && g.cols === cols && g.tileW === tileW && g.rowH === rowH ? g : { cols, tileW, rowH, gap }));
       setViewH(el.clientHeight);
+      // A resize keeps scrollTop but changes the row height and columns: the window must follow
+      // the scroll position, not the old row index, or it renders rows far off-screen (review H2).
+      const row = Math.floor(el.scrollTop / rowH);
+      setStartRow((r) => (r === row ? r : row));
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -208,6 +221,12 @@ export function CardGrid({ cards, tileState, onActivate, onSecondary, onInspect,
     return card && tile ? { card, index, cell, tile } : null;
   };
 
+  // The inspect dialog plays its own video: never two at once (review L3).
+  const inspect = (card: CardDef) => {
+    stopVideo();
+    onInspect(card);
+  };
+
   const hoverVideo = (card: CardDef | null) => {
     if (videoTimer.current) clearTimeout(videoTimer.current);
     videoTimer.current = null;
@@ -229,7 +248,7 @@ export function CardGrid({ cards, tileState, onActivate, onSecondary, onInspect,
     setFocusIndex(hit.index);
     if ((e.target as HTMLElement).closest('[data-inspect]')) {
       sfx('card.hover');
-      onInspect(hit.card);
+      inspect(hit.card);
       return;
     }
     onActivate(hit.card, hit.tile);
@@ -239,7 +258,7 @@ export function CardGrid({ cards, tileState, onActivate, onSecondary, onInspect,
     const hit = cardAt(e.target);
     if (!hit) return;
     e.preventDefault();
-    onInspect(hit.card);
+    inspect(hit.card);
   };
 
   const onPointerDown = (e: PointerEvent<HTMLUListElement>) => {
@@ -249,7 +268,7 @@ export function CardGrid({ cards, tileState, onActivate, onSecondary, onInspect,
       if (longPress.current) clearTimeout(longPress.current.timer);
       const state = { fired: false, timer: setTimeout(() => {
         state.fired = true;
-        onInspect(hit.card);
+        inspect(hit.card);
       }, LONG_PRESS_MS) };
       longPress.current = state;
       return;
@@ -296,7 +315,7 @@ export function CardGrid({ cards, tileState, onActivate, onSecondary, onInspect,
       case 'i':
       case 'I':
         e.preventDefault();
-        onInspect(hit.card);
+        inspect(hit.card);
         return;
       case 'Delete':
       case 'Backspace':
@@ -355,6 +374,10 @@ export function CardGrid({ cards, tileState, onActivate, onSecondary, onInspect,
                 if (!hit) return;
                 if (hit.index !== focus) setFocusIndex(hit.index);
                 if ((e.target as HTMLElement).matches(':focus-visible')) hoverVideo(hit.card);
+              }}
+              onBlur={(e) => {
+                // Focus left the grid (keyboard): the focus-started video stops (review L3).
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) hoverVideo(null);
               }}
               onKeyDown={onKeyDown}
             >

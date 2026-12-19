@@ -186,6 +186,22 @@ describe('deck builder (PARITY 95, 96, 98, 99)', () => {
     expect(toasts()).toContain('The deck was not saved');
   });
 
+  it('keeps edits made while a save is pending (review H1)', async () => {
+    await openEditor('d-frost');
+    backend.options.latency = 150;
+    const name = screen.getByLabelText('Deck name');
+    fireEvent.change(name, { target: { value: 'Frost Tempo II' } });
+    await userEvent.click(screen.getAllByRole('button', { name: 'Save deck' })[0]);
+    expect(await screen.findByText('Saving…')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Undo all changes' })).toBeNull();
+    fireEvent.change(name, { target: { value: 'Frost Tempo III' } });
+    await waitFor(() => expect(toasts()).toContain('“Frost Tempo II” saved.'));
+    expect(name).toHaveValue('Frost Tempo III');
+    expect(screen.getByText('Unsaved changes.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Undo all changes' })).toBeInTheDocument();
+    expect(backend.decks.find((d) => d.id === 'd-frost')?.name).toBe('Frost Tempo II');
+  });
+
   it('guards unsaved changes on Back', async () => {
     await openEditor('d-frost');
     fireEvent.change(screen.getByLabelText('Deck name'), { target: { value: 'Renamed' } });
