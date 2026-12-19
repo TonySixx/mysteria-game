@@ -18,7 +18,7 @@ export const PASSWORD_MIN = 6;
 export const CHAT_MAX = 100;
 
 /** Server codes (`save_deck` / `deck_problem`), in the order the server checks them. */
-export type DeckIssueCode = 'deck_name_invalid' | 'unknown_card' | 'too_many_copies' | 'legendary_limit' | 'deck_size' | 'card_not_owned' | 'deck_limit';
+export type DeckIssueCode = 'deck_name_invalid' | 'invalid_cards' | 'unknown_card' | 'too_many_copies' | 'legendary_limit' | 'deck_size' | 'card_not_owned' | 'deck_limit';
 
 export interface DeckIssue {
   code: DeckIssueCode;
@@ -29,6 +29,7 @@ export interface DeckIssue {
 
 export const DECK_ISSUE_MESSAGES: Readonly<Record<DeckIssueCode, string>> = {
   deck_name_invalid: `Give the deck a name of 1–${DECK_NAME_MAX} characters.`,
+  invalid_cards: 'The deck could not be read. Please reload and try again.',
   unknown_card: 'This deck contains a card that no longer exists.',
   too_many_copies: `A deck can contain at most ${MAX_COPIES} copies of a card.`,
   legendary_limit: 'A deck can contain only one copy of each legendary card.',
@@ -37,7 +38,13 @@ export const DECK_ISSUE_MESSAGES: Readonly<Record<DeckIssueCode, string>> = {
   deck_limit: `You can have at most ${MAX_DECKS} decks. Delete one to create a new deck.`,
 };
 
-const CONTROL_CHARS = /\p{Cc}/u;
+/**
+ * Characters a deck name may not contain: control (Cc), format (Cf: zero-width, bidi
+ * overrides, soft hyphen, …) and line/paragraph separators. A superset of what the server's
+ * `[[:cntrl:]]` refuses under any database locale (review I1), so the client never accepts a
+ * name the server rejects.
+ */
+const CONTROL_CHARS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 
 export function deckNameProblem(name: string): 'deck_name_invalid' | null {
   const trimmed = name.trim();
@@ -77,6 +84,11 @@ export function validateDeck(name: string, cards: readonly DeckCard[], context: 
   const issues: DeckIssue[] = [];
   const add = (code: DeckIssueCode, cardId?: number) => issues.push(cardId === undefined ? { code, message: DECK_ISSUE_MESSAGES[code] } : { code, message: DECK_ISSUE_MESSAGES[code], cardId });
   if (deckNameProblem(name)) add('deck_name_invalid');
+  // Whole positive numbers only, as the server reads them (review I2).
+  if (cards.some((c) => !Number.isInteger(c.cardId) || !Number.isInteger(c.quantity) || c.quantity < 0)) {
+    add('invalid_cards');
+    return issues;
+  }
   const list = normalizeDeckCards(cards);
   const rarity = rarityLookup(context.cards);
   for (const c of list) if (!rarity.has(c.cardId)) add('unknown_card', c.cardId);
@@ -155,6 +167,7 @@ export function challengeBoard(all: readonly Challenge[], mine: readonly PlayerC
   return {
     active: [...mine].sort((a, b) => byOrder(a.challenge, b.challenge)),
     available: all.filter((c) => !accepted.has(c.id)).sort(byOrder),
+    canClaim: true,
   };
 }
 

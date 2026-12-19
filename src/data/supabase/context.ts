@@ -43,9 +43,10 @@ type AnyFn = (...args: never[]) => unknown;
 
 /**
  * Wraps every async method of a service so it rejects only with `DataError`s (mapped from
- * Supabase/fetch errors with `op` as context). Methods listed in `sync` are passed through.
+ * Supabase/fetch errors with `op` — or the method's entry in `ops` — as context). Methods
+ * listed in `sync` are passed through.
  */
-export function guard<S extends object>(service: S, op: Operation, sync: readonly (keyof S)[] = []): S {
+export function guard<S extends object>(service: S, op: Operation, sync: readonly (keyof S)[] = [], ops: Partial<Record<keyof S, Operation>> = {}): S {
   const wrapped = {} as Record<keyof S, unknown>;
   for (const key of Object.keys(service) as (keyof S)[]) {
     const member = service[key];
@@ -57,7 +58,7 @@ export function guard<S extends object>(service: S, op: Operation, sync: readonl
       try {
         return await (member as (...a: unknown[]) => Promise<unknown>).apply(service, args);
       } catch (error) {
-        throw toDataError(error, op);
+        throw toDataError(error, ops[key] ?? op);
       }
     };
   }
