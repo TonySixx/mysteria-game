@@ -48,22 +48,24 @@ const LAYERS = [
   {
     name: 'vfx/runtime',
     path: 'src/vfx/runtime',
-    // Table: vfx, scene (anchors, materials), quality; "match internals other than cues" are
-    // off limits — match/react is the public binding the runtime subscribes through.
-    may: ['src/scene/anchors', 'src/scene/materials', 'src/quality', 'src/match/cues', 'src/match/react', 'src/domain', 'src/core'],
+    // Table: vfx, scene (anchors, materials), quality; of match only the cues. domain and core
+    // are the shared base every layer builds on.
+    may: ['src/scene/anchors', 'src/scene/materials', 'src/quality', 'src/match/cues', 'src/domain', 'src/core'],
   },
   {
+    // "vfx (timings only)": effect types and the pure card → effect catalog. Not vfx/registry:
+    // its import.meta.glob ties match code to Vite (timings must be injected or looked up).
     name: 'match',
     path: 'src/match',
-    may: ['src/domain', 'src/net', 'src/vfx', 'src/core'],
-    mayNot: ['src/net/protocol', 'src/vfx/runtime', 'src/match/react'],
+    may: ['src/domain', 'src/net', 'src/vfx/types', 'src/vfx/catalog', 'src/core'],
+    mayNot: ['src/net/protocol', 'src/match/react'],
     packages: FRAMEWORKS,
   },
   {
     name: 'match/react',
     path: 'src/match/react',
-    may: ['src/domain', 'src/net', 'src/vfx', 'src/core'],
-    mayNot: ['src/net/protocol', 'src/vfx/runtime'],
+    may: ['src/domain', 'src/net', 'src/vfx/types', 'src/vfx/catalog', 'src/core'],
+    mayNot: ['src/net/protocol'],
     packages: THREE,
   },
   {
@@ -91,10 +93,37 @@ const LAYERS = [
   { name: 'data', path: 'src/data', may: ['src/domain/types', 'src/core'], packages: FRAMEWORKS },
   { name: 'data/react', path: 'src/data/react', may: ['src/domain/types', 'src/core'], packages: THREE },
   { name: 'ui', path: 'src/ui', may: ['src/core'], packages: THREE },
-  { name: 'audio', path: 'src/audio', may: ['src/settings', 'src/core'], packages: THREE },
-  // quality/ and settings/ share one row of the table: each may use the other.
-  { name: 'quality', path: 'src/quality', may: ['src/settings', 'src/core'], packages: THREE },
-  { name: 'settings', path: 'src/settings', may: ['src/quality', 'src/core'], packages: THREE },
+  // audio/: settings, core, howler. React only in audio/react.ts and audio/dev/.
+  {
+    name: 'audio',
+    path: 'src/audio',
+    may: ['src/settings', 'src/core'],
+    mayNot: ['src/audio/react', 'src/audio/dev'],
+    packages: FRAMEWORKS,
+  },
+  { name: 'audio/react', path: 'src/audio/react', may: ['src/settings', 'src/core'], packages: THREE },
+  { name: 'audio/dev', path: 'src/audio/dev', may: ['src/settings', 'src/core'], packages: THREE },
+  {
+    // Cue → sound binding: cue and store types, pure vfx data, board dimensions for panning.
+    name: 'audio/match',
+    path: 'src/audio/match',
+    may: [
+      'src/settings',
+      'src/core',
+      'src/match/cues',
+      'src/match/store',
+      'src/domain',
+      'src/vfx/registry',
+      'src/vfx/catalog',
+      'src/vfx/types',
+      'src/scene/layout/dimensions',
+    ],
+    mayNot: ['src/audio/react', 'src/audio/dev'],
+    packages: FRAMEWORKS,
+  },
+  // quality/ and settings/ may import core only (no cycle between them).
+  { name: 'quality', path: 'src/quality', may: ['src/core'], packages: THREE },
+  { name: 'settings', path: 'src/settings', may: ['src/core'], packages: THREE },
   { name: 'legal', path: 'src/legal', may: ['src/ui', 'src/core'], packages: THREE },
   { name: 'lib', path: 'src/lib', may: [] },
   { name: 'app', path: 'src/app', may: ['*'] },
@@ -113,6 +142,16 @@ const LAYER_OPTIONS = {
     { package: '@supabase/supabase-js', paths: ['src/data/supabase'], why: 'ARCHITECTURE §2.1 rule 2' },
     { package: 'socket.io-client', paths: ['src/net'], why: 'sockets live in net/protocol and net/session' },
     { package: 'howler', paths: ['src/audio'], why: 'everything else plays sounds through audio()' },
+  ],
+  // Violations already on remake-2.0. They are warnings (mysteria/layers-baseline) so the gate
+  // stays green until the owner fixes them; delete the entry in the same commit as the fix.
+  // Never add an entry for new code — fix the import instead.
+  baseline: [
+    { file: 'src/quality/qualityStore.ts', target: 'src/settings/settingsStore', owner: 'WP-RENDER (quality ↔ settings cycle, review L1)' },
+    { file: 'src/settings/settingsStore.ts', target: 'src/quality/tiers', owner: 'WP-UI (quality ↔ settings cycle, review L1)' },
+    { file: 'src/match/director/Director.ts', target: 'src/vfx/registry', owner: 'WP-MATCH (inject effect timings, review L1)' },
+    { file: 'src/match/MatchController.ts', target: 'src/vfx/registry', owner: 'WP-MATCH (inject effect timings, review L1)' },
+    { file: 'src/vfx/runtime/VfxLayer.tsx', target: 'src/match/react/matchContext', owner: 'WP-VFX-CORE (receive cues from scene, review L1)' },
   ],
 };
 
@@ -179,7 +218,10 @@ export default defineConfig([
   {
     files: ['src/**/*.{js,jsx,ts,tsx,mjs}'],
     plugins: { mysteria: layers },
-    rules: { 'mysteria/layers': ['error', LAYER_OPTIONS] },
+    rules: {
+      'mysteria/layers': ['error', LAYER_OPTIONS],
+      'mysteria/layers-baseline': ['warn', { ...LAYER_OPTIONS, mode: 'baseline' }],
+    },
   },
 
   // No raw HTML in any non-legacy code.

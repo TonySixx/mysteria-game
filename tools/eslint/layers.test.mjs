@@ -8,9 +8,12 @@ import { beforeAll, describe, expect, it } from 'vitest';
 const root = fileURLToPath(new URL('../..', import.meta.url));
 let eslint;
 
-beforeAll(() => {
+// The first lint loads the config, typescript-eslint and the plugins (seconds when the test run
+// is busy); do it once here with a generous timeout so the cases themselves stay fast.
+beforeAll(async () => {
   eslint = new ESLint({ cwd: root });
-});
+  await eslint.lintText('export const warm = 1;\n', { filePath: `${root}/src/core/warm.ts` });
+}, 60_000);
 
 /** Rule ids reported for `code` linted as `file` (repo-relative). */
 async function problems(file, code) {
@@ -38,13 +41,15 @@ const cases = [
   ['src/match/x.ts', "import { toDomain } from '../net/protocol/toDomain';\nexport const b = toDomain;", [LAYERS]],
   ['src/match/x.ts', "export * from '../net/protocol/wire';", [LAYERS]],
   ['src/match/x.ts', "import { VfxLayer } from '../vfx/runtime/VfxLayer';\nexport const b = VfxLayer;", [LAYERS]],
-  ['src/match/x.ts', "import { effectTiming } from '../vfx/registry';\nimport type { GameConnection } from '../net/GameConnection';\nexport const b: GameConnection | null = effectTiming ? null : null;", []],
+  ['src/match/x.ts', "import { castEffectFor } from '../vfx/catalog/cardEffects';\nimport type { EffectTiming } from '../vfx/types';\nimport type { GameConnection } from '../net/GameConnection';\nexport const b: [unknown, EffectTiming | null, GameConnection | null] = [castEffectFor, null, null];", []],
+  ['src/match/x.ts', "import { effectTiming } from '../vfx/registry';\nexport const b = effectTiming;", [LAYERS]],
   ['src/match/react/x.ts', "import { createContext } from 'react';\nimport type { MatchController } from '../MatchController';\nexport const b = createContext<MatchController | null>(null);", []],
   // vfx data vs runtime
   ['src/vfx/x.ts', "import type { Element } from '../domain/types';\nexport type B = Element;", []],
   ['src/vfx/x.ts', "import type { EntityRef } from '../domain/entities';\nexport type B = EntityRef;", [LAYERS]],
   ['src/vfx/x.ts', "import { VfxLayer } from './runtime/VfxLayer';\nexport const b = VfxLayer;", [LAYERS]],
   ['src/vfx/runtime/x.ts', "import { Director } from '../../match/director/Director';\nexport const b = Director;", [LAYERS]],
+  ['src/vfx/runtime/x.ts', "import { useMatch } from '../../match/react/matchContext';\nexport const b = useMatch;", [LAYERS]],
   ['src/vfx/runtime/x.ts', "import type { CueMeta } from '../../match/cues';\nimport { Group } from 'three';\nexport const b: CueMeta | Group | null = null;", []],
   // scene
   ['src/scene/x.ts', "import { tokens } from '../ui/tokens';\nexport const b = tokens;", []],
@@ -71,6 +76,24 @@ const cases = [
   ['src/data/x.ts', "import { createClient } from '@supabase/supabase-js';\nexport const b = createClient;", [LAYERS]],
   ['src/data/x.ts', "import { useState } from 'react';\nexport const b = useState;", [LAYERS]],
   ['src/data/react/x.ts', "import { useState } from 'react';\nexport const b = useState;", []],
+  // quality and settings: core only, no cycle
+  ['src/quality/x.ts', "import { useSettings } from '../settings/settingsStore';\nexport const b = useSettings;", [LAYERS]],
+  ['src/settings/x.ts', "import type { QualityTier } from '../quality/tiers';\nexport type B = QualityTier;", [LAYERS]],
+  // audio: settings, core, howler; React only in audio/react.ts and audio/dev/
+  ['src/audio/x.ts', "import { Howl } from 'howler';\nimport { log } from '../core/log';\nexport const b = [Howl, log];", []],
+  ['src/audio/x.ts', "import { useEffect } from 'react';\nexport const b = useEffect;", [LAYERS]],
+  ['src/audio/x.ts', "import { useSound } from './react';\nexport const b = useSound;", [LAYERS]],
+  ['src/audio/x.ts', "import { cue } from '../match/cues';\nexport const b = cue;", [LAYERS]],
+  ['src/audio/react.ts', "import { useEffect } from 'react';\nexport const b = useEffect;", []],
+  ['src/audio/dev/SoundBoard.tsx', "import { useState } from 'react';\nexport function SoundBoard() {\n  const [s] = useState(0);\n  return <div>{s}</div>;\n}", []],
+  ['src/audio/match/x.ts', "import { cue } from '../../match/cues';\nimport type { MatchState } from '../../match/store/matchStore';\nimport { getEffect } from '../../vfx/registry';\nimport { castEffectFor } from '../../vfx/catalog/cardEffects';\nimport { BOARD } from '../../scene/layout/dimensions';\nimport type { Side } from '../../domain/types';\nimport { audio } from '../index';\nexport const b: [unknown, MatchState | null, Side | null] = [[cue, getEffect, castEffectFor, BOARD, audio], null, null];", []],
+  ['src/audio/match/x.ts', "import { Director } from '../../match/director/Director';\nexport const b = Director;", [LAYERS]],
+  ['src/audio/match/x.ts', "import { slotPosition } from '../../scene/layout/boardLayout';\nexport const b = slotPosition;", [LAYERS]],
+  ['src/audio/match/x.ts', "import { useEffect } from 'react';\nexport const b = useEffect;", [LAYERS]],
+  // known violations on remake-2.0 are warnings under their own rule id
+  ['src/quality/qualityStore.ts', "import { useSettings } from '../settings/settingsStore';\nexport const b = useSettings;", [`${LAYERS}-baseline`]],
+  ['src/match/director/Director.ts', "import { effectTiming } from '../../vfx/registry';\nexport const b = effectTiming;", [`${LAYERS}-baseline`]],
+  ['src/match/director/Director.ts', "import { Group } from 'three';\nexport const b = Group;", [LAYERS]],
   // ui, legal, lib
   ['src/ui/x.tsx', "import { getServices } from '../data';\nexport const b = getServices;", [LAYERS]],
   ['src/legal/x.tsx', "import { getServices } from '../data';\nexport const b = getServices;", [LAYERS]],

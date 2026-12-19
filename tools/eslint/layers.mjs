@@ -26,6 +26,11 @@
 //   exempt    regex sources; files matching any of them are not checked (tests, fixtures)
 //   only      [{ package, paths: [prefixes], why }]: a package only these paths may import,
 //             checked for every non-legacy file in a layer
+//   baseline  [{ file, target, owner }]: known violations in delivered code (target = the
+//             resolved path without extension, or the package name). In mode 'enforce' they are
+//             skipped; register the rule a second time with mode 'baseline' at "warn" to keep
+//             them visible until their owner fixes them
+//   mode      'enforce' (default) or 'baseline'
 
 import { dirname, relative, resolve, sep } from 'node:path';
 
@@ -75,6 +80,8 @@ const ruleSchema = [
       exempt: { type: 'array', items: { type: 'string' } },
       only: { type: 'array' },
       layers: { type: 'array' },
+      baseline: { type: 'array' },
+      mode: { enum: ['enforce', 'baseline'] },
     },
     required: ['root', 'layers'],
     additionalProperties: false,
@@ -93,6 +100,7 @@ const layersRule = {
       lazy: '{{from}} may import {{target}} only lazily (dynamic import() / React.lazy) so three.js stays out of its chunk (ARCHITECTURE §2.3).',
       pkg: '{{from}} must not import "{{target}}" (ARCHITECTURE §2.1).',
       only: '"{{target}}" may only be imported in {{paths}}{{why}}.',
+      baseline: 'Known boundary violation, to be fixed by {{owner}}: {{detail}}',
     },
   },
   create(context) {
@@ -111,6 +119,22 @@ const layersRule = {
     const inLegacy = legacy.some((p) => underPrefix(file, p));
     // Top-level module of the importing file: "src/match" for src/match/react/x.ts.
     const family = layer.family ?? file.split('/').slice(0, 2).join('/');
+    // Baseline = violations that exist in delivered code and are owned by another work package.
+    // mode 'enforce' (error) skips them; mode 'baseline' (warning) reports only them.
+    const baselineMode = opts.mode === 'baseline';
+    const known = (opts.baseline ?? []).filter((b) => b.file === file);
+    const messages = layersRule.meta.messages;
+
+    function report(node, messageId, data, target) {
+      const entry = known.find((b) => b.target === target);
+      if (baselineMode !== Boolean(entry)) return;
+      if (!entry) {
+        context.report({ node, messageId, data });
+        return;
+      }
+      const detail = messages[messageId].replace(/\{\{(\w+)\}\}/g, (_, k) => data[k] ?? '');
+      context.report({ node, messageId: 'baseline', data: { owner: entry.owner, detail } });
+    }
 
     function check(node, source, dynamic) {
       if (!source || typeof source.value !== 'string') return;
@@ -121,17 +145,14 @@ const layersRule = {
       if (!raw.startsWith('.') && !raw.startsWith('/')) {
         for (const rule of inLegacy ? [] : only) {
           if (matchesPackage(raw, rule.package) && !rule.paths.some((p) => underPrefix(file, p))) {
-            context.report({
-              node: source,
-              messageId: 'only',
-              data: { target: raw, paths: rule.paths.join(', '), why: rule.why ? ` (${rule.why})` : '' },
-            });
+            const why = rule.why ? ` (${rule.why})` : '';
+            report(source, 'only', { target: raw, paths: rule.paths.join(', '), why }, raw);
             return;
           }
         }
         const denied = (layer.packages ?? []).find((pkg) => matchesPackage(raw, pkg));
         if (denied && !(typeOnly && layer.typePackages)) {
-          context.report({ node: source, messageId: 'pkg', data: { from: layer.name, target: raw } });
+          report(source, 'pkg', { from: layer.name, target: raw }, raw);
         }
         return;
       }
@@ -147,28 +168,24 @@ const layersRule = {
       // Inside the same top-level module (src/match/** ↔ src/match/**) everything is allowed
       // except what `mayNot` names (src/match must not reach into src/match/react).
       if (underPrefix(target, family)) {
-        if (named(layer.mayNot)) context.report({ node: source, messageId: 'denied', data });
+        if (named(layer.mayNot)) report(source, 'denied', data, target);
         return;
       }
       if (shared.some((p) => underPrefix(target, p))) return;
       if (named(layer.mayNot)) {
-        context.report({ node: source, messageId: legacy.some((p) => underPrefix(target, p)) ? 'legacy' : 'denied', data });
+        report(source, legacy.some((p) => underPrefix(target, p)) ? 'legacy' : 'denied', data, target);
         return;
       }
       if (legacy.some((p) => underPrefix(target, p)) && !named(may)) {
-        context.report({ node: source, messageId: 'legacy', data });
+        report(source, 'legacy', data, target);
         return;
       }
       if (named(layer.lazy)) {
-        if (!dynamic && !typeOnly) context.report({ node: source, messageId: 'lazy', data });
+        if (!dynamic && !typeOnly) report(source, 'lazy', data, target);
         return;
       }
       if (may.includes('*') || named(may)) return;
-      context.report({
-        node: source,
-        messageId: 'layer',
-        data: { ...data, allowed: [...may, ...shared].join(', ') || 'nothing outside itself' },
-      });
+      report(source, 'layer', { ...data, allowed: [...may, ...shared].join(', ') || 'nothing outside itself' }, target);
     }
 
     return {
@@ -182,5 +199,6 @@ const layersRule = {
 
 export default {
   meta: { name: 'mysteria-layers' },
-  rules: { layers: layersRule },
+  // Same rule twice so the baseline can run at a different severity (see `baseline`).
+  rules: { layers: layersRule, 'layers-baseline': layersRule },
 };
