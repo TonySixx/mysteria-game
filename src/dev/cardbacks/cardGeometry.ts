@@ -4,7 +4,7 @@ import { CARD } from '../../scene/layout/dimensions';
 /**
  * Stand-in for the `pieces.card` GLB in the card-back gallery while it is not registered:
  * the same rounded slab (1.5 × 2.1 × 0.03, corner 0.09), front +Z, back −Z, groups
- * 0 = front, 1 = back (`M_CardBack` contract: UV0 0..1 over the back, upright and not mirrored
+ * 0 = front, 1 = back (`M_CardBack` contract: UV0 0..1 over the back in glTF convention, upright and not mirrored
  * when seen from behind), 2 = edge.
  */
 export function createCardGeometry(segments = 8): BufferGeometry {
@@ -41,7 +41,7 @@ export function createCardGeometry(segments = 8): BufferGeometry {
     for (const [x, y] of outline) {
       pos.push(x, y, z);
       nor.push(0, 0, nz);
-      uv.push(mirror ? 0.5 - x / w : 0.5 + x / w, 0.5 + y / h);
+      uv.push(mirror ? 0.5 - x / w : 0.5 + x / w, 0.5 - y / h); // glTF convention: v grows down
     }
     for (let i = 0; i < n; i++) {
       const a = base + 1 + i;

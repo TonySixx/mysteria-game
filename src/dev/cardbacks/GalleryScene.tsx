@@ -2,8 +2,10 @@ import { PerspectiveCamera } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Bloom, EffectComposer, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
-import { useMemo, useRef, type ReactNode } from 'react';
-import { Color, HalfFloatType, MeshBasicMaterial, Vector3, type Group, type Material } from 'three';
+import { Suspense, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { Color, HalfFloatType, Mesh, MeshBasicMaterial, Vector3, type Group, type Material, type Object3D } from 'three';
+import { getModel } from '../../scene/assets/modelRegistry';
+import { useModel } from '../../scene/assets/useModel';
 import { computeFraming } from '../../scene/camera/framing';
 import { CARD, PROPS } from '../../scene/layout/dimensions';
 import { createToonMaterial } from '../../scene/materials/toon';
@@ -13,6 +15,7 @@ import type { CardBackSlug, CardBackTextureSize } from '../../scene/cardBacks/ty
 import { useCardBackMaterial } from '../../scene/cardBacks/useCardBackMaterial';
 import { createCardGeometry } from './cardGeometry';
 import { labelElement } from './labels';
+import { disposePrepared, outlineResolution, prepareModel } from '../models/prepare';
 
 export type GalleryView = 'row' | 'focus' | 'context';
 
@@ -45,14 +48,61 @@ interface CardProps {
   children?: ReactNode;
 }
 
-/** One card (stand-in mesh with the `M_CardBack` contract) showing its back toward local −Z. */
-function Card({ slug, size, still, aura = true, renderOrder = 0 }: CardProps) {
-  const back = useCardBackMaterial(slug, { size, still });
+/** The real card (WP-ASSET-PIECES); the local stand-in slab is used while it loads or if absent. */
+const CARD_MODEL = 'pieces.card';
+const hasCardModel = () => getModel(CARD_MODEL) !== undefined;
+
+/** Puts `material` on the back face (node `card__back`, slot `M_CardBack`) of a prepared clone. */
+function setBackMaterial(root: Object3D, material: Material): number {
+  let found = 0;
+  root.traverse((obj) => {
+    if (!(obj instanceof Mesh) || obj.userData.outlineHull === true) return;
+    const slot = (Array.isArray(obj.material) ? obj.material[0] : obj.material)?.userData.gltfName;
+    if (obj.name === 'card__back' || slot === 'M_CardBack') {
+      obj.material = material;
+      found += 1;
+    }
+  });
+  return found;
+}
+
+/** `pieces.card` with the dev viewer's toon look and the card-back material on `card__back`. */
+function ModelCard({ back, renderOrder }: { back: Material; renderOrder: number }) {
+  const gltf = useModel(CARD_MODEL);
+  const root = useMemo(() => {
+    const r = prepareModel(gltf.scene, { mode: 'toon', art: null, outlineWidthPx: 2 });
+    if (setBackMaterial(r, back) === 0) console.warn('[cardbacks] pieces.card has no card__back / M_CardBack mesh');
+    r.traverse((o) => {
+      if (o instanceof Mesh && o.userData.outlineHull !== true) o.renderOrder = renderOrder;
+    });
+    return r;
+  }, [gltf.scene, back, renderOrder]);
+  useEffect(() => () => disposePrepared(root), [root]);
+  useFrame((state) => {
+    outlineResolution.value.set(state.size.width * state.viewport.dpr, state.size.height * state.viewport.dpr);
+  });
+  return <primitive object={root} />;
+}
+
+function StandInCard({ back, renderOrder }: { back: Material; renderOrder: number }) {
   const [front, edge] = faceMaterials();
   const materials = useMemo(() => [front, back, edge], [front, back, edge]);
+  return <mesh geometry={cardGeometry()} material={materials} renderOrder={renderOrder} />;
+}
+
+/** One card showing its back toward local −Z (card GLB contract: front +Z, top +Y). */
+function Card({ slug, size, still, aura = true, renderOrder = 0 }: CardProps) {
+  const back = useCardBackMaterial(slug, { size, still });
+  const standIn = <StandInCard back={back} renderOrder={renderOrder} />;
   return (
     <group>
-      <mesh geometry={cardGeometry()} material={materials} renderOrder={renderOrder} />
+      {hasCardModel() ? (
+        <Suspense fallback={standIn}>
+          <ModelCard back={back} renderOrder={renderOrder} />
+        </Suspense>
+      ) : (
+        standIn
+      )}
       {aura && <CardBackAura slug={slug} renderOrder={renderOrder + 1} />}
     </group>
   );
