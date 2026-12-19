@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { LegalAcceptancePrompt } from './LegalAcceptancePrompt';
 import { PrivacyNotice } from './PrivacyNotice';
-import { PRIVACY_VERSION, legalStatus, type LegalConsentRecord, type LegalSessionInfo } from './versions';
+import { legalStatus, type LegalConsentRecord, type LegalSessionInfo } from './versions';
 import styles from './LegalPrompt.module.css';
 
 export interface LegalGateViewProps {
@@ -22,8 +22,9 @@ export interface LegalGateViewProps {
 
 /**
  * The gate without data access (tests, dev gallery). The app uses the connected `LegalGate`.
- * When the accepted Terms version is not `TERMS_VERSION` a blocking `LegalAcceptancePrompt`
- * covers the app; when only the Privacy Policy changed, a one-time `PrivacyNotice` is shown.
+ * When the current Terms are not accepted (the server's verdict with the 2.0 backend, else the
+ * metadata copy against `TERMS_VERSION`) a blocking `LegalAcceptancePrompt` covers the app;
+ * when only the Privacy Policy changed, a one-time `PrivacyNotice` is shown.
  */
 export function LegalGateView({ session, onAccept, onPrivacySeen, onSignOut, children }: LegalGateViewProps) {
   const status = legalStatus(session);
@@ -37,8 +38,17 @@ export function LegalGateView({ session, onAccept, onPrivacySeen, onSignOut, chi
           {children}
         </div>
       )}
-      {blocked && <LegalAcceptancePrompt variant={status.promptVariant} onAccept={onAccept} onSignOut={onSignOut} onAccepted={() => setAcceptedHere(true)} />}
-      {!blocked && status.privacyNoticeDue && !acceptedHere && <PrivacyNotice onDismiss={() => onPrivacySeen(PRIVACY_VERSION)} />}
+      {blocked && (
+        <LegalAcceptancePrompt
+          variant={status.promptVariant}
+          termsVersion={status.termsVersion}
+          privacyVersion={status.privacyVersion}
+          onAccept={onAccept}
+          onSignOut={onSignOut}
+          onAccepted={() => setAcceptedHere(true)}
+        />
+      )}
+      {!blocked && status.privacyNoticeDue && !acceptedHere && <PrivacyNotice onDismiss={() => onPrivacySeen(status.privacyVersion)} />}
     </>
   );
 }

@@ -243,6 +243,10 @@ export interface CueMap {
   'time.slowMotion': { ms: number; scale?: number };
   /** One-shot sound by id (catalogue: `SOUNDS` below). `at` lets the audio pan/position it. */
   'sfx.play': { id: SoundId; at?: EntityRef | null };
+  /** A looping effect sound (VFX runtime only): pan glides from → to over `travel` game seconds. `key` is unique per running loop. */
+  'sfx.loopStart': { key: string; id: SoundId; from?: EntityRef | null; to?: EntityRef | null; travel?: number };
+  /** Ends the loop started with the same key. */
+  'sfx.loopStop': { key: string; fadeMs?: number };
 
   // ── social ─────────────────────────────────────────────────────────────────────────────────
   /**

@@ -14,13 +14,14 @@ import { CameraRig } from '../../scene/camera/CameraRig';
 import { CanvasHost } from '../../scene/canvas/CanvasHost';
 import { heroPosition, unitPosition } from '../../scene/layout/boardLayout';
 import { HERO, TOKEN } from '../../scene/layout/dimensions';
-import { registerEffects } from '../../vfx/registry';
+import { listEffects, registerEffects } from '../../vfx/registry';
 import { DEFAULT_CRACK_FOR, VfxStage } from '../../vfx/runtime/VfxStage';
 import type { VfxRuntime } from '../../vfx/runtime/VfxRuntime';
 import type { ArtProvider } from '../../vfx/runtime/shatter/ShatterSystem';
-import { GALLERY_EFFECTS, GALLERY_ENTRIES, STAGE_UNITS, type GalleryEntry } from './showcase';
+import { GALLERY_EFFECTS, GALLERY_ENTRIES as SHOWCASE_ENTRIES, STAGE_UNITS, readabilityEntries, type GalleryEntry } from './showcase';
 
 registerEffects(GALLERY_EFFECTS);
+const GALLERY_ENTRIES: GalleryEntry[] = [...SHOWCASE_ENTRIES, ...readabilityEntries(listEffects())];
 
 const STEP = 1 / 60;
 const META = { beatId: -1, rate: 1 };
@@ -34,6 +35,8 @@ interface Timeline {
 
 interface GalleryApi {
   entries: string[];
+  /** Judge frame per entry (readability entries). */
+  peaks: Record<string, number>;
   select(id: string): void;
   /** Restarts the entry and simulates it to `t` seconds in fixed steps, then pauses. */
   seek(t: number): void;
@@ -155,6 +158,7 @@ export function VfxGallery() {
   useEffect(() => {
     window.__vfxGallery = {
       entries: GALLERY_ENTRIES.map((e) => e.id),
+      peaks: Object.fromEntries(GALLERY_ENTRIES.filter((e) => e.peak !== undefined).map((e) => [e.id, e.peak as number])),
       select,
       seek,
       play: () => setPaused(false),
@@ -188,7 +192,7 @@ export function VfxGallery() {
     [clock, hud, seek, step, tier],
   );
 
-  const groups = ['Showcase', 'Themes', 'Primitives'] as const;
+  const groups = ['Showcase', 'Themes', 'Primitives', 'Readability'] as const;
   return (
     <div style={{ position: 'fixed', inset: 0, background: '#120F2E' }}>
       <CanvasHost>

@@ -190,6 +190,16 @@
   color: var(--color-text-body);
 }
 
+.unlock {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  font: 700 max(12px, calc(19 * var(--u))) / 1.3 var(--font-label);
+  color: var(--color-halo-gold);
+}
+.unlock > svg { color: var(--color-gilded-gold); }
+
 .reasonChip {
   display: inline-flex;
   align-items: center;
@@ -240,5 +250,5 @@
   .opponent { grid-area: opponent; }
   .rewards { grid-area: rewards; }
   .when { grid-area: when; text-align: left; }
-  .reason { grid-column: 1 / -1; }
+  .reason, .unlock { grid-column: 1 / -1; }
 }

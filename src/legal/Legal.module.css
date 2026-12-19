@@ -36,7 +36,7 @@
 
 .links {
   font-family: var(--font-body, 'Nunito', system-ui, sans-serif);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   line-height: 1.4;
   color: var(--color-moonstone, #aeb6d6);
 }
@@ -71,7 +71,7 @@
 .linksStacked {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 0.5rem;
 }
 
 .links .link {
@@ -86,9 +86,11 @@
   color: var(--color-halo-gold, #ffe9a8);
 }
 
+/* Settings "Legal" panel, match menu: readable at 1080p and comfortable to hit. */
 .linksStacked .link {
-  font-size: 0.9375rem;
-  min-height: 32px;
+  font-size: clamp(1rem, 0.85rem + 0.35vw, 1.25rem);
+  min-height: 44px;
+  padding: 0 0.5rem;
 }
 
 .copyright {

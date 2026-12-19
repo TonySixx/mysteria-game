@@ -1,11 +1,11 @@
-import { render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setServices } from '../data';
 import { Capabilities } from '../data/supabase/capabilities';
 import { FakeSupabase, type FakeRoute, type FakeUser } from '../data/supabase/fakeSupabase';
 import { createSupabaseServices } from '../data/supabase/services';
-import { PROMPT_TITLE } from './copy';
-import { LegalGate } from './LegalGate';
+import { CHECK_FAILED_TITLE, PROMPT_TITLE } from './copy';
+import { LEGAL_CHECK_TIMEOUT_MS, LegalGate } from './LegalGate';
 import { PRIVACY_VERSION, TERMS_VERSION } from './versions';
 
 const profile = { id: 'user-1', username: 'Merlin', rank: 1000, wins: 0, losses: 0, total_games: 0, hero_id: 1 };
@@ -52,5 +52,27 @@ describe('LegalGate (connected)', () => {
     mount({ 'rpc:ensure_my_profile': account(true) }, { id: 'user-1', user_metadata: { privacy_version_seen: PRIVACY_VERSION } });
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('2.0: an account load that never answers blocks after the timeout instead of letting the player in (I10)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      mount({ 'rpc:ensure_my_profile': () => new Promise(() => undefined) }, { id: 'user-1', user_metadata: { legal: { terms_version: TERMS_VERSION } } });
+      for (let i = 0; i < 5; i += 1) await act(async () => Promise.resolve());
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      act(() => vi.advanceTimersByTime(LEGAL_CHECK_TIMEOUT_MS));
+      expect(screen.getByRole('alertdialog', { name: CHECK_FAILED_TITLE })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows nothing during a password-recovery session', async () => {
+    const fake = new FakeSupabase({ 'rpc:ensure_my_profile': account(false) }, { user: { id: 'user-1', user_metadata: {} } });
+    setServices(createSupabaseServices(fake.client, new Capabilities()), { cached: true });
+    render(<LegalGate />);
+    expect(await screen.findByRole('dialog', { name: PROMPT_TITLE })).toBeInTheDocument();
+    act(() => fake.emit('PASSWORD_RECOVERY'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 });
