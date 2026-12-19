@@ -31,9 +31,10 @@
   outline-offset: 3px;
 }
 
+/* Opens upwards from the plate's bottom edge: the hand fan starts just below the plate. */
 .menu {
   position: absolute;
-  top: 50%;
+  bottom: 0;
   right: calc(100% + max(8px, calc(14 * var(--u))));
   display: grid;
   grid-template-columns: repeat(2, max-content);
@@ -43,7 +44,6 @@
   border-radius: max(12px, calc(20 * var(--u)));
   background: color-mix(in srgb, var(--color-void-indigo) 92%, transparent);
   box-shadow: 0 max(6px, calc(12 * var(--u))) max(16px, calc(32 * var(--u))) color-mix(in srgb, var(--color-void-indigo) 70%, transparent);
-  translate: 0 -50%;
   pointer-events: auto;
   animation: pop calc(var(--motion-base) * var(--motion-scale)) var(--motion-spring);
 }

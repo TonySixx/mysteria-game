@@ -21,6 +21,11 @@
   transform: translate(-50%, calc(-50% + var(--stack, 0) * max(34px, calc(52 * var(--u)))));
 }
 
+/* Beside the End Turn crystal: the pill ends at the point (its width grows to the left, never over the crystal). */
+.anchor[data-placement='prop:endTurn'] > .toast {
+  transform: translate(-100%, calc(-50% + var(--stack, 0) * max(34px, calc(52 * var(--u)))));
+}
+
 /* No better place: the table's centre line, under each other. */
 .centre {
   position: absolute;

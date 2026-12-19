@@ -222,6 +222,15 @@ export const GALLERY_STATES: readonly GalleryState[] = [
   },
   { id: 'reconnecting', title: 'Own connection lost (shell banner; table stays)', run: (s) => s.join().then(300, () => s.conn.emit({ type: 'connection', status: 'reconnecting' })) },
   { id: 'reconnect-failed', title: 'Reconnect failed', run: (s) => s.join().then(300, () => s.conn.emit({ type: 'connection', status: 'reconnectFailed' })) },
+  {
+    id: 'game-gone',
+    title: 'Game ended while away',
+    run: (s) =>
+      s
+        .join()
+        .then(300, () => s.conn.emit({ type: 'notice', message: 'The game ended while you were away.' }))
+        .then(20, () => s.conn.emit({ type: 'connection', status: 'reconnectFailed' })),
+  },
 ];
 
 /** Plays the server for the intents the HUD sends (surrender, chat, emotes). */
