@@ -1,16 +1,15 @@
 /**
  * The app shell's legal gate (mounted only while a session exists; no props). It connects
- * `LegalGateView` from `src/legal` to the data layer. It lives in `screens/` because the layer
- * rule does not let `src/legal` import `src/data` yet (ARCHITECTURE §2.1 allows it); it moves to
- * `src/legal/LegalGate.tsx` once eslint.config.js does.
+ * `LegalGateView` to the data layer (ARCHITECTURE §2.1: legal may use `data` via `getServices`).
  *
  * Gating record (review finding D3): with the 2.0 backend the server's `legal_acceptances`
  * (via `ensure_my_profile`) decides; the user-editable metadata copy only before that.
  */
 import { useCallback } from 'react';
-import { getServices, legalGateInfo } from '../../data';
-import { useMyAccount, useSession } from '../../data/react/hooks';
-import { LegalGateView, type LegalConsentRecord } from '../../legal';
+import { getServices, legalGateInfo } from '../data';
+import { useMyAccount, useSession } from '../data/react/hooks';
+import { LegalGateView } from './LegalGateView';
+import type { LegalConsentRecord } from './versions';
 
 export function LegalGate() {
   const { session } = useSession();
