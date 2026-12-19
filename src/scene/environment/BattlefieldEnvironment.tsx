@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber';
-import { Suspense, useEffect, useMemo, useRef } from 'react';
-import { AdditiveBlending, Color, SpriteMaterial, Vector3, type Sprite } from 'three';
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { AdditiveBlending, Color, Mesh, SpriteMaterial, Vector3, type MeshBasicMaterial, type Sprite } from 'three';
 import { useQuality } from '../../quality/qualityStore';
 import { prefersReducedMotion, useSettings } from '../../settings/settingsStore';
 import { BOARD_MODELS } from '../assets/sets/board';
@@ -8,7 +8,7 @@ import { useModel } from '../assets/useModel';
 import { AmbientMotes } from './AmbientMotes';
 import { createEnvironmentClock, type EnvironmentClock } from './environmentClock';
 import { MOTE_COUNTS, SHARD_COUNTS, WISP_COUNTS } from './environmentLayout';
-import { getGlowSprite } from './environmentTextures';
+import { getGlowSprite, withoutMipmaps } from './environmentTextures';
 import { FloatingShards } from './FloatingShards';
 import { VoidBackdrop } from './VoidBackdrop';
 
@@ -27,7 +27,8 @@ export interface BattlefieldEnvironmentProps {
  * lights of its own: the stage lighting comes from the match scene.
  *
  * Quality: `environmentLod` picks lod0/lod1 models; `ambientFx` (off on low) enables motes and
- * shard motion; low also gets fewer shards and wisps. Mounted by WP-BOARD's MatchScene (lazy,
+ * shard motion; low also gets fewer shards and wisps; high gets the 2048 px void plate. Textures
+ * that are only magnified (floor, plate, wisps) carry no mipmaps. Mounted by WP-BOARD's MatchScene (lazy,
  * at world origin, under the match lights); it has its own Suspense boundaries per GLB.
  */
 export function BattlefieldEnvironment({ reducedMotion }: BattlefieldEnvironmentProps) {
@@ -46,10 +47,10 @@ export function BattlefieldEnvironment({ reducedMotion }: BattlefieldEnvironment
   return (
     <group name="battlefieldEnvironment">
       <Suspense fallback={null}>
-        <VoidBackdrop animate={animate} wisps={WISP_COUNTS[tier]} />
+        <VoidBackdrop animate={animate} wisps={WISP_COUNTS[tier]} hi={tier === 'high'} />
       </Suspense>
       <Suspense fallback={null}>
-        <EnvironmentModel id={BOARD_MODELS.floor[settings.environmentLod]} clock={clock} />
+        <EnvironmentModel id={BOARD_MODELS.floor[settings.environmentLod]} clock={clock} magnified />
       </Suspense>
       <Suspense fallback={null}>
         <EnvironmentModel id={BOARD_MODELS.ruins[settings.environmentLod]} clock={clock} glows />
@@ -62,9 +63,24 @@ export function BattlefieldEnvironment({ reducedMotion }: BattlefieldEnvironment
   );
 }
 
-/** One environment GLB with its slot materials (useModel: this use's own prepared copy). */
-function EnvironmentModel({ id, clock, glows = false }: { id: string; clock: EnvironmentClock; glows?: boolean }) {
+/**
+ * One environment GLB with its slot materials (useModel: this use's own prepared copy).
+ * `magnified`: its painted maps are seen at about 1:1 or larger (the floor), so they skip the
+ * mipmap chain (the floor texture is this GLB's own, used by nothing else).
+ */
+function EnvironmentModel({ id, clock, glows = false, magnified = false }: { id: string; clock: EnvironmentClock; glows?: boolean; magnified?: boolean }) {
   const model = useModel(id, { outlines: false });
+  // before the first frame draws it (R3F renders after the layout phase), so no mip chain is built
+  useLayoutEffect(() => {
+    if (!magnified) return;
+    model.scene.traverse((o) => {
+      if (!(o instanceof Mesh)) return;
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        const map = (m as MeshBasicMaterial).map;
+        if (map) withoutMipmaps(map);
+      }
+    });
+  }, [model, magnified]);
   const anchors = useMemo(() => {
     model.scene.updateMatrixWorld(true);
     return Object.entries(model.anchors)
