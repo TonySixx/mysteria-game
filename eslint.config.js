@@ -58,8 +58,9 @@ const LAYERS = [
   {
     name: 'vfx/runtime',
     path: 'src/vfx/runtime',
-    // settings: read-only use of reduced motion / animation speed (orchestrator decision).
-    may: ['src/scene/anchors', 'src/scene/materials', 'src/scene/layout', 'src/quality', 'src/settings', 'src/match/react', 'src/domain', 'src/core'],
+    // No settings and no scene/assets: reduced motion, colour-blind mode and the shatter template
+    // are passed in by the mounting scene, which keeps the runtime pure (orchestrator decision).
+    may: ['src/scene/anchors', 'src/scene/materials', 'src/scene/layout', 'src/quality', 'src/match/react', 'src/domain', 'src/core'],
     types: ['src/match/cues'],
   },
   {
@@ -203,7 +204,12 @@ export default defineConfig([
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',
-      globals: { ...globals.browser, __MYSTERIA_3D_SANDBOX__: 'readonly', __MYSTERIA_V2_OPT_IN__: 'readonly' },
+      globals: {
+        ...globals.browser,
+        __MYSTERIA_3D_SANDBOX__: 'readonly',
+        __MYSTERIA_V2_OPT_IN__: 'readonly',
+        __APP_VERSION__: 'readonly',
+      },
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
     rules: {

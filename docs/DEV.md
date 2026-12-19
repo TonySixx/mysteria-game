@@ -224,8 +224,9 @@ The other scripts fail with Node's "Cannot find module" until their tool is deli
   `match` → `domain`, `net` (not `net/protocol`), `core`, and **types only** from `vfx/types`
   (never `vfx/registry` or another `import.meta.glob` module; `match/react` may wire
   `vfx/registry` into the director's `effectTiming` option); `vfx/runtime` → `scene/anchors`,
-  `scene/materials`, `scene/layout`, `quality`, `settings` (read-only), `match/react`, types
-  from `match/cues`;
+  `scene/materials`, `scene/layout`, `quality`, `match/react`, types from `match/cues` (no
+  `settings`, no `scene/assets`: the mounting scene passes reduced motion, colour-blind mode and
+  templates in as props);
   `settings` → `core` only, `quality` → `core`, `settings`; `legal` → `ui`, `data` (not
   `data/supabase`, not `net`); `net/session` → types from `data/services` / `data/types`
   (AuthService, rule 2); `hud` → no `audio` (match sounds are `audio/match`'s, UI clicks go
@@ -304,6 +305,7 @@ start. Prefer the dev server unless you need the production headers.
 |---|---|---|
 | `__MYSTERIA_3D_SANDBOX__` | dev server, or build with `VITE_ENABLE_3D_SANDBOX=true` | dev tools and the old 3D sandbox are compiled in |
 | `__MYSTERIA_V2_OPT_IN__` | dev server, or build with `VITE_V2_OPT_IN=true` (preview/staging) | `src/app/featureFlag.ts`: `?v2=1` opt-in before the flip (ARCHITECTURE §14.2, review F2) |
+| `__APP_VERSION__` | always: the `version` of `package.json` (string, semver) | `net/session`: `clientVersion` in the Socket.IO handshake; the server refuses versions below its `MIN_CLIENT_VERSION` with `CLIENT_OUTDATED` |
 
 **Boot (`src/index.jsx`).** The entry chunk is ~6 kB: it picks the app (sandbox, 2.0 or legacy)
 and requests React, ReactDOM and that app's chunk **in parallel**. If one of them cannot be
