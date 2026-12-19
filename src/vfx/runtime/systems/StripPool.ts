@@ -213,6 +213,13 @@ export class StripPool {
     return null;
   }
 
+  /** Strips not in use. */
+  get free(): number {
+    let n = 0;
+    for (let i = 0; i < this.items.length; i += 1) if (!this.items[i].active) n += 1;
+    return n;
+  }
+
   release(item: StripItem): void {
     item.active = false;
     item.mesh.visible = false;
