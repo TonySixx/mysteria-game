@@ -8,8 +8,10 @@ describe('sound registry', () => {
     expect([...PACK_NAMES].sort()).toEqual(['match', 'menu', 'music', 'store', 'ui']);
   });
 
+  // Pack modules reference their files as `new URL(…, import.meta.url)`: loading every pack
+  // imports no audio file, so this stays well under a second.
   it('every published id is defined by the pack the index names, with ogg + mp3 sources', async () => {
-    for (const pack of PACK_NAMES) await loadPack(pack);
+    await Promise.all(PACK_NAMES.map((pack) => loadPack(pack)));
     for (const id of SOUND_IDS) {
       const def = getSound(id);
       expect(def, id).toBeDefined();
@@ -28,7 +30,22 @@ describe('sound registry', () => {
       }
       expect(def.volume ?? 1).toBeLessThanOrEqual(1);
     }
-  }, 60_000);
+  });
+
+  it('sources resolve to the shipped files', async () => {
+    const { existsSync } = await import('node:fs');
+    const { fileURLToPath } = await import('node:url');
+    await Promise.all(PACK_NAMES.map((pack) => loadPack(pack)));
+    for (const id of SOUND_IDS) {
+      for (const variant of getSound(id)?.variants ?? []) {
+        for (const src of variant.src) {
+          const path = src.startsWith('file:') ? fileURLToPath(src) : null;
+          if (path) expect(existsSync(path), `${id}: ${src}`).toBe(true);
+          else expect(src, id).toMatch(/\/src\/assets\/|^data:audio\//);
+        }
+      }
+    }
+  });
 
   it('unknown packs resolve empty instead of throwing', async () => {
     await expect(loadPack('nope' as PackName)).resolves.toEqual([]);
