@@ -530,14 +530,16 @@ export function boltWithCore(el: Element, o: BoltOpts): Layers {
   // A corkscrew path is seeded per flight: a core could drift off it, so spiralling bolts fly alone.
   if (main.kind !== 'projectile' || main.spiral) return [main];
   const scale = main.scale ?? 1;
-  return [main, { ...main, model: 'orb', trail: 'sparks', scale: scale * 0.42, color: '#FFFBEA', trailRamp: BOLTS[el].trailRamp ?? 'element', trailWidth: 0.16 * scale }];
+  // The white-hot core rides medium+: on low its halo would sum with the body's into a wash.
+  return [main, { ...main, model: 'orb', trail: 'sparks', scale: scale * 0.42, color: '#FFFBEA', trailRamp: BOLTS[el].trailRamp ?? 'element', trailWidth: 0.16 * scale, minTier: 'medium' }];
 }
 
 /** Release at the caster: light gathered in the hand snaps out as a small inked ray fan. */
 export function launchFan(el: Element, at: number, on: Anchor = 'source'): Layers {
   const a = AFTER[el];
   return [
-    { kind: 'flash', at, on, offset: [0, 0.6, 0], style: 'rays', rays: 10, size: 0.85, duration: 0.14, color: a.fan },
+    // Medium+: on low the cast circle and the bolt's own head carry the launch (no glow wash at the hand).
+    { kind: 'flash', at, on, offset: [0, 0.6, 0], style: 'rays', rays: 10, size: 0.85, duration: 0.14, color: a.fan, minTier: 'medium' },
     { kind: 'flash', at, on, offset: [0, 0.6, 0], style: 'starburst', size: 0.5, duration: 0.08, color: '#FFFBEA', minTier: 'medium' },
   ];
 }
