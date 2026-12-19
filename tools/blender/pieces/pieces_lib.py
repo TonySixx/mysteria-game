@@ -772,3 +772,14 @@ def fit(objs, scale):
         else:
             o.location = m @ o.location
     return objs
+
+
+def translate(objs, offset):
+    """Move a whole model (meshes baked, anchors by location), e.g. to put its base on z = 0."""
+    m = Matrix.Translation(Vector(offset))
+    for o in objs:
+        if o.type == "MESH":
+            transform_object(o, m)
+        else:
+            o.location = m @ o.location
+    return objs
