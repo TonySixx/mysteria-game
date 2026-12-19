@@ -1,7 +1,7 @@
 /**
  * Coloured inverted-hull outlines (style bible §1.4, ARCHITECTURE §6.6): the hull is drawn with
  * back faces only and every vertex is pushed along its projected NORMAL in clip space, so the
- * line has a near-constant on-screen width: 1.5–2.5 px at 1080p (scaled with the drawing-buffer
+ * line has a near-constant on-screen width: 1.75–3 px at 1080p (scaled with the drawing-buffer
  * height, so 4K and phones look the same). `thickness` (world units) picks where in that range
  * an object sits: near, big pieces get the thick end, far, small ones the thin end.
  *
@@ -16,16 +16,16 @@ import { BackSide, BufferAttribute, BufferGeometry, Color, Mesh, ShaderMaterial,
 import { STAGE } from './stage';
 
 export interface OutlineOptions {
-  /** Max on-screen width in px at 1080p (default 2.5). */
+  /** Max on-screen width in px at 1080p (default 3). */
   maxPx?: number;
-  /** Min on-screen width in px at 1080p (default 1.5). */
+  /** Min on-screen width in px at 1080p (default 1.75). */
   minPx?: number;
 }
 
 /** Default world thickness (≈ a token's gilded edge). */
 export const OUTLINE_THICKNESS = 0.035;
-export const OUTLINE_MIN_PX = 1.5;
-export const OUTLINE_MAX_PX = 2.5;
+export const OUTLINE_MIN_PX = 1.75;
+export const OUTLINE_MAX_PX = 3;
 
 const outlineCache = new Map<string, ShaderMaterial>();
 
