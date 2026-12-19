@@ -57,7 +57,7 @@ export function createToonMaterial(opts: ToonOptions = {}): MeshToonMaterial {
 }
 
 /**
- * Inverted-hull outline: back faces pushed along the normals by a near-constant 1.5–2.5 px
+ * Inverted-hull outline: back faces pushed along the normals by a near-constant 1.75–3 px
  * (clip space). Shared per (colour, thickness): do not mutate. The hull geometry needs one
  * normal per position (`smoothNormalsGeometry`) or it opens at hard edges.
  */
