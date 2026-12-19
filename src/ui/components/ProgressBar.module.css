@@ -45,7 +45,12 @@
   position: relative;
   z-index: 3;
   font: 400 calc(var(--h) * 0.52) / 1 var(--font-numbers);
+  /* a dark capsule under the count: white keeps >= 4.5:1 over any fill (light gold, bright teal)
+     and over the empty track, whatever the value */
+  padding: calc(var(--h) * 0.06) calc(var(--h) * 0.3);
+  border-radius: var(--h);
+  background: rgb(14 9 38 / 0.72);
   color: #fff;
-  text-shadow: 0 1px 0 #1a1240, 1px 0 0 #1a1240, -1px 0 0 #1a1240, 0 -1px 0 #1a1240;
+  text-shadow: 0 1px 0 #1a1240;
 }
 @keyframes slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(320%); } }

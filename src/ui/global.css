@@ -11,6 +11,8 @@ html[data-app='v2'] {
   --u: min(calc(100vw / 1920), calc(100vh / 1080));
   --motion-scale: 1;
   --anim-speed: 1;
+  /* A box-shadow list: use `box-shadow: var(--focus-ring)` in :focus-visible, never
+     `outline: var(--focus-ring)` (invalid, so no ring shows). See src/ui/README.md. */
   --focus-ring: 0 0 0 calc(2px) #fff, 0 0 0 calc(5px) var(--color-arcane-teal, #2ee6d6);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
