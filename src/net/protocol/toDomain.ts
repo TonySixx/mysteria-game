@@ -16,6 +16,7 @@ import type {
   HeroState,
   PlayerState,
   SecretState,
+  TargetClass,
   Targeting,
   UnitFlags,
   UnitState,
@@ -559,8 +560,18 @@ function targeting(raw: unknown): Targeting | undefined {
   const validTargets = list(raw.validTargets)
     .map(entityRef)
     .filter((r): r is TargetRef => r !== null && r.kind !== 'card');
-  return { mode, required: raw.required === true, validTargets };
+  const targeting: Targeting = { mode, required: raw.required === true, validTargets };
+  if ('targetClass' in raw) targeting.targetClass = (mode === 'chosen' && typeof raw.targetClass === 'string' && TARGET_CLASSES[raw.targetClass]) || null;
+  return targeting;
 }
+
+/** §9 `targetClass` → domain. */
+const TARGET_CLASSES: Partial<Record<string, TargetClass>> = {
+  ENEMY_MINION: 'enemyMinion',
+  ENEMY_CHARACTER: 'enemyCharacter',
+  FRIENDLY_MINION: 'friendlyMinion',
+  FRIENDLY_CHARACTER: 'friendlyCharacter',
+};
 
 function chosenTargets(t: Targeting | undefined): { targets?: TargetRef[]; requiresTarget?: boolean } {
   return t && t.mode === 'chosen' ? { targets: t.validTargets, requiresTarget: t.required } : {};
@@ -830,6 +841,13 @@ export function messagesFromGameState(state: WireGameState, lastSeq: number | nu
 
 // ── other server messages ───────────────────────────────────────────────────
 
+const BLOCKED_REASONS: Partial<Record<string, NonNullable<MatchRewards['blockedReason']>>> = {
+  left_early: 'leftEarly',
+  opponent_left_early: 'opponentLeftEarly',
+  same_opponent_cap: 'sameOpponentCap',
+  ai_daily_cap: 'aiDailyCap',
+};
+
 export function rewardsFromWire(raw: WireRewards): MatchRewards {
   const r: Obj = isObj(raw) ? raw : {};
   const rewards: MatchRewards = {
@@ -845,9 +863,8 @@ export function rewardsFromWire(raw: WireRewards): MatchRewards {
   if (typeof r.goldBalance === 'number' && Number.isFinite(r.goldBalance)) rewards.goldBalance = r.goldBalance;
   if (typeof r.message === 'string' && r.message.trim()) rewards.message = r.message.trim();
   if (typeof r.countsForRewards === 'boolean') rewards.countsForRewards = r.countsForRewards;
-  if ('rewardBlockedReason' in r) {
-    rewards.blockedReason = r.rewardBlockedReason === 'short_game' ? 'shortGame' : r.rewardBlockedReason === 'same_opponent_cap' ? 'sameOpponentCap' : null;
-  }
+  if (typeof r.countsForStats === 'boolean') rewards.countsForStats = r.countsForStats;
+  if ('rewardBlockedReason' in r) rewards.blockedReason = (typeof r.rewardBlockedReason === 'string' && BLOCKED_REASONS[r.rewardBlockedReason]) || null;
   if (typeof r.rankBefore === 'number' && typeof r.rankAfter === 'number') {
     rewards.rank = { before: r.rankBefore, after: r.rankAfter, delta: typeof r.rankDelta === 'number' ? r.rankDelta : r.rankAfter - r.rankBefore };
   }
