@@ -448,8 +448,11 @@ function expectClean(result: Awaited<ReturnType<typeof replay>>): GameSnapshot {
   return last;
 }
 
-describe('golden logs (real server, scripts/golden-logs.js)', () => {
-  const cases = INDEX.scenarios.flatMap((s) => load(s.name).viewers.map((v) => [s.name, v.viewer] as const));
+// Load-proof (a loaded machine runs many gates at once): nothing is parsed at collection (the
+// index says which viewers a log has: AI games one, PvP two), each test loads its own log, and
+// every test here has a generous timeout of its own (none needs more than ~0.4 s idle).
+describe('golden logs (real server, scripts/golden-logs.js)', { timeout: 120_000 }, () => {
+  const cases = INDEX.scenarios.flatMap((s) => (s.kind === 'ai' ? [0] : [0, 1]).map((viewer) => [s.name, viewer] as const));
 
   it.each(cases)('%s, viewer %i: clean replay, intents correlated by id', { timeout: 120_000 }, async (name, viewer) => {
     const result = await replay(load(name), viewer);
