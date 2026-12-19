@@ -1,0 +1,41 @@
+.layer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-toast);
+  pointer-events: none;
+}
+
+/* Horizontal travel (linear) and vertical arc (up, then into the counter) on two elements. */
+.coinX {
+  position: absolute;
+  width: max(22px, calc(40 * var(--u)));
+  height: max(22px, calc(40 * var(--u)));
+  margin: calc(max(22px, calc(40 * var(--u))) / -2) 0 0 calc(max(22px, calc(40 * var(--u))) / -2);
+  animation: fly-x 900ms cubic-bezier(0.45, 0, 0.75, 1) var(--delay) both;
+}
+
+.coinY {
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation: fly-y 900ms linear var(--delay) both;
+}
+
+.coinY > img {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--color-gilded-gold) 80%, transparent));
+}
+
+@keyframes fly-x {
+  0% { transform: translateX(0) scale(0.4); opacity: 0; }
+  12% { transform: translateX(var(--jitter)) scale(1.1); opacity: 1; }
+  92% { opacity: 1; }
+  100% { transform: translateX(var(--dx)) scale(0.55); opacity: 0; }
+}
+
+@keyframes fly-y {
+  0% { transform: translateY(0); animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1); }
+  30% { transform: translateY(var(--lift)); animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.5); }
+  100% { transform: translateY(var(--dy)); }
+}
