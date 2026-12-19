@@ -35,10 +35,14 @@ function applyEventInner(s: GameSnapshot, e: GameEvent): GameSnapshot {
       const players = { ...s.players };
       for (const side of ['self', 'opponent'] as const) {
         const p = players[side];
+        const starting = side === e.side;
         players[side] = {
           ...p,
+          // PROTOCOL §5.5: both heroes get their ability back; the player whose turn starts
+          // consumes the scheduled overload and bonus mana (the following manaChanged shows it).
           hero: { ...p.hero, ability: { ...p.hero.ability, usedThisTurn: false } },
-          board: side === e.side ? p.board.map((u) => ({ ...u, attacksMade: 0, sleeping: false })) : p.board,
+          ...(starting ? { pendingOverload: 0, pendingBonusMana: 0 } : {}),
+          board: starting ? p.board.map((u) => ({ ...u, attacksMade: 0, sleeping: false })) : p.board,
         };
       }
       return { ...s, players, activeSide: e.side, turn: e.turn };
@@ -82,9 +86,11 @@ function applyEventInner(s: GameSnapshot, e: GameEvent): GameSnapshot {
     case 'cardsShuffledIntoDeck':
       return updatePlayer(s, e.side, (p) => ({ ...p, deckSize: e.deckSize }));
     case 'handRedrawn':
+      // PROTOCOL §8: `returned` (old ids) leave the hand, `kept` stays in place, `drawn` are appended.
       return updatePlayer(s, e.side, (p) => {
-        const kept = p.hand.filter((c) => c.instanceId !== null && e.kept.includes(c.instanceId));
-        return { ...p, deckSize: e.deckSize, hand: [...kept, ...e.drawn] };
+        const returned = new Set(e.returned.map((c) => c.instanceId).filter((id): id is InstanceId => id !== null));
+        const hand = p.hand.filter((c) => c.instanceId === null || !returned.has(c.instanceId));
+        return { ...p, deckSize: e.deckSize, hand: [...hand, ...e.drawn] };
       });
 
     case 'cardPlayed':
@@ -187,7 +193,10 @@ export function unitFromCard(card: UnitCard): UnitState {
     // needs a sensible value until the next reconciliation.
     sleeping: false,
     attacksMade: 0,
-    flags: {},
+    flags: {
+      ...(card.cursed ? { cursed: true } : {}),
+      ...(card.blind ? { blind: true } : {}),
+    },
   };
 }
 

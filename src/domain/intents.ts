@@ -20,6 +20,54 @@ export type Intent =
 
 export type IntentType = Intent['type'];
 
+/**
+ * Why the server refused an intent (`code` of a rejected answer, PROTOCOL §2.2). The board
+ * shakes the right piece and the HUD shows a precise message from it.
+ */
+export type RejectionCode =
+  | 'INVALID_REQUEST'
+  | 'NOT_YOUR_TURN'
+  | 'GAME_OVER'
+  | 'NOT_ENOUGH_MANA'
+  | 'BOARD_FULL'
+  | 'SECRET_ALREADY_ACTIVE'
+  | 'NO_VALID_TARGET'
+  | 'TARGET_REQUIRED'
+  | 'INVALID_TARGET'
+  | 'UNIT_FROZEN'
+  | 'UNIT_CANNOT_ATTACK'
+  | 'TAUNT_BLOCKS'
+  | 'ABILITY_ALREADY_USED'
+  | 'EMOTE_UNKNOWN'
+  | 'RATE_LIMITED'
+  | 'TIMEOUT'
+  | 'UNKNOWN';
+
+export const REJECTION_CODES: readonly RejectionCode[] = [
+  'INVALID_REQUEST',
+  'NOT_YOUR_TURN',
+  'GAME_OVER',
+  'NOT_ENOUGH_MANA',
+  'BOARD_FULL',
+  'SECRET_ALREADY_ACTIVE',
+  'NO_VALID_TARGET',
+  'TARGET_REQUIRED',
+  'INVALID_TARGET',
+  'UNIT_FROZEN',
+  'UNIT_CANNOT_ATTACK',
+  'TAUNT_BLOCKS',
+  'ABILITY_ALREADY_USED',
+  'EMOTE_UNKNOWN',
+  'RATE_LIMITED',
+  'TIMEOUT',
+  'UNKNOWN',
+];
+
+/** Narrows a wire string to a known code (`UNKNOWN` otherwise). */
+export function toRejectionCode(value: unknown): RejectionCode {
+  return typeof value === 'string' && (REJECTION_CODES as readonly string[]).includes(value) ? (value as RejectionCode) : 'UNKNOWN';
+}
+
 let intentCounter = 0;
 
 /** Unique within a page session; good enough to correlate a reply. */

@@ -1,0 +1,35 @@
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.label { font: 800 max(13px, calc(19 * var(--u))) / 1.2 var(--font-label); letter-spacing: 0.05em; text-transform: uppercase; color: var(--color-halo-gold); }
+.control {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: max(46px, calc(62 * var(--u)));
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background:
+    linear-gradient(180deg, #2c2068, #1b1446) padding-box,
+    linear-gradient(180deg, #ffe9a8, #c98a2e 55%, #7a4f16) border-box;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.4);
+}
+.control:focus-within { box-shadow: 0 0 0 3px #fff, 0 0 14px rgb(46 230 214 / 0.55); }
+.select {
+  flex: 1;
+  min-width: 0;
+  min-height: inherit;
+  padding: 0 44px 0 14px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: #fff;
+  font: 800 max(15px, calc(21 * var(--u))) / 1.2 var(--font-label);
+  letter-spacing: 0.02em;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+.select:focus-visible { outline: none; box-shadow: none; }
+.select option { background: #1b1446; color: #fff; }
+.chevron { position: absolute; right: 12px; pointer-events: none; color: var(--color-gilded-gold); }
+.disabled { opacity: 0.5; }
+.disabled .select { cursor: not-allowed; }

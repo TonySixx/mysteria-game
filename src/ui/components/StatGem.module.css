@@ -1,0 +1,19 @@
+.gem {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: max(26px, calc(48 * var(--u)));
+  aspect-ratio: 113 / 128;
+  container-type: inline-size;
+}
+.gem > img { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.6)); }
+.gem > span {
+  position: relative;
+  padding-top: 4%;
+  font: 400 60cqw / 1 var(--font-numbers);
+  color: #fff;
+  text-shadow: 0 0.06em 0 #1a1240, 0.05em 0 0 #1a1240, -0.05em 0 0 #1a1240, 0 -0.05em 0 #1a1240, 0 0.12em 0.1em rgb(0 0 0 / 0.5);
+}
+.up > span { color: var(--color-life-green); }
+.down > span { color: #ff8a9b; }
