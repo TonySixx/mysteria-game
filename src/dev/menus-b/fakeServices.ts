@@ -181,16 +181,20 @@ export function createFakeServices(world: FakeWorld, options: FakeOptions = {}):
       }
     };
     const pool = query.sort === 'winRate' ? everyone.filter(({ p }) => rate(p) !== null) : everyone;
+    // High → low (names Z→A); ties by name A→Z.
     const desc = [...pool].sort((a, b) => {
       const ka = key(a.p);
       const kb = key(b.p);
       if (ka === kb) return a.p.username.localeCompare(b.p.username);
-      if (typeof ka === 'string' && typeof kb === 'string') return ka.localeCompare(kb);
+      if (typeof ka === 'string' && typeof kb === 'string') return kb.localeCompare(ka);
       return (kb as number) - (ka as number);
     });
     // Username sorts A→Z by default; everything else high → low.
-    const ordered = query.sort === 'username' ? [...desc].reverse() : desc;
-    const toEntry = ({ p, me }: { p: FakePlayer; me: boolean }, position: number): LeaderboardEntry => ({
+    const direction = query.direction ?? (query.sort === 'username' ? 'asc' : 'desc');
+    const ordered = direction === 'asc' ? [...desc].reverse() : desc;
+    // Places exist only in a ranking (rank, wins, win rate, high → low), as on the server.
+    const ranking = direction === 'desc' && (query.sort === 'rank' || query.sort === 'wins' || query.sort === 'winRate');
+    const toEntry = ({ p, me }: { p: FakePlayer; me: boolean }, position: number | null): LeaderboardEntry => ({
       position,
       username: p.username,
       rank: p.rank,
@@ -203,10 +207,9 @@ export function createFakeServices(world: FakeWorld, options: FakeOptions = {}):
       heroId: is2() ? p.heroId : null,
       cardBackId: is2() ? p.cardBackId : null,
     });
-    const ranked = ordered.map((row, i) => toEntry(row, i + 1));
-    const flipped = query.direction === (query.sort === 'username' ? 'desc' : 'asc') ? [...ranked].reverse() : ranked;
-    const entries = flipped.slice(0, 100);
-    const me = ranked.find((e) => e.isMe) ?? null;
+    const all = ordered.map((row, i) => toEntry(row, ranking ? i + 1 : null));
+    const entries = all.slice(0, 100);
+    const me = ranking ? (all.find((e) => e.isMe) ?? null) : null;
     return { entries, totalPlayers: everyone.length, minGamesForWinRate: min, me: is2() ? me : null };
   }
 

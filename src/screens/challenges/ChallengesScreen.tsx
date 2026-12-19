@@ -10,7 +10,7 @@ import { UnlockDialog } from '../cosmetics/UnlockDialog';
 import { unlockText } from '../cosmetics/unlockText';
 import { cardBackFeatures } from '../profile/shared/dataExtras';
 import { formatCountdown, formatNumber } from '../profile/shared/format';
-import { HeaderGold } from '../profile/shared/HeaderGold';
+import { HeaderGold, PhoneGold } from '../profile/shared/HeaderGold';
 import { playSound } from '../profile/shared/sound';
 import { useNow } from '../profile/shared/useNow';
 import { CoinBurst, type CoinBurstRequest } from './CoinBurst';
@@ -262,7 +262,9 @@ export default function ChallengesScreen() {
     setPending(entry.challenge.id);
     try {
       const result = await getServices().challenges.claim(entry.challenge.id);
-      const to = document.querySelector('[data-gold-anchor]')?.getBoundingClientRect() ?? null;
+      // The visible gold counter (header, or under it on phones).
+      const anchor = [...document.querySelectorAll('[data-gold-anchor]')].find((el) => el.getClientRects().length > 0);
+      const to = anchor?.getBoundingClientRect() ?? null;
       setBurst((b) => ({ id: (b?.id ?? 0) + 1, from, to, coins: Math.round(result.gold / 30) }));
       setFlashId(entry.challenge.id);
       window.setTimeout(() => setFlashId((id) => (id === entry.challenge.id ? null : id)), 1600);
@@ -335,6 +337,7 @@ export default function ChallengesScreen() {
 
   return (
     <ScreenFrame title="Challenges" onBack={() => back('menu.home')} actions={<HeaderGold />} width="wide">
+      <PhoneGold />
       <div className={styles.layout}>
         <Panel variant="ornate" padding="lg" className={styles.main} aria-labelledby="active-title" aria-busy={board.fetching || undefined}>
           <header className={styles.head}>

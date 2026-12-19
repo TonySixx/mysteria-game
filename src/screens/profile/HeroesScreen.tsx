@@ -7,6 +7,7 @@ import { Button, cx, Icon, IconButton, Panel, playUiSound, ScreenFrame, Skeleton
 import { heroAccent, heroPortraitUrl, heroPowerUrl } from './shared/heroArt';
 import { heroLore } from './shared/heroLore';
 import { HeroPortrait } from './shared/HeroPortrait';
+import { PHONE_PORTRAIT, useMediaQuery } from './shared/useMediaQuery';
 import { playVoice } from './shared/sound';
 import styles from './HeroesScreen.module.css';
 
@@ -142,6 +143,8 @@ export default function HeroesScreen() {
   const [justChosen, setJustChosen] = useState<number | null>(null);
   const [celebrate, setCelebrate] = useState(0);
   const [announcement, setAnnouncement] = useState('');
+  // The long title covers the back button on portrait phones.
+  const phone = useMediaQuery(PHONE_PORTRAIT);
 
   const list = heroes.data ?? [];
   const currentId = profile.data?.heroId ?? null;
@@ -278,7 +281,7 @@ export default function HeroesScreen() {
   }
 
   return (
-    <ScreenFrame title="Choose your hero" onBack={() => back('profile.home')} width="full" layout="fill">
+    <ScreenFrame title={phone ? 'Heroes' : 'Choose your hero'} onBack={() => back('profile.home')} width="full" layout="fill">
       {body}
       <p className="v2-visually-hidden" aria-live="polite">
         {announcement}

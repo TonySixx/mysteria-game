@@ -70,7 +70,7 @@
 .blocked { background: color-mix(in srgb, var(--color-void-indigo) 72%, transparent); }
 /* Did not count: no win or loss colour (review M1). */
 .neutral { --tone: var(--color-dusk-slate); }
-.neutral .resultLabel { color: var(--color-text-muted); }
+.neutral .resultLabel { color: var(--color-text-muted); font-size: max(12px, calc(18 * var(--u))); line-height: 1.1; }
 
 .skeletonRow { --tone: var(--color-dusk-slate); }
 .skeletonRow::before { display: none; }

@@ -103,14 +103,12 @@ function Row({ entry, heroes, sort, ranked, pinned = false }: { entry: Leaderboa
       {content}
     </span>
   );
+  // A place exists only in a ranking (the server sends null otherwise); never an invented row number.
+  const place = ranked ? entry.position : null;
   return (
-    <div role="row" className={cx(styles.row, entry.isMe && styles.me, ranked && entry.position <= 3 && styles.top, pinned && styles.pinned)} aria-current={entry.isMe ? 'true' : undefined}>
+    <div role="row" className={cx(styles.row, entry.isMe && styles.me, place !== null && place <= 3 && styles.top, pinned && styles.pinned)} aria-current={entry.isMe ? 'true' : undefined}>
       <span role="cell" className={styles.pos}>
-        {ranked ? (
-          <Medal position={entry.position} />
-        ) : (
-          <span className={styles.posNumber}>—</span>
-        )}
+        {place !== null ? <Medal position={place} /> : <span className={styles.posNumber}>—</span>}
       </span>
       <span role="cell" className={styles.playerCell}>
         <PlayerCell entry={entry} heroes={heroes} />
@@ -249,7 +247,8 @@ export default function LeaderboardScreen({ query }: Partial<RouteComponentProps
 
   // The win-rate board is short (few players reach the minimum): show the way in.
   const needsGames = sort === 'winRate' && myGames !== null && myGames < min && !meListed && !pinned;
-  const note = data && !meListed && !pinned && !needsGames ? "You're not in the top 100 yet. Keep playing!" : null;
+  // Only a ranking has a "top 100" to be in (not losses or names).
+  const note = ranked && data && !meListed && !pinned && !needsGames ? "You're not in the top 100 yet. Keep playing!" : null;
 
   let table;
   if (board.loading) table = <TableSkeleton />;
@@ -277,7 +276,7 @@ export default function LeaderboardScreen({ query }: Partial<RouteComponentProps
     table = (
       <div role="rowgroup" className={styles.rows}>
         {data.entries.map((entry) => (
-          <Row key={`${entry.position}-${entry.username}`} entry={entry} heroes={heroList} sort={sort} ranked={ranked} />
+          <Row key={entry.username} entry={entry} heroes={heroList} sort={sort} ranked={ranked} />
         ))}
         {needsGames && myGames !== null && (
           <div role="row" className={styles.joinRow}>
@@ -300,7 +299,7 @@ export default function LeaderboardScreen({ query }: Partial<RouteComponentProps
               <span className={styles.standingLabel}>Your place</span>
               {!data ? (
                 board.loading ? <Skeleton shape="text" width="60%" /> : null
-              ) : mine ? (
+              ) : mine && mine.position !== null ? (
                 <span className={styles.standingValue}>
                   <span className={styles.standingPos}>#{formatNumber(mine.position)}</span>
                   <span className={styles.standingMetric}>{metric(mine, sort)}</span>
@@ -316,8 +315,8 @@ export default function LeaderboardScreen({ query }: Partial<RouteComponentProps
 
         <Panel variant="ornate" padding="md" className={styles.boardPanel} aria-busy={board.fetching || undefined}>
           <div className={styles.toolbar}>
-            {/* After a header sort (losses, name) no view matches (review M8): needs the kit's `value: null`. */}
-            <Tabs label="Rank by" items={VIEWS} value={view ?? sort} onChange={(id) => choose(id)} size="sm" />
+            {/* After a header sort (losses, name) no view is selected; the first tab keeps the Tab stop (review M8). */}
+            <Tabs label="Rank by" items={VIEWS} value={view} onChange={(id) => choose(id)} size="sm" />
             <IconButton
               icon={direction === 'desc' ? 'chevronDown' : 'chevronUp'}
               label={direction === 'desc' ? 'Highest first — show lowest first' : 'Lowest first — show highest first'}
@@ -349,7 +348,6 @@ export default function LeaderboardScreen({ query }: Partial<RouteComponentProps
           <footer className={styles.foot}>
             {data && <span>{plural(data.totalPlayers, 'player')}</span>}
             <span>Win rate is shown from {plural(min, 'game')}.</span>
-            {note && !ranked && <span className={styles.note}>{note}</span>}
           </footer>
         </Panel>
       </div>

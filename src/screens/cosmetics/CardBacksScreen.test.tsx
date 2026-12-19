@@ -2,6 +2,7 @@ import { configure, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useToasts } from '../../ui';
+import { activationGuard } from '../../ui/components/activationGuard';
 import { installFakes, resetFakes, SCENARIOS, setFailure } from '../profile/__fixtures__/fakes';
 import CardBacksScreen from './CardBacksScreen';
 
@@ -28,9 +29,6 @@ async function renderBacks() {
 }
 
 /** The showcase panel is the region named after the selected back (`aria-labelledby="back-name"`). */
-/** The buy confirm ignores activations in its first 400 ms (a repeating key or a double-click). */
-const settleConfirm = () => new Promise((resolve) => setTimeout(resolve, 450));
-
 const showcase = () => (document.getElementById('back-name') as HTMLElement).closest('section') as HTMLElement;
 
 describe('CardBacksScreen (PARITY 105)', () => {
@@ -75,7 +73,6 @@ describe('CardBacksScreen (PARITY 105)', () => {
     await user.click(within(showcase()).getByRole('button', { name: /Buy for 600/ }));
     const confirm = await screen.findByRole('dialog', { name: 'Buy Frostglass Lattice?' });
     expect(within(confirm).getByText('You will have 1,750 gold left.')).toBeInTheDocument();
-    await settleConfirm();
     await user.click(within(confirm).getByRole('button', { name: 'Buy for 600 gold' }));
     expect(await screen.findByRole('dialog', { name: 'Yours!' })).toBeInTheDocument();
     expect(fake.world.gold).toBe(1750);
@@ -88,13 +85,40 @@ describe('CardBacksScreen (PARITY 105)', () => {
     const grid = await renderBacks();
     await user.click(within(grid).getByRole('button', { name: /^Frostglass Lattice/ }));
     within(showcase()).getByRole('button', { name: /Buy for 600/ }).focus();
-    const started = performance.now();
-    await user.keyboard('{Enter}{Enter}{Enter}');
-    expect(performance.now() - started).toBeLessThan(400);
-    expect(await screen.findByRole('dialog', { name: 'Buy Frostglass Lattice?' })).toBeInTheDocument();
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(fake.calls.filter((c) => c === 'cosmetics.buyCardBack')).toHaveLength(0);
-    expect(fake.world.gold).toBe(2350);
+    // The kit's 400 ms activation guard is off in unit tests unless armed.
+    activationGuard.armMs = 400;
+    try {
+      const started = performance.now();
+      await user.keyboard('{Enter}{Enter}{Enter}');
+      expect(performance.now() - started).toBeLessThan(400);
+      const confirm = await screen.findByRole('dialog', { name: 'Buy Frostglass Lattice?' });
+      // A purchase puts the focus on Cancel.
+      expect(within(confirm).getByRole('button', { name: 'Cancel' })).toHaveFocus();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(fake.calls.filter((c) => c === 'cosmetics.buyCardBack')).toHaveLength(0);
+      expect(fake.world.gold).toBe(2350);
+    } finally {
+      activationGuard.armMs = 0;
+    }
+  });
+
+  it('on a short window a tile tap brings the actions into view (review M13)', async () => {
+    const user = userEvent.setup();
+    installFakes(SCENARIOS.veteran.input);
+    const grid = await renderBacks();
+    // Phone in landscape: the showcase with Buy/Equip sits above the screen.
+    const scrolled = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scrolled });
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ top: -120, bottom: -54, left: 0, right: 300, width: 300, height: 66, x: 0, y: -120, toJSON: () => ({}) });
+    try {
+      await user.click(within(grid).getByRole('button', { name: /^Frostglass Lattice/ }));
+      await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(1));
+      expect(scrolled.mock.contexts[0]).toHaveAttribute('data-back-actions');
+      expect(scrolled).toHaveBeenCalledWith({ block: 'nearest', behavior: 'auto' });
+    } finally {
+      rect.mockRestore();
+      delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
   });
 
   it('says how much gold is missing', async () => {
