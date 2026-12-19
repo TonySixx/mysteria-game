@@ -27,8 +27,56 @@ EPS = 1e-6
 
 # --------------------------------------------------------------------------- object plumbing
 
-def object_from_bmesh(name: str, bm: bmesh.types.BMesh) -> bpy.types.Object:
+def _rounded(co, nd: int = 5) -> tuple[float, float, float]:
+    return (round(co.x, nd), round(co.y, nd), round(co.z, nd))
+
+
+def canonical_order(bm: bmesh.types.BMesh) -> None:
+    """Sorts vertices and faces by geometry so the exported index buffers are reproducible.
+
+    Under Blender 5.2, `bisect_plane`, `holes_fill` and `remove_doubles` (and other topology
+    operators) return elements in an order that depends on memory addresses: the same triangles
+    come out permuted from run to run. Ranking vertices by rounded position/normal (exact
+    position breaks ties) and faces by material, centroid and vertex set makes two builds byte-
+    identical. Adopted from the battlefield set (`tools/blender/board/board_geo.py`). Called by
+    `object_from_bmesh`, `outline.hull` and `canonicalize`, and for every part at export.
+    """
+    bm.normal_update()
+
+    def sort_seq(seq, key) -> None:  # BMesh sequences sort by a number: rank by the tuple key first
+        seq.index_update()
+        rank = {e.index: r for r, e in enumerate(sorted(seq, key=key))}
+        seq.sort(key=lambda e: rank[e.index])
+        seq.index_update()
+
+    sort_seq(bm.verts, lambda v: (_rounded(v.co), _rounded(v.normal, 3), tuple(v.co)))
+    sort_seq(
+        bm.faces,
+        lambda f: (f.material_index, _rounded(f.calc_center_median()), len(f.verts), tuple(sorted(v.index for v in f.verts))),
+    )
+    sort_seq(bm.edges, lambda e: tuple(sorted(v.index for v in e.verts)))
+
+
+def canonicalize(obj: bpy.types.Object) -> bool:
+    """Puts a mesh object's vertices and faces in `canonical_order` (in place). Skipped (False)
+    for meshes with custom split normals or shape keys, which a BMesh round trip could alter."""
+    me = obj.data
+    if obj.type != "MESH" or me is None or me.shape_keys is not None or getattr(me, "has_custom_normals", False):
+        return False
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    canonical_order(bm)
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+    return True
+
+
+def object_from_bmesh(name: str, bm: bmesh.types.BMesh, *, canonical: bool = True) -> bpy.types.Object:
+    """Mesh object from a BMesh (welds exact duplicates, then `canonical_order` unless disabled)."""
     bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-7)
+    if canonical:
+        canonical_order(bm)
     me = bpy.data.meshes.new(name)
     bm.normal_update()
     bm.to_mesh(me)

@@ -17,6 +17,9 @@ export const RARITY_OPTIONS = ['auto', 'none', ...RARITIES] as const;
 export type RarityOption = (typeof RARITY_OPTIONS)[number];
 export const SIDES: readonly Side[] = ['self', 'opponent'];
 
+/** Card art shown on `M_Art` faces unless `art=<card key>` picks another (centred and colourful). */
+export const SAMPLE_ART_KEY = 'fireElemental';
+
 export interface ViewerOptions {
   model: string | null;
   view: ViewName;
@@ -27,6 +30,8 @@ export interface ViewerOptions {
   wireframe: boolean;
   rarity: RarityOption;
   side: Side;
+  /** Card key or asset name of the art shown in the art window (`art=battleMage`); null = the sample. */
+  art: string | null;
   /** `ui=0` hides the panel (clean screenshots). */
   panel: boolean;
 }
@@ -36,7 +41,7 @@ const pick = <T extends string>(value: string | null, allowed: readonly T[], fal
 
 const flag = (value: string | null, fallback: boolean): boolean => (value === null ? fallback : value !== '0' && value !== 'false');
 
-/** `?v2=1&dev=models&model=pieces.token&view=game&spin=1&mode=gltf&rarity=epic&side=opponent&outlines=0&anchors=0&wire=1&ui=0` */
+/** `?v2=1&dev=models&model=pieces.token&view=game&spin=1&mode=gltf&rarity=epic&side=opponent&art=battleMage&outlines=0&anchors=0&wire=1&ui=0` */
 export function parseViewerOptions(search: string): ViewerOptions {
   const q = new URLSearchParams(search);
   return {
@@ -49,6 +54,7 @@ export function parseViewerOptions(search: string): ViewerOptions {
     wireframe: flag(q.get('wire'), false),
     rarity: pick(q.get('rarity'), RARITY_OPTIONS, 'auto'),
     side: pick(q.get('side'), SIDES, 'self'),
+    art: q.get('art') || null,
     panel: flag(q.get('ui'), true),
   };
 }
@@ -69,6 +75,7 @@ export function formatViewerOptions(search: string, opts: ViewerOptions): string
   set('wire', opts.wireframe ? '1' : '0', '0');
   set('rarity', opts.rarity, 'auto');
   set('side', opts.side, 'self');
+  set('art', opts.art, null);
   set('ui', opts.panel ? '1' : '0', '1');
   return `?${q.toString()}`;
 }

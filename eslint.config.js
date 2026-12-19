@@ -18,7 +18,6 @@ const LEGACY = [
   'src/styles',
   'src/config.js',
   'src/constants.js',
-  'src/three',
 ];
 const LEGACY_GLOBS = LEGACY.map((p) => (/\.[a-z]+$/.test(p) ? p : `${p}/**`));
 

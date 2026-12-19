@@ -77,7 +77,6 @@ render with a DRAFT banner).
 | `http://localhost:<port>/?v2=1` | Mysteria 2.0 shell (sticky: stored in `localStorage['mysteria.v2']`; `?v2=0` clears it) |
 | `http://localhost:<port>/?v2=1&dev=playground` | **match playground**: scripted matches through the real `MatchController` + director + scene, no server needed |
 | `http://localhost:<port>/?v2=1&dev=playground&script=<id>` | start a specific script (`src/dev/scripts/*.ts`, e.g. `basic-combat`) |
-| `http://localhost:<port>/?sandbox=3d` | old 3D sandbox (GLB + bloom + vignette smoke test) |
 
 The playground panel (top left) has Pause/Resume, Next push, Skip, Restart, Server pace
 (slow/normal/burst), **Time scale** (1×, 0.5×, 0.2×, 0.05× — use 0.05× to review VFX frame by
@@ -191,10 +190,9 @@ never stall; howler does not log autoplay warnings).
 Phone emulation turns on `(pointer: coarse)` and mobile viewport handling, so tier detection
 treats the page as a phone (tier `low` on this desktop GPU) — that is the look phone players get.
 
-Verified (2026-12-19, Windows 11, AMD RX 6700 XT, Playwright 1.66.1 / Chromium 161): the 3D
-sandbox (`?sandbox=3d`: GLB, ACES tone mapping, mipmap bloom, vignette) renders the same in
-headless `--gl hw`, in a headed Chromium window (`--headed`) and in `--gl swiftshader`; the
-playground renders card-art textures and troika text at 1920×1080 and 844×390@3x.
+Verified (2026-12-19, Windows 11, AMD RX 6700 XT, Playwright 1.66.1 / Chromium 161): a 3D scene
+(GLB, ACES tone mapping, mipmap bloom, vignette) renders the same in headless `--gl hw`, in a
+headed Chromium window (`--headed`) and in `--gl swiftshader`; the playground renders card-art textures and troika text at 1920×1080 and 844×390@3x.
 
 ### Setup
 
@@ -321,11 +319,13 @@ start. Prefer the dev server unless you need the production headers.
 
 | Constant | True when | Used by |
 |---|---|---|
-| `__MYSTERIA_3D_SANDBOX__` | dev server, or build with `VITE_ENABLE_3D_SANDBOX=true` | dev tools and the old 3D sandbox are compiled in |
+| `__MYSTERIA_3D_SANDBOX__` | dev server, or build with `VITE_ENABLE_3D_SANDBOX=true` | dev tools are compiled in (`src/app/devTools.ts`) |
 | `__MYSTERIA_V2_OPT_IN__` | dev server, or build with `VITE_V2_OPT_IN=true` (preview/staging) | `src/app/featureFlag.ts`: `?v2=1` opt-in before the flip (ARCHITECTURE §14.2, review F2) |
 | `__APP_VERSION__` | always: the `version` of `package.json` (string, semver) | `net/session`: `clientVersion` in the Socket.IO handshake; the server refuses versions below its `MIN_CLIENT_VERSION` with `CLIENT_OUTDATED` |
 
-**Boot (`src/index.jsx`).** The entry chunk is ~6 kB: it picks the app (sandbox, 2.0 or legacy)
+**Boot (`src/index.jsx`).** The entry chunk is ~6 kB: it picks the app (2.0 or legacy; the legacy app also
+gets the legacy global CSS `src/index.css` with its portrait "rotate your device" gate, 2.0 never
+does)
 and requests React, ReactDOM and that app's chunk **in parallel**. If one of them cannot be
 loaded even after `preloadRecovery`'s single reload (offline, broken deploy, blocked request),
 the page shows "Mysteria could not start" with a Reload button (plain DOM, `role="alert"`)

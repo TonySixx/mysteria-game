@@ -14,6 +14,7 @@ describe('model viewer options', () => {
       wireframe: false,
       rarity: 'auto',
       side: 'self',
+      art: null,
       panel: true,
     });
     const o = parseViewerOptions('?model=pieces.token&view=game&spin=1&mode=gltf&outlines=0&anchors=false&wire=1&ui=0');
@@ -33,6 +34,12 @@ describe('model viewer options', () => {
     expect(parseViewerOptions('?rarity=epic&side=opponent')).toMatchObject({ rarity: 'epic', side: 'opponent' });
     expect(parseViewerOptions('?rarity=mythic&side=left')).toMatchObject({ rarity: 'auto', side: 'self' });
     expect(formatViewerOptions('', { ...parseViewerOptions(''), rarity: 'none', side: 'opponent' })).toBe('?rarity=none&side=opponent');
+  });
+
+  it('parses the art key', () => {
+    expect(parseViewerOptions('?art=battleMage').art).toBe('battleMage');
+    expect(parseViewerOptions('?art=').art).toBeNull();
+    expect(formatViewerOptions('?v2=1', { ...parseViewerOptions(''), art: 'battleMage' })).toBe('?v2=1&art=battleMage');
   });
 
   it('resolves the rarity from the model id or asset name', () => {
