@@ -1,13 +1,16 @@
 /**
- * WP-ASSET-PIECES models: unit tokens, taunt add-on and physical cards (more pieces follow:
- * shatter, hero medallion, hero power, deck, mana, End Turn, secret, frozen, taunt wall).
+ * WP-ASSET-PIECES models: unit tokens, taunt add-on, death-shatter token, physical cards, hero
+ * medallion and hero power buttons (props follow: deck, mana, End Turn, secret, frozen, taunt wall).
  * Built by `npm run assets:build -- pieces` from tools/blender/pieces/make_*.py.
  *
  * Node names are shared across variants (prefix `token` / `card`): token__frame, token__art,
  * token__gemAttack, token__gemHealth, token__gemRarity; card__body, card__panel, card__back
  * (M_CardBack), card__art, card__banner, card__gemMana/Attack/Health/Rarity. Anchors:
  * token attackGem, healthGem, art, fx, rarity; card manaGem, attackGem + healthGem (units),
- * rarityGem, name, art, text, fx.
+ * rarityGem, name, art, text, fx. Hero (prefix `hero`): hero__frame, hero__wings, hero__art,
+ * hero__gemHealth; anchors healthGem, art, fx, armor, power. Hero power (prefix `hero-power`):
+ * bezel, well, crystal; anchors fx, cost. Shatter: token-shatter__chunk00…14, __gemAttack,
+ * __gemHealth (node origin = chunk centre), anchor fx.
  */
 import type { ModelDef } from '../modelRegistry';
 import tokenCommon from '../../../assets/models/pieces/token-common.glb';
@@ -16,6 +19,10 @@ import tokenRare from '../../../assets/models/pieces/token-rare.glb';
 import tokenEpic from '../../../assets/models/pieces/token-epic.glb';
 import tokenLegendary from '../../../assets/models/pieces/token-legendary.glb';
 import tokenTaunt from '../../../assets/models/pieces/token-taunt.glb';
+import tokenShatter from '../../../assets/models/pieces/token-shatter.glb';
+import hero from '../../../assets/models/pieces/hero.glb';
+import heroPowerSelf from '../../../assets/models/pieces/hero-power-self.glb';
+import heroPowerOpponent from '../../../assets/models/pieces/hero-power-opponent.glb';
 import cardCommonUnit from '../../../assets/models/pieces/card-common-unit.glb';
 import cardCommonSpell from '../../../assets/models/pieces/card-common-spell.glb';
 import cardCommonSecret from '../../../assets/models/pieces/card-common-secret.glb';
@@ -42,6 +49,13 @@ export const models: ModelDef[] = [
   { id: 'pieces.token.legendary', url: tokenLegendary, triangles: 2500, preload: true },
   /** Heavy shield frame placed under a token that has taunt. */
   { id: 'pieces.token.taunt', url: tokenTaunt, triangles: 400, preload: true },
+  /** Pre-fractured seal for the death shatter (WP-VFX-CORE): 17 chunks, art UVs as on the token. */
+  { id: 'pieces.token.shatter', url: tokenShatter, triangles: 2800, preload: true },
+
+  // Hero medallion (both sides; owner rim at runtime) and hero power buttons.
+  { id: 'pieces.hero', url: hero, triangles: 3000, preload: true },
+  { id: 'pieces.heroPower.self', url: heroPowerSelf, triangles: 1000, preload: true },
+  { id: 'pieces.heroPower.opponent', url: heroPowerOpponent, triangles: 1000, preload: true },
 
   // Physical cards per rarity × type; `pieces.card` is the common unit (backs, draws, opponent hand).
   { id: 'pieces.card', url: cardCommonUnit, triangles: 1100, preload: true },

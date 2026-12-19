@@ -645,7 +645,11 @@ def export_asset(args, name: str, category: str, objects, *, node_prefix: str, o
             if not base.startswith("anchor__"):
                 raise SystemExit(f"{name}: empty '{obj.name}' is not an anchor")
             rot = tuple(math.degrees(a) for a in obj.rotation_euler)
-            anchor_specs.append((base[len("anchor__"):], tuple(obj.matrix_world.translation), rot))
+            if obj.parent is not None:
+                raise SystemExit(f"{name}: anchor '{obj.name}' must not be parented")
+            # `location`, not matrix_world: fresh empties have a stale world matrix until the
+            # depsgraph updates, which exported every anchor at the origin (caught in the viewer).
+            anchor_specs.append((base[len("anchor__"):], tuple(obj.location), rot))
             continue
         if base.endswith("__outline"):
             raise SystemExit(f"{name}: hand-built hull '{obj.name}' - pass the part in `outline=` instead")
