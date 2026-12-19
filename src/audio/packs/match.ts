@@ -1756,7 +1756,7 @@ export const sounds: SoundDef[] = [
     id: 'amb.match',
     pack: 'match',
     bus: 'ambience',
-    volume: 0.6,
+    volume: 0.54,
     priority: 100,
     loop: true,
     maxInstances: 1,

@@ -56,7 +56,7 @@ export const SFX_MAP = {
   meta_cardback_unlock: { id: 'meta.cardBack.unlock', pack: 'menu', bus: 'ui', priority: 85, max: 1, duck: D.big },
   meta_cardback_unlock_epic: { id: 'meta.cardBack.unlockEpic', pack: 'menu', bus: 'ui', priority: 90, max: 1, duck: D.big },
   match_found: { id: 'match.found', pack: 'menu', bus: 'sfx', priority: 90, max: 1, duck: D.big },
-  amb_menu_loop: { id: 'amb.menu', pack: 'menu', bus: 'ambience', priority: 100, max: 1, onDemand: true },
+  amb_menu_loop: { id: 'amb.menu', pack: 'menu', bus: 'ambience', priority: 100, max: 1, onDemand: true, gain: 0.8 },
 
   // Cards (match pack) -----------------------------------------------------------------------
   card_draw: { id: 'card.draw', pack: 'match', bus: 'sfx', priority: 50, jitter: true },
@@ -142,7 +142,7 @@ export const SFX_MAP = {
   match_surrender: { id: 'match.surrender', pack: 'match', bus: 'sfx', priority: 95, max: 1, duck: D.big },
   match_opponent_disconnected: { id: 'match.opponent.disconnected', pack: 'match', bus: 'sfx', priority: 80, max: 1 },
   match_opponent_reconnected: { id: 'match.opponent.reconnected', pack: 'match', bus: 'sfx', priority: 80, max: 1 },
-  amb_battlefield_loop: { id: 'amb.match', pack: 'match', bus: 'ambience', priority: 100, max: 1, onDemand: true },
+  amb_battlefield_loop: { id: 'amb.match', pack: 'match', bus: 'ambience', priority: 100, max: 1, onDemand: true, gain: 0.9 },
 
   // Pack opening (store pack) -----------------------------------------------------------------
   pack_pickup: { id: 'pack.pickup', pack: 'store', bus: 'sfx', priority: 70, max: 1 },

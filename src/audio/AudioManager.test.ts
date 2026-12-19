@@ -269,4 +269,17 @@ describe('AudioManager — unlock, visibility, failures', () => {
     manager.playAmbience(null, 2000);
     expect(backend.unloaded).toContain('bed.ogg');
   });
+
+  it('a pack preload skips streamed music and beds; prefetch and playMusic fetch only the track asked for', () => {
+    const { backend, manager } = setup({ loadMode: 'manual' });
+    manager.preload(Object.values(DEFS));
+    expect(backend.loads).not.toContain('menuMusic.ogg');
+    expect(backend.loads).not.toContain('matchMusic.ogg');
+    expect(backend.loads).not.toContain('bed.ogg');
+    manager.playMusic('menuMusic');
+    expect(backend.loads).toContain('menuMusic.ogg');
+    expect(backend.loads).not.toContain('matchMusic.ogg');
+    manager.prefetch('matchMusic');
+    expect(backend.loads).toContain('matchMusic.ogg');
+  });
 });

@@ -1,7 +1,9 @@
 /**
  * Card-art textures for the 3D scene: ref-counted, LRU-evicted, budgeted per quality tier
- * (ARCHITECTURE.md §6.9). URLs come from `src/lib/cardAssets.ts` (kept as the single name →
- * file lookup; WP-CARDART extends it with size variants). Individual textures, no atlas:
+ * (ARCHITECTURE.md §6.9). URLs come from `src/lib/cardAssets.ts` (the single name → file lookup,
+ * with the upscaled 512 / 1024 variants and a fallback to the legacy 256 file). The art window's
+ * focal point is per card: `setArtFocus(material, getCardArtFocus(key))` where the texture is
+ * bound. Individual textures, no atlas:
  * art is large, loaded lazily and shown in varying sets, so an atlas would waste memory.
  */
 import { LinearMipmapLinearFilter, LinearFilter, SRGBColorSpace, type Texture } from 'three';
@@ -45,9 +47,9 @@ export function textureBytes(width: number, height: number): number {
   return Math.round(width * height * 4 * 1.34);
 }
 
-/** Size variants are not generated yet: every size resolves to the best single file. */
-export function defaultArtUrl(key: string): string | undefined {
-  return getCardArtUrl(key);
+/** The variant of `size` (falls back to the legacy file when a card has none). */
+export function defaultArtUrl(key: string, size: ArtSize): string | undefined {
+  return getCardArtUrl(key, size);
 }
 
 export class CardArtCache {
