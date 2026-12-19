@@ -1,0 +1,66 @@
+.curve {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  align-items: end;
+}
+.chart {
+  gap: max(4px, calc(8 * var(--u)));
+  height: max(78px, calc(118 * var(--u)));
+}
+.spark {
+  gap: max(2px, calc(3 * var(--u)));
+  height: max(18px, calc(30 * var(--u)));
+}
+.col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: max(2px, calc(4 * var(--u)));
+  height: 100%;
+  min-width: 0;
+}
+.track {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border-radius: max(2px, calc(4 * var(--u))) max(2px, calc(4 * var(--u))) max(1px, calc(2 * var(--u))) max(1px, calc(2 * var(--u)));
+  background: color-mix(in srgb, var(--color-void-indigo) 70%, transparent);
+  box-shadow: inset 0 0 0 max(1px, calc(1 * var(--u))) color-mix(in srgb, var(--color-moonstone) 14%, transparent);
+  overflow: hidden;
+}
+.bar {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 100%;
+  background:
+    linear-gradient(90deg, transparent 0 48%, color-mix(in srgb, var(--color-white) 35%, transparent) 50%, transparent 52%),
+    linear-gradient(180deg, var(--color-white) 0%, var(--color-mana-cyan) 12%, var(--color-tide-teal) 100%);
+  box-shadow: 0 0 max(4px, calc(10 * var(--u))) color-mix(in srgb, var(--color-mana-cyan) 60%, transparent);
+  transition: transform calc(var(--motion-scale) * 260ms) var(--motion-spring);
+}
+.spark { border-bottom: max(1px, calc(2 * var(--u))) solid color-mix(in srgb, var(--color-gilded-gold) 55%, transparent); }
+.spark .track { background: none; box-shadow: none; overflow: visible; }
+.spark .bar {
+  border-radius: max(2px, calc(3 * var(--u))) max(2px, calc(3 * var(--u))) 0 0;
+  background: linear-gradient(180deg, var(--color-white) 0%, var(--color-mana-cyan) 18%, var(--color-tide-teal) 100%);
+  box-shadow: 0 0 max(3px, calc(6 * var(--u))) color-mix(in srgb, var(--color-mana-cyan) 55%, transparent);
+}
+.count {
+  height: 1em;
+  font: 400 max(12px, calc(17 * var(--u))) / 1 var(--font-numbers);
+  color: var(--color-white);
+  text-shadow: 0 1px 0 var(--color-text-outline), 0 0 3px var(--color-text-outline);
+}
+.label {
+  display: grid;
+  place-items: center;
+  width: max(18px, calc(28 * var(--u)));
+  aspect-ratio: 113 / 128;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  font: 400 max(10px, calc(14 * var(--u))) / 1 var(--font-numbers);
+  color: var(--color-white);
+  background: linear-gradient(180deg, var(--color-mana-cyan), var(--color-tide-teal) 70%, var(--color-outline-teal));
+  text-shadow: 0 1px 0 var(--color-text-outline);
+}
+.zero .label { filter: saturate(0.25) brightness(0.7); }
