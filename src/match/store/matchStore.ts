@@ -1,5 +1,5 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import type { EmoteId } from '../../domain/intents';
+import type { EmoteId, RejectionCode } from '../../domain/intents';
 import type { GameSnapshot } from '../../domain/snapshot';
 import type { Side } from '../../domain/types';
 import type { MatchRewards } from '../../net/GameConnection';
@@ -12,6 +12,17 @@ export interface Notice {
   id: number;
   kind: 'info' | 'rejected' | 'connection';
   text: string;
+  /** Server code (rejections, coded notifications): lets the HUD place it (NOT_ENOUGH_MANA by the mana bar…). */
+  code?: RejectionCode;
+  at: number;
+}
+
+/** A chat line or emote the server refused (EMOTE_UNKNOWN, RATE_LIMITED…). */
+export interface SocialFeedback {
+  intent: 'chat' | 'emote';
+  intentId: string;
+  code: RejectionCode;
+  message: string | null;
   at: number;
 }
 
@@ -47,6 +58,12 @@ export interface MatchState {
   /** What dealt the lethal blow, once it has been shown (game-over screen, B15). */
   finalBlow: FinalBlow | null;
   emote: { side: Side; emote: EmoteId; at: number } | null;
+  /** Last refused chat line / emote (HUD feedback). */
+  socialFeedback: SocialFeedback | null;
+  /** The opponent's chat and emotes are hidden (HUD toggle, `controller.setOpponentMuted`). */
+  opponentMuted: boolean;
+  /** Animation speed setting (1 = normal; `controller.setAnimationSpeed`). */
+  animationSpeed: number;
   rewards: MatchRewards | null;
   opponentConnection: { status: 'disconnected' | 'reconnected' | 'abandoned'; secondsLeft?: number; at: number } | null;
   connection: 'connected' | 'reconnecting' | 'lost' | 'reconnectFailed';
@@ -72,6 +89,9 @@ export function createMatchStore(initial: GameSnapshot, status: DirectorStatus):
     log: [],
     finalBlow: null,
     emote: null,
+    socialFeedback: null,
+    opponentMuted: false,
+    animationSpeed: 1,
     rewards: null,
     opponentConnection: null,
     connection: 'connected',
