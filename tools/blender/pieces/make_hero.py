@@ -69,24 +69,24 @@ GEM_TOP = 0.42
 # root width). Mirrored for the left side. battlefield.png: three long, mostly horizontal blades
 # per side sweeping outwards; nothing reaches above or below the round frame (the tilted
 # medallion must stay clear of the unit row).
+# (root angle, heading, length, root width, z lift): a broad front blade over two shorter ones.
 BLADES = [
-    (56, 14, 0.98, 0.26),
-    (84, -2, 1.24, 0.3),
-    (113, -20, 1.0, 0.26),
+    (60, 16, 0.92, 0.5, 0.0),
+    (116, -20, 0.92, 0.5, 0.0),
+    (88, -2, 1.22, 0.64, 0.05),
 ]
 
 
 def blade_outline(length: float, width: float):
-    """Long gilded blade along +X: broad root, slightly hooked edge, sharp tip."""
+    """Broad leaf blade along +X: wide root, long taper to a sharp tip, slightly swept edge."""
     w = width
     pts = [
         (0.0, -w * 0.5),
-        (length * 0.38, -w * 0.46),
-        (length * 0.7, -w * 0.28),
+        (length * 0.3, -w * 0.48),
+        (length * 0.66, -w * 0.28),
         (length, 0.0),
-        (length * 0.82, w * 0.16),
-        (length * 0.55, w * 0.4),
-        (length * 0.25, w * 0.52),
+        (length * 0.72, w * 0.24),
+        (length * 0.38, w * 0.46),
         (0.0, w * 0.5),
     ]
     return L.ensure_cw(pts)
@@ -125,15 +125,19 @@ def build_art():
 
 def build_wings():
     mb = L.MeshBuilder("hero__wings")
+    ridge = L.MeshBuilder("hero__wingRidges")
     L.slot(GOLD)
-    for deg, heading, length, width in BLADES:
+    for deg, heading, length, width, lift in BLADES:
         for side in (1, -1):
             a = math.radians(deg) * side
             root = (math.sin(a) * 0.7, math.cos(a) * 0.7)
             ang = math.radians(heading) if side > 0 else math.pi - math.radians(heading)
             pts = L.place_outline(blade_outline(length + 0.18, width), root, ang)
-            L.relief(mb, pts, z0=0.04, z1=0.13, ridge=0.035, inset=width * 0.24, mat=GOLD, bevel=0.022, top_col=(1.0, 0.97, 0.9), side_col=(0.48, 0.4, 0.3), mid_col=(0.86, 0.8, 0.7))
-    return mb.to_object(sharp_angle=math.radians(35))
+            # blade plate (with hull) + bevelled ridge catching the light (reference) in a separate
+            # node without a hull: hulls around the thin ridge drew dark streaks across the blades
+            L.relief(mb, pts, z0=0.03 + lift, z1=0.11 + lift, ridge=0.0, inset=0.0, mat=GOLD, bevel=0.024, top_col=(0.8, 0.72, 0.6), side_col=(0.48, 0.4, 0.3))
+            L.extrude_outline(ridge, L.polygon_offset(pts, -width * 0.3), z0=0.106 + lift, z1=0.15 + lift, mat_top=GOLD, mat_side=GOLD, bevel=0.024, top_col=(1.0, 0.97, 0.9), side_col=(0.8, 0.72, 0.6))
+    return [mb.to_object(sharp_angle=math.radians(35)), ridge.to_object(sharp_angle=math.radians(35))]
 
 
 def build_hero():
@@ -143,7 +147,7 @@ def build_hero():
     L.slot("M_Gem_Health")
     L.faceted_gem(gem, outline, z0=0.24, girdle=0.08, height=GEM_TOP - 0.24, mat="M_Gem_Health", center=GEM_C, table=0.42, star=0.9)
     L.bezel(frame, outline, width=0.045, z0=0.03, z1=0.316, mat=GOLD, center=GEM_C, lip=0.25, foot=2.0)
-    objs = [frame.to_object(), build_art(), build_wings(), gem.to_object(sharp_angle=math.radians(10))]
+    objs = [frame.to_object(), build_art(), *build_wings(), gem.to_object(sharp_angle=math.radians(10))]
     hero = L.dims()["HERO"]
     s = hero["diameter"] / (2 * R)
     objs.append(L.anchor("healthGem", (GEM_C[0], GEM_C[1], GEM_TOP + 0.004)))

@@ -60,7 +60,7 @@ export const models: ModelDef[] = [
   { id: 'pieces.token.epic', url: tokenEpic, triangles: 2300, preload: true },
   { id: 'pieces.token.legendary', url: tokenLegendary, triangles: 2500, preload: true },
   /** Heavy shield frame placed under a token that has taunt. */
-  { id: 'pieces.token.taunt', url: tokenTaunt, triangles: 400, preload: true },
+  { id: 'pieces.token.taunt', url: tokenTaunt, triangles: 900, preload: true },
   /** Pre-fractured seal for the death shatter (WP-VFX-CORE): 17 chunks, art UVs as on the token. */
   { id: 'pieces.token.shatter', url: tokenShatter, triangles: 2800, preload: true },
 
