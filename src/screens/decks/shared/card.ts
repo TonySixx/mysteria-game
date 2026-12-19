@@ -1,5 +1,2 @@
-/**
- * The 2D card used by the deck and collection screens. Today the local stand-in; when WP-UI's
- * `CardTile` lands this becomes `export { CardTile, CardTileSkeleton, type CardTileProps } from '../../../ui';`
- */
-export { CardTile, CardTileSkeleton, type CardTileProps, type CardTileCard } from './CardTile';
+/** The 2D card of the deck and collection screens: WP-UI's kit `CardTile` (one import for the area). */
+export { CardTile, CardTileSkeleton, type CardTileProps, type CardTileCard } from '../../../ui';
