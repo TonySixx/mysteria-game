@@ -1,3 +1,4 @@
+import { keywordGeometry, keywordMaterial, type KeywordIcon } from './keywordIcons';
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import { BoxGeometry, LatheGeometry, SphereGeometry, Vector2, type BufferGeometry, type Group, type Mesh } from 'three';
@@ -147,5 +148,23 @@ export function FrostShell({ on }: { on: boolean }) {
       <mesh ref={shell} geometry={frostGeometry} material={material} scale={[1, 0.42, 1]} renderOrder={41} />
       <mesh geometry={shardGeometry} material={ice} />
     </group>
+  );
+}
+
+/** Badge places on the seal's far rim (token space), clear of the rarity stone at 12 o'clock. */
+const BADGE_SLOTS = [150, 30, 124, 56].map((deg) => {
+  const a = (deg * Math.PI) / 180;
+  return [Math.cos(a) * 0.74, 0.27, -Math.sin(a) * 0.74] as [number, number, number];
+});
+
+/** Keyword state badges (review M4): see keywordIcons. Lies on the seal, tilts with it. */
+export function KeywordBadges({ icons }: { icons: readonly KeywordIcon[] }) {
+  const material = keywordMaterial();
+  return (
+    <>
+      {icons.slice(0, BADGE_SLOTS.length).map((icon, i) => (
+        <mesh key={icon} geometry={keywordGeometry(icon)} material={material} position={BADGE_SLOTS[i]} scale={0.32} renderOrder={41} />
+      ))}
+    </>
   );
 }

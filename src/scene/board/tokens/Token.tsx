@@ -18,7 +18,8 @@ import { flatQuadGeometry } from '../shared/geometry';
 import { ringGlowMaterial, shadowMaterial, sideColor } from '../shared/materials';
 import { clamp01, damp, easeInOutCubic, easeOutBack, spring, stepSpring, stepSpring3 } from '../shared/springs';
 import { createRuneRingMaterial } from './runeRingMaterial';
-import { DivineShield, FrostShell } from './TokenOverlays';
+import { keywordIcons } from './keywordIcons';
+import { DivineShield, FrostShell, KeywordBadges } from './TokenOverlays';
 
 const R = TOKEN.diameter / 2;
 /** Collider = the seal's face, in the tilted frame (review M6): a flat disc a hair wider than the bezel. */
@@ -300,7 +301,9 @@ export const Token = memo(function Token({ unit, side, x, z, mark, dimmed, canAt
     u.uIntensity.value = damp(u.uIntensity.value, intensity * (a.ignite < 1 ? 1 + (1 - a.ignite) * 2 : 1), 10, real);
   });
 
-  const atkTone = unit.baseAttack !== undefined && unit.attack > unit.baseAttack ? 'buffed' : 'normal';
+  const baseAttack = unit.baseAttack ?? unit.card.attack;
+  const atkTone = baseAttack === undefined || unit.attack === baseAttack ? 'normal' : unit.attack > baseAttack ? 'buffed' : 'damaged';
+  const icons = useMemo(() => keywordIcons(unit), [unit]);
   const hpTone = unit.health < unit.maxHealth ? 'damaged' : unit.card.health !== undefined && unit.maxHealth > unit.card.health ? 'buffed' : 'normal';
   const owner = sideColor(side, colorBlind);
   return (
@@ -320,6 +323,7 @@ export const Token = memo(function Token({ unit, side, x, z, mark, dimmed, canAt
           </Suspense>
           <FrostShell on={unit.frozen} />
           <DivineShield on={unit.divineShield} />
+          <KeywordBadges icons={icons} />
         </group>
       </group>
     </group>
