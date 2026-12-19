@@ -45,9 +45,30 @@ export const INK = {
 
 export const n = (count: number, scale = 1): number => Math.max(1, Math.round(count * scale));
 
+/**
+ * Descriptor builder. Sound rules (`src/audio/match/README.md`): empty ids are dropped (physical
+ * has only a cast sound), and `spell.shadow.impact` — 0.32 s of build-up before its transient — is
+ * moved to a `sound` layer 0.32 s ahead of the impact.
+ */
 export function fx(d: EffectDescriptor): EffectDescriptor {
-  return d;
+  if (!d.sound) return d;
+  const { start, impact } = d.sound;
+  const layers = [...d.layers];
+  let late = impact;
+  if (impact === 'spell.shadow.impact') {
+    layers.push({ kind: 'sound', at: Math.max(0, Math.round((d.impactAt - SHADOW_BUILDUP) * 1000) / 1000), id: impact });
+    late = undefined;
+  }
+  const sound = { ...(start ? { start } : {}), ...(late ? { impact: late } : {}) };
+  const { sound: _drop, ...rest } = d;
+  return { ...rest, layers, ...(sound.start || sound.impact ? { sound } : {}) };
 }
+
+/** Build-up of `spell.shadow.impact` before its transient (audio README). */
+const SHADOW_BUILDUP = 0.32;
+
+/** Ids a descriptor may name (audio README); everything else has a semantic cue owned by audio. */
+export const DESCRIPTOR_SOUND = /^(spell\.(fire|frost|lightning|arcane|holy|shadow|nature)\.(cast|impact|aoe)|spell\.physical\.cast|unit\.silence|unit\.copy)$/;
 
 /** Offsets `at` of every layer (for re-timing a block of layers). */
 export function shift(layers: readonly EffectLayer[], dt: number): Layers {
@@ -466,7 +487,9 @@ export function deathCore(): Layers {
 
 /** Sound ids of an element's spell (SOUND_IDS: physical only has `.cast`). */
 export function spellSound(el: Element, kind: 'cast' | 'impact' | 'aoe' | 'travel'): string {
-  if (el === 'physical') return kind === 'cast' ? 'spell.physical.cast' : 'unit.impact.light';
+  // Physical has only a cast sound; its hits are the semantic impact sounds (audio owns them).
+  if (el === 'physical') return kind === 'cast' ? 'spell.physical.cast' : '';
+  if (kind === 'travel') return '';
   return `spell.${el}.${kind}`;
 }
 

@@ -116,6 +116,8 @@ const SILENCE: EffectDescriptor = fx({
     { kind: 'flash', at: 0.2, on: 'allTargets', style: 'ring', size: 0.75, duration: 0.24, color: INK.violet, stagger: 0.045 },
     { kind: 'burst', at: 0.2, on: 'allTargets', particles: 'runes', count: 5, shape: 'token', direction: 'up', speed: 0.6, gravity: 2.5, life: 0.6, color: '#D9B3FF', stagger: 0.045 },
   ],
+  // Silence has no semantic cue of its own (audio README: a descriptor may name `unit.silence`).
+  sound: { start: 'unit.silence' },
 });
 
 /** Stealth gain: smoke curls around the unit. */

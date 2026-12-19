@@ -4,6 +4,7 @@ import { ELEMENTS } from '../../domain/types';
 import { DIRECTOR_EFFECTS } from '../../match/cues';
 import { TIMINGS } from '../../match/presenters/timings';
 import { getEffect, listEffects, validateEffect } from '../registry';
+import { DESCRIPTOR_SOUND } from './kit';
 import type { EffectDescriptor, EffectLayer } from '../types';
 
 const ids = new Set(listEffects().map((e) => e.id));
@@ -43,8 +44,24 @@ describe('vfx content: descriptors are sound', () => {
     expect(validateEffect(effect, ids)).toEqual([]);
   });
 
-  it('every sound id exists in the SFX manifest', () => {
-    for (const effect of all) for (const id of layerSounds(effect)) expect(sounds.has(id), `${effect.id}: ${id}`).toBe(true);
+  it('every sound id exists in the SFX manifest and is one a descriptor may name (audio README)', () => {
+    for (const effect of all) {
+      for (const id of layerSounds(effect)) {
+        expect(sounds.has(id), `${effect.id}: ${id} not in SOUND_IDS`).toBe(true);
+        // Semantic ids (card.*, unit.shield.*, unit.freeze, hero.power.*, secret.*, …) belong to audio/match.
+        expect(DESCRIPTOR_SOUND.test(id), `${effect.id}: ${id} is owned by audio/match`).toBe(true);
+      }
+    }
+  });
+
+  it('every spell, hero power and aimed effect sounds on cast and (unless physical) on impact', () => {
+    for (const effect of all) {
+      if (!/^(spell|power|projectile|chill|drain|curse|heal\.transfer|shield\.give|support)\./.test(effect.id)) continue;
+      const ids = layerSounds(effect);
+      expect(ids.length, `${effect.id} is silent`).toBeGreaterThan(0);
+      const aimed = /^(spell|power|projectile)\./.test(effect.id) && effect.element !== 'physical';
+      if (aimed) expect(ids.some((id) => /\.(impact|aoe)$/.test(id)), `${effect.id} has no impact sound`).toBe(true);
+    }
   });
 
   it('no descriptor adds camera shake, hit-stop or slow motion (the director owns accents)', () => {

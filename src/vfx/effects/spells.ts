@@ -80,7 +80,7 @@ const EXPLOSIVE_TRAP = fx({
     { kind: 'burst', at: 0.3, on: 'allTargets', particles: 'flames', count: 10, shape: 'disc', radius: 0.6, direction: 'up', speed: 2.6, life: 0.45, ...st },
     ...hit('fire', { at: 0.32, lite: true, scale: 0.95 }),
   ],
-  sound: { start: 'secret.trigger', impact: spellSound('fire', 'aoe') },
+  sound: { impact: spellSound('fire', 'aoe') },
 });
 
 // ─────────────────────────────────────────────────────────────── frost
@@ -244,7 +244,7 @@ const SPELL_REFLECTOR = fx({
     { kind: 'projectile', at: 0.12, from: 'source', to: 'allTargets', travel: 0.33, arc: 1.0, curve: -0.6, model: 'orb', trail: 'runes', ease: 'accelerate', scale: 0.85, trailRamp: 'teal', color: INK.teal, ...st },
     ...hit('arcane', { at: 0.45 }),
   ],
-  sound: { start: 'secret.trigger', impact: spellSound('arcane', 'impact') },
+  sound: { impact: spellSound('arcane', 'impact') },
 });
 
 // ─────────────────────────────────────────────────────────────── holy
@@ -371,7 +371,7 @@ const PHANTOM_MIRAGE = fx({
     { kind: 'ribbon', at: 0.05, on: 'allTargets', duration: 0.35, turns: 2, height: 1.6, radius: 0.95, width: 0.18, ramp: 'runeMagenta', runes: true, ...st },
     { kind: 'flash', at: 0.4, on: 'allTargets', style: 'ring', size: 0.8, duration: 0.24, color: INK.magenta, ...st },
   ],
-  sound: { start: 'secret.trigger' },
+  sound: { start: spellSound('shadow', 'cast') },
 });
 
 /** Sacrifice Pact (and other self-wounds): a blood sigil and a skull bite the own hero. */
@@ -426,7 +426,7 @@ const UNITY_STRIKE = fx({
     ...hit('physical', { at: 0.5, scale: 1.25 }),
     { kind: 'decal', at: 0.5, on: 'allTargets', decal: 'crack', size: 1.1, fadeAfter: 0.7, color: '#E8E2D0', ...st },
   ],
-  sound: { start: spellSound('physical', 'cast'), impact: 'unit.impact.heavy' },
+  sound: { start: spellSound('physical', 'cast') },
 });
 
 /** Battle Cry: a war shout rings across the own row; every friendly minion flares gold-red. */
@@ -470,7 +470,7 @@ const SHIELD_BREAKER = fx({
     { kind: 'flash', at: 0.4, on: 'allTargets', style: 'cross', size: 0.7, duration: 0.14, color: INK.goldPale, ...st },
     { kind: 'burst', at: 0.4, on: 'allTargets', particles: 'sparks', count: 10, direction: 'radial', speed: 6, life: 0.3, color: INK.goldPale, ...st },
   ],
-  sound: { start: spellSound('physical', 'cast'), impact: 'unit.shield.break' },
+  sound: { start: spellSound('physical', 'cast') },
 });
 
 export const effects: EffectDescriptor[] = [

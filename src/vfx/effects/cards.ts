@@ -24,7 +24,7 @@ const FIREBLAST = fx({
     bolt('fire', { at: 0.12, travel: 0.34, scale: 0.85, arc: 1.2 }),
     ...hit('fire', { at: 0.46, scale: 0.95 }),
   ],
-  sound: { start: 'hero.power.fire', impact: spellSound('fire', 'impact') },
+  sound: { start: spellSound('fire', 'cast'), impact: spellSound('fire', 'impact') },
 });
 
 const LESSER_HEAL = fx({
@@ -39,7 +39,7 @@ const LESSER_HEAL = fx({
     { kind: 'burst', at: 0.4, on: 'allTargets', particles: 'healCrosses', count: 12, shape: 'token', direction: 'up', speed: 1.6, life: 0.9, color: INK.heal, ...st },
     { kind: 'flash', at: 0.4, on: 'allTargets', style: 'glow', size: 0.65, duration: 0.22, color: '#DFFFE8', ...st },
   ],
-  sound: { start: 'hero.power.holy' },
+  sound: { start: spellSound('holy', 'cast'), impact: spellSound('holy', 'impact') },
 });
 
 /** Protect: a stone-gold shield flies to the friendly minion (the wall itself is `keyword.taunt.gain`). */
@@ -54,7 +54,7 @@ const PROTECT = fx({
     { kind: 'flash', at: 0.42, on: 'allTargets', style: 'cross', size: 0.6, duration: 0.14, color: '#F2C14E', ...st },
     { kind: 'burst', at: 0.42, on: 'allTargets', particles: 'hexShards', count: 8, shape: 'ring', radius: 0.8, direction: 'up', speed: 1.2, life: 0.5, color: '#F2C14E', ...st },
   ],
-  sound: { start: 'hero.power.earth' },
+  sound: { start: spellSound('physical', 'cast') },
 });
 
 /** Battle Command: a red-gold war spark strikes the minion and it flares stronger (+1 attack). */
@@ -70,7 +70,7 @@ const BATTLE_COMMAND = fx({
     { kind: 'flash', at: 0.42, on: 'allTargets', style: 'cross', size: 0.6, duration: 0.14, color: '#FFB070', ...st },
     { kind: 'burst', at: 0.42, on: 'allTargets', particles: 'sparks', count: 10, shape: 'token', direction: 'up', speed: 5, spread: 25, gravity: 3, life: 0.45, color: '#FFD08A', ...st },
   ],
-  sound: { start: 'hero.power.war' },
+  sound: { start: spellSound('physical', 'cast') },
 });
 
 /** Frost Nova: a ring of frost leaves the hero and a shard pins the chosen minion (freeze = keyword fx). */
@@ -86,7 +86,7 @@ const FROST_NOVA = fx({
     { kind: 'flash', at: 0.4, on: 'allTargets', style: 'cross', size: 0.6, duration: 0.14, color: INK.white, ...st },
     { kind: 'burst', at: 0.4, on: 'allTargets', particles: 'snow', count: 12, shape: 'token', direction: 'radial', speed: 1.8, life: 0.7, ...st },
   ],
-  sound: { start: 'hero.power.frost' },
+  sound: { start: spellSound('frost', 'cast'), impact: spellSound('frost', 'aoe') },
 });
 
 // ─────────────────────────────────────────────────────────────── ability families
@@ -252,6 +252,7 @@ const FROST_HIT_ZAP = fx({
     { kind: 'flash', at: 0.22, on: 'allTargets', style: 'cross', size: 0.55, duration: 0.12, color: INK.white, ...st },
     { kind: 'burst', at: 0.22, on: 'allTargets', particles: 'snow', count: 12, shape: 'token', direction: 'radial', speed: 1.8, life: 0.7, ...st },
   ],
+  sound: { impact: spellSound('frost', 'impact') },
 });
 
 /** Freezing Dragon: frost breath sweeps the enemy row. */
