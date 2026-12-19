@@ -377,7 +377,7 @@ describe('rules mirror vs username_problem / save_deck', () => {
       ['Mysteria-Fan', 'reserved'],
       ['sistermaren', 'reserved'],
       ['Sister_Maren', 'reserved'],
-      ['sister-maren', null], // server regex only allows "_?" there
+      ['sister-maren', 'reserved'], // a10 username_problem(): compared without digits, "_" and "-"
       ['ai-x', 'reserved'],
       ['x_AI', 'reserved'],
       ['aix', null],

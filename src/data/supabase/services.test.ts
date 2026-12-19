@@ -710,7 +710,7 @@ describe('transitional path register', () => {
   });
 
   it('every 2.0 RPC of the contract is wired', () => {
-    for (const rpc of ['ensure_my_profile', 'accept_terms', 'check_username', 'set_username', 'buy_pack', 'get_my_challenges', 'accept_challenge', 'claim_challenge', 'save_deck', 'delete_deck', 'set_active_deck', 'set_hero', 'get_my_card_backs', 'buy_card_back', 'equip_card_back']) {
+    for (const rpc of ['ensure_my_profile', 'accept_terms', 'check_username', 'set_username', 'buy_pack', 'get_my_challenges', 'accept_challenge', 'claim_challenge', 'save_deck', 'delete_deck', 'set_active_deck', 'set_hero', 'get_my_card_backs', 'buy_card_back', 'equip_card_back', 'get_my_match_history']) {
       expect(code, rpc).toContain(`'${rpc}'`);
     }
   });
