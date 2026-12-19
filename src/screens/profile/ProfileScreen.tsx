@@ -10,7 +10,7 @@ import { Button, Icon, Modal, Panel, ProgressBar, RarityChip, ScreenFrame, Skele
 import { MatchHistory } from './MatchHistory';
 import { WIN_RATE_MIN_GAMES_FALLBACK } from './shared/dataExtras';
 import { formatDate, formatNumber, formatRate, profileWinRate } from './shared/format';
-import { HeaderGold } from './shared/HeaderGold';
+import { HeaderGold, PhoneGold } from './shared/HeaderGold';
 import { HeroPortrait } from './shared/HeroPortrait';
 import { RankEmblem } from './shared/RankEmblem';
 import { rankStanding } from './shared/rankTier';
@@ -218,6 +218,7 @@ export default function ProfileScreen() {
 
   return (
     <ScreenFrame title="Profile" onBack={() => back('menu.home')} actions={<HeaderGold />} width="wide">
+      <PhoneGold />
       {body}
     </ScreenFrame>
   );

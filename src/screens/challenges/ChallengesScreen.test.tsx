@@ -1,4 +1,4 @@
-import { configure, render, screen, waitFor, within } from '@testing-library/react';
+import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installFakes, resetFakes, SCENARIOS, setFailure } from '../profile/__fixtures__/fakes';
@@ -97,6 +97,34 @@ describe('ChallengesScreen (PARITY 104)', () => {
     render(<ChallengesScreen />);
     await screen.findByRole('heading', { level: 3, name: 'Daily Player' });
     expect(screen.queryByRole('region', { name: 'Card back rewards' })).not.toBeInTheDocument();
+  });
+
+  it('reads a late reset again after 2 s, 5 s and 15 s, then offers Refresh (review M6)', async () => {
+    const fake = installFakes(SCENARIOS.veteran.input);
+    const daily = fake.world.mine.find((m) => m.challenge.name === 'Daily Player');
+    // The client clock is past the reset, the (fake) server has not reset yet.
+    vi.useFakeTimers({ now: Date.parse(daily?.resetsAt ?? '') + 1000, shouldAdvanceTime: true });
+    try {
+      render(<ChallengesScreen />);
+      await screen.findByRole('heading', { name: 'Daily Player' });
+      const reads = () => fake.calls.filter((c) => c === 'challenges.getBoard').length;
+      const first = reads();
+      expect(within(card('Daily Player')).getByText(/Resetting…/)).toBeInTheDocument();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(reads()).toBe(first + 1);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(reads()).toBe(first + 2);
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(reads()).toBe(first + 3);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(reads()).toBe(first + 3);
+      expect(within(card('Daily Player')).getByText(/Reset is late/)).toBeInTheDocument();
+      fireEvent.click(within(card('Daily Player')).getByRole('button', { name: 'Refresh' }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(reads()).toBe(first + 4);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('shows an error with a working retry', async () => {

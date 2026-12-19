@@ -29,6 +29,17 @@ describe('name plates', () => {
     expect(screen.getByTestId('plate-opponent')).toHaveTextContent('Their turn');
     expect(screen.getByTestId('plate-self')).not.toHaveTextContent('Your turn');
   });
+
+  it('drops the AI suffix from the name and takes the emote menu away once the game has ended', () => {
+    const { players } = snapshot();
+    const ai = snapshot({ players: { ...players, opponent: { ...players.opponent, username: 'Ragna Ironfist (AI)' } } });
+    const hud = renderHud({ snapshot: ai, info: { isAIGame: true, aiDifficulty: 'easy' } });
+    expect(screen.getByTestId('plate-opponent')).toHaveTextContent('Ragna Ironfist');
+    expect(screen.getByTestId('plate-opponent')).not.toHaveTextContent('(AI)');
+    expect(screen.getByRole('button', { name: 'Emotes' })).toBeInTheDocument();
+    hud.server(over({ winner: 'self', reason: 'heroDefeated' }));
+    expect(screen.queryByRole('button', { name: 'Emotes' })).toBeNull();
+  });
 });
 
 describe('menu and surrender', () => {
@@ -186,6 +197,23 @@ describe('connection states', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('says the game ended (not a failed connection) when the server ended it while the player was away', () => {
+    const hud = renderHud();
+    hud.server({ type: 'notice', message: 'The game ended while you were away.' });
+    hud.server({ type: 'connection', status: 'reconnectFailed' });
+    expect(screen.getByRole('alert')).toHaveTextContent('The game ended while you were away.');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('Could not get back');
+    expect(screen.getAllByText('The game ended while you were away.')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Back to menu' })).toBeInTheDocument();
+  });
+
+  it('shows a move caught by a dropped link calmly, not as a refusal', () => {
+    const hud = renderHud();
+    hud.server({ type: 'rejected', code: 'UNKNOWN', reason: 'unconfirmed', message: 'Connection lost — checking your last action.' });
+    expect(screen.getByText('Connection lost — checking your last action.').closest('[data-tone]')).toHaveAttribute('data-tone', 'info');
+    hud.server({ type: 'rejected', code: 'UNKNOWN', reason: 'offline', message: 'Not sent: you are offline.' });
+    expect(screen.getByText('Not sent: you are offline.').closest('[data-tone]')).toHaveAttribute('data-tone', 'refused');
+  });
   it('counts the opponent’s reconnect window down live and says when they are back', () => {
     vi.useFakeTimers();
     const hud = renderHud();

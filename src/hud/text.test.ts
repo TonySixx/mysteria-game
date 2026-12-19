@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { readRewards, signed } from './gameover/rewards';
-import { aiLabel, finalBlowText, notCountedText, outcomeOf, resultReasonText } from './text';
+import { GAME_GONE_NOTICE } from '../net/protocol/SocketGameConnection';
+import { REJECTION_MESSAGES } from '../net/rejections';
+import { aiLabel, finalBlowText, NET_TEXT, notCountedText, outcomeOf, plainName, resultReasonText } from './text';
 
 const names = { self: 'Ignis', opponent: 'Thorne' };
 
@@ -72,5 +74,19 @@ describe('readRewards', () => {
     expect(signed(25)).toBe('+25');
     expect(signed(-25)).toBe('\u221225');
     expect(signed(0)).toBe('\u00b10');
+  });
+});
+
+describe('plainName', () => {
+  it('drops the AI suffix only in AI games', () => {
+    expect(plainName('Ragna Ironfist (AI)', true)).toBe('Ragna Ironfist');
+    expect(plainName('Neo (AI)', false)).toBe('Neo (AI)');
+  });
+});
+
+describe('NET_TEXT', () => {
+  it('matches the texts the connection sends', () => {
+    expect(NET_TEXT.gameGone).toBe(GAME_GONE_NOTICE);
+    expect(NET_TEXT.unconfirmed).toBe(REJECTION_MESSAGES.unconfirmed);
   });
 });

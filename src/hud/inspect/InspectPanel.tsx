@@ -3,6 +3,7 @@ import { useMatch, useMatchState } from '../../match/react/matchContext';
 import { CardTile } from '../../ui';
 import { useAnchored, useHud } from '../hudContext';
 import type { ScreenPoint } from '../projection/projector';
+import { plateDetail } from '../plates/layout';
 import { inspectPlace, inspectView, type InspectView } from './inspectView';
 import styles from './InspectPanel.module.css';
 
@@ -51,7 +52,7 @@ export function InspectPanel() {
   const target = useMatchState((s) => s.inspect);
   const snapshot = useMatchState((s) => s.presented);
   const over = snapshot.result !== null;
-  const view = useMemo(() => (target ? inspectView(target, snapshot) : null), [target, snapshot]);
+  const view = useMemo(() => (target ? inspectView(target, snapshot, (side) => plateDetail(side, info)) : null), [target, snapshot, info]);
   const place = target ? inspectPlace(target) : null;
   const placeKey = place?.key ?? null;
   const above = place?.above ?? false;

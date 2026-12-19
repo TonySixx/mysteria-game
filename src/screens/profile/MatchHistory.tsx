@@ -5,7 +5,7 @@ import type { HeroDef, MatchRecord } from '../../data';
 import { Button, cx, EmptyState, Icon, Panel, Skeleton, type IconName } from '../../ui';
 import { formatDelta, formatDuration, formatNumber, formatWhen, plural } from './shared/format';
 import { HeroPortrait } from './shared/HeroPortrait';
-import { endReasonText, notCountedText, RESULT_LABELS } from './shared/matchText';
+import { endReasonText, notCountedText, resultView } from './shared/matchText';
 import { go, hasRoute } from './shared/nav';
 import { useNow } from './shared/useNow';
 import styles from './MatchHistory.module.css';
@@ -24,25 +24,30 @@ function MatchRow({ match, heroes, now }: { match: MatchRecord; heroes: readonly
   const facts = [ending, match.turns ? plural(match.turns, 'turn') : null, duration].filter(Boolean).join(' · ');
   const blocked = match.countsForRewards === false || Boolean(match.rewardBlockedReason);
   const reason = blocked ? notCountedText(match.rewardBlockedReason ?? '', match.countsForStats) : null;
+  const shown = resultView(match.result, match.rewardBlockedReason, match.countsForStats);
+  // Rank points move only in counted PvP games: no "±0 pts" on AI or uncounted games (review L4).
+  const showDelta = match.rankDelta != null && !ai && !shown.neutral;
   const named = match.opponentName;
   // AI opponents have no account: "Hard AI"; a deleted account has no name either.
   const opponent = named ?? (ai ? `${AI_LABELS[match.aiDifficulty ?? ''] ?? ''} AI`.trim() : 'Deleted player');
   const unlocked = match.unlockedCardBacks ?? [];
 
   return (
-    <li className={cx(styles.row, styles[match.result], blocked && styles.blocked)}>
+    <li className={cx(styles.row, styles[match.result], blocked && styles.blocked, shown.neutral && styles.neutral)}>
       <span className={styles.result}>
         <span className={styles.crest} aria-hidden="true">
-          <Icon name={RESULT_ICONS[match.result]} />
+          <Icon name={shown.neutral ? 'minus' : RESULT_ICONS[match.result]} />
         </span>
-        <span className={styles.resultLabel}>{RESULT_LABELS[match.result]}</span>
+        <span className={styles.resultLabel}>{shown.label}</span>
       </span>
 
       <span className={styles.opponent}>
         <HeroPortrait image={opponentHero?.image ?? null} size="max(36px, calc(64 * var(--u)))" className={styles.oppHero} />
         <span className={styles.oppText}>
           <span className={styles.oppName}>
-            <span className={styles.vs}>vs</span> <bdi className={cx(!named && !ai && styles.deleted)}>{opponent}</bdi>
+            <span className={styles.vs}>vs</span> <bdi className={cx(!named && !ai && styles.deleted)} title={opponent}>
+              {opponent}
+            </bdi>
             {ai && named && <span className={styles.aiTag}>AI</span>}
           </span>
           {(facts || opponentHero) && <span className={styles.facts}>{[opponentHero?.name, facts].filter(Boolean).join(' · ')}</span>}
@@ -54,7 +59,7 @@ function MatchRow({ match, heroes, now }: { match: MatchRecord; heroes: readonly
       </span>
 
       <span className={styles.rewards}>
-        {match.rankDelta != null && (
+        {showDelta && match.rankDelta != null && (
           <span className={cx(styles.delta, match.rankDelta > 0 ? styles.up : match.rankDelta < 0 ? styles.down : styles.flat)} title="Rank points">
             {formatDelta(match.rankDelta)}
             <span className={styles.unit}> pts</span>
@@ -119,7 +124,8 @@ export function MatchHistory({ heroes }: { heroes: readonly HeroDef[] }) {
   const playRoute = hasRoute('play.online') ? 'play.online' : hasRoute('play.ai') ? 'play.ai' : null;
 
   let body;
-  if (history.loading) body = <RowsSkeleton count={5} />;
+  // A full page of placeholder rows: the pager stays under the cursor while a page loads (review M5).
+  if (history.loading) body = <RowsSkeleton count={HISTORY_PAGE_SIZE} />;
   else if (history.error && !data)
     body = (
       <div className={styles.problem} role="alert">
