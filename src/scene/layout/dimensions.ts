@@ -109,11 +109,15 @@ export const PROPS = {
   deckOpponentX: 6.96,
   deckOpponentZ: -1.45,
   deckScale: 0.8,
-  /** End Turn crystal and its footprint (hexagon, pointy left/right). */
-  endTurnX: 6.53,
-  endTurnZ: 0.57,
-  endTurnWidth: 1.7,
-  endTurnDepth: 1.45,
+  /**
+   * End Turn slab lying on the table and its footprint with the studs (hexagon, pointy
+   * left/right; ≈ 1.2 token diameters wide like battlefield.png, as wide as a 5-unit row
+   * allows). The GLB is scaled to it.
+   */
+  endTurnX: 6.5,
+  endTurnZ: 0.5,
+  endTurnWidth: 1.95,
+  endTurnDepth: 1.85,
 } as const;
 
 /**

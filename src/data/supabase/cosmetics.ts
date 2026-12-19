@@ -9,7 +9,7 @@ import type { CosmeticsService } from '../services';
 import type { CardBackCollection } from '../types';
 import type { DataContext } from './context';
 import { cardBackFromJson, cardBackRefFromJson, DEFAULT_CARD_BACK, DEFAULT_CARD_BACK_ID } from './mappers';
-import { canBuyCardBacks, canEquipCardBacks } from './features';
+import { cardBackActionOpenNow } from './features';
 import { num, numOrNull, obj, rows } from './raw';
 
 const ONLY_DEFAULT = { equippedId: DEFAULT_CARD_BACK_ID, backs: [DEFAULT_CARD_BACK] } as const;
@@ -23,8 +23,10 @@ export function createCosmeticsService(ctx: DataContext): CosmeticsService {
         async (): Promise<CardBackCollection> => {
           const r = obj(await ctx.rpc('get_my_card_backs'));
           const backs = rows(r.backs).map(cardBackFromJson);
-          // Listed but closed until the lock-down grants buy / equip (review L6).
-          const [canBuy, canEquip] = await Promise.all([canBuyCardBacks(ctx).catch(() => false), canEquipCardBacks(ctx).catch(() => false)]);
+          // Open unless a real buy / equip was refused (before the lock-down, review L6); never
+          // probed with a failing call (QA D2, see features.ts).
+          const canBuy = cardBackActionOpenNow(ctx, 'rpc.buy_card_back');
+          const canEquip = cardBackActionOpenNow(ctx, 'rpc.equip_card_back');
           return { equippedId: num(r.equippedId, DEFAULT_CARD_BACK_ID), backs: backs.length ? backs : [DEFAULT_CARD_BACK], available: true, canBuy, canEquip };
         },
         async (): Promise<CardBackCollection> => ({ equippedId: ONLY_DEFAULT.equippedId, backs: [...ONLY_DEFAULT.backs], available: false, canBuy: false, canEquip: false }),

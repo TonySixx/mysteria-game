@@ -6,7 +6,8 @@ import { ScreenFrameSlotsProvider } from '../ui/components/shellSlots';
 import { audio } from '../audio';
 import { useSession } from '../data/react/hooks';
 import { BackdropHost } from './BackdropHost';
-import { signedInPlayer, startGameSessionSync } from './gameSession';
+import { GameRejoin, REJOINING_LABEL } from './GameRejoin';
+import { signedInPlayer, startGameSessionSync, useRejoinSignal } from './gameSession';
 import { SessionProblems } from './SessionProblems';
 import { ShellLegalFooter, ShellLegalGate, ShellLegalLinks } from './legalSlots';
 import { back, useRoute } from './router';
@@ -20,6 +21,7 @@ import styles from './AppShell.module.css';
 function SceneOverlay() {
   const status = useSceneStore((s) => s.status);
   const progress = useSceneStore((s) => s.progress);
+  const rejoining = useRejoinSignal() !== null;
   if (status === 'unavailable') {
     return (
       <StatusScreen
@@ -45,7 +47,12 @@ function SceneOverlay() {
     );
   }
   if (status === 'ready' && progress === null) return null;
-  return <LoadingScreen overlay label="Summoning the arena…" progress={progress ?? undefined} />;
+  return <LoadingScreen overlay label={rejoining ? REJOINING_LABEL : 'Summoning the arena…'} progress={progress ?? undefined} />;
+}
+
+/** The arena is up (or cannot be): the rejoin label has done its job. */
+function useSceneSettled(): boolean {
+  return useSceneStore((s) => s.status === 'unavailable' || (s.status === 'ready' && s.progress === null));
 }
 
 /**
@@ -59,6 +66,7 @@ export default function AppShell() {
   // A password-reset session is not a signed-in player yet: no legal gate or session problems.
   const signedIn = signedInPlayer(useSession()) !== null;
   const kind = current.route?.backdrop ?? 'menu';
+  const sceneSettled = useSceneSettled();
 
   useEffect(() => startGameSessionSync(), []);
 
@@ -79,6 +87,7 @@ export default function AppShell() {
       {kind === 'scene' && <SceneOverlay />}
       {signedIn && <ShellLegalGate />}
       {signedIn && <SessionProblems />}
+      {signedIn && <GameRejoin routeId={current.route?.id} sceneSettled={sceneSettled} />}
       <ToastHost />
     </ScreenFrameSlotsProvider>
   );
