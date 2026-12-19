@@ -6,6 +6,7 @@ import type { Side } from '../../../domain/types';
 import { useModel } from '../../assets/useModel';
 import type { ArtMaterial } from '../../materials/artMaterial';
 import { useCardArt } from '../../textures/useCardArt';
+import { useBatched } from '../batch/useBatched';
 import { StatGem, type StatTone } from '../shared/StatGem';
 import { spring, stepSpring } from '../shared/springs';
 import { artOf, useModelArt } from './modelArt';
@@ -36,6 +37,7 @@ export function TokenSeal({ unit, side, artRef, attackTone, healthTone }: TokenS
   const model = useModel(`pieces.token.${rarity}`, { side, rarity, artShape: 'circle' });
   const texture = useCardArt(unit.card.image, 512);
   useModelArt(model, texture);
+  useBatched(model.scene);
   useEffect(() => {
     artRef.current = artOf(model);
     return () => {
@@ -55,6 +57,7 @@ export function TokenSeal({ unit, side, artRef, attackTone, healthTone }: TokenS
 /** `pieces.token.taunt`: the heavy shield frame under a Taunt unit; rises in, sinks away. */
 function TauntShield({ on, side }: { on: boolean; side: Side }) {
   const model = useModel('pieces.token.taunt', { side });
+  useBatched(model.scene);
   const group = useRef<Group>(null);
   const amount = useRef(spring(on ? 1 : 0));
   const onRef = useRef(on);

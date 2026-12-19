@@ -11,6 +11,7 @@ import { pieceTilt } from '../../layout/boardLayout';
 import { TOKEN } from '../../layout/dimensions';
 import type { ArtMaterial } from '../../materials/artMaterial';
 import { TargetRing, type TargetMark } from '../aim/TargetRing';
+import { BatchOwnerContext } from '../batch/useBatched';
 import { useBoardUi, useLayoutProfile, useProxies } from '../hooks';
 import { useProxyRef } from '../input/proxies';
 import { DIM_AMOUNT, DIM_DESAT, tintArt } from '../shared/art';
@@ -80,6 +81,7 @@ export interface TokenProps {
 export const Token = memo(function Token({ unit, side, x, z, scale, mark, friendlyRing, dimmed, canAttack, selected, hovered, colorBlind }: TokenProps) {
   const controller = useMatch();
   const ui = useBoardUi();
+  const batchOwner = useMemo(() => ui.batcher.owner(), [ui]);
   const registry = useProxies();
   const id = unit.instanceId;
   const self = useMemo(() => unitRef(side, id), [side, id]);
@@ -366,6 +368,9 @@ export const Token = memo(function Token({ unit, side, x, z, scale, mark, friend
     u.uIgnite.value = Math.max(0.001, easeOutBack(a.ignite, 1.4) * (a.dying >= 0 ? 1 - clamp01(a.dying / 0.3) * 0.6 : 1));
     const intensity = p.dimmed ? 0.35 : p.selected ? 1.9 : p.canAttack ? 1.08 + Math.sin(state.clock.elapsedTime * 3.2) * 0.12 : 1;
     u.uIntensity.value = damp(u.uIntensity.value, intensity * (a.ignite < 1 ? 1 + (1 - a.ignite) * 2 : 1), 10, real);
+
+    // The seal's shared parts are drawn instanced: hand them this frame's pose.
+    ui.batcher.write(batchOwner, s);
   });
 
   const baseAttack = unit.baseAttack ?? unit.card.attack;
@@ -386,7 +391,9 @@ export const Token = memo(function Token({ unit, side, x, z, scale, mark, friend
       <group ref={body}>
         <group ref={anchorRef}>
           <Suspense fallback={null}>
-            <TokenSeal unit={unit} side={side} artRef={artRef} attackTone={atkTone} healthTone={hpTone} />
+            <BatchOwnerContext.Provider value={batchOwner}>
+              <TokenSeal unit={unit} side={side} artRef={artRef} attackTone={atkTone} healthTone={hpTone} />
+            </BatchOwnerContext.Provider>
           </Suspense>
           <FrostShell on={unit.frozen} unit={self} />
           <DivineShield on={unit.divineShield} unit={self} />

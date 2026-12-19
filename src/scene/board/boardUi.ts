@@ -9,6 +9,7 @@
 import { Vector2, Vector3 } from 'three';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { Emitter } from '../../core/emitter';
+import { MeshBatcher } from './batch/meshBatcher';
 import type { EntityRef, TargetRef } from '../../domain/entities';
 import type { InstanceId, Side } from '../../domain/types';
 import type { InspectTarget as MatchInspectTarget } from '../../match/interaction/machine';
@@ -68,6 +69,8 @@ export interface BoardUi {
   summons: Map<InstanceId, { legendary: boolean; rate: number }>;
   /** Persistent overlay changes the VFX runtime times (`VfxHost.overlay`: shield pops, ice shatters…). */
   overlays: Emitter<{ overlay: OverlayEvent }>;
+  /** Instanced draws of the pieces' shared model parts (see MeshBatcher). */
+  batcher: MeshBatcher;
 }
 
 /** One `VfxHost.overlay` call, forwarded to the overlay meshes of the board. */
@@ -103,6 +106,7 @@ export function createBoardUi(): BoardUi {
     entries: new Map(),
     summons: new Map(),
     overlays: new Emitter(),
+    batcher: new MeshBatcher(),
   };
 }
 

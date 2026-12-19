@@ -8,7 +8,7 @@ import { friendlyRing, markOf, ownRowGap, targetView, type TargetView } from './
 import { HeroMedallion } from './hero/HeroMedallion';
 import { HeroPowerButton } from './hero/HeroPowerButton';
 import { SecretStack } from './hero/SecretStack';
-import { useBoardUiState } from './hooks';
+import { useBoardUi, useBoardUiState } from './hooks';
 import { LeyLines } from './ley/LeyLines';
 import { DeckPile } from './props/DeckPile';
 import { EndTurnCrystal } from './props/EndTurnCrystal';
@@ -31,6 +31,7 @@ export function Battlefield() {
   const reservedGap = useBoardUiState((s) => s.reservedGap);
   const colorBlind = useSettings((s) => s.colorBlind);
   const view = targetView(highlights, interaction);
+  const ui = useBoardUi();
   // Readiness comes from the AUTHORITATIVE snapshot (selectors); glows show while nothing else is held.
   const idleish = interaction.mode === 'idle' || interaction.mode === 'attack';
 
@@ -76,6 +77,7 @@ export function Battlefield() {
           </group>
         );
       })}
+      <primitive object={ui.batcher.root} />
       <LeyLines snapshot={presented} colorBlind={colorBlind} />
       <EndTurnCrystal />
     </group>
