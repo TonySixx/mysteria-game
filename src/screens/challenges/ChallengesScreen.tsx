@@ -37,13 +37,21 @@ function Tag({ challenge }: { challenge: Challenge }) {
   return <span className={cx(styles.tag, styles[key])}>{PERIOD_LABELS[key]}</span>;
 }
 
-function Countdown({ entry, now }: { entry: PlayerChallenge; now: number }) {
+/** A period ended but the server has not reset it yet: read again after 2 s, 5 s and 15 s (review M6). */
+const RESET_RETRY_MS = [2000, 5000, 15_000] as const;
+
+function Countdown({ entry, now, onRefresh }: { entry: PlayerChallenge; now: number; onRefresh: (() => void) | null }) {
   if (!entry.challenge.resetPeriod) return <span className={styles.timer}>No time limit</span>;
   if (!entry.resetsAt) return null;
   const left = formatCountdown(entry.resetsAt, now);
   return (
     <span className={styles.timer}>
-      <Icon name="refresh" /> {left ? `Resets in ${left}` : 'Resetting…'}
+      <Icon name="refresh" /> {left ? `Resets in ${left}` : onRefresh ? 'Reset is late' : 'Resetting…'}
+      {!left && onRefresh && (
+        <Button variant="plain" size="sm" onClick={onRefresh}>
+          Refresh
+        </Button>
+      )}
     </span>
   );
 }
@@ -55,9 +63,12 @@ function ActiveCard({
   flash,
   canClaim,
   onClaim,
+  onRefresh,
 }: {
   entry: PlayerChallenge;
   now: number;
+  /** Set when the reset is late after the automatic retries. */
+  onRefresh: (() => void) | null;
   pending: boolean;
   flash: boolean;
   /** `ChallengeBoard.canClaim`: false hides the claim button (the data layer sets it). */
@@ -77,7 +88,7 @@ function ActiveCard({
       </div>
       <div className={styles.descRow}>
         <p className={styles.desc}>{challenge.description}</p>
-        <Countdown entry={entry} now={now} />
+        <Countdown entry={entry} now={now} onRefresh={onRefresh} />
       </div>
       <div className={styles.cardFoot}>
         <ProgressBar
@@ -227,14 +238,23 @@ export default function ChallengesScreen() {
   const data = board.data;
   const canClaim = data?.canClaim === true;
 
-  // A daily/weekly period ended: the server resets progress on the next read.
-  const expired = data?.active.some((e) => e.resetsAt !== null && Date.parse(e.resetsAt) <= now) ?? false;
+  // A daily/weekly period ended: the server resets progress on the next read. If it has not yet
+  // (slow reset job, client clock ahead), read again with backoff, then offer a manual refresh.
+  const ended = data?.active.filter((e) => e.resetsAt !== null && Date.parse(e.resetsAt) <= now) ?? [];
+  const endedKey = ended.length > 0 ? ended.map((e) => `${e.challenge.id}@${e.resetsAt}`).join(',') : null;
+  const [retries, setRetries] = useState<{ key: string | null; count: number }>({ key: null, count: 0 });
+  const retryCount = retries.key === endedKey ? retries.count : 0;
+  const resetLate = endedKey !== null && retryCount >= RESET_RETRY_MS.length;
   const { reload } = board;
   useEffect(() => {
-    if (!expired) return;
-    const id = window.setTimeout(() => void reload(), 1500);
+    if (endedKey === null || retryCount >= RESET_RETRY_MS.length) return;
+    const id = window.setTimeout(() => {
+      setRetries({ key: endedKey, count: retryCount + 1 });
+      void reload();
+    }, RESET_RETRY_MS[retryCount]);
     return () => window.clearTimeout(id);
-  }, [expired, reload]);
+  }, [endedKey, retryCount, reload]);
+  const refresh = resetLate ? () => void reload() : null;
 
   const claim = async (entry: PlayerChallenge, event: MouseEvent<HTMLButtonElement>) => {
     if (pending !== null) return;
@@ -294,7 +314,7 @@ export default function ChallengesScreen() {
       ) : (
         <ul className={styles.list}>
           {activeList.map((entry) => (
-            <ActiveCard key={entry.challenge.id} entry={entry} now={now} pending={pending === entry.challenge.id} flash={flashId === entry.challenge.id} canClaim={canClaim} onClaim={(e, ev) => void claim(e, ev)} />
+            <ActiveCard key={entry.challenge.id} entry={entry} now={now} pending={pending === entry.challenge.id} flash={flashId === entry.challenge.id} canClaim={canClaim} onClaim={(e, ev) => void claim(e, ev)} onRefresh={refresh} />
           ))}
         </ul>
       );

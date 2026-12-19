@@ -38,7 +38,11 @@
   --tone: var(--color-moonstone);
   position: relative;
   display: grid;
-  grid-template-columns: max(96px, calc(170 * var(--u))) minmax(0, 1fr) auto max(88px, calc(190 * var(--u)));
+  /* The date sits under the rewards so the opponent's detail line gets the width (review L12). */
+  grid-template-columns: max(96px, calc(170 * var(--u))) minmax(0, 1fr) minmax(max(88px, calc(150 * var(--u))), max-content);
+  grid-template-areas:
+    'result opponent rewards'
+    'result opponent when';
   align-items: center;
   gap: max(6px, calc(18 * var(--u)));
   min-height: max(52px, calc(86 * var(--u)));
@@ -64,11 +68,15 @@
 .loss { --tone: var(--color-heart-ruby); }
 .draw { --tone: var(--color-moonstone); }
 .blocked { background: color-mix(in srgb, var(--color-void-indigo) 72%, transparent); }
+/* Did not count: no win or loss colour (review M1). */
+.neutral { --tone: var(--color-dusk-slate); }
+.neutral .resultLabel { color: var(--color-text-muted); }
 
 .skeletonRow { --tone: var(--color-dusk-slate); }
 .skeletonRow::before { display: none; }
 
 .result {
+  grid-area: result;
   display: flex;
   align-items: center;
   gap: max(6px, calc(12 * var(--u)));
@@ -97,6 +105,7 @@
 }
 
 .opponent {
+  grid-area: opponent;
   display: flex;
   align-items: center;
   gap: max(8px, calc(14 * var(--u)));
@@ -146,6 +155,8 @@
 }
 
 .when {
+  grid-area: when;
+  align-self: start;
   font: 600 max(12px, calc(19 * var(--u))) / 1.3 var(--font-body);
   color: var(--color-text-muted);
   white-space: nowrap;
@@ -153,6 +164,8 @@
 }
 
 .rewards {
+  grid-area: rewards;
+  align-self: end;
   display: flex;
   flex-direction: column;
   align-items: flex-end;

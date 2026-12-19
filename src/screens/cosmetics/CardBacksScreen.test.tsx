@@ -28,6 +28,9 @@ async function renderBacks() {
 }
 
 /** The showcase panel is the region named after the selected back (`aria-labelledby="back-name"`). */
+/** The buy confirm ignores activations in its first 400 ms (a repeating key or a double-click). */
+const settleConfirm = () => new Promise((resolve) => setTimeout(resolve, 450));
+
 const showcase = () => (document.getElementById('back-name') as HTMLElement).closest('section') as HTMLElement;
 
 describe('CardBacksScreen (PARITY 105)', () => {
@@ -72,10 +75,26 @@ describe('CardBacksScreen (PARITY 105)', () => {
     await user.click(within(showcase()).getByRole('button', { name: /Buy for 600/ }));
     const confirm = await screen.findByRole('dialog', { name: 'Buy Frostglass Lattice?' });
     expect(within(confirm).getByText('You will have 1,750 gold left.')).toBeInTheDocument();
+    await settleConfirm();
     await user.click(within(confirm).getByRole('button', { name: 'Buy for 600 gold' }));
     expect(await screen.findByRole('dialog', { name: 'Yours!' })).toBeInTheDocument();
     expect(fake.world.gold).toBe(1750);
     expect(fake.world.cardBacks.find((b) => b.slug === 'frostglass-lattice')?.owned).toBe(true);
+  });
+
+  it('a repeated Enter on "Buy" opens the confirm but never buys (review H1)', async () => {
+    const user = userEvent.setup();
+    const fake = installFakes(SCENARIOS.veteran.input);
+    const grid = await renderBacks();
+    await user.click(within(grid).getByRole('button', { name: /^Frostglass Lattice/ }));
+    within(showcase()).getByRole('button', { name: /Buy for 600/ }).focus();
+    const started = performance.now();
+    await user.keyboard('{Enter}{Enter}{Enter}');
+    expect(performance.now() - started).toBeLessThan(400);
+    expect(await screen.findByRole('dialog', { name: 'Buy Frostglass Lattice?' })).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(fake.calls.filter((c) => c === 'cosmetics.buyCardBack')).toHaveLength(0);
+    expect(fake.world.gold).toBe(2350);
   });
 
   it('says how much gold is missing', async () => {
@@ -84,11 +103,8 @@ describe('CardBacksScreen (PARITY 105)', () => {
     const grid = await renderBacks();
     await user.click(within(grid).getByRole('button', { name: /^Moonstone Ward/ }));
     expect(await within(showcase()).findByText(/You need 300 more gold/)).toBeInTheDocument();
-    await user.click(within(showcase()).getByRole('button', { name: /Buy for 400/ }));
-    const confirm = await screen.findByRole('dialog', { name: 'Buy Moonstone Ward?' });
-    expect(within(confirm).getByText(/300 short/)).toBeInTheDocument();
-    await user.click(within(confirm).getByRole('button', { name: 'Buy for 400 gold' }));
-    await waitFor(() => expect(useToasts.getState().items.map((t) => t.message)).toContain('You need 300 more gold for Moonstone Ward.'));
+    // The price shows, but there is nothing to confirm (review L1).
+    expect(within(showcase()).getByRole('button', { name: /Buy for 400/ })).toBeDisabled();
   });
 
   it('explains locked backs in plain words with progress, including the pack guarantee and the Hard AI milestone', async () => {

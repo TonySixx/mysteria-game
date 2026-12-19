@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import { back } from '../../app/router';
 import { useAudioScene } from '../../audio/react';
 import { getServices, isDataError, type CardBack, type CardBackCollection, type CardBackRef } from '../../data';
@@ -14,6 +14,12 @@ import { playSound } from '../profile/shared/sound';
 import { UnlockDialog } from './UnlockDialog';
 import { unlockText } from './unlockText';
 import styles from './CardBacksScreen.module.css';
+
+/**
+ * A confirm activation this soon after the dialog opened is the same keypress or click repeating
+ * (held Enter, double-click): it must not spend gold (review H1).
+ */
+const CONFIRM_GUARD_MS = 400;
 
 interface BackItem extends CardBack {
   equipped: boolean;
@@ -128,6 +134,7 @@ export default function CardBacksScreen() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [inspect, setInspect] = useState(false);
   const [confirmBuy, setConfirmBuy] = useState(false);
+  const confirmOpenedAt = useRef(0);
   const [busy, setBusy] = useState<'buy' | 'equip' | null>(null);
   const [unlocked, setUnlocked] = useState<CardBackRef[]>([]);
 
@@ -138,6 +145,7 @@ export default function CardBacksScreen() {
   const goldAmount = gold.data ?? null;
 
   const equip = async (item: BackItem) => {
+    if (busy !== null) return;
     setBusy('equip');
     try {
       await getServices().cosmetics.equipCardBack(item.id);
@@ -151,7 +159,13 @@ export default function CardBacksScreen() {
     }
   };
 
+  const openConfirm = () => {
+    confirmOpenedAt.current = performance.now();
+    setConfirmBuy(true);
+  };
+
   const buy = async (item: BackItem) => {
+    if (busy !== null || performance.now() - confirmOpenedAt.current < CONFIRM_GUARD_MS) return;
     setBusy('buy');
     try {
       const purchase = await getServices().cosmetics.buyCardBack(item.id);
@@ -251,12 +265,13 @@ export default function CardBacksScreen() {
             )}
             <div className={styles.actions}>
               {selected.owned && !selected.equipped && features.canEquip && (
-                <Button variant="cta" tone="teal" loading={busy === 'equip'} onClick={() => void equip(selected)}>
+                <Button variant="cta" tone="teal" loading={busy === 'equip'} disabled={busy === 'buy'} onClick={() => void equip(selected)}>
                   Equip
                 </Button>
               )}
+              {/* Not enough gold: the price shows, the button is off (review L1); one action at a time (L2). */}
               {canBuyThis && price !== null && (
-                <Button variant="cta" tone="teal" icon={<img src={coinUrl} alt="" className={styles.coin} />} onClick={() => setConfirmBuy(true)}>
+                <Button variant="cta" tone="teal" icon={<img src={coinUrl} alt="" className={styles.coin} />} disabled={short > 0 || busy !== null} onClick={openConfirm}>
                   Buy for {formatNumber(price)}
                 </Button>
               )}

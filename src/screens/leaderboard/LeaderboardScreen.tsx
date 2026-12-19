@@ -43,6 +43,14 @@ const SORT_NAMES: Readonly<Record<LeaderboardSort, string>> = {
   username: 'name',
 };
 
+/** Views whose server positions are real places (medals, podium, "#n"). */
+const RANKED_SORTS: ReadonlySet<LeaderboardSort> = new Set<LeaderboardSort>(['rank', 'wins', 'winRate']);
+
+/** Places mean something only for points, wins or win rate, best first (review H2). */
+const isRanked = (sort: LeaderboardSort, direction: Direction) => direction === 'desc' && RANKED_SORTS.has(sort);
+
+const isSortName = (value: string): value is LeaderboardSort => Object.hasOwn(SORT_NAMES, value);
+
 /** Natural first direction of a column: names A→Z, numbers high → low. */
 const defaultDirection = (sort: LeaderboardSort): Direction => (sort === 'username' ? 'asc' : 'desc');
 
@@ -89,16 +97,20 @@ function PlayerCell({ entry, heroes }: { entry: LeaderboardEntry; heroes: readon
   );
 }
 
-function Row({ entry, heroes, sort, pinned = false }: { entry: LeaderboardEntry; heroes: readonly HeroDef[]; sort: LeaderboardSort; pinned?: boolean }) {
+function Row({ entry, heroes, sort, ranked, pinned = false }: { entry: LeaderboardEntry; heroes: readonly HeroDef[]; sort: LeaderboardSort; ranked: boolean; pinned?: boolean }) {
   const cell = (s: LeaderboardSort, content: string) => (
     <span role="cell" className={cx(styles.num, s === sort && styles.active, !COLUMNS.find((c) => c.sort === s)?.essential && styles.optional)}>
       {content}
     </span>
   );
   return (
-    <div role="row" className={cx(styles.row, entry.isMe && styles.me, entry.position <= 3 && styles.top, pinned && styles.pinned)} aria-current={entry.isMe ? 'true' : undefined}>
+    <div role="row" className={cx(styles.row, entry.isMe && styles.me, ranked && entry.position <= 3 && styles.top, pinned && styles.pinned)} aria-current={entry.isMe ? 'true' : undefined}>
       <span role="cell" className={styles.pos}>
-        <Medal position={entry.position} />
+        {ranked ? (
+          <Medal position={entry.position} />
+        ) : (
+          <span className={styles.posNumber}>—</span>
+        )}
       </span>
       <span role="cell" className={styles.playerCell}>
         <PlayerCell entry={entry} heroes={heroes} />
@@ -157,6 +169,16 @@ function Podium({ entries, heroes, sort }: { entries: LeaderboardEntry[]; heroes
   );
 }
 
+function PodiumSkeleton() {
+  return (
+    <div className={styles.podium} aria-hidden="true">
+      {[2, 1, 3].map((place) => (
+        <span key={place} className={cx(styles.step, styles[`step${place}`], styles.vacant)} />
+      ))}
+    </div>
+  );
+}
+
 /** Sparse win-rate board: how far the player is from entering it. */
 function JoinRanking({ games, min, compact = false }: { games: number; min: number; compact?: boolean }) {
   const left = Math.max(0, min - games);
@@ -197,7 +219,7 @@ export default function LeaderboardScreen({ query }: Partial<RouteComponentProps
   // `?sort=wins|winRate|…` opens a view directly (links from elsewhere, gallery).
   const [sort, setSort] = useState<LeaderboardSort>(() => {
     const requested = query?.get('sort');
-    return requested && requested in SORT_NAMES ? (requested as LeaderboardSort) : 'rank';
+    return requested && isSortName(requested) ? requested : 'rank';
   });
   const [direction, setDirection] = useState<Direction>(() => defaultDirection(sort));
   const board = useLeaderboard({ sort, direction });
@@ -205,6 +227,8 @@ export default function LeaderboardScreen({ query }: Partial<RouteComponentProps
   const profile = useMyProfile();
   const heroList = heroes.data ?? [];
   const data = board.data;
+
+  const view = VIEWS.find((v) => v.id === sort)?.id ?? null;
 
   const choose = (next: LeaderboardSort) => {
     if (next === sort) setDirection((d) => (d === 'asc' ? 'desc' : 'asc'));
@@ -214,7 +238,8 @@ export default function LeaderboardScreen({ query }: Partial<RouteComponentProps
     }
   };
 
-  const podium = data && direction === 'desc' && (sort === 'rank' || sort === 'wins' || sort === 'winRate') && data.entries.length > 0;
+  // The layout follows the view, not the data, so it holds while a view loads (review M4).
+  const ranked = isRanked(sort, direction);
   const listedMe = data?.entries.find((e) => e.isMe) ?? null;
   const meListed = listedMe !== null;
   const pinned = data && !meListed ? data.me : null;
@@ -252,7 +277,7 @@ export default function LeaderboardScreen({ query }: Partial<RouteComponentProps
     table = (
       <div role="rowgroup" className={styles.rows}>
         {data.entries.map((entry) => (
-          <Row key={`${entry.position}-${entry.username}`} entry={entry} heroes={heroList} sort={sort} />
+          <Row key={`${entry.position}-${entry.username}`} entry={entry} heroes={heroList} sort={sort} ranked={ranked} />
         ))}
         {needsGames && myGames !== null && (
           <div role="row" className={styles.joinRow}>
@@ -266,14 +291,16 @@ export default function LeaderboardScreen({ query }: Partial<RouteComponentProps
 
   return (
     <ScreenFrame title="Leaderboard" onBack={() => back('menu.home')} actions={<HeaderGold />} width="wide" layout="fill">
-      <div className={cx(styles.layout, !podium && data && styles.noPodium)}>
-        {podium && (
-          <Panel variant="ornate" padding="lg" className={styles.hall} aria-label="Champions">
+      <div className={cx(styles.layout, !ranked && styles.noPodium)}>
+        {ranked && (
+          <Panel variant="ornate" padding="lg" className={styles.hall} aria-label="Champions" aria-busy={board.loading || undefined}>
             <h2 className={styles.hallTitle}>Champions</h2>
-            <Podium entries={data.entries} heroes={heroList} sort={sort} />
+            {data ? <Podium entries={data.entries} heroes={heroList} sort={sort} /> : <PodiumSkeleton />}
             <div className={styles.standing} aria-label="Your place">
               <span className={styles.standingLabel}>Your place</span>
-              {mine ? (
+              {!data ? (
+                board.loading ? <Skeleton shape="text" width="60%" /> : null
+              ) : mine ? (
                 <span className={styles.standingValue}>
                   <span className={styles.standingPos}>#{formatNumber(mine.position)}</span>
                   <span className={styles.standingMetric}>{metric(mine, sort)}</span>
@@ -289,7 +316,8 @@ export default function LeaderboardScreen({ query }: Partial<RouteComponentProps
 
         <Panel variant="ornate" padding="md" className={styles.boardPanel} aria-busy={board.fetching || undefined}>
           <div className={styles.toolbar}>
-            <Tabs label="Rank by" items={VIEWS} value={sort} onChange={(id) => choose(id)} size="sm" />
+            {/* After a header sort (losses, name) no view matches (review M8): needs the kit's `value: null`. */}
+            <Tabs label="Rank by" items={VIEWS} value={view ?? sort} onChange={(id) => choose(id)} size="sm" />
             <IconButton
               icon={direction === 'desc' ? 'chevronDown' : 'chevronUp'}
               label={direction === 'desc' ? 'Highest first — show lowest first' : 'Lowest first — show highest first'}
@@ -313,7 +341,7 @@ export default function LeaderboardScreen({ query }: Partial<RouteComponentProps
             {table}
             {pinned && (
               <div role="rowgroup" className={styles.pinnedGroup} aria-label="Your place">
-                <Row entry={pinned} heroes={heroList} sort={sort} pinned />
+                <Row entry={pinned} heroes={heroList} sort={sort} ranked={ranked} pinned />
               </div>
             )}
           </div>
@@ -321,7 +349,7 @@ export default function LeaderboardScreen({ query }: Partial<RouteComponentProps
           <footer className={styles.foot}>
             {data && <span>{plural(data.totalPlayers, 'player')}</span>}
             <span>Win rate is shown from {plural(min, 'game')}.</span>
-            {note && !podium && <span className={styles.note}>{note}</span>}
+            {note && !ranked && <span className={styles.note}>{note}</span>}
           </footer>
         </Panel>
       </div>
