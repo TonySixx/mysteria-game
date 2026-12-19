@@ -1,11 +1,7 @@
-import type { CardPack } from '../../data';
+import type { CardPack, PackOdds } from '../../data';
 import type { Rarity } from '../../domain/types';
 
-/** Rarity weights of a pack as stored in `card_packs.rarity_distribution` (WP-DATA `CardPack.odds`). */
-export interface PackOdds {
-  weights: Partial<Record<Rarity, number>>;
-  total: number;
-}
+export type { PackOdds };
 
 export interface PackContents {
   /** Cards per pack (3 until the data says otherwise). */
@@ -18,15 +14,14 @@ export interface PackContents {
 const RARITY_ORDER: readonly Rarity[] = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
 
 /**
- * Contents data of a pack. `cardCount`, `guaranteed` and `odds` are being added to `CardPack`
- * by WP-DATA (from the database); until a field is there this reads it as absent — it never
- * invents a number.
+ * Contents data of a pack from WP-DATA's `CardPack` (`odds` from `card_packs.rarity_distribution`,
+ * `cardCount`, `guaranteed`). The odds are re-validated (only positive finite weights of known
+ * rarities count) — the store never shows a number the database does not hold.
  */
 export function packContents(pack: CardPack): PackContents {
-  const extra = pack as CardPack & { cardCount?: unknown; guaranteed?: unknown; odds?: unknown };
-  const cardCount = typeof extra.cardCount === 'number' && extra.cardCount > 0 ? extra.cardCount : 3;
-  const guaranteed = RARITY_ORDER.includes(extra.guaranteed as Rarity) ? (extra.guaranteed as Rarity) : null;
-  return { cardCount, guaranteed, odds: validOdds(extra.odds) };
+  const cardCount = typeof pack.cardCount === 'number' && pack.cardCount > 0 ? pack.cardCount : 3;
+  const guaranteed = pack.guaranteed && RARITY_ORDER.includes(pack.guaranteed) ? pack.guaranteed : null;
+  return { cardCount, guaranteed, odds: validOdds(pack.odds) };
 }
 
 function validOdds(v: unknown): PackOdds | null {

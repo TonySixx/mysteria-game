@@ -49,6 +49,15 @@ describe('StoreScreen (fake services)', () => {
     expect(within(await offer('Premium Pack')).getByText('300')).toBeInTheDocument();
   });
 
+  it('shows the real odds from the data layer (card_packs.rarity_distribution)', async () => {
+    mount({ gold: 450 });
+    const basic = await offer('Basic Pack');
+    fireEvent.click(within(basic).getByText('Contents & odds'));
+    expect(within(basic).getByText('60 %')).toBeInTheDocument();
+    expect(within(basic).getByText('3 %')).toBeInTheDocument();
+    expect(within(basic).queryByText(/not published/)).toBeNull();
+  });
+
   it('a double click on Pay buys exactly one pack and goes to the opening (B27)', async () => {
     const { store } = mount({ gold: 1000, latency: 30 });
     const dialog = await openConfirm('Basic Pack');
