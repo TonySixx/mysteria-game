@@ -15,6 +15,7 @@
 //                 and the shared prefixes are always allowed, except what `mayNot` names
 //   mayNot        prefixes denied even when `may` or the same-module rule allows them
 //   family        override of the "top-level module" (default: first two path segments)
+//   types         prefixes this layer may import with `import type` only
 //   lazy          prefixes that may only be imported with dynamic import() or `import type`
 //   packages      package names/prefixes this layer must not import ("three", "@react-three/")
 //   typePackages  true: `import type` from a denied package is allowed
@@ -98,6 +99,7 @@ const layersRule = {
       denied: '{{from}} must not import {{target}} (ARCHITECTURE §2.1).',
       legacy: '{{from}} must not import legacy 1.x code ({{target}}); 2.0 code stays independent of it (ARCHITECTURE §2.1, §14).',
       lazy: '{{from}} may import {{target}} only lazily (dynamic import() / React.lazy) so three.js stays out of its chunk (ARCHITECTURE §2.3).',
+      types: '{{from}} may import only types from {{target}} (`import type`, ARCHITECTURE §2.1).',
       pkg: '{{from}} must not import "{{target}}" (ARCHITECTURE §2.1).',
       only: '"{{target}}" may only be imported in {{paths}}{{why}}.',
       baseline: 'Known boundary violation, to be fixed by {{owner}}: {{detail}}',
@@ -184,8 +186,14 @@ const layersRule = {
         if (!dynamic && !typeOnly) report(source, 'lazy', data, target);
         return;
       }
+      if (named(layer.types)) {
+        if (!typeOnly) report(source, 'types', data, target);
+        return;
+      }
       if (may.includes('*') || named(may)) return;
-      report(source, 'layer', { ...data, allowed: [...may, ...shared].join(', ') || 'nothing outside itself' }, target);
+      const typesOnly = layer.types?.length ? [`types only from ${layer.types.join(', ')}`] : [];
+      const allowed = [...may, ...shared, ...typesOnly].join(', ') || 'nothing outside itself';
+      report(source, 'layer', { ...data, allowed }, target);
     }
 
     return {
