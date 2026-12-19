@@ -17,7 +17,7 @@ import { packOddsFromJson, packFromRow } from './supabase/mappers';
 import { createSupabaseServices } from './supabase/services';
 import { usernameProblem } from './rules';
 import type { CardBackCollection, Deck } from './types';
-import { withCache } from './withCache';
+import { AFTER_MATCH_TAGS, withCache } from './withCache';
 
 const deferred = <T,>() => {
   let resolve!: (v: T) => void;
@@ -103,6 +103,24 @@ describe('withCache writes', () => {
     const answer = await services.challenges.claim(3);
     expect(answer.goldBalance).toBe(600);
     expect(cache.read(RESOURCE_KEYS.gold).data).toBe(600);
+  });
+
+  it('every claim, every pack purchase and every finished match mark the card-back collection stale', async () => {
+    const { cache, services } = setup({
+      'rpc:claim_challenge': { data: { challengeId: 3, gold: 100, goldBalance: 600, unlockedCardBacks: [] } },
+      'rpc:buy_pack': { data: { packId: 1, cards: [], goldBalance: 500, cardBack: null } },
+    });
+    const stale = () => cache.read(RESOURCE_KEYS.cardBacks).stale;
+    const collection: CardBackCollection = { equippedId: 1, backs: [], available: true, canBuy: true, canEquip: true };
+    const fresh = () => cache.fetch({ key: RESOURCE_KEYS.cardBacks, load: async () => collection, tags: ['cardBacks'] }, { force: true });
+    await fresh();
+    expect(stale()).toBe(false);
+    await services.challenges.claim(3); // no back unlocked, but a back's progress may have moved
+    expect(stale()).toBe(true);
+    await fresh();
+    await services.store.buyPack(1);
+    expect(stale()).toBe(true);
+    expect(AFTER_MATCH_TAGS).toContain('cardBacks');
   });
 
   it('identical purchases while one is running share it (one pack, one request)', async () => {
@@ -215,7 +233,7 @@ describe('password reset', () => {
     const fake = new FakeSupabase();
     const s = createSupabaseServices(fake.client, new Capabilities());
     await s.auth.requestPasswordReset(' player@example.com ');
-    expect(fake.callsTo('auth:resetPassword')[0].args).toEqual({ email: 'player@example.com', redirectTo: `${window.location.origin}/reset-password` });
+    expect(fake.callsTo('auth:resetPassword')[0].args).toEqual({ email: 'player@example.com', redirectTo: `${window.location.origin}/reset-password?step=new` });
   });
 
   it('never reveals whether an account exists; surfaces rate limits and network failures', async () => {
