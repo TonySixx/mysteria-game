@@ -125,6 +125,7 @@ export type InspectTarget =
   | { kind: 'hand'; id: InstanceId }
   | { kind: 'unit'; id: InstanceId }
   | { kind: 'hero'; side: Side }
+  | { kind: 'heroPower'; side: Side }
   | { kind: 'secret'; side: Side; index: number };
 
 export type InteractionInput =

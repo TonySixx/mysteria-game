@@ -1,7 +1,7 @@
 import { GameClock } from '../core/clock';
 import type { Unsubscribe } from '../core/emitter';
 import { log } from '../core/log';
-import { toRejectionCode, type Intent, type RejectionCode } from '../domain/intents';
+import { nextIntentId, toRejectionCode, type EmoteId, type Intent, type RejectionCode } from '../domain/intents';
 import { validateIntent } from '../domain/rules/targets';
 import type { GameSnapshot } from '../domain/snapshot';
 import { createSnapshot } from '../domain/snapshot';
@@ -40,6 +40,9 @@ export interface MatchControllerOptions {
 /** No outside `tick` for this long → the fallback ticker drives the match. */
 const FALLBACK_AFTER_MS = 250;
 const FALLBACK_INTERVAL_MS = 33;
+export const MIN_ANIMATION_SPEED = 0.5;
+export const MAX_ANIMATION_SPEED = 2;
+export const MAX_CHAT_LENGTH = 200;
 /** Slow motion at most this often (real ms), and not while racing through a backlog. */
 const SLOW_MO_COOLDOWN_MS = 1200;
 
@@ -80,6 +83,8 @@ export class MatchController {
   private fallbackTimer: ReturnType<typeof setInterval> | null = null;
   private pendingLog: LogEntry[] = [];
   private opponentMuted = false;
+  /** Chat / emote intents sent and not refused yet (a refusal names them by intent id). */
+  private socialPending = new Map<string, 'chat' | 'emote'>();
 
   constructor(opts: MatchControllerOptions) {
     this.connection = opts.connection;
@@ -157,9 +162,33 @@ export class MatchController {
     this.apply(result);
   }
 
-  /** Mute the opponent's emotes (HUD toggle); their emotes stop reaching the store and cues. */
+  /** Mute the opponent (HUD toggle): their chat lines and emotes produce no store update and no cue. */
   setOpponentMuted(muted: boolean): void {
     this.opponentMuted = muted;
+    this.store.setState({ opponentMuted: muted });
+  }
+
+  /**
+   * Animation speed (user setting), clamped to 0.5–2. Scales the game clock's base, so every
+   * clock-driven animation, the director and `clock.realSecondsUntil` (audio scheduling) stay in
+   * step; the director's catch-up rate and `meta.rate` are unaffected.
+   */
+  setAnimationSpeed(speed: number): void {
+    const clamped = Number.isFinite(speed) ? Math.min(MAX_ANIMATION_SPEED, Math.max(MIN_ANIMATION_SPEED, speed)) : 1;
+    this.clock.setBaseScale(clamped);
+    this.store.setState({ animationSpeed: clamped });
+  }
+
+  /** Sends a chat line (trimmed, at most 200 chars). Returns the intent id, or null when empty. */
+  sendChat(text: string): string | null {
+    const clean = text.trim().slice(0, MAX_CHAT_LENGTH);
+    if (!clean) return null;
+    return this.sendSocial({ type: 'chat', intentId: nextIntentId(), text: clean });
+  }
+
+  /** Sends an emote. Returns the intent id. A refusal (EMOTE_UNKNOWN, RATE_LIMITED) lands in `socialFeedback`. */
+  sendEmote(emote: EmoteId): string {
+    return this.sendSocial({ type: 'emote', intentId: nextIntentId(), emote });
   }
 
   setVisible(visible: boolean): void {
@@ -262,9 +291,16 @@ export class MatchController {
     this.cues.emit(c, meta);
   }
 
-  private notice(kind: Notice['kind'], text: string): void {
+  private sendSocial(intent: Extract<Intent, { type: 'chat' | 'emote' }>): string {
+    this.socialPending.set(intent.intentId, intent.type);
+    if (this.socialPending.size > 20) this.socialPending.delete(this.socialPending.keys().next().value as string);
+    this.connection.send(intent);
+    return intent.intentId;
+  }
+
+  private notice(kind: Notice['kind'], text: string, code?: RejectionCode): void {
     this.noticeId += 1;
-    const notice: Notice = { id: this.noticeId, kind, text, at: this.now() };
+    const notice: Notice = { id: this.noticeId, kind, text, at: this.now(), ...(code ? { code } : {}) };
     this.store.setState((s) => ({ notices: [...s.notices, notice].slice(-MAX_NOTICES) }));
   }
 
@@ -286,14 +322,23 @@ export class MatchController {
       }
       case 'rejected': {
         const code: RejectionCode = 'code' in message ? toRejectionCode((message as { code?: unknown }).code) : 'UNKNOWN';
-        this.input({ type: 'rejected', intentId: message.intentId, code, message: message.message });
-        if (message.message) this.notice('rejected', message.message);
+        const social = message.intentId ? this.socialPending.get(message.intentId) : undefined;
+        if (social && message.intentId) {
+          this.socialPending.delete(message.intentId);
+          this.store.setState({ socialFeedback: { intent: social, intentId: message.intentId, code, message: message.message || null, at: this.now() } });
+        } else {
+          this.input({ type: 'rejected', intentId: message.intentId, code, message: message.message });
+        }
+        if (message.message) this.notice('rejected', message.message, code);
         break;
       }
-      case 'notice':
-        this.notice('info', message.message);
+      case 'notice': {
+        const raw = (message as { code?: unknown }).code;
+        this.notice('info', message.message, raw === undefined ? undefined : toRejectionCode(raw));
         break;
+      }
       case 'chat':
+        if (!message.own && this.opponentMuted) break;
         this.chatId += 1;
         this.store.setState((s) => ({
           chat: [...s.chat, { id: this.chatId, sender: message.sender, text: message.text, own: message.own, at: message.timestamp }].slice(-MAX_CHAT),

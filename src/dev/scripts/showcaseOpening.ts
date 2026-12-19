@@ -10,11 +10,11 @@ const hiddenOf = (card: { instanceId: string }): HandCard => ({ instanceId: card
  */
 function build(): MatchScript {
   // Blind (card flag): its attacks can miss.
-  const wyrm = { ...devUnit('Blind Seer', 'blindSeer', 1, 3, { cost: 1 }), blind: true };
-  const raptor = devUnit('Raptor', 'raptor', 3, 2, { cost: 2 });
+  const wyrm = { ...devUnit('Blind Assassin', 'blindAssassin', 1, 3, { cost: 1 }), blind: true };
+  const raptor = devUnit('Pride Hunter', 'prideHunter', 3, 2, { cost: 2 });
   const handOfFate = devCard('Hand of Fate', 'handOfFate', { type: 'spell', rarity: 'epic', cost: 1, effect: 'Shuffle your hand into your deck and draw that many.' });
   const fateToken = devCard('Fate Token', 'fateToken', { type: 'spell', rarity: null, cost: 0, effect: 'Expires at the end of the turn.' });
-  const coin = devCard('The Coin', 'coinImage', { type: 'spell', rarity: null, cost: 0, effect: 'Gain 1 Mana Crystal' });
+  const coin = devCard('The Coin', 'manaCoin', { type: 'spell', rarity: null, cost: 0, effect: 'Gain 1 Mana Crystal' });
   const opening = [devCard('Frostbolt', 'frostbolt', { type: 'spell', cost: 2 }), wyrm, handOfFate];
 
   const initial = createSnapshot({

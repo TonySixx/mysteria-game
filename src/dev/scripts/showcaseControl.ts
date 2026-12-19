@@ -14,16 +14,16 @@ function build(): MatchScript {
   const champion = devUnit('Light Champion', 'lightChampion', 5, 5, { rarity: 'epic', cost: 6, divineShield: true });
   const assassin = devUnit('Shadow Assassin', 'shadowAssassin', 4, 2, { rarity: 'rare', cost: 3 });
   const mirage = devUnit('Phantom Mirage', 'phantomMirage', 3, 3, { rarity: 'rare', cost: 3 });
-  const sheep = devUnit('Sheep', 'sheep', 1, 1, { rarity: null, cost: 1 });
+  const sheep = devUnit('Duck', 'duck', 1, 1, { rarity: null, cost: 1 });
 
   const mindControl = devCard('Mind Control', 'mindControl', { type: 'spell', rarity: 'epic', cost: 8, effect: 'Take control of an enemy unit.' });
-  const polymorph = devCard('Polymorph', 'polymorph', { type: 'spell', rarity: 'rare', cost: 1, effect: 'Transform a unit into a 1/1 Sheep.' });
-  const banish = devCard('Banish', 'banish', { type: 'spell', rarity: 'common', cost: 1, effect: "Return a unit to its owner's hand." });
+  const polymorph = devCard('Polymorph Wave', 'polymorphWave', { type: 'spell', rarity: 'rare', cost: 1, effect: 'Transform a unit into a 1/1 Duck.' });
+  const banish = devCard('Soothing Return', 'soothingReturn', { type: 'spell', rarity: 'common', cost: 1, effect: "Return a unit to its owner's hand." });
   const theft = devCard('Mind Theft', 'mindTheft', { type: 'spell', rarity: 'rare', cost: 0, effect: "Steal a random card from the enemy's hand." });
   const soulExchange = devCard('Soul Exchange', 'soulExchange', { type: 'spell', rarity: 'legendary', cost: 6, effect: "Swap your hero's health with the enemy's." });
   const handOfFate = devCard('Hand of Fate', 'handOfFate', { type: 'spell', rarity: 'epic', cost: 1, effect: 'Shuffle your hand into your deck and draw that many.' });
-  const lightning = devCard('Lightning Storm', 'lightningStorm', { type: 'spell', rarity: 'rare', cost: 3, effect: 'Deal 2 damage to all enemies. Overload (2).' });
-  const coin = devCard('The Coin', 'coinImage', { type: 'spell', rarity: null, cost: 0, effect: 'Gain 1 Mana Crystal' });
+  const lightning = devCard('Arcane Storm', 'arcaneStorm', { type: 'spell', rarity: 'rare', cost: 3, effect: 'Deal 2 damage to all enemies. Overload (2).' });
+  const coin = devCard('The Coin', 'manaCoin', { type: 'spell', rarity: null, cost: 0, effect: 'Gain 1 Mana Crystal' });
   const stolen = devCard('Frostbolt', 'frostbolt', { type: 'spell', rarity: 'common', cost: 2 });
   const fateToken = devCard('Fate Token', 'fateToken', { type: 'spell', rarity: null, cost: 0, effect: 'Expires at the end of the turn.' });
   const newA = devCard('Arcane Intellect', 'arcaneIntellect', { type: 'spell', rarity: 'rare', cost: 3 });

@@ -37,7 +37,7 @@ function lethalAttack(): MatchScript {
 /** Lethal spell from the opponent: we lose. */
 function lethalSpell(): MatchScript {
   const { initial } = lateGame('end-lethal-spell', 5, 20);
-  const pyro = devCard('Pyroblast', 'pyroblast', { type: 'spell', rarity: 'epic', cost: 10, effect: 'Deal 10 damage.' });
+  const pyro = devCard('Inferno Wave', 'infernoWave', { type: 'spell', rarity: 'epic', cost: 10, effect: 'Deal 10 damage.' });
   const start: GameSnapshot = { ...initial, players: { ...initial.players, opponent: { ...initial.players.opponent, hand: [hiddenOf(pyro)] } } };
   return new ScriptBuilder(start)
     .batch(800, (b) => b.turn('opponent', 19, 10))
@@ -45,7 +45,7 @@ function lethalSpell(): MatchScript {
       b.spell('opponent', pyro, { target: heroRef('self') }, (s, src) => s.damage(heroRef('self'), 10, src));
       b.gameOver('opponent', 'heroDefeated');
     })
-    .build('end-defeat', 'Ending: defeat by spell', 'The opponent aims a Pyroblast at our hero: aim arrow, lethal, defeat.');
+    .build('end-defeat', 'Ending: defeat by spell', 'The opponent aims an Inferno Wave at our hero: aim arrow, lethal, defeat.');
 }
 
 function surrender(): MatchScript {

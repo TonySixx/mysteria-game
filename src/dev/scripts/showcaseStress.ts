@@ -11,22 +11,22 @@ const hiddenOf = (card: { instanceId: string }): HandCard => ({ instanceId: card
  */
 function build(): MatchScript {
   const mine = [
-    devUnit('Silver Knight', 'silverKnight', 3, 3, { cost: 3 }),
+    devUnit('Charging Knight', 'chargingKnight', 3, 3, { cost: 3 }),
     devUnit('Mana Wyrm', 'manaWyrm', 1, 3, { cost: 2 }),
     devUnit('Earth Golem', 'earthGolem', 4, 8, { rarity: 'rare', cost: 5, taunt: true }),
     devUnit('Phoenix', 'phoenix', 4, 3, { rarity: 'legendary', cost: 4 }),
   ];
   const theirs = [
     devUnit('Cursed Imp', 'cursedImp', 1, 1, { cost: 1 }),
-    devUnit('Ogre Brute', 'ogreBrute', 4, 4, { rarity: 'rare', cost: 4 }),
+    devUnit('Lava Golem', 'lavaGolem', 4, 4, { rarity: 'rare', cost: 4 }),
     devUnit('Blood Cultist', 'bloodCultist', 2, 3, { cost: 2 }),
     devUnit('Spirit Healer', 'spiritHealer', 2, 4, { rarity: 'rare', cost: 3 }),
   ];
-  const wolves = [devUnit('Dire Wolf', 'direWolf', 3, 2, { cost: 2 }), devUnit('Dire Wolf', 'direWolf', 3, 2, { cost: 2 }), devUnit('Raptor', 'raptor', 3, 3, { cost: 3 })];
+  const wolves = [devUnit('Wolf Warrior', 'wolfWarrior', 3, 2, { cost: 2 }), devUnit('Wolf Warrior', 'wolfWarrior', 3, 2, { cost: 2 }), devUnit('Pride Hunter', 'prideHunter', 3, 3, { cost: 3 })];
   const bolt = devCard('Lightning Bolt', 'lightningBolt', { type: 'spell', rarity: 'rare', cost: 3, effect: 'Deal 3 damage.' });
   const hellfire = devCard('Hellfire', 'hellfire', { type: 'spell', rarity: 'rare', cost: 4, effect: 'Deal 3 damage to ALL characters.' });
   const hatchling = devUnit('Phoenix Hatchling', 'phoenixHatchling', 2, 2, { rarity: 'legendary', cost: 2 });
-  const pup = devUnit('Ogre Pup', 'ogrePup', 2, 2, { cost: 2 });
+  const pup = devUnit('Friendly Spirit', 'friendlySpirit', 2, 2, { cost: 2 });
 
   let initial = createSnapshot({
     gameId: 'showcase-stress',
@@ -76,7 +76,7 @@ function build(): MatchScript {
           const phoenixDied = !s.snapshot.players.self.board.some((u) => u.instanceId === mine[3].instanceId);
           if (phoenixDied) s.trigger(M[3], 'Phoenix', 'deathrattle', (t, phx) => t.summon('self', hatchling, 0, phx));
           if (!s.snapshot.players.opponent.board.some((u) => u.instanceId === theirs[1].instanceId)) {
-            s.trigger(T[1], 'Ogre Brute', 'deathrattle', (t, ogre) => t.summon('opponent', pup, 0, ogre));
+            s.trigger(T[1], 'Lava Golem', 'deathrattle', (t, ogre) => t.summon('opponent', pup, 0, ogre));
           }
           if (s.snapshot.players.opponent.board.some((u) => u.instanceId === theirs[3].instanceId)) {
             s.trigger(T[3], 'Spirit Healer', 'onSpellCast', (t, healer) => t.heal(heroRef('opponent'), 2, healer));

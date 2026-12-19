@@ -5,25 +5,25 @@ import { ScriptBuilder, devCard, devUnit, heroRef, unitRef, withBoard, type Matc
 const hiddenOf = (card: { instanceId: string }): HandCard => ({ instanceId: card.instanceId, hidden: true });
 
 /**
- * Spells: a chosen-target Fireball, random Arcane Missiles, a Flamestrike AoE with three deaths
+ * Spells: a chosen-target Fireball, random Magic Arrows, an Inferno Wave AoE with three deaths
  * and a deathrattle (one beat, A6), card draw, a buff with Taunt, a heal, and the opponent's
  * aimed Frostbolt with a freeze, then their hero power.
  */
 function build(): MatchScript {
-  const knight = devUnit('Silver Knight', 'silverKnight', 3, 3, { rarity: 'common', cost: 3 });
+  const knight = devUnit('Charging Knight', 'chargingKnight', 3, 3, { rarity: 'common', cost: 3 });
   const golem = devUnit('Earth Golem', 'earthGolem', 2, 6, { rarity: 'rare', cost: 4 });
   const imp = devUnit('Cursed Imp', 'cursedImp', 1, 1, { rarity: 'common', cost: 1 });
-  const ogre = devUnit('Ogre Brute', 'ogreBrute', 4, 4, { rarity: 'rare', cost: 4 });
-  const wisp = devUnit('Mana Wisp', 'manaWisp', 1, 2, { rarity: 'common', cost: 1 });
+  const ogre = devUnit('Lava Golem', 'lavaGolem', 4, 4, { rarity: 'rare', cost: 4 });
+  const wisp = devUnit('Arcane Wisp', 'arcaneWisp', 1, 2, { rarity: 'common', cost: 1 });
   const cultist = devUnit('Blood Cultist', 'bloodCultist', 2, 3, { rarity: 'common', cost: 2 });
-  const pup = devUnit('Ogre Pup', 'ogrePup', 2, 2, { rarity: 'common', cost: 2 });
+  const pup = devUnit('Friendly Spirit', 'friendlySpirit', 2, 2, { rarity: 'common', cost: 2 });
 
   const fireball = devCard('Fireball', 'fireball', { type: 'spell', rarity: 'uncommon', cost: 4, effect: 'Deal 6 damage.' });
-  const missiles = devCard('Arcane Missiles', 'arcaneMissiles', { type: 'spell', rarity: 'common', cost: 1, effect: 'Deal 3 damage randomly split among enemies.' });
-  const flamestrike = devCard('Flamestrike', 'flamestrike', { type: 'spell', rarity: 'epic', cost: 5, effect: 'Deal 4 damage to all enemy units.' });
+  const missiles = devCard('Magic Arrows', 'magicArrows', { type: 'spell', rarity: 'common', cost: 1, effect: 'Deal 3 damage randomly split among enemies.' });
+  const flamestrike = devCard('Inferno Wave', 'infernoWave', { type: 'spell', rarity: 'epic', cost: 5, effect: 'Deal 4 damage to all enemy units.' });
   const intellect = devCard('Arcane Intellect', 'arcaneIntellect', { type: 'spell', rarity: 'rare', cost: 3, effect: 'Draw 2 cards.' });
-  const blessing = devCard('Blessing of Kings', 'blessingOfKings', { type: 'spell', rarity: 'common', cost: 2, effect: 'Give a unit +2/+2 and Taunt.' });
-  const holyLight = devCard('Holy Light', 'holyLight', { type: 'spell', rarity: 'common', cost: 2, effect: 'Restore 6 health.' });
+  const blessing = devCard('Mass Fortification', 'massFortification', { type: 'spell', rarity: 'common', cost: 2, effect: 'Give a unit +2/+2 and Taunt.' });
+  const holyLight = devCard('Healing Touch', 'healingTouch', { type: 'spell', rarity: 'common', cost: 2, effect: 'Restore 6 health.' });
   const frostbolt = devCard('Frostbolt', 'frostbolt', { type: 'spell', rarity: 'common', cost: 2, effect: 'Deal 3 damage and freeze.' });
   const drawnA = devCard('Lightning Bolt', 'lightningBolt', { type: 'spell', rarity: 'rare', cost: 3 });
   const drawnB = devUnit('Phoenix', 'phoenix', 4, 3, { rarity: 'legendary', cost: 4 });
@@ -79,7 +79,7 @@ function build(): MatchScript {
           s.damage(W, 4, src);
         },
         (s) =>
-          s.trigger(O, 'Ogre Brute', 'deathrattle', (t, ogreRef) => {
+          s.trigger(O, 'Lava Golem', 'deathrattle', (t, ogreRef) => {
             t.damage(heroRef('self'), 2, ogreRef);
             t.summon('opponent', pup, 0, ogreRef);
           }),
@@ -108,7 +108,7 @@ function build(): MatchScript {
       }),
     )
     .batch(1400, (b) => b.attack(unitRef('self', golem.instanceId), P))
-    .build('showcase-spells', 'Showcase: spells', 'Aimed Fireball, random missiles, Flamestrike AoE with deaths + deathrattle, draw, heal, buff + Taunt, enemy Frostbolt + freeze, hero power.');
+    .build('showcase-spells', 'Showcase: spells', 'Aimed Fireball, random arrows, Inferno Wave AoE with deaths + deathrattle, draw, heal, buff + Taunt, enemy Frostbolt + freeze, hero power.');
 }
 
 export const script: MatchScript = build();

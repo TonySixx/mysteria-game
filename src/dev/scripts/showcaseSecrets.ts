@@ -6,19 +6,19 @@ import { ScriptBuilder, devCard, devUnit, heroRef, unitRef, withBoard, type Matc
 const hiddenOf = (card: { instanceId: string }): HandCard => ({ instanceId: card.instanceId, hidden: true });
 
 /**
- * Secrets: the opponent sets two face down; an attack trips Ice Trap (reveal, freeze, attack
+ * Secrets: the opponent sets two face down; an attack trips Ambush (reveal, freeze, attack
  * cancelled); a Fireball is countered; our own secret is set face up and fires on their next
  * unit (reveal, hit, death).
  */
 function build(): MatchScript {
-  const knight = devUnit('Silver Knight', 'silverKnight', 3, 3, { cost: 3 });
-  const archer = devUnit('Elven Archer', 'elvenArcher', 2, 2, { cost: 2 });
-  const guard = devUnit('Stone Guard', 'stoneGuard', 2, 5, { cost: 3 });
-  const brute = devUnit('Ogre Brute', 'ogreBrute', 4, 4, { rarity: 'rare', cost: 4 });
+  const knight = devUnit('Charging Knight', 'chargingKnight', 3, 3, { cost: 3 });
+  const archer = devUnit('Assassin Scout', 'assassinScout', 2, 2, { cost: 2 });
+  const guard = devUnit('Stone Guardian', 'stoneGuardian', 2, 5, { cost: 3 });
+  const brute = devUnit('Lava Golem', 'lavaGolem', 4, 4, { rarity: 'rare', cost: 4 });
 
-  const iceTrap = devCard('Ice Trap', 'iceTrap', { type: 'secret', rarity: 'rare', cost: 2, effect: 'When an enemy attacks: freeze it and cancel the attack.' });
+  const iceTrap = devCard('Ambush', 'ambush', { type: 'secret', rarity: 'rare', cost: 2, effect: 'When an enemy attacks: freeze it and cancel the attack.' });
   const counterspell = devCard('Counterspell', 'counterspell', { type: 'secret', rarity: 'rare', cost: 3, effect: 'Counter the next spell.' });
-  const snipe = devCard('Snipe', 'snipe', { type: 'secret', rarity: 'common', cost: 2, effect: 'When an enemy unit is played: deal 4 damage to it.' });
+  const snipe = devCard('Explosive Trap', 'explosiveTrap', { type: 'secret', rarity: 'common', cost: 2, effect: 'When an enemy unit is played: deal 4 damage to it.' });
   const fireball = devCard('Fireball', 'fireball', { type: 'spell', rarity: 'uncommon', cost: 4, effect: 'Deal 6 damage.' });
 
   let initial = createSnapshot({
@@ -68,7 +68,7 @@ function build(): MatchScript {
       b.revealSecret('self', snipe, 'unit_played', B, (s, src) => s.damage(B, 4, src), [B]);
     })
     .batch(1400, (b) => b.attack(G, heroRef('self')))
-    .build('showcase-secrets', 'Showcase: secrets', 'Enemy secrets set face down, Ice Trap cancels an attack, Counterspell counters a Fireball, our Snipe kills a fresh unit.');
+    .build('showcase-secrets', 'Showcase: secrets', 'Enemy secrets set face down, Ambush cancels an attack, Counterspell counters a Fireball, our Explosive Trap kills a fresh unit.');
 }
 
 export const script: MatchScript = build();

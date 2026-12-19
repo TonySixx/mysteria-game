@@ -243,8 +243,8 @@ export interface CueMap {
   // ── social ─────────────────────────────────────────────────────────────────────────────────
   /**
    * A player sent an emote (relayed by the server, outside the event stream; arrives at once,
-   * not paced by beats): speech bubble at the hero + voice line. A muted opponent's emotes are
-   * dropped by MatchController (`setOpponentMuted`) before the cue is emitted.
+   * not paced by beats): speech bubble at the hero + voice line. While the opponent is muted
+   * (`controller.setOpponentMuted`), their emotes and chat produce no cue and no store update.
    */
   'emote.show': { side: Side; emote: EmoteId; heroImage: string };
 
