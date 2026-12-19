@@ -40,7 +40,7 @@ GOLD = "M_Gold"
 # Medallion, designed at the nominal size (L.fit scales it to HERO).
 R = 0.875
 H = 0.3
-ART_R = 0.735
+ART_R = 0.762  # plain thin ring like the reference (ring ≈ 6.5 % of the diameter)
 ART_Z = 0.25
 SEGMENTS = 72
 PROFILE = [
@@ -50,19 +50,19 @@ PROFILE = [
     (0.872, 0.02),
     (0.876, 0.075),
     (0.876, 0.19),
-    (0.866, 0.242),
-    (0.845, 0.278),
-    (0.81, 0.3),
-    (0.782, 0.297),
-    (0.768, 0.281),
-    (0.758, 0.293),
-    (0.748, 0.28),
+    (0.87, 0.242),
+    (0.86, 0.278),
+    (0.838, 0.3),
+    (0.815, 0.297),
+    (0.803, 0.281),
+    (0.794, 0.293),
+    (0.784, 0.28),
     (ART_R, ART_Z),
 ]
 PROFILE_MATS = [FRAME] * 10 + [GOLD] * 3
 PROFILE_SHADE = [0.28, 0.3, 0.32, 0.42, 0.52, 0.62, 0.8, 0.96, 1.0, 0.9, 0.42, 1.0, 0.62, 0.3]
-GEM_C = (0.0, -0.78)
-GEM_S = 0.25
+GEM_C = (0.0, -0.8)
+GEM_S = 0.23
 GEM_TOP = 0.42
 
 # Blades per side: (root angle on the rim from the top, heading above the horizontal, length,
@@ -200,7 +200,8 @@ def build_power(crystal: str):
     L.faceted_gem(gem, crystal_outline(), z0=0.09, girdle=0.03, height=0.15, mat=crystal, center=(0.0, 0.0), table=0.22, star=0.88)
     objs = [bezel.to_object(), well.to_object(sharp_angle=math.radians(80)), gem.to_object(sharp_angle=math.radians(10))]
     objs.append(L.anchor("fx", (0.0, 0.0, 0.24)))
-    objs.append(L.anchor("cost", (-0.27, 0.27, 0.18)))
+    # upper right of the socket: away from the hero ring and its wings, for both sides
+    objs.append(L.anchor("cost", (0.27, 0.27, 0.18)))
     s = L.dims()["HERO"]["powerDiameter"] / (2 * PR)
     return L.fit(objs, (s, s, s))
 

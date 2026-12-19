@@ -88,7 +88,7 @@ export const models: ModelDef[] = [
   { id: 'pieces.card.legendary.secret', url: cardLegendarySecret, triangles: 1400, preload: true },
 
   // Table props and token overlays.
-  { id: 'pieces.deck', url: deck, triangles: 800, preload: true },
+  { id: 'pieces.deck', url: deck, triangles: 1200, preload: true },
   { id: 'pieces.endTurn', url: endTurn, triangles: 400, preload: true },
   { id: 'pieces.secret', url: secret, triangles: 200, preload: true },
   { id: 'pieces.frozenShell', url: frozenShell, triangles: 300 },
