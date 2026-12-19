@@ -110,6 +110,8 @@ export class FakeBackend {
       signUp: async () => ({ session: this.session, username: this.session.username ?? 'Merlin', usernameAdjusted: false }),
       checkUsername: async (username) => ({ username, available: true, problem: null }),
       acceptLegal: async () => this.session,
+      requestPasswordReset: async () => undefined,
+      updatePassword: async () => undefined,
       markPrivacySeen: async () => undefined,
       refreshSession: async () => this.session,
       signOut: async () => undefined,
@@ -131,7 +133,18 @@ export class FakeBackend {
     catalog: {
       getCards: () => this.read('getCards', () => [...this.catalog]),
       getHeroes: () => this.read('getHeroes', () => HEROES),
-      getPacks: () => this.read('getPacks', () => [{ id: 1, name: 'Basic Pack', description: '3 cards, at least one rare.', price: 100, image: 'basic_pack' }]),
+      getPacks: () => this.read('getPacks', () => [
+          {
+            id: 1,
+            name: 'Basic Pack',
+            description: '3 cards, at least one rare.',
+            price: 100,
+            image: 'basic_pack',
+            odds: { weights: { common: 60, uncommon: 25, rare: 10, epic: 4, legendary: 1 }, total: 100 },
+            cardCount: 3,
+            guaranteed: 'rare',
+          },
+        ]),
       getChallenges: () => this.read('getChallenges', () => []),
     },
     collection: {
@@ -203,17 +216,21 @@ export class FakeBackend {
     },
     challenges: {
       getMyChallenges: () => this.read('getMyChallenges', () => []),
-      getBoard: () => this.read('getBoard', () => ({ active: [], available: [] })),
+      getBoard: () => this.read('getBoard', () => ({ active: [], available: [], canClaim: true })),
       accept: async () => undefined,
       claim: () => Promise.reject(new DataError('unavailable')),
     },
     leaderboard: {
-      getLeaderboard: () => this.read('getLeaderboard', () => ({ entries: [], totalPlayers: 0, minGamesForWinRate: 10 })),
+      getLeaderboard: () => this.read('getLeaderboard', () => ({ entries: [], totalPlayers: 0, minGamesForWinRate: 10, me: null })),
     },
     cosmetics: {
       getMyCardBacks: () => this.read('getMyCardBacks', () => ({ equippedId: 1, backs: [] })),
       equipCardBack: async () => undefined,
       buyCardBack: () => Promise.reject(new DataError('unavailable')),
+    },
+    features: {
+      getFeatures: () => this.read('getFeatures', () => ({ buyPacks: true, claimChallenges: true, buyCardBacks: false, equipCardBacks: true, changeUsername: true })),
+      legalRecord: () => 'server',
     },
   };
 }

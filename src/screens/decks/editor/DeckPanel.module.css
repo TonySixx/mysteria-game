@@ -128,6 +128,14 @@
   box-shadow: inset 0 0 0 max(1px, calc(1.5 * var(--u))) color-mix(in srgb, var(--color-gilded-gold) 28%, transparent);
 }
 .curve { height: max(76px, calc(132 * var(--u))); }
+/* Phone drawer (~390 px tall): a one-line spark curve beside the type mix leaves room for the rows. */
+.statsCompact {
+  grid-template-columns: max(72px, calc(120 * var(--u))) 1fr;
+  align-items: center;
+  padding-block: max(6px, calc(6 * var(--u)));
+}
+.statsCompact .mix { justify-content: flex-start; }
+.spark { height: max(26px, calc(30 * var(--u))); }
 .mix { display: flex; flex-wrap: wrap; gap: 4px max(8px, calc(14 * var(--u))); justify-content: center; }
 .mixItem {
   font: 700 max(12px, calc(16 * var(--u))) / 1.2 var(--font-body);
