@@ -1,18 +1,16 @@
 /**
  * The one place the deck and collection screens resolve card art and video (WP-CARDART's
- * `src/lib/cardAssets.ts`). When the sized variants land (`getCardArtUrl(key, 256 | 512 | 1024)`)
- * only this file changes.
+ * `src/lib/cardAssets.ts`). Sizes: list rows and drag ghosts 256, grid tiles 512 (≈200 CSS px
+ * at DPR 2), the inspect view 1024. Unknown keys show the visible placeholder (PARITY 110).
  */
-import { getCardArtUrl, getCardVideoUrl } from '../../../lib/cardAssets';
+import { getCardArtUrlOrPlaceholder, getCardVideoUrl, type CardArtSize } from '../../../lib/cardAssets';
 
 export type ArtSize = 'thumb' | 'tile' | 'large';
 
-const FALLBACK_KEY = 'cardBack';
+const PIXELS: Readonly<Record<ArtSize, CardArtSize>> = { thumb: 256, tile: 512, large: 1024 };
 
-/** Art URL of a card (placeholder art for unknown keys, PARITY 110). */
-export function cardArtUrl(key: string, size: ArtSize = 'tile'): string | undefined {
-  void size; // the 256 px legacy art serves every size until WP-CARDART's sized variants exist
-  return getCardArtUrl(key) ?? getCardArtUrl(FALLBACK_KEY);
+export function cardArtUrl(key: string, size: ArtSize = 'tile'): string {
+  return getCardArtUrlOrPlaceholder(key, PIXELS[size]);
 }
 
 /** Animated art (the 24 legendaries, PARITY 97), or undefined. */
