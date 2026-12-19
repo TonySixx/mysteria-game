@@ -1,11 +1,11 @@
-import { BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshStandardMaterial, Object3D, ShaderMaterial } from 'three';
+import { BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, ShaderMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
 import { toneCurve, TONE_KNEE } from '../post/toneCurve';
 import { isArcaneMaterial } from './arcaneMaterial';
 import { isArtMaterial } from './artMaterial';
 import { OUTLINE_TAG, smoothNormalsGeometry } from './outline';
 import { RAMPS } from './palette';
-import { applySlotMaterials, materialForSlot } from './slotMaterials';
+import { applySlotMaterials, manaCrystalMaterial, materialForSlot } from './slotMaterials';
 import { SLOT_NAMES, SLOT_SPECS } from './slots';
 
 function geometry(extra: string[] = []): BufferGeometry {
@@ -137,5 +137,22 @@ describe('tone curve', () => {
     expect(Math.max(...teal)).toBeLessThan(1);
     expect(teal[2] / teal[1]).toBeCloseTo(0.8);
     expect(toneCurve([2, 2, 2])[0]).toBeGreaterThan(white[0]);
+  });
+});
+
+describe('manaCrystalMaterial', () => {
+  it('lit is the faceted mana crystal variant, spent an unlit empty socket, both cached', () => {
+    const lit = manaCrystalMaterial('lit');
+    expect(isArcaneMaterial(lit)).toBe(true);
+    expect((lit as unknown as { defines: Record<string, string> }).defines).toHaveProperty('ARCANE_CRYSTAL_MANA');
+    expect(lit.userData.family).toBe('crystal');
+    const spent = manaCrystalMaterial('spent');
+    expect(spent).toBeInstanceOf(MeshBasicMaterial);
+    const socket = (spent as MeshBasicMaterial).color.clone().convertLinearToSRGB();
+    expect(Math.max(socket.r, socket.g, socket.b)).toBeLessThan(0.25);
+    expect(manaCrystalMaterial('lit')).toBe(lit);
+    expect(manaCrystalMaterial('spent')).toBe(spent);
+    // The card cost gems keep their own slot material.
+    expect(materialForSlot('M_Gem_Mana')).not.toBe(lit);
   });
 });

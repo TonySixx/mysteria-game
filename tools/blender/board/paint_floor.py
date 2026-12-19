@@ -43,12 +43,17 @@ SLATE = [hex_rgb(h) for h in ("#8E8AAD", "#928CAE", "#8888AC", "#968EAC", "#8B8B
 BAND = [hex_rgb(h) for h in ("#817DA1", "#8681A3", "#7E7C9F")]  # border course outside the gold band
 DAIS = [hex_rgb(h) for h in ("#9490B1", "#9993B3")]  # hero daises, a touch lighter
 LILAC_HI = hex_rgb("#C2B8DA")  # painterly light patches
-JOINT_MUL = np.array([0.42, 0.42, 0.52], np.float32)  # joints darken the stone (reference: clear grout lines)
+JOINT_MUL = np.array([0.5, 0.5, 0.6], np.float32)  # joints darken the stone (reference: thin, soft joints)
 #: Stone contrast (reference battlefield.png, floor luminance stddev ≈ 21 on 0..255): per-stone
 #: value spread, a few clearly lighter / darker slabs, lighter worn centres, darker joints.
-STONE_VAL_SD, STONE_VAL_MAX = 0.085, 0.16
-ODD_SLABS, ODD_VAL = 0.14, 0.14
-STONE_GAIN = 1.085
+STONE_VAL_SD, STONE_VAL_MAX = 0.045, 0.1
+ODD_SLABS, ODD_VAL = 0.1, 0.08
+STONE_GAIN = 1.0
+#: Joint profile: line width (world units), line strength, bevel shade and occlusion. The joints
+#: end up about a quarter to a third darker than the slab, never near-black.
+JOINT_W, JOINT_A, JOINT_SHADE, JOINT_AO = 0.012, 0.5, 0.11, 0.07
+PILLOW_LO, PILLOW_SPAN = 0.92, 0.1  # worn lighter centres
+CRACK_DARK = 0.45
 TILE_SCALE = 0.84  # flagstone size (reference: somewhat smaller, more irregular stones)
 SAND = hex_rgb("#E6D6B4")  # faint warm wear on lit slab lips
 GOLD_DARK = hex_rgb("#8A5A1C")
@@ -459,7 +464,7 @@ def paint_floor(width: int = 2048, detail: np.ndarray | None = None, seed: int =
     mott = fbm(X.shape, max(2, int(9 * sc)), 4, nrng) - 0.5
     strokes = fbm(X.shape, max(2, int(36 * sc)), 3, nrng, aspect=4.0) - 0.5
     paint_amp = 0.65 + 0.35 * (1 - calm)
-    base = base * (1 + (mott * 0.16 + strokes * 0.07) * paint_amp)[..., None]
+    base = base * (1 + (mott * 0.13 + strokes * 0.06) * paint_amp)[..., None]
     patches = smoothstep(0.56, 0.82, fbm(X.shape, max(2, int(14 * sc)), 3, nrng)) * paint_amp
     base = mix(base, LILAC_HI, patches * 0.11)
     hue = fbm(X.shape, max(2, int(5 * sc)), 2, nrng) - 0.5
@@ -472,7 +477,7 @@ def paint_floor(width: int = 2048, detail: np.ndarray | None = None, seed: int =
         dv = sample_tiled(lum, X / rep, Z / rep)
         base = base * (1 + dv * (0.028 + 0.02 * (1 - calm)))[..., None]
     pillow = smoothstep(0.0, 0.45, edge_n)  # worn lighter centres, darker toward the joints
-    col = base * (0.86 + 0.18 * pillow)[..., None]
+    col = base * (PILLOW_LO + PILLOW_SPAN * pillow)[..., None]
 
     # ---- hairline cracks: 1-2 on some of the large stones, faint in the calm zones ----------------
     hrng = random.Random(seed + 31)
@@ -512,7 +517,7 @@ def paint_floor(width: int = 2048, detail: np.ndarray | None = None, seed: int =
             dark = line_alpha(dpart, 0.005, px) * strength
             lite = line_alpha(np.abs(dpart - 0.013), 0.004, px) * strength * 0.5
             sub = col[win]
-            sub = sub * (1 - dark[..., None] * 0.6)
+            sub = sub * (1 - dark[..., None] * CRACK_DARK)
             col[win] = sub + (lite * 0.05)[..., None]
 
     # ---- soft joints: low-contrast bevel, faint lit lip, light occlusion ---------------------------
@@ -520,24 +525,24 @@ def paint_floor(width: int = 2048, detail: np.ndarray | None = None, seed: int =
     gl = np.sqrt(gx * gx + gy * gy) + 1e-6
     nx, nz = -gx / gl, -gy / gl  # bevel faces outward, toward the joint
     lit = nx * LIGHT_DIR[0] + nz * LIGHT_DIR[1]
-    jw = 0.015
+    jw = JOINT_W
     contrast = 1.0 - 0.3 * calm
     brush = 0.55 + 0.9 * fbm(X.shape, max(2, int(40 * sc)), 3, nrng, aspect=3.0)  # painted, broken
     hi_prof = (1 - smoothstep(jw, jw + 0.14, edge_n)) ** 1.5
     sh_prof = 1 - smoothstep(jw, jw + 0.09, edge_n)
     hl = np.clip(lit, 0, 1) * hi_prof * brush * 0.26 * contrast
     col = mix(col, LILAC_HI, np.clip(hl, 0, 1))
-    shade = np.clip(-lit, 0, 1) * sh_prof * 0.2 * contrast
+    shade = np.clip(-lit, 0, 1) * sh_prof * JOINT_SHADE * contrast
     col = col * (1 - shade[..., None] * np.array([1.0, 1.0, 0.75], np.float32))
     lip = (1 - smoothstep(jw, jw + 0.03, edge_n)) * smoothstep(jw - px, jw + 1.5 * px, edge_n)
     col = col + (np.clip(lit + 0.2, 0, 1) * lip * 0.06 * contrast)[..., None]
     wear = smoothstep(0.4, 0.8, fbm(X.shape, max(2, int(30 * sc)), 3, nrng))
     col = mix(col, SAND, np.clip(lit, 0, 1) * lip * wear * 0.22 * contrast)
-    ao = (1 - smoothstep(jw, jw + 0.06, edge_n)) * 0.15 * contrast
+    ao = (1 - smoothstep(jw, jw + 0.06, edge_n)) * JOINT_AO * contrast
     col = col * (1 - ao[..., None])
-    joint_a = (1 - smoothstep(jw - 1.5 * px, jw + 2.0 * px, edge_n)) * (0.85 - 0.15 * calm) * (1 + 0.3 * np.clip(-lit, 0, 1))
+    joint_a = (1 - smoothstep(jw - 1.5 * px, jw + 2.0 * px, edge_n)) * (JOINT_A - 0.1 * calm) * (1 + 0.3 * np.clip(-lit, 0, 1))
     col = col * (1 - joint_a[..., None] * (1 - JOINT_MUL))
-    col = col * STONE_GAIN  # the darker joints and edges would lower the mean: keep the exposure
+    col = col * STONE_GAIN  # exposure trim (reference floor mean luma ≈ 0.5 in the match frame)
 
     # ---- painted light -------------------------------------------------------------------------------
     rx = X / (L.FLOOR_SIDE + 1.0)
