@@ -24,19 +24,19 @@
   right: calc(var(--safe-right) + max(12px, calc(40 * var(--u))));
   top: calc(var(--safe-top) + max(12px, calc(40 * var(--u))));
 }
+/* compact counter as in pack-opening.png: a big tilted pack over the left cap, a bold count */
+.topRight .counter {
+  min-width: calc(var(--h) * 2.9);
+  padding-right: calc(var(--h) * 0.6);
+}
 .pillPack {
   display: block;
-  height: max(34px, calc(84 * var(--u)));
-  width: auto;
-  transform: rotate(-6deg);
+  transform: rotate(-8deg) scale(1.65) translateY(-3%);
   filter: drop-shadow(0 0 calc(8 * var(--u)) color-mix(in srgb, var(--color-mana-cyan) 60%, transparent));
 }
 .pillCount {
-  font-family: var(--font-title);
-  font-weight: 700;
-  font-size: max(18px, calc(40 * var(--u)));
-  color: var(--color-white);
-  text-shadow: 0 2px 0 var(--color-text-outline);
+  font-size: calc(var(--h) * 0.74);
+  letter-spacing: 0.01em;
 }
 
 .hint {

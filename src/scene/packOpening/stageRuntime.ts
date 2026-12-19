@@ -8,12 +8,16 @@ import type { BackdropUniforms } from '../backdrops/shared/backdropMaterials';
 
 const tmp = new Vector3();
 
-/** Places a card: flight from `from` to `to` (+arc, +lift toward the camera), yaw, flip, tremble. */
+/**
+ * Places a card: flight from `from` to `to` (+arc, +lift toward the camera), yaw, flip, tremble and
+ * the fan roll. Euler order ZYX puts the roll last, in world space, so a card leans the same way on
+ * screen face down, mid-turn and face up.
+ */
 export function poseCard(
   g: Object3D,
   from: Vector3,
   to: Vector3,
-  k: { travel: number; arc: number; lift: number; bob: number; scale: number; yaw: number; flip: number; tremble: number; time: number; squash: boolean },
+  k: { travel: number; arc: number; lift: number; bob: number; scale: number; yaw: number; roll: number; flip: number; tremble: number; time: number; squash: boolean },
 ): void {
   tmp.lerpVectors(from, to, k.travel);
   // lift comes toward the camera and a little down, so a lifted card never leaves the frame
@@ -22,12 +26,43 @@ export function poseCard(
   const shake = k.tremble ? Math.sin(k.time * 43) * k.tremble : 0;
   if (k.squash) {
     // reduced motion: a flat turn (narrow → wide) instead of a 3D spin
-    g.rotation.set(0, k.yaw + (k.flip < 0.5 ? Math.PI : 0), 0, 'YXZ');
+    g.rotation.set(0, k.yaw + (k.flip < 0.5 ? Math.PI : 0), k.roll, 'ZYX');
     g.scale.set(k.scale * Math.max(0.02, Math.abs(Math.cos(Math.PI * k.flip))), k.scale, k.scale);
     return;
   }
-  g.rotation.set(settle * 0.8 + shake * 0.4, k.yaw + Math.PI * (1 - k.flip), settle * 0.3 + shake, 'YXZ');
+  g.rotation.set(settle * 0.8 + shake * 0.4, k.yaw + Math.PI * (1 - k.flip), k.roll * k.travel + settle * 0.3 + shake, 'ZYX');
   g.scale.setScalar(k.scale);
+}
+
+/**
+ * The fan of pack-opening.png on the stage's slot anchors: the trio a little lower and tighter
+ * (side cards ≈ 0.8 of the centre card), the flanking backs pulled in. Offsets in metres.
+ */
+export const FAN = {
+  size: [1, 0.92, 0.92, 1, 1] as const,
+  /** [toward the centre, down] per slot. */
+  shift: [
+    [0, 0.25],
+    [0.6, 0.22],
+    [0.6, 0.22],
+    [0.75, 0.12],
+    [0.75, 0.12],
+  ] as const,
+  /** Extra yaw of the flanking backs toward the centre (perspective). */
+  decorYaw: 0.42,
+};
+
+export function fanPosition(slot: Vector3, centreX: number, index: number): Vector3 {
+  const [inward, down] = FAN.shift[index] ?? [0, 0];
+  const side = Math.sign(slot.x - centreX);
+  return new Vector3(slot.x - side * inward, slot.y - down, slot.z);
+}
+
+/** Fan roll of a slot (rad): side cards lean outward ±8°, the flanking backs ±16° (pack-opening.png). */
+export function slotRoll(slotX: number, centreX: number, slot: number): number {
+  if (slot === 0 || Math.abs(slotX - centreX) < 1e-3) return 0;
+  const lean = slot >= 3 ? 0.28 : 0.14;
+  return slotX < centreX ? lean : -lean;
 }
 
 /** Yaw (rad) of a slot anchor's quaternion (yaw-only by contract). */
