@@ -1,44 +1,101 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { BOARD, HERO } from '../layout/dimensions';
-import { computeFraming } from './framing';
+import { BOARD, HERO, PROPS, PROPS_PORTRAIT, TOKEN } from '../layout/dimensions';
+import { deckPosition, endTurnPosition, slotX } from '../layout/boardLayout';
+import { computeFraming, DESIGN_ASPECT } from './framing';
 
-function project(aspect: number, points: Array<[number, number, number]>) {
+function camera(aspect: number) {
   const f = computeFraming(aspect);
   const cam = new PerspectiveCamera(f.fov, aspect, 0.1, 500);
   cam.position.set(...f.position);
   cam.lookAt(new Vector3(...f.target));
   cam.updateMatrixWorld();
   cam.updateProjectionMatrix();
+  return { f, cam };
+}
+
+function project(aspect: number, points: Array<readonly [number, number, number]>) {
+  const { cam } = camera(aspect);
   return points.map((p) => new Vector3(...p).project(cam));
 }
 
-const corners = (w: number, d: number): Array<[number, number, number]> => [
-  [-w, 0, -d],
-  [w, 0, -d],
-  [-w, 0, d],
-  [w, 0, d],
-];
+/** Screen fraction from the top (0..1) of an NDC point. */
+const fromTop = (v: Vector3) => (1 - v.y) / 2;
+
+const lastSlot = slotX(BOARD.maxUnits - 1, BOARD.maxUnits);
+
+function mustSee(profile: 'landscape' | 'portrait'): Array<readonly [number, number, number]> {
+  const pts: Array<readonly [number, number, number]> = [];
+  for (const sign of [1, -1]) {
+    // full rows of 7 with their rune rings
+    for (const x of [-lastSlot - TOKEN.ringDiameter / 2, lastSlot + TOKEN.ringDiameter / 2]) pts.push([x, 0.1, sign * BOARD.rowZ]);
+    // hero medallions (front and back edge)
+    pts.push([0, 0.15, sign * (HERO.z + HERO.diameter / 2)], [0, 0.15, sign * (HERO.z - HERO.diameter / 2)]);
+  }
+  const deckW = 0.75 * PROPS.deckScale;
+  for (const side of ['self', 'opponent'] as const) {
+    const [x, , z] = deckPosition(side, profile);
+    pts.push([x + Math.sign(x) * deckW, 0.2, z]);
+  }
+  const [ex, , ez] = endTurnPosition(profile);
+  pts.push([ex + Math.sign(ex) * (PROPS.endTurnWidth / 2), 0.3, ez]);
+  return pts;
+}
 
 describe('camera framing', () => {
-  it.each([16 / 9, 21 / 9, 32 / 9, 4 / 3, 16 / 10])('keeps the whole battlefield on screen at aspect %f', (aspect) => {
-    for (const p of project(aspect, corners(8.6, HERO.z + 1.1))) {
+  it('matches the reference composition at 16:9 (rows, token size, no pull-back)', () => {
+    const [far, near] = project(DESIGN_ASPECT, [
+      [0, 0.12, -BOARD.rowZ],
+      [0, 0.12, BOARD.rowZ],
+    ]);
+    expect(fromTop(far)).toBeCloseTo(0.29, 2);
+    expect(fromTop(near)).toBeCloseTo(0.535, 2);
+    const width = (z: number) => {
+      const [a, b] = project(DESIGN_ASPECT, [
+        [-TOKEN.diameter / 2, 0.12, z],
+        [TOKEN.diameter / 2, 0.12, z],
+      ]);
+      return ((b.x - a.x) / 2) * 1920;
+    };
+    // reference tokens ≈ 178 px (opponent row) and ≈ 204 px (own row) at 1920 wide
+    expect(width(-BOARD.rowZ)).toBeGreaterThan(170);
+    expect(width(-BOARD.rowZ)).toBeLessThan(192);
+    expect(width(BOARD.rowZ)).toBeGreaterThan(194);
+    expect(width(BOARD.rowZ)).toBeLessThan(216);
+  });
+
+  it.each([16 / 9, 21 / 9, 32 / 9, 4 / 3, 16 / 10, 1, 844 / 390])('keeps rows of 7, heroes, decks and End Turn on screen at aspect %f', (aspect) => {
+    expect(computeFraming(aspect).profile).toBe('landscape');
+    for (const p of project(aspect, mustSee('landscape'))) {
       expect(Math.abs(p.x)).toBeLessThanOrEqual(1);
       expect(Math.abs(p.y)).toBeLessThanOrEqual(1);
     }
   });
 
-  it('uses the portrait profile on tall screens and still fits a full row of 7', () => {
-    expect(computeFraming(9 / 19.5).profile).toBe('portrait');
-    const rowHalf = (BOARD.slotPitch * 6) / 2 + 0.8;
-    for (const p of project(9 / 19.5, corners(rowHalf, HERO.z + 1.1))) {
-      expect(Math.abs(p.x)).toBeLessThanOrEqual(1);
-      expect(Math.abs(p.y)).toBeLessThanOrEqual(1);
+  it('never zooms in further than 16:9 on wide screens and pulls back on narrow ones', () => {
+    const design = computeFraming(DESIGN_ASPECT).distance;
+    for (const wide of [21 / 9, 32 / 9, 844 / 390]) expect(computeFraming(wide).distance).toBeCloseTo(design, 6);
+    expect(computeFraming(4 / 3).distance).toBeGreaterThan(design);
+    expect(computeFraming(16 / 10).distance).toBeGreaterThan(design);
+  });
+
+  it('leaves the bottom of the screen for the hand (own hero above it)', () => {
+    for (const aspect of [16 / 9, 21 / 9, 4 / 3]) {
+      const [heroBottom] = project(aspect, [[0, 0.15, HERO.z + HERO.diameter / 2]]);
+      expect(fromTop(heroBottom)).toBeLessThan(0.86);
     }
   });
 
-  it('leaves the bottom of the screen for the hand', () => {
-    const [nearHero] = project(16 / 9, [[0, 0, HERO.z + 1.1]]);
-    expect(nearHero.y).toBeGreaterThan(-0.95);
+  it.each([9 / 19.5, 9 / 16, 3 / 4])('portrait %f: steeper profile, full row of 7, props moved inward', (aspect) => {
+    const { f } = camera(aspect);
+    expect(f.profile).toBe('portrait');
+    expect(f.elevation).toBeGreaterThan(computeFraming(DESIGN_ASPECT).elevation);
+    for (const p of project(aspect, mustSee('portrait'))) {
+      expect(Math.abs(p.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(p.y)).toBeLessThanOrEqual(1);
+    }
+    const [heroBottom] = project(aspect, [[0, 0.15, HERO.z + HERO.diameter / 2]]);
+    expect(fromTop(heroBottom)).toBeLessThan(0.78);
+    expect(PROPS_PORTRAIT.endTurnX).toBeLessThan(PROPS.endTurnX);
   });
 });
