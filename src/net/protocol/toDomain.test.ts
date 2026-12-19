@@ -173,7 +173,12 @@ describe('snapshot (§4)', () => {
     const fireball = wireHandCard({
       instanceId: 'fb0000000001',
       playable: true,
-      targeting: { mode: 'chosen', required: true, validTargets: [{ kind: 'hero', owner: 'opponent' }, { kind: 'unit', owner: 'opponent', instanceId: 'en0000000001' }] },
+      targeting: {
+        mode: 'chosen',
+        required: true,
+        targetClass: 'ENEMY_CHARACTER',
+        validTargets: [{ kind: 'hero', owner: 'opponent' }, { kind: 'unit', owner: 'opponent', instanceId: 'en0000000001' }],
+      },
     });
     const golem = wireHandCard({ instanceId: 'gl0000000001', type: 'unit', name: 'Earth Golem', playable: false });
     const s = snapshotFromWire(
@@ -182,6 +187,7 @@ describe('snapshot (§4)', () => {
     expect(s.hints?.targeting?.fb0000000001).toEqual({
       mode: 'chosen',
       required: true,
+      targetClass: 'enemyCharacter',
       validTargets: [
         { kind: 'hero', side: 'opponent' },
         { kind: 'unit', side: 'opponent', id: 'en0000000001' },
@@ -191,6 +197,11 @@ describe('snapshot (§4)', () => {
     expect(s.hints?.playable?.fb0000000001.requiresTarget).toBe(true);
     expect(s.hints?.heroPower).toEqual({ usable: true });
     expect(snapshotFromWire(wireState()).hints).toBeUndefined();
+    // An unknown class (or one on an untargeted card) has no domain value.
+    const odd = wireHandCard({ instanceId: 'od0000000001', targeting: { mode: 'chosen', required: true, targetClass: 'ANY_MINION', validTargets: [] } });
+    const none = wireHandCard({ instanceId: 'no0000000001', targeting: { mode: 'none', required: false, targetClass: null, validTargets: [] } });
+    const hints = snapshotFromWire(wireState({ self: { hand: [odd, none] } })).hints?.targeting;
+    expect([hints?.od0000000001?.targetClass, hints?.no0000000001?.targetClass]).toEqual([null, null]);
   });
 
   it('logs an unknown targeting shape instead of guessing', () => {
@@ -300,7 +311,8 @@ describe('other server messages', () => {
       goldBalance: 1234,
       message: 'Draw reward',
       countsForRewards: false,
-      rewardBlockedReason: 'short_game',
+      countsForStats: true,
+      rewardBlockedReason: 'left_early',
       rankBefore: 1000,
       rankAfter: 1000,
       completedChallenges: [],
@@ -308,7 +320,19 @@ describe('other server messages', () => {
       unlockedCardBacks: [{ id: 9, slug: 'crown-of-the-sanctum', name: 'Crown of the Sanctum', rarity: 'legendary' }],
       recorded: false,
     } as WireRewards);
-    expect(full).toMatchObject({ result: 'draw', goldBalance: 1234, countsForRewards: false, blockedReason: 'shortGame', rank: { before: 1000, after: 1000, delta: 0 }, recorded: false });
+    expect(full).toMatchObject({ result: 'draw', goldBalance: 1234, countsForRewards: false, countsForStats: true, blockedReason: 'leftEarly', rank: { before: 1000, after: 1000, delta: 0 }, recorded: false });
+    // §3.3 per-player codes; anything else (including the old game-level short_game) is null.
+    const reason = (code: unknown) => rewardsFromWire({ gold: 0, completedChallenges: [], challengeProgress: [], rewardBlockedReason: code } as WireRewards).blockedReason;
+    expect(['left_early', 'opponent_left_early', 'same_opponent_cap', 'ai_daily_cap', null, 'short_game', 'new_code'].map(reason)).toEqual([
+      'leftEarly',
+      'opponentLeftEarly',
+      'sameOpponentCap',
+      'aiDailyCap',
+      null,
+      null,
+      null,
+    ]);
+    expect(rewardsFromWire({ gold: 0, completedChallenges: [], challengeProgress: [], recorded: false }).recorded).toBe(false);
     expect(full.unlockedCardBacks?.[0].slug).toBe('crown-of-the-sanctum');
   });
 

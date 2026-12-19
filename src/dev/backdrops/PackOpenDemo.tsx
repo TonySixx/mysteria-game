@@ -3,9 +3,9 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { Vector3, type Group } from 'three';
 import { BackdropCard, type BackdropCardFace } from '../../scene/backdrops/shared/BackdropCard';
 import type { BackdropGrade, BackdropUniforms } from '../../scene/backdrops/shared/backdropMaterials';
-import { setPosition, setRotation, setScale } from '../../scene/backdrops/shared/backdropRuntime';
+import { setPosition, setRotation, setScale, writeRef } from '../../scene/backdrops/shared/backdropRuntime';
 import { PackModel } from '../../scene/backdrops/pack/PackModel';
-import { cardProgressAt, packPoseAt } from '../../scene/backdrops/pack/packRuntime';
+import { cardProgressAt, OPEN_TIMELINE, packPoseAt } from '../../scene/backdrops/pack/packRuntime';
 import { BACK_DROP, DEMO_REVEAL, PACK_SCALE, SLOT_SCALE, type PackVariant } from '../../scene/backdrops/pack/packSpec';
 import { PackStage, type StageAnchors } from '../../scene/backdrops/pack/PackStage';
 import { RevealFx } from '../../scene/backdrops/pack/RevealFx';
@@ -166,11 +166,28 @@ export interface PackOpenDemoProps {
 }
 
 /** Dev demo of a 3-card pack opening on the stage (the real choreography is WP-STORE's). */
+/** Phones: the camera sits close on the sealed tome and pulls back to the full shot as it opens. */
+function FocusDriver({ focus, time }: { focus: { current: number }; time: number | null }) {
+  useFrame((state) => {
+    const phone = Math.min(state.size.width, state.size.height) <= 600;
+    const t = (time !== null ? time : state.clock.elapsedTime % LOOP_LENGTH) - LOOP.idle;
+    const k = Math.min(1, Math.max(0, (t - OPEN_TIMELINE.covers[0]) / 0.9));
+    writeRef(focus, phone ? 1 - k * k * (3 - 2 * k) : 0);
+  });
+  return null;
+}
+
 export function PackOpenDemo({ variant, backDrop = false, time, still, grade, onReady }: PackOpenDemoProps) {
   const [anchors, setAnchors] = useState<StageAnchors | null>(null);
+  const focus = useMemo(() => ({ current: 0 }), []);
   return (
-    <PackStage still={still} grade={grade} onAnchors={setAnchors} onReady={onReady}>
-      {(uniforms, motion) => anchors && <RevealLayer uniforms={uniforms} motion={motion} anchors={anchors} variant={variant} time={time} backDrop={backDrop} />}
+    <PackStage still={still} grade={grade} onAnchors={setAnchors} onReady={onReady} focus={focus}>
+      {(uniforms, motion) => (
+        <>
+          <FocusDriver focus={focus} time={time} />
+          {anchors && <RevealLayer uniforms={uniforms} motion={motion} anchors={anchors} variant={variant} time={time} backDrop={backDrop} />}
+        </>
+      )}
     </PackStage>
   );
 }
