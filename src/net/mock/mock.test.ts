@@ -71,13 +71,16 @@ describe('mock server rules', () => {
 
   it('mirrors the server table: castable spells, battlecries that need a target only when there is one, random aims', () => {
     const empty = createSnapshot();
-    expect(targetingOf(empty, 'Unity Strike', true)).toEqual({ mode: 'chosen', required: true, validTargets: [] });
+    expect(targetingOf(empty, 'Unity Strike', true)).toEqual({ mode: 'chosen', required: true, targetClass: 'enemyCharacter', validTargets: [] });
     expect(targetingOf(board(), 'Unity Strike', true)?.validTargets.length).toBeGreaterThan(0);
     expect(targetingOf(empty, 'Source Healing', true)?.validTargets).toEqual([]);
     expect(targetingOf(empty, 'Fire Elemental', false)).toMatchObject({ mode: 'chosen', required: true }); // the enemy hero
-    expect(targetingOf(empty, 'Water Elemental', false)).toEqual({ mode: 'chosen', required: false, validTargets: [] }); // skipped
+    expect(targetingOf(empty, 'Water Elemental', false)).toEqual({ mode: 'chosen', required: false, targetClass: 'enemyMinion', validTargets: [] }); // skipped
+    expect(targetingOf(empty, 'Healing Touch', true)?.targetClass).toBe('friendlyCharacter');
+    expect(targetingOf(empty, 'Protect', true)?.targetClass).toBe('friendlyMinion');
+    expect(targetingOf(empty, 'Frostbolt', true)?.targetClass).toBe('enemyMinion');
     expect(targetingOf(board(), 'Water Elemental', false)?.required).toBe(true);
-    expect(targetingOf(board(), 'Magic Arrows', true)).toEqual({ mode: 'random', required: false, validTargets: [] });
+    expect(targetingOf(board(), 'Magic Arrows', true)).toEqual({ mode: 'random', required: false, targetClass: null, validTargets: [] });
     expect(targetingOf(board(), 'Earth Golem', false)).toBeUndefined();
   });
 

@@ -167,8 +167,9 @@ export interface GameSession {
   /** Called for every game that starts (any reason). Returns an unsubscribe function. */
   onGameStart(listener: GameStartListener): Unsubscribe;
   /**
-   * Every `rewardEarned`, also one recorded late (`delayed`) after the match screen closed. The
-   * game's connection gets it too while a screen holds it.
+   * Every `rewardEarned`, also one recorded late (`delayed`, after `recorded: false`) when the
+   * match screen may have closed; at most one recorded result per game id (a repeat is
+   * ignored). The game's connection gets it too, but only for its own game.
    */
   onRewards(listener: (rewards: MatchRewards, gameId: string | null) => void): Unsubscribe;
   /** A new connection for the running game after its screen closed the previous one. */

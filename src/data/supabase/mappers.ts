@@ -250,6 +250,42 @@ export function matchFromRow(r: Row, me: string): MatchRecord {
   };
 }
 
+const MODES = ['pvp', 'ai'] as const;
+const DIFFICULTIES = ['easy', 'medium', 'hard'] as const;
+const RESULTS = ['win', 'loss', 'draw'] as const;
+const oneOf = <T extends string>(list: readonly T[], v: unknown): T | null => (list.includes(v as T) ? (v as T) : null);
+const boolOr = (v: unknown, d: boolean): boolean => (typeof v === 'boolean' ? v : d);
+
+/** One game of `get_my_match_history` (BACKEND-DESIGN §7.2), from the caller's side. */
+export function matchFromHistoryJson(value: unknown): MatchRecord {
+  const r = obj(value);
+  const result = oneOf(RESULTS, r.result) ?? 'loss';
+  return {
+    id: str(r.gameId),
+    createdAt: str(r.playedAt),
+    opponentName: strOrNull(r.opponentUsername),
+    result,
+    won: result === 'win',
+    durationSeconds: numOrNull(r.durationSeconds),
+    endReason: endReason(r.endReason),
+    turns: numOrNull(r.turns),
+    mode: oneOf(MODES, r.mode) ?? 'pvp',
+    aiDifficulty: oneOf(DIFFICULTIES, r.aiDifficulty),
+    opponentId: strOrNull(r.opponentId),
+    opponentHeroId: numOrNull(r.opponentHeroId),
+    heroId: numOrNull(r.heroId),
+    rankBefore: numOrNull(r.rankBefore),
+    rankAfter: numOrNull(r.rankAfter),
+    rankDelta: numOrNull(r.rankDelta),
+    gold: numOrNull(r.gold),
+    countsForStats: boolOr(r.countsForStats, true),
+    countsForRewards: boolOr(r.countsForRewards, true),
+    rewardBlockedReason: strOrNull(r.rewardBlockedReason),
+    excludedReason: strOrNull(r.excludedReason),
+    unlockedCardBacks: Array.isArray(r.unlockedCardBacks) ? r.unlockedCardBacks.map(cardBackRefFromJson) : [],
+  };
+}
+
 function backRarity(v: unknown): CardBackRarity {
   return v === 'rare' || v === 'epic' || v === 'legendary' ? v : 'common';
 }

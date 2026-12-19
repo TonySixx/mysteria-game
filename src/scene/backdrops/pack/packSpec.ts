@@ -44,6 +44,9 @@ export const packModelId = (variant: PackVariant): string => `pack.${variant}`;
 /** Scale of the tome on the stage (the GLB is 1.9 × 2.6 m; the reference tome reads larger). */
 export const PACK_SCALE = 1.3;
 
+/** Camera focus point of the sealed tome (three axes; PackStage `focus`): the cover centre. */
+export const PACK_FOCUS: readonly [number, number, number] = [0, 1.75, 4.4];
+
 /**
  * Reveal card scale per slot (the card model is 1.5 × 2.1 m body; matches pack-opening.png).
  * Every pack holds 3 cards: slot0 = best card, slot1/2 = the other two; slot3/4 take the
@@ -73,8 +76,8 @@ export const PACK_SHOT: ShotSpec = {
 
 /** Grade of the baked stage (see backdropMaterials.ts). */
 export const PACK_GRADE: Partial<BackdropGrade> = {
-  gamma: 1.6,
-  gain: 1.0,
+  gamma: 1.3,
+  gain: 1.18,
   detail: 2.4,
   detailMean: 0.73,
   hazeColor: '#3E2788',
@@ -83,14 +86,16 @@ export const PACK_GRADE: Partial<BackdropGrade> = {
 
 export const PACK_COLORS = {
   gold: '#E6A23C',
-  rune: '#FFB347',
-  inlay: '#FFA43A',
+  rune: '#FFD27A',
+  inlay: '#FFC65A',
   crystalDeep: '#0A4E66',
   crystalMid: '#22D3D6',
   crystalBright: '#B8FFF6',
   shard: '#B07CFF',
   burst: '#FFC24A',
   packLight: '#5FE8FF',
+  tomeBurst: '#A8FFF4',
+  tomeFlare: '#E4FFFF',
 };
 
 /** Look of the centre burst per rarity: colour, ray strength, halo strength (common/rare stay modest). */

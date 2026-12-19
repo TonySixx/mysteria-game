@@ -5,23 +5,33 @@
  * +Z points toward the local player (bottom of the screen), +X to the right.
  * Every 3D package uses these numbers; GLB pivots are authored to match.
  *
- * The layout reproduces the composition of `references/C/battlefield.png` with the camera of
- * `scene/camera/framing.ts` (fov 30°, tilt 50°): at 1920×1080 a token is ≈ 180 px wide on the
- * opponent's row and ≈ 205 px on the own row, both rows sit where the reference has them, the
- * hero medallions are just above/below them, End Turn and the decks stand at the right edge, and
- * a full row of 7 still fits between them. Tools parse this file (tools/blender/board/
- * board_layout.py): keep one `key: number,` per line inside `export const X = { … } as const;`.
+ * The layout reproduces the composition of `references/C/battlefield.png` (scaled ×1.148 to
+ * 1920×1080) with the camera of `scene/camera/framing.ts` (fov 30°, tilt 50°; the camera does not
+ * depend on the numbers below). Fitted at 1920×1080 (re-fit 2026-12, board review):
+ * - rows: token disc centres and stat-gem lines both within 5 px (opponent 325 / 374 px vs 321 /
+ *   378, own 594 / 654 vs 591 / 657); tokens ≈ 187 / 210 px wide;
+ * - up to 4–5 units use the reference spacing (≈ 254 px opponent, ≈ 308 px own); fuller rows
+ *   shrink the pitch and, at 6–7 units, the tokens (`rowScale`) so no token's screen rect meets
+ *   End Turn or a deck;
+ * - hero medallions (≈ 176 / 228 px) at the reference centres, the own one clear of the own
+ *   row's stat gems, the opponent's health gem clear of its row; End Turn and decks at the
+ *   reference positions.
+ *
+ * Use the helpers in `boardLayout.ts` (`slotX`, `unitPosition`, `rowScale`, `heroPosition`,
+ * `deckPosition`, `endTurnPosition`); never hard-code a pitch or a row.
+ * Tools parse this file (tools/blender/pieces/pieces_lib.py `dims()`, art-board): keep one
+ * `key: number,` per line inside `export const X = { … } as const;`.
  */
 import type { Side } from '../../domain/types';
 
 export const TOKEN = {
-  /** Unit token (round seal) diameter and thickness. */
+  /** Unit token (round seal) diameter and thickness at row scale 1 (see `rowScale`). */
   diameter: 1.6,
   height: 0.22,
   /** Hover / lift heights. */
   hoverLift: 0.25,
   attackLift: 0.6,
-  /** Rune ring under a token (WP-BOARD decal): outer diameter, fits inside the slot pitch. */
+  /** Rune ring under a token (WP-BOARD decal): outer diameter. */
   ringDiameter: 1.84,
   /**
    * Seal tilt toward the camera (rotation about +X, both sides; the rune ring stays flat).
@@ -35,10 +45,12 @@ export const TOKEN = {
 
 export const HERO = {
   /** Medallion diameter (portrait window + gold ring; the wings extend beyond it). */
-  diameter: 1.75,
+  diameter: 1.62,
   height: 0.3,
-  /** Hero row distance from the centre line. */
-  z: 3.6,
+  /** Own hero distance from the centre line (toward the camera). */
+  z: 3.62,
+  /** Opponent hero distance from the centre line (the reference is not mirror-symmetric). */
+  zOpponent: 3.53,
   /**
    * Hero power offset from the hero toward +X. The reference is not mirror-symmetric: the own
    * orb sits against the medallion, the opponent's further out.
@@ -54,38 +66,54 @@ export const HERO = {
   tiltSelfDeg: 6,
   tiltOpponentDeg: 26,
   /** Lifts so the tilted front edge stays on the stone: radius × sin(tilt). */
-  tiltSelfLift: 0.09,
-  tiltOpponentLift: 0.39,
+  tiltSelfLift: 0.085,
+  tiltOpponentLift: 0.355,
 } as const;
 
 export const BOARD = {
-  /** Distance between unit centres in a row. */
-  slotPitch: 1.9,
-  /** Unit row distance from the centre line. */
-  rowZ: 1.5,
+  /** Own unit row distance from the centre line (toward the camera). */
+  rowZ: 1.84,
+  /** Opponent unit row distance from the centre line. */
+  rowZOpponent: 1.1,
+  /** Reference spacing between unit centres (rows of up to 4 own / 5 opponent units). */
+  slotPitchSelf: 2.35,
+  slotPitchOpponent: 2.18,
+  /** @deprecated Rows are not uniform any more: use `slotX(index, count, side)` (boardLayout). */
+  slotPitch: 2.35,
+  /** Minimum gap between neighbouring token frames when a row compresses (× rowScale). */
+  slotGap: 0.12,
+  /**
+   * How far a row may reach: |x| of the outermost token's frame edge so its screen rect keeps
+   * ≥ 6 px from End Turn and the decks (own row) / the opponent deck (opponent row).
+   */
+  rowReachSelf: 5.07,
+  rowReachOpponent: 5.69,
+  /** Token scale of crowded rows (whole row, both sides alike; 1 for up to 5 units). */
+  crowdScale6: 0.92,
+  crowdScale7: 0.85,
   maxUnits: 7,
-  /** Play-field half extents: a full row of 7 with its rune rings, heroes included. */
+  /** Play-field half extents (drop area, table size): rows, heroes and props inside. */
   halfWidth: 6.75,
   halfDepth: 4.6,
 } as const;
 
 /**
- * Props on the table. Decks are deliberately asymmetric like the reference: the own deck lies
- * beside the own hero, the opponent's beside the opponent's row. End Turn sits on the seam,
- * nudged toward the player. Mana is NOT a table prop: it is a camera-space HUD bar
- * (bottom-right, opponent's compact bar top-right), owned by WP-BOARD.
+ * Props on the table, at their battlefield.png positions. Decks are asymmetric like the
+ * reference: the own deck lies below End Turn beside the own row, the opponent's above it. Mana
+ * is NOT a table prop: it is a camera-space HUD bar (bottom-right, opponent's compact bar
+ * top-right), owned by WP-BOARD.
  */
 export const PROPS = {
   /** Own deck (pile of card backs, card laid portrait, scaled by `deckScale`). */
-  deckX: 5.95,
-  deckZ: 3.25,
+  deckX: 6.01,
+  deckZ: 2.94,
   /** Opponent deck. */
-  deckOpponentX: 7.2,
-  deckOpponentZ: -2.35,
+  deckOpponentX: 6.96,
+  deckOpponentZ: -1.45,
   deckScale: 0.8,
   /** End Turn crystal and its footprint (hexagon, pointy left/right). */
-  endTurnX: 6.5,
-  endTurnZ: 0.7,
+  endTurnX: 6.53,
+  endTurnZ: 0.57,
   endTurnWidth: 1.7,
   endTurnDepth: 1.45,
 } as const;
