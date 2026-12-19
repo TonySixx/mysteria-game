@@ -51,6 +51,32 @@ export class GameClock {
     return this.delta;
   }
 
+  /**
+   * Real seconds until `clockSeconds` of game time will have passed, given the hit-stops and
+   * slow motion active now (pure; assumes no new holds). Lets audio pre-roll a sound so it lands
+   * on an impact that is due in game time. Infinity while paused (base scale 0).
+   */
+  realSecondsUntil(clockSeconds: number): number {
+    if (clockSeconds <= 0) return 0;
+    if (this.baseScale <= 0) return Number.POSITIVE_INFINITY;
+    const holds = this.holds.map((h) => ({ ...h })).filter((h) => h.remaining > 0);
+    let left = clockSeconds;
+    let real = 0;
+    while (left > 1e-9) {
+      let scale = this.baseScale;
+      for (const h of holds) scale = Math.min(scale, h.scale);
+      const nextChange = holds.length > 0 ? Math.min(...holds.map((h) => h.remaining)) : Number.POSITIVE_INFINITY;
+      if (scale <= 0 && !Number.isFinite(nextChange)) return Number.POSITIVE_INFINITY;
+      const needed = scale > 0 ? left / scale : Number.POSITIVE_INFINITY;
+      if (needed <= nextChange) return real + needed;
+      real += nextChange;
+      left -= nextChange * scale;
+      for (const h of holds) h.remaining -= nextChange;
+      for (let i = holds.length - 1; i >= 0; i -= 1) if (holds[i].remaining <= 1e-9) holds.splice(i, 1);
+    }
+    return real;
+  }
+
   /** Drops hit-stops and slow motion (skip / catch-up). */
   clearHolds(): void {
     this.holds = [];

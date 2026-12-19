@@ -1,0 +1,5 @@
+.footer { display: flex; gap: 0.6em; align-items: center; flex-wrap: wrap; justify-content: center; font-size: max(12px, calc(16 * var(--u))); color: var(--color-text-muted); text-shadow: 0 1px 2px rgb(0 0 0 / 0.8); }
+.footer a { display: inline-flex; align-items: center; min-height: 32px; color: var(--color-moonstone); text-decoration: none; }
+.footer a:hover { color: var(--color-halo-gold); text-decoration: underline; }
+.links { display: flex; flex-direction: column; gap: 4px; }
+.links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--color-arcane-teal); font-weight: 700; }

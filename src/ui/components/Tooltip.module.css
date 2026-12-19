@@ -1,0 +1,20 @@
+.tip {
+  position: fixed;
+  z-index: var(--z-toast, 40);
+  max-width: min(320px, calc(100vw - 12px));
+  padding: 8px 12px;
+  border: 1.5px solid transparent;
+  border-radius: 8px;
+  background:
+    linear-gradient(180deg, rgb(44 32 104 / 0.98), rgb(18 15 46 / 0.98)) padding-box,
+    linear-gradient(180deg, #ffe9a8, #c98a2e 60%, #7a4f16) border-box;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.5), inset 0 0 0 1px rgb(46 230 214 / 0.35);
+  color: var(--color-text-body);
+  font: 600 max(13px, calc(18 * var(--u))) / 1.35 var(--font-body);
+  pointer-events: none;
+  animation: in calc(140ms * var(--motion-scale)) ease-out both;
+}
+.top { transform-origin: 50% 100%; }
+.bottom { transform-origin: 50% 0; }
+@keyframes in { from { opacity: 0; transform: scale(0.94); } }
+.anchor { display: inline-flex; }
