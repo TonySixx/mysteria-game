@@ -65,7 +65,6 @@ export interface HandCardProps {
 
 const TEXT_ORDER = 86;
 const GEM_RADIUS = 0.135;
-const RULES_COLOR = '#EDE8FF';
 const tmp = { v: new Vector3() };
 
 function costTone(card: CardFace): StatTone {
@@ -107,6 +106,7 @@ export const HandCard = memo(function HandCard(props: HandCardProps) {
 
   const root = useRef<Group>(null);
   const body = useRef<Group>(null);
+  const rightEdge = useRef<Group>(null);
   const proxy = useRef<Mesh>(null);
   const registerProxy = useProxyRef(registry, { kind: 'hand', id });
   const proxyRef = useCallback(
@@ -136,8 +136,15 @@ export const HandCard = memo(function HandCard(props: HandCardProps) {
 
   useEffect(() => {
     const g = root.current;
-    if (!g || !id) return;
-    return registerAnchor(`card:${id}`, g);
+    const r = rightEdge.current;
+    if (!g || !r || !id) return;
+    const offCentre = registerAnchor(`card:${id}`, g);
+    // The card's right edge, middle (the HUD's rules box sits flush beside the lifted card).
+    const offRight = registerAnchor(`card:${id}:right`, r);
+    return () => {
+      offCentre();
+      offRight();
+    };
   }, [id]);
 
   useEffect(() => {
@@ -260,6 +267,7 @@ export const HandCard = memo(function HandCard(props: HandCardProps) {
       <group ref={root}>
         <group ref={body}>
           <primitive object={model.scene} />
+          <group ref={rightEdge} position={[0.75, 0, 0]} />
           <StatGem
             kind="mana"
             value={card.manaCost}
@@ -268,8 +276,10 @@ export const HandCard = memo(function HandCard(props: HandCardProps) {
             facing="front"
             gem={false}
             gemNode={model.nodes.card__gemMana}
-            position={at(anchors.manaGem, [-0.597, 0.942, 0.078])}
+            position={at(anchors.manaGem, [-0.597, 0.88, 0.078])}
             renderOrder={TEXT_ORDER}
+            // The dark blue gem gives the contrast: no outline pass (one draw per card).
+            outline={null}
           />
           {/* The full face mounts on focus: its text may suspend on a first font load, never the card or its pointer column. */}
           <Suspense fallback={null}>
@@ -282,7 +292,7 @@ export const HandCard = memo(function HandCard(props: HandCardProps) {
                 facing="front"
                 gem={false}
                 gemNode={model.nodes.card__gemAttack}
-                position={at(anchors.attackGem, [-0.55, -0.898, 0.078])}
+                position={at(anchors.attackGem, [-0.552, -0.825, 0.078])}
                 renderOrder={TEXT_ORDER}
               />
             )}
@@ -295,31 +305,15 @@ export const HandCard = memo(function HandCard(props: HandCardProps) {
                 facing="front"
                 gem={false}
                 gemNode={model.nodes.card__gemHealth}
-                position={at(anchors.healthGem, [0.557, -0.898, 0.078])}
+                position={at(anchors.healthGem, [0.557, -0.826, 0.078])}
                 renderOrder={TEXT_ORDER}
               />
             )}
+            {/* Name on the showcase ribbon; the rules are the HUD's box beside the lifted card. */}
             {props.open && (
-              <>
-                <GameText font="body" position={at(anchors.name, [0, -0.187, 0.03], 0.02)} fontSize={0.12} maxWidth={1.15} renderOrder={TEXT_ORDER}>
-                  {card.name}
-                </GameText>
-                {card.effect && (
-                  <GameText
-                    font="rules"
-                    position={at(anchors.text, [0, -0.592, 0.03], 0.02)}
-                    fontSize={0.088}
-                    lineHeight={1.12}
-                    maxWidth={1.12}
-                    textAlign="center"
-                    color={RULES_COLOR}
-                    outlineWidth="4%"
-                    renderOrder={TEXT_ORDER}
-                  >
-                    {card.effect}
-                  </GameText>
-                )}
-              </>
+              <GameText font="body" position={at(anchors.name, [0, -0.525, 0.03], 0.02)} fontSize={0.12} maxWidth={1.15} renderOrder={TEXT_ORDER}>
+                {card.name}
+              </GameText>
             )}
           </Suspense>
         </group>

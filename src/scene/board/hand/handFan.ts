@@ -8,7 +8,7 @@
  */
 
 /** Card model (pieces.card.hand.*) width / height. */
-export const CARD_ASPECT = 1.5 / 2.1;
+export const CARD_ASPECT = 1.5 / 1.974;
 /** Camera → hand plane distance (world units), in front of the mana bar (4). */
 export const HAND_DISTANCE = 3.5;
 
@@ -39,9 +39,9 @@ export const FAN_LANDSCAPE: FanSpec = {
   leftLimit: 0.17,
   rightLimit: 0.63,
   liftH: 0.47,
-  rollStep: 0.06,
+  rollStep: 0.07,
   maxRoll: 0.2,
-  arc: 0.006,
+  arc: 0.011,
 };
 
 /** Phone landscape (short viewport): bigger cards for thumbs, the mana bar at x ≈ 70–96 %. */
@@ -52,9 +52,9 @@ export const FAN_PHONE: FanSpec = {
   leftLimit: 0.1,
   rightLimit: 0.68,
   liftH: 0.6,
-  rollStep: 0.06,
+  rollStep: 0.07,
   maxRoll: 0.2,
-  arc: 0.006,
+  arc: 0.011,
 };
 
 /** Portrait phones: the whole width. */
@@ -96,6 +96,9 @@ export interface HitRect {
   bottom: number;
   top: number;
 }
+
+/** The hand model's frame below its centre, in body heights (trim −1.13 on a 1.974 body). */
+const FRAME_BELOW = 1.13 / 1.974;
 
 /** Depth step between neighbours: more than a card's thickness plus its dim / glow plate. */
 export const LAYER = 0.03;
@@ -148,7 +151,8 @@ export function liftPose(x: number, aspect: number, spec: FanSpec, count: number
   const limit = aspect / 2 - halfW - 0.01;
   return {
     x: Math.max(-limit, Math.min(limit, x)),
-    y: -0.5 + 0.012 + h / 2,
+    // The painted frame reaches 1.13 below the centre of the 1.974 body: the whole card shows.
+    y: -0.5 + 0.008 + h * FRAME_BELOW,
     roll: 0,
     h,
     z: count * LAYER + LIFT_LAYER,

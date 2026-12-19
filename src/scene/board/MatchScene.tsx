@@ -16,6 +16,7 @@ import { Battlefield } from './Battlefield';
 import { BoardInput } from './input/BoardInput';
 import { useBoardUi, useLayoutProfile } from './hooks';
 import { useBoardCues } from './useBoardCues';
+import { ManaBars } from './mana/ManaBars';
 
 /**
  * The battlefield environment from WP-ASSET-BATTLEFIELD, picked up without an import edge: the
@@ -99,6 +100,7 @@ function MatchSceneContent({ reducedMotion }: { reducedMotion: boolean }) {
       <HandRig />
       <BoardCueBridge />
       <BoardInput />
+      <ManaBars reducedMotion={reducedMotion} />
       {/* Damage numbers and the death shatter are the VFX runtime's (b384923). */}
       <Suspense fallback={null}>
         <ModelLoader id="pieces.token.shatter" onLoad={setShatter} />

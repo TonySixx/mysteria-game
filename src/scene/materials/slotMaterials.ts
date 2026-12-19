@@ -115,10 +115,10 @@ export type EndTurnCrystalState = 'ready' | 'hover' | 'waiting';
 const endTurnCrystals = new Map<EndTurnCrystalState, Material>();
 
 /**
- * The End Turn face (`end-turn__crystal`, a table cut lying flat): deep teal rim band, lighter
- * centre glowing from the middle. `ready` (your turn) glows just past the bloom threshold, `hover`
- * blooms, `waiting` (not your turn) is a desaturated, dim teal that does not glow. Shared and
- * cached per state: swap materials, do not mutate or dispose.
+ * The End Turn face (`end-turn__crystal`, a hexagonal cut lying flat) as in the reference: a deep
+ * teal middle under the label inside a bright bevel band that carries the glow. `ready` (your
+ * turn) glows past the bloom threshold, `hover` blooms more, `waiting` (not your turn) is a
+ * desaturated, dim teal that does not glow. Shared and cached per state: swap, do not mutate.
  */
 export function endTurnCrystalMaterial(state: EndTurnCrystalState): Material {
   const known = endTurnCrystals.get(state);
@@ -251,7 +251,7 @@ function build(slot: SlotName, o: SlotMaterialOptions): Material {
         glow: clampKnob(k.intensity, 0, 4, 1.6),
         side,
         sideTint: side !== null,
-        stageRim: 0.7,
+        stageRim: 0.25,
       });
     }
     case 'emissive': {

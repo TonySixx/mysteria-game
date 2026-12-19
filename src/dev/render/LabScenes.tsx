@@ -460,7 +460,7 @@ function ModelEndTurn({ state }: { state: EndTurnCrystalState }) {
   return (
     <group scale={PROPS.endTurnWidth / 1.5}>
       <primitive object={model.scene} />
-      <GameText font="display" position={[0, Math.max(label?.y ?? 0.18, 0.18) + 0.12, label?.z ?? 0]} rotation={[-Math.PI / 2, 0, 0]} fontSize={0.27} lineHeight={0.95} textAlign="center" color="#FFFFFF" outlineWidth="9%" outlineColor="#0B3A46">
+      <GameText preset="label" position={[0, Math.max(label?.y ?? 0.18, 0.18) + 0.12, label?.z ?? 0]} rotation={[-Math.PI / 2, 0, 0]} fontSize={0.27} lineHeight={0.95} textAlign="center">
         {state === 'waiting' ? 'ENEMY\nTURN' : 'END\nTURN'}
       </GameText>
     </group>
@@ -500,6 +500,67 @@ export function GameModels() {
           position={[deckPosition(side)[0], 0.16, deckPosition(side)[2]]}
         />
       ))}
+    </group>
+  );
+}
+
+type TextVariant = { name: string; props: Record<string, unknown> };
+
+/** Text styles under review (`&view=text`): the current board settings and candidate presets. */
+const TEXT_VARIANTS: readonly TextVariant[] = [
+  { name: 'now', props: { outlineWidth: '11%', outlineColor: '#1A1240' } },
+  { name: 'sdf128 thin', props: { sdfGlyphSize: 128, outlineWidth: '6%', outlineColor: '#2A1206' } },
+  { name: 'preset stat', props: { preset: 'stat' } },
+];
+
+const LABEL_VARIANTS: readonly TextVariant[] = [
+  { name: 'now', props: { outlineWidth: '9%', outlineColor: '#0B3A46' } },
+  { name: 'sdf128 thin', props: { sdfGlyphSize: 128, outlineWidth: '4%', outlineColor: '#06303A' } },
+  { name: 'preset label', props: { preset: 'label' } },
+];
+
+const discGeometry = new CircleGeometry(0.34, 8);
+
+/**
+ * `&view=text`: stat digits and the End Turn label in each style under review, one row per style
+ * (top: now), facing the camera at board scale, on gem-coloured discs.
+ */
+export function TextLab() {
+  const attack = materialForSlot('M_Gem_Attack');
+  const health = materialForSlot('M_Gem_Health');
+  return (
+    <group>
+      <Part geometry={slab} material={materialForSlot('M_Stone')} position={[0, -0.2, 0]} />
+      {TEXT_VARIANTS.map((v, row) => {
+        const z = -1.6 + row * 2.1;
+        return (
+          <group key={v.name}>
+            {[
+              { x: -4.6, value: '8', size: 0.34, mat: attack },
+              { x: -3.6, value: '12', size: 0.3, mat: health },
+              { x: -2.2, value: '27', size: 0.46, mat: health },
+            ].map((s) => (
+              <Billboard key={s.value} position={[s.x, 0.4, z]}>
+                <mesh geometry={discGeometry} material={s.mat} scale={s.size / 0.3} />
+                <GameText position={[0, 0, 0.02]} fontSize={s.size} color="#FFFFFF" {...v.props}>
+                  {s.value}
+                </GameText>
+              </Billboard>
+            ))}
+            <group position={[0.6, 0.3, z]} rotation={[-Math.PI / 2, 0, 0]}>
+              <mesh geometry={discGeometry} material={endTurnCrystalMaterial('ready')} scale={[3.2, 2.2, 1]} />
+              <GameText font="display" position={[0, 0, 0.02]} fontSize={0.27} lineHeight={0.95} textAlign="center" color="#FFFFFF" {...LABEL_VARIANTS[row].props}>
+                {'END\nTURN'}
+              </GameText>
+            </group>
+            <Billboard position={[3.6, 0.5, z]}>
+              <GameText font="body" fontSize={0.22} color="#F3F0FF" outlineWidth={0}>
+                {v.name}
+              </GameText>
+            </Billboard>
+          </group>
+        );
+      })}
     </group>
   );
 }
