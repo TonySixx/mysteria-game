@@ -3,6 +3,7 @@ import type { Object3D } from 'three';
 import type { MatchController } from '../../match/MatchController';
 import { MatchContext, useMatch } from '../../match/react/matchContext';
 import { useSettings } from '../../settings/settingsStore';
+import { MatchPreload } from '../assets/MatchPreload';
 import { useModelGltf } from '../assets/useModel';
 import { cardArtCache } from '../textures/useCardArt';
 import { VfxLayer } from '../../vfx/runtime/VfxLayer';
@@ -84,6 +85,8 @@ function MatchSceneContent({ reducedMotion }: { reducedMotion: boolean }) {
   const driven = controller as unknown as FrameDriven;
   return (
     <>
+      {/* Starts the opening board's assets at once and holds the shell's `ready` (WP-RENDER). */}
+      <MatchPreload />
       <FrameDriver onFrame={onFrame} driven={driven} />
       <CameraRig cues={controller.cues} reducedMotion={reducedMotion} />
       <Suspense fallback={<PlaceholderTable />}>
