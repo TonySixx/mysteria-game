@@ -2,7 +2,7 @@ import { useFrame } from '@react-three/fiber';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type Group, type Object3D } from 'three';
 import { GameClock } from '../../core/clock';
-import { entityKey, type EntityRef } from '../../domain/entities';
+import { entityKey, type EntityRef, type TargetRef } from '../../domain/entities';
 import { SIDES, type Side } from '../../domain/types';
 import { CueBus } from '../../match/cues';
 import { useQuality } from '../../quality/qualityStore';
@@ -124,6 +124,7 @@ export function VfxGallery() {
         tl.fired += 1;
         if (a.kind === 'fx') runtime.play({ effect: a.effect, source: a.source ?? null, targets: a.targets ?? [], element: a.element });
         else if (a.kind === 'number') cues.emit({ name: 'number.float', params: { target: a.target, value: a.value, kind: a.numberKind, variant: a.variant } }, META);
+        else if (a.kind === 'aim') cues.emit({ name: 'aim.show', params: { from: a.from, to: a.to as TargetRef, duration: a.duration, style: a.style, element: null } }, META);
         else if (a.kind === 'shieldPop') {
           cues.emit({ name: 'unit.shieldPop', params: { unit: a.unit as Extract<EntityRef, { kind: 'unit' }> } }, META);
           runtime.play({ effect: 'keyword.divineShield.pop', targets: [a.unit] });

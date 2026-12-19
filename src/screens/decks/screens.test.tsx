@@ -77,6 +77,7 @@ describe('deck list (PARITY 94, 4)', () => {
     start('veteran');
     render(<DeckListScreen />);
     const tile = await screen.findByRole('article', { name: 'Unfinished Shadow' });
+    expect(within(tile).getByText('6 cards missing')).toBeInTheDocument(); // short status (review M6)
     await userEvent.click(within(tile).getByRole('button', { pressed: false, name: /Unfinished Shadow/ }));
     expect(await within(tile).findByRole('status')).toHaveTextContent('exactly 30 cards');
     expect(backend.calls.some((c) => c.startsWith('setActiveDeck'))).toBe(false);
@@ -91,6 +92,22 @@ describe('deck list (PARITY 94, 4)', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(screen.queryByRole('article', { name: 'Dragons!' })).toBeNull());
     expect(toasts()).toContain('“Dragons!” was deleted.');
+    // focus lands on a deck tile, not on <body> (review M4)
+    await waitFor(() => expect(document.activeElement?.closest('article[data-deck-id]')).not.toBeNull());
+  });
+
+  it('a complete 1.x deck with an over-long name plays and can be renamed (review M1)', async () => {
+    const decks = createScenario('veteran', { latency: 0 }).options.decks!;
+    const legacy = { ...decks.find((d) => d.id === 'd-frost')!, id: 'd-legacy', name: 'My very first deck from the old game (1.x) !!', isActive: false };
+    start('veteran', { decks: [...decks, legacy] });
+    render(<DeckListScreen />);
+    const tile = await screen.findByRole('article', { name: legacy.name });
+    expect(within(tile).getByText('Name too long: rename it')).toBeInTheDocument();
+    expect(within(tile).getByRole('button', { name: 'Edit' })).toBeInTheDocument();
+    await userEvent.click(within(tile).getByRole('button', { pressed: false }));
+    await waitFor(() => expect(backend.calls).toContain('setActiveDeck'));
+    await userEvent.click(within(tile).getByRole('button', { name: `Rename ${legacy.name}` }));
+    expect(await screen.findByRole('dialog', { name: 'Rename deck' })).toHaveTextContent('Give the deck a name of 1–40 characters.');
   });
 
   it('renames through the dialog', async () => {
@@ -182,7 +199,10 @@ describe('deck builder (PARITY 95, 96, 98, 99)', () => {
     await openEditor('d-frost', 'refuse');
     fireEvent.change(screen.getByLabelText('Deck name'), { target: { value: 'Frost Tempo II' } });
     await userEvent.click(screen.getAllByRole('button', { name: 'Save deck' })[0]);
-    expect(await screen.findByRole('list', { name: 'Why the server did not save the deck' })).toHaveTextContent('You can only use cards you own');
+    const refusal = await screen.findByRole('list', { name: 'Why the server did not save the deck' });
+    expect(refusal).toHaveTextContent('You can only use cards you own');
+    // the line names the card (review L7)
+    expect(within(refusal).getAllByRole('listitem')[1].querySelector('b')?.textContent).toMatch(/.+:$/);
     expect(toasts()).toContain('The deck was not saved');
   });
 
@@ -200,6 +220,17 @@ describe('deck builder (PARITY 95, 96, 98, 99)', () => {
     expect(screen.getByText('Unsaved changes.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Undo all changes' })).toBeInTheDocument();
     expect(backend.decks.find((d) => d.id === 'd-frost')?.name).toBe('Frost Tempo II');
+  });
+
+  it('keyboard focus stays in the deck list when a row disappears (review M4)', async () => {
+    await openEditor('d-frost');
+    const rows = screen.getByRole('list', { name: /Cards in the deck/ });
+    const single = within(rows).getAllByRole('button', { name: /, 1 in deck/ })[0];
+    single.focus();
+    fireEvent.keyDown(single, { key: 'Delete' });
+    await waitFor(() => expect(single).not.toBeInTheDocument());
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement?.closest('[data-drop-zone="deck"]')).not.toBeNull();
   });
 
   it('guards unsaved changes on Back', async () => {

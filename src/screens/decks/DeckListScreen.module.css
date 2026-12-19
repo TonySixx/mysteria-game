@@ -1,4 +1,5 @@
 .toolbar {
+  flex: none;
   display: flex;
   align-items: center;
   gap: max(10px, calc(20 * var(--u)));
@@ -28,12 +29,23 @@
 .counterFull { color: var(--color-heart-ruby); }
 .counter > svg { color: var(--color-gilded-gold); }
 
+/* Own scroll area under the toolbar, fading out at the bottom edge instead of a hard cut (review look 4). */
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0 calc(-12 * var(--u));
+  padding: 0 calc(12 * var(--u));
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - max(24px, calc(48 * var(--u)))), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - max(24px, calc(48 * var(--u)))), transparent);
+}
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(max(240px, calc(340 * var(--u))), 1fr));
   gap: max(14px, calc(28 * var(--u)));
   margin: 0;
-  padding: max(4px, calc(6 * var(--u))) 0 max(18px, calc(30 * var(--u)));
+  padding: max(4px, calc(6 * var(--u))) 0 max(40px, calc(72 * var(--u)));
   list-style: none;
 }
 .cell { display: flex; min-width: 0; }
@@ -62,7 +74,10 @@
   padding: max(14px, calc(24 * var(--u)));
   border: max(2px, calc(3 * var(--u))) dashed color-mix(in srgb, var(--color-gilded-gold) 65%, transparent);
   border-radius: max(10px, calc(16 * var(--u)));
-  background: radial-gradient(80% 60% at 50% 40%, color-mix(in srgb, var(--color-tide-teal) 22%, transparent), color-mix(in srgb, var(--color-void-indigo) 55%, transparent) 75%);
+  /* a filled plate, not an outline on the busy backdrop (review look 2) */
+  background:
+    radial-gradient(80% 60% at 50% 40%, color-mix(in srgb, var(--color-tide-teal) 26%, transparent), transparent 75%),
+    linear-gradient(180deg, color-mix(in srgb, var(--color-deep-violet) 92%, transparent), color-mix(in srgb, var(--color-void-indigo) 94%, transparent));
   color: var(--color-text-body);
   cursor: pointer;
   transition: transform calc(var(--motion-scale) * 200ms) var(--motion-out), border-color calc(var(--motion-scale) * 200ms) linear, background-color calc(var(--motion-scale) * 200ms) linear;
@@ -103,7 +118,7 @@
 .newSub {
   max-width: 22em;
   font: 600 max(12px, calc(17 * var(--u))) / 1.35 var(--font-body);
-  color: var(--color-text-muted);
+  color: var(--color-text-body);
   text-align: center;
 }
 .newTileFull .newSub { color: var(--color-halo-gold); }
