@@ -13,6 +13,7 @@ export const cardBack = defineCardBack(
   {
     glow: '#2EE6D6',
     glowLevel: 0.45,
+    cap: 1.7,
     center: [0.5, 0.5],
     glint: 0.45,
     pulse: { speed: 0.32, amount: 0.45 },
