@@ -89,7 +89,8 @@ vec3 outgoingLight = aAlbedo * ( aTint * uKeyColor + aFill );
 		float aCv = clamp( 0.6 * dot( aN, aCL ) + 0.4 * aFacing, 0.0, 1.0 );
 		vec2 aHq = abs( vArcaneObj.xz );
 		float aHex = max( aHq.y, aHq.x * 0.866 + aHq.y * 0.5 ) / 0.433;
-		float aBand = smoothstep( 0.7, 0.84, aHex );
+		// Thin band (outer ~14 % of the apothem) as the reference: the teal middle carries the label.
+		float aBand = smoothstep( 0.8, 0.9, aHex );
 		vec3 aDeep = aAlbedo * mix( 0.24, 0.38, aInner ) * mix( 0.9, 1.1, aCv );
 		vec3 aBevel = aAlbedo * mix( 0.7, 1.05, aCv );
 		aBody = mix( aDeep, aBevel, aBand );
