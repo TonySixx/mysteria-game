@@ -11,17 +11,20 @@ import {
   type Account,
   type CardBack,
   type CardBackCollection,
+  type ChallengeBoard,
   type Challenge,
   type DataErrorCode,
   type HeroDef,
+  type LeaderboardEntry,
+  type LeaderboardPage,
   type LeaderboardQuery,
+  type MatchRecord,
   type PlayerChallenge,
   type Profile,
   type Services,
   type Session,
   type UsernameCheck,
 } from '../../data';
-import type { CardBackCollectionView, LeaderboardEntryView, LeaderboardPageView, MatchRecordView } from '../../screens/profile/shared/dataExtras';
 
 export type BackendVersion = '1.x' | '2.0';
 
@@ -43,7 +46,7 @@ export interface FakeWorld {
   gold: number;
   heroes: HeroDef[];
   /** Newest first. */
-  history: MatchRecordView[];
+  history: MatchRecord[];
   challenges: Challenge[];
   mine: PlayerChallenge[];
   cardBacks: CardBack[];
@@ -137,7 +140,7 @@ export function createFakeServices(world: FakeWorld, options: FakeOptions = {}):
 
   const profileCopy = (): Profile => ({ ...world.profile, cardBackId: is2() ? world.equippedCardBackId : 1 });
 
-  const collection = (): CardBackCollectionView => {
+  const collection = (): CardBackCollection => {
     if (!is2()) {
       const def = world.cardBacks.find((b) => b.id === 1) ?? world.cardBacks[0];
       return { equippedId: 1, backs: def ? [{ ...def, owned: true, source: 'default', progress: null }] : [], available: false, canBuy: false, canEquip: false };
@@ -156,7 +159,7 @@ export function createFakeServices(world: FakeWorld, options: FakeOptions = {}):
     cardBackId: is2() ? world.equippedCardBackId : null,
   });
 
-  function leaderboard(query: LeaderboardQuery): LeaderboardPageView {
+  function leaderboard(query: LeaderboardQuery): LeaderboardPage {
     const everyone = [...world.players.map((p) => ({ p, me: false })), { p: meAsPlayer(), me: true }];
     const min = world.minGamesForWinRate;
     const total = (p: FakePlayer) => p.wins + p.losses + p.draws;
@@ -187,7 +190,7 @@ export function createFakeServices(world: FakeWorld, options: FakeOptions = {}):
     });
     // Username sorts A→Z by default; everything else high → low.
     const ordered = query.sort === 'username' ? [...desc].reverse() : desc;
-    const toEntry = ({ p, me }: { p: FakePlayer; me: boolean }, position: number): LeaderboardEntryView => ({
+    const toEntry = ({ p, me }: { p: FakePlayer; me: boolean }, position: number): LeaderboardEntry => ({
       position,
       username: p.username,
       rank: p.rank,
@@ -207,7 +210,7 @@ export function createFakeServices(world: FakeWorld, options: FakeOptions = {}):
     return { entries, totalPlayers: everyone.length, minGamesForWinRate: min, me: is2() ? me : null };
   }
 
-  const board = () => {
+  const board = (): ChallengeBoard => {
     const accepted = new Set(world.mine.map((m) => m.challenge.id));
     return { active: clone(world.mine), available: world.challenges.filter((c) => !accepted.has(c.id)), canClaim: true };
   };
@@ -269,7 +272,7 @@ export function createFakeServices(world: FakeWorld, options: FakeOptions = {}):
           const items = visible.slice(page * pageSize, page * pageSize + pageSize).map((m) => {
             if (is2()) return clone(m);
             // 1.x rows: online games only, no draws, end reasons, turns or any of the 2.0 extras.
-            const row: MatchRecordView = {
+            const row: MatchRecord = {
               id: m.id,
               createdAt: m.createdAt,
               opponentName: m.opponentName,
