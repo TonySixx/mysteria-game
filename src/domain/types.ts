@@ -41,4 +41,5 @@ export const ELEMENTS: readonly Element[] = [
 ];
 
 /** Why a game ended (server `gameOverReason`). `surrender` is new in 2.0. */
-export type GameOverReason = 'heroDefeated' | 'surrender' | 'disconnect' | 'unknown';
+/** `draw`: both heroes fell at once (no winner, 2.0 server). */
+export type GameOverReason = 'heroDefeated' | 'surrender' | 'disconnect' | 'draw' | 'unknown';

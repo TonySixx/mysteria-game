@@ -1,0 +1,30 @@
+.screen, .loading {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-overlay, 20);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: max(10px, calc(24 * var(--u)));
+  padding: 16px calc(16px + var(--safe-right, 0px)) 16px calc(16px + var(--safe-left, 0px));
+  overflow-y: auto;
+  background:
+    radial-gradient(ellipse at 50% 40%, rgb(18 15 46 / 0.35), rgb(8 6 22 / 0.85)),
+    url('../art/backdrop-menu.webp') center / cover no-repeat,
+    #120f2e;
+  color: var(--color-text-body);
+  text-align: center;
+}
+.overlay { background: radial-gradient(ellipse at 50% 50%, rgb(18 15 46 / 0.45), rgb(8 6 22 / 0.7)); }
+.logo { flex: none; }
+.panel { width: min(100%, max(320px, calc(820 * var(--u)))); }
+.title { margin: 0 0 0.4em; font: 800 max(20px, calc(38 * var(--u))) / 1.2 var(--font-title); color: var(--color-halo-gold); letter-spacing: 0.03em; }
+.error { color: #ffb3c0; }
+.message { font-size: max(15px, calc(22 * var(--u))); line-height: 1.5; }
+.message p { margin: 0 0 0.6em; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: max(14px, calc(26 * var(--u))); }
+.details { margin-top: 16px; text-align: left; font-size: 13px; color: var(--color-text-muted); }
+.details pre { max-height: 30vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px; border-radius: 6px; background: rgb(0 0 0 / 0.35); }
+.loadingLabel { margin: 0; font: 800 max(16px, calc(26 * var(--u))) / 1.2 var(--font-title); color: var(--color-halo-gold); letter-spacing: 0.06em; text-shadow: 0 2px 0 rgb(12 8 34 / 0.9); }
+.progress { width: min(80vw, max(240px, calc(560 * var(--u)))); }

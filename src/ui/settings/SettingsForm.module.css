@@ -1,0 +1,18 @@
+.form { display: flex; flex-direction: column; gap: max(14px, calc(26 * var(--u))); }
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(300px, calc(560 * var(--u)))), 1fr));
+  gap: max(12px, calc(24 * var(--u)));
+  align-items: start;
+}
+.section { display: flex; flex-direction: column; gap: max(12px, calc(20 * var(--u))); }
+.heading {
+  margin: 0;
+  font: 800 max(18px, calc(30 * var(--u))) / 1.2 var(--font-title);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #fff3d0;
+  text-shadow: 0 2px 0 rgb(12 8 34 / 0.9);
+}
+.sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 6px max(14px, calc(26 * var(--u))); }
+.footer { display: flex; justify-content: center; }
