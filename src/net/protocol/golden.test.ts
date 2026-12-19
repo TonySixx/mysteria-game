@@ -308,7 +308,7 @@ async function replay(log: GoldenLog, viewerIndex: number, faults: Faults = {}) 
 
   let prepared = false;
   let liveIndex = 0;
-  let lost: { events: unknown[]; base: number } | null = null;
+  let lost = null as { events: unknown[]; base: number } | null;
   for (let i = 0; i < viewer.messages.length; i++) {
     const entry = viewer.messages[i];
     if ('mark' in entry) {
@@ -325,7 +325,7 @@ async function replay(log: GoldenLog, viewerIndex: number, faults: Faults = {}) 
         const out = client.socket.sentOf(entry.name);
         if (out.length === before) {
           const refusal = client.messages.slice(seen).find((m) => m.type === 'rejected' && m.intentId === intentId);
-          sent.push({ intentId, type: intent.type, recorded, local: refusal?.type === 'rejected' ? refusal.reason : 'not sent' });
+          sent.push({ intentId, type: intent.type, recorded, local: refusal?.type === 'rejected' ? (refusal.reason ?? refusal.code ?? 'refused') : 'not sent' });
           continue;
         }
         const ours = out.at(-1) as Payload;

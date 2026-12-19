@@ -94,10 +94,9 @@ export interface MatchRewards {
   /**
    * Why this player's game did not count fully (PROTOCOL §3.3): `leftEarly` (left a short game:
    * a loss without rewards), `opponentLeftEarly` (nothing counts), `sameOpponentCap`,
-   * `aiDailyCap`. null: counted. `shortGame` is never produced (the server sends only the
-   * player's own code); it stays in the type for the HUD gallery until that moves to `leftEarly`.
+   * `aiDailyCap`. null: counted.
    */
-  blockedReason?: 'leftEarly' | 'opponentLeftEarly' | 'sameOpponentCap' | 'aiDailyCap' | 'shortGame' | null;
+  blockedReason?: 'leftEarly' | 'opponentLeftEarly' | 'sameOpponentCap' | 'aiDailyCap' | null;
   /** PvP only. */
   rank?: { before: number; after: number; delta: number };
   unlockedCardBacks?: Array<{ id: number; slug: string; name: string; rarity: string }>;
