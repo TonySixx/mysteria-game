@@ -58,6 +58,9 @@ import type {
 import { WritableValueStream } from './valueStream';
 import { CLIENT_VERSION } from './version';
 
+/** What the session needs from WP-DATA's `AuthService` (only these two; it never signs in). */
+export type SessionAuth = Pick<AuthService, 'getSession' | 'onSessionChange'>;
+
 /** Browser hooks (visibility, network). Tests and Node pass their own or null. */
 export interface SessionEnvironment {
   onVisible(listener: () => void): Unsubscribe;
@@ -235,7 +238,7 @@ class GameSessionImpl implements GameSession {
   private retryTimer: unknown = null;
 
   constructor(
-    private readonly auth: AuthService,
+    private readonly auth: SessionAuth,
     private readonly options: GameSessionOptions = {},
   ) {
     this.serverUrl = options.serverUrl ?? import.meta.env.VITE_SERVER_URL ?? 'http://localhost:3001';
@@ -970,6 +973,6 @@ class GameSessionImpl implements GameSession {
  * Creates the player's game session. One per signed-in app instance; it connects by itself
  * when a Supabase session exists and follows sign-in/sign-out through `auth`.
  */
-export function createGameSession(auth: AuthService, options?: GameSessionOptions): GameSession {
+export function createGameSession(auth: SessionAuth, options?: GameSessionOptions): GameSession {
   return new GameSessionImpl(auth, options);
 }

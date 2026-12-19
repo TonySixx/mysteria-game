@@ -135,6 +135,8 @@ export class SocketGameConnection implements GameConnection {
   private resyncsInFlight = 0;
   /** A gap is being closed: states that arrived meanwhile wait here (oldest first). */
   private gap: { held: WireGameState[]; timer: unknown } | null = null;
+  /** The server echoes request ids (agreed contract): answers are matched exactly, never by order. */
+  private echoSeen = false;
   private lastNoticeId: string | null = null;
   private previousNoticeText: string | null = null;
   private readonly counters: ConnectionStats = { malformed: 0, unreadableEvents: 0, gapsRecovered: 0, gapFallbacks: 0, timeouts: 0, rejections: 0 };
@@ -341,8 +343,9 @@ export class SocketGameConnection implements GameConnection {
       }
       case 'error': {
         const error = serverError(payload);
+        if (error.replyTo !== null) this.echoSeen = true;
         // Agreed echo first; b2c036a answers in order (attack / hero power out of turn…).
-        const answered = error.replyTo !== null ? this.takePending(error.replyTo) : this.pending.shift();
+        const answered = error.replyTo !== null ? this.takePending(error.replyTo) : this.echoSeen ? undefined : this.pending.shift();
         if (answered) this.timers.clearTimeout(answered.timer);
         const code = error.code ?? (answered ? 'invalid' : null);
         if (answered) this.counters.rejections += 1;
@@ -454,6 +457,7 @@ export class SocketGameConnection implements GameConnection {
     const notice = read.notification;
     const noticeCode = notice ? classifyServerText(notice.code, notice.text).code : null;
     const noticeIsNew = notice !== null && this.isNewNotice(notice);
+    if (Array.isArray(raw.replies) || requestIdOf(raw.replyTo) !== null) this.echoSeen = true;
     if (Array.isArray(raw.replies)) {
       const answers: Answer[] = [];
       for (const reply of raw.replies as unknown[]) {
@@ -472,10 +476,12 @@ export class SocketGameConnection implements GameConnection {
     let pending: PendingIntent | undefined;
     if (replyTo !== null) {
       pending = this.takePending(replyTo);
-    } else if (this.resyncsInFlight > 0 && (read.unchanged || this.pending.length === 0)) {
+    } else if (this.resyncsInFlight > 0 && (read.unchanged || this.pending.length === 0 || this.echoSeen)) {
       this.resyncsInFlight -= 1;
       if (this.resyncsInFlight === 0) this.resyncAskedAt = -Infinity;
       return [];
+    } else if (this.echoSeen) {
+      return []; // a state that answers none of our requests (the opponent's move…)
     } else {
       pending = this.pending.shift();
       if (pending) this.timers.clearTimeout(pending.timer);
@@ -531,7 +537,8 @@ export class SocketGameConnection implements GameConnection {
     for (const state of held) {
       if (this.closed) return;
       const read = readGameState(state, { lastSeq: this.seq, reconnect: false, context: this.context });
-      if (read.kind === 'late') continue;
+      // Covered by the answer that closed the gap: nothing new to deliver.
+      if (read.kind === 'late' || (read.kind === 'unchanged' && !read.notification)) continue;
       this.apply(state, read, 'live');
     }
   }

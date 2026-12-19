@@ -1,0 +1,361 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Session } from '../../data/types';
+import type { MatchMessage } from '../GameConnection';
+import { FakeClock, FakeSocket } from '../testing/fakes';
+import { wev, wireState } from '../testing/wire';
+import { createGameSession, type SessionAuth, type SessionEnvironment } from './createGameSession';
+import type { GameSession, GameStartInfo } from './types';
+import { CLIENT_VERSION } from './version';
+
+const flush = async () => {
+  for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+};
+
+class FakeAuth implements SessionAuth {
+  session: Session | null;
+  private listeners = new Set<(s: Session | null) => void>();
+  constructor(userId: string | null = 'user-1', token = 'token-1') {
+    this.session = userId ? ({ userId, accessToken: token } as Session) : null;
+  }
+  getSession = () => Promise.resolve(this.session);
+  onSessionChange = (listener: (s: Session | null) => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+  change(session: Session | null) {
+    this.session = session;
+    for (const l of this.listeners) l(session);
+  }
+}
+
+class FakeEnv implements SessionEnvironment {
+  online = true;
+  visible = new Set<() => void>();
+  onlineListeners = new Set<() => void>();
+  onVisible = (l: () => void) => (this.visible.add(l), () => this.visible.delete(l));
+  onOnline = (l: () => void) => (this.onlineListeners.add(l), () => this.onlineListeners.delete(l));
+  onOffline = () => () => undefined;
+  isOnline = () => this.online;
+  wake() {
+    for (const l of this.visible) l();
+  }
+}
+
+const started = [wev(1, 'gameStarted', { firstPlayer: 'self' }), wev(2, 'turnStarted', { player: 'self', turnNumber: 1 })];
+const state = (seq: number, events: unknown[] = [], extra: Record<string, unknown> = {}, gameId = 'g1') => wireState({ gameId, seq, events, extra });
+const finalState = (seq: number, gameId = 'g1') =>
+  state(seq, [wev(seq, 'gameOver', { winner: 'self', reason: 'surrender', surrenderedBy: 'opponent' })], { gameOver: true, winner: 0, gameOverReason: 'surrender', surrenderedBy: 'opponent' }, gameId);
+
+async function setup(opts: { auth?: FakeAuth; connect?: FakeSocket['nextConnect'] } = {}) {
+  const clock = new FakeClock();
+  const auth = opts.auth ?? new FakeAuth();
+  const env = new FakeEnv();
+  const sockets: FakeSocket[] = [];
+  const session: GameSession = createGameSession(auth, {
+    serverUrl: 'http://test',
+    timers: clock,
+    environment: env,
+    getUsername: () => Promise.resolve('test_remake_1'),
+    socketFactory: (_url, options) => {
+      const socket = new FakeSocket(options);
+      if (opts.connect) socket.nextConnect = opts.connect;
+      sockets.push(socket);
+      return socket;
+    },
+  });
+  await flush();
+  const socket = () => sockets[sockets.length - 1];
+  const starts: GameStartInfo[] = [];
+  session.onGameStart((_c, _s, info) => starts.push(info));
+  return { clock, auth, env, session, sockets, socket, starts };
+}
+
+let warn: ReturnType<typeof vi.spyOn>;
+let error: ReturnType<typeof vi.spyOn>;
+beforeEach(() => {
+  warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+});
+afterEach(() => {
+  warn.mockRestore();
+  error.mockRestore();
+});
+
+describe('session: connection', () => {
+  it('connects with a fresh handshake and asks for players and a running game', async () => {
+    const t = await setup();
+    expect(t.socket().handshakes[0]).toEqual({ token: 'token-1', userId: 'user-1', username: 'test_remake_1', clientVersion: CLIENT_VERSION, protocolVersion: 2 });
+    expect(t.session.status$.get()).toMatchObject({ connection: 'connected', problem: null, userId: 'user-1', activity: { kind: 'idle' } });
+    expect(t.socket().sentNames()).toEqual(['request_online_players', 'attemptReconnect']);
+    expect(t.socket().sentOf('attemptReconnect')[0]).toEqual({});
+  });
+
+  it('waits for a sign-in, and refuses requests without one', async () => {
+    const t = await setup({ auth: new FakeAuth(null) });
+    expect(t.sockets).toHaveLength(0);
+    expect(t.session.status$.get()).toMatchObject({ connection: 'idle', problem: 'noSession' });
+    expect(await t.session.findGame()).toMatchObject({ ok: false, error: { code: 'notSignedIn' } });
+    t.auth.change({ userId: 'user-2', accessToken: 'tok' } as Session);
+    await flush();
+    expect(t.session.status$.get()).toMatchObject({ connection: 'connected', userId: 'user-2' });
+  });
+
+  it('counts transport failures and reports the server as unavailable', async () => {
+    const t = await setup({ connect: 'transportError' });
+    expect(t.session.status$.get()).toMatchObject({ connection: 'connecting', attempts: 1, problem: null });
+    t.socket().connect();
+    await flush();
+    expect(t.session.status$.get()).toMatchObject({ attempts: 2, problem: 'serverUnavailable' });
+  });
+
+  it('stops on a refused client version', async () => {
+    const t = await setup({ connect: { refuse: 'Client version outdated, please reload' } });
+    expect(t.session.status$.get()).toMatchObject({ connection: 'closed', problem: 'versionRejected' });
+    expect(await t.session.startAIGame('easy')).toMatchObject({ ok: false, error: { code: 'versionRejected' } });
+  });
+
+  it('retries a refused handshake with a refreshed session, then gives up', async () => {
+    const t = await setup({ connect: { refuse: 'Neplatný token' } });
+    expect(t.session.status$.get().connection).toBe('connecting');
+    t.clock.advance(1000);
+    await flush();
+    t.clock.advance(2000);
+    await flush();
+    expect(t.session.status$.get()).toMatchObject({ connection: 'closed', problem: 'authFailed' });
+    expect(t.socket().handshakes.length).toBe(3);
+  });
+
+  it('hands a refreshed token to the live socket and drops everything on sign-out', async () => {
+    const t = await setup();
+    t.auth.change({ userId: 'user-1', accessToken: 'token-2' } as Session);
+    expect(t.socket().sentOf('auth:refresh')).toEqual([{ token: 'token-2' }]);
+    t.auth.change(null);
+    expect(t.socket().disconnectCalls).toBe(1);
+    expect(t.session.status$.get()).toMatchObject({ connection: 'idle', problem: 'noSession', userId: null });
+  });
+
+  it('streams the online players with the local player marked', async () => {
+    const t = await setup();
+    t.socket().serverEmit('online_players_update', [
+      { id: 'user-1', username: 'test_remake_1', rank: 1000, status: 'online' },
+      { id: 'user-2', username: 'test_remake_2', rank: 990, status: 'in_game' },
+      { id: 3, username: 'broken' },
+    ]);
+    expect(t.session.onlinePlayers$.get()).toEqual([
+      { userId: 'user-1', username: 'test_remake_1', rank: 1000, status: 'online', isSelf: true },
+      { userId: 'user-2', username: 'test_remake_2', rank: 990, status: 'inGame', isSelf: false },
+    ]);
+    t.socket().serverEmit('online_players_update', { players: [] });
+    expect(t.session.onlinePlayers$.get()).toEqual([]);
+    t.session.refreshOnlinePlayers();
+    expect(t.socket().sentOf('request_online_players')).toHaveLength(1); // throttled (asked on connect)
+    t.clock.advance(5000);
+    t.session.refreshOnlinePlayers();
+    expect(t.socket().sentOf('request_online_players')).toHaveLength(2);
+  });
+});
+
+describe('session: matchmaking and AI games', () => {
+  it('finds a PvP game, acknowledges gameStarted and hands the game over', async () => {
+    const t = await setup();
+    t.socket().serverEmit('reconnectFailed');
+    const result = t.session.findGame();
+    expect(t.session.status$.get().activity.kind).toBe('searching');
+    expect(t.socket().sentOf('joinGame')).toEqual([{ userId: 'user-1', username: 'test_remake_1' }]);
+    t.socket().serverEmit('joinGameResponse', { status: 'joined', gameId: {} });
+    t.socket().serverEmit('gameStarted', 'g1');
+    expect(t.socket().sentOf('gameStarted')).toEqual(['g1']);
+    t.socket().serverEmit('gameState', state(2, started));
+    const r = await result;
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.start.info).toEqual({ gameId: 'g1', isAIGame: false, reason: 'matchmaking' });
+    expect(r.start.snapshot.seq).toBe(2);
+    expect(t.starts).toHaveLength(1);
+    expect(t.session.status$.get().activity).toEqual({ kind: 'inGame', gameId: 'g1', isAIGame: false, attached: true, over: false });
+  });
+
+  it('cancels a search; a game that starts anyway is labelled unexpected', async () => {
+    const t = await setup();
+    const result = t.session.findGame();
+    t.session.cancelSearch();
+    expect(await result).toMatchObject({ ok: false, error: { code: 'cancelled' } });
+    expect(t.socket().sentNames()).toContain('cancelSearch');
+    t.socket().serverEmit('gameState', state(2, started));
+    expect(t.starts[0]).toEqual({ gameId: 'g1', isAIGame: false, reason: 'unexpected' });
+  });
+
+  it('starts an AI game from the state that comes before joinGameResponse, with buffered messages after it', async () => {
+    const t = await setup();
+    const result = t.session.startAIGame('hard');
+    expect(t.socket().sentOf('startAIGame')).toEqual([{ difficulty: 'hard' }]);
+    t.socket().serverEmit('chatMessage', { sender: 'AI', message: 'Good luck', timestamp: 1 });
+    t.socket().serverEmit('gameState', state(2, started));
+    t.socket().serverEmit('joinGameResponse', { status: 'joined', gameId: 'g1', isAIGame: true });
+    const r = await result;
+    if (!r.ok) throw new Error('not ok');
+    expect(r.start.info).toEqual({ gameId: 'g1', isAIGame: true, reason: 'ai', difficulty: 'hard' });
+    const messages: MatchMessage[] = [];
+    r.start.connection.subscribe((m) => messages.push(m));
+    expect(messages.map((m) => m.type)).toEqual(['snapshot', 'chat']);
+    expect(r.start.snapshot.isAIGame).toBe(true);
+  });
+
+  it('gives up an AI start after 15 s (PARITY 18)', async () => {
+    const t = await setup();
+    const result = t.session.startAIGame('easy');
+    t.clock.advance(15_000);
+    expect(await result).toMatchObject({ ok: false, error: { code: 'timeout' } });
+    expect(t.session.status$.get().activity).toEqual({ kind: 'idle' });
+  });
+
+  it('asks again while the server still holds the finished game', async () => {
+    const t = await setup();
+    const result = t.session.startAIGame('medium');
+    t.socket().serverEmit('error', { message: 'Failed to start AI game', details: 'Player already in game' });
+    t.clock.advance(1000);
+    expect(t.socket().sentOf('startAIGame')).toHaveLength(2);
+    t.socket().serverEmit('gameState', state(2, started));
+    expect((await result).ok).toBe(true);
+  });
+
+  it('maps join refusals to typed errors', async () => {
+    const t = await setup();
+    const result = t.session.findGame();
+    t.socket().serverEmit('joinGameResponse', { status: 'error', code: 'legal_acceptance_required', message: 'Accept the terms' });
+    expect(await result).toMatchObject({ ok: false, error: { code: 'legalAcceptanceRequired' } });
+    const again = t.session.findGame();
+    t.socket().serverEmit('joinGameResponse', { status: 'error', code: 'profile_missing' });
+    expect(await again).toMatchObject({ ok: false, error: { code: 'profileMissing' } });
+  });
+
+  it('refuses a second request and a request during a game', async () => {
+    const t = await setup();
+    void t.session.startAIGame('easy');
+    expect(await t.session.findGame()).toMatchObject({ ok: false, error: { code: 'busy' } });
+    t.socket().serverEmit('gameState', state(2, started));
+    expect(await t.session.startAIGame('easy')).toMatchObject({ ok: false, error: { code: 'alreadyInGame' } });
+  });
+
+  it('sends gameEnded at the end and waits out the server cooldown before the next game', async () => {
+    const t = await setup();
+    const first = await (async () => {
+      const p = t.session.startAIGame('easy');
+      t.socket().serverEmit('gameState', state(2, started));
+      return p;
+    })();
+    if (!first.ok) throw new Error('no game');
+    t.socket().serverEmit('gameState', finalState(3));
+    expect(t.socket().sentOf('gameEnded')).toEqual(['g1']);
+    expect(t.session.status$.get().activity).toMatchObject({ kind: 'inGame', over: true });
+    first.start.connection.close();
+    expect(t.session.status$.get().activity).toEqual({ kind: 'idle' });
+    void t.session.startAIGame('easy');
+    expect(t.socket().sentOf('startAIGame')).toHaveLength(1);
+    t.clock.advance(5500);
+    expect(t.socket().sentOf('startAIGame')).toHaveLength(2);
+  });
+});
+
+describe('session: reconnect, resume, surrender', () => {
+  async function inGame() {
+    const t = await setup();
+    const p = t.session.startAIGame('easy');
+    t.socket().serverEmit('gameState', state(2, started));
+    const r = await p;
+    if (!r.ok) throw new Error('no game');
+    const messages: MatchMessage[] = [];
+    r.start.connection.subscribe((m) => messages.push(m));
+    return { ...t, start: r.start, messages };
+  }
+
+  it('returns to the game after a drop with its lastEventSeq, retrying while the server lags', async () => {
+    const t = await inGame();
+    t.socket().drop();
+    expect(t.session.status$.get().connection).toBe('reconnecting');
+    expect(t.messages.at(-1)).toEqual({ type: 'connection', status: 'reconnecting' });
+    t.socket().acceptConnect();
+    expect(t.socket().sentOf('attemptReconnect').at(-1)).toEqual({ lastEventSeq: 2 });
+    t.socket().serverEmit('reconnectFailed');
+    t.clock.advance(1000);
+    expect(t.socket().sentOf('attemptReconnect')).toHaveLength(3);
+    t.socket().serverEmit('reconnectedToGame', { gameId: 'g1', gameState: state(4, [wev(3, 'turnEnded', { player: 'self' }), wev(4, 'turnStarted', { player: 'opponent', turnNumber: 2 })]) });
+    expect(t.messages.slice(-2).map((m) => m.type)).toEqual(['batch', 'connection']);
+    expect(t.messages.at(-1)).toEqual({ type: 'connection', status: 'connected' });
+  });
+
+  it('leaves a game the server no longer has (PARITY 82)', async () => {
+    const t = await inGame();
+    t.socket().drop();
+    t.socket().acceptConnect();
+    for (let i = 0; i < 12; i++) {
+      t.socket().serverEmit('reconnectFailed');
+      t.clock.advance(5000);
+    }
+    t.socket().serverEmit('reconnectFailed');
+    expect(t.messages.at(-1)).toEqual({ type: 'connection', status: 'reconnectFailed' });
+    expect(t.session.status$.get().activity).toEqual({ kind: 'idle' });
+  });
+
+  it('returns to a running game after a page reload', async () => {
+    const t = await setup();
+    t.socket().serverEmit('reconnectedToGame', { gameId: 'g9', gameState: state(30, [], {}, 'g9') });
+    expect(t.starts).toEqual([{ gameId: 'g9', isAIGame: null, reason: 'reconnect' }]);
+    expect(await t.session.attemptReconnect()).toMatchObject({ info: { gameId: 'g9', reason: 'reconnect' } });
+  });
+
+  it('resyncs a running game when the tab wakes up', async () => {
+    const t = await inGame();
+    t.env.wake();
+    expect(t.socket().sentOf('resync')).toEqual([{ lastEventSeq: 2 }]);
+  });
+
+  it('keeps a game whose screen closed, resumes it, and concedes on request', async () => {
+    const t = await inGame();
+    t.start.connection.close();
+    expect(t.session.status$.get().activity).toMatchObject({ kind: 'inGame', attached: false, over: false });
+    t.socket().serverEmit('gameState', state(3, [wev(3, 'turnEnded', { player: 'self' })]));
+    const resumed = t.session.resumeGame();
+    expect(resumed?.info.reason).toBe('resume');
+    expect(resumed?.snapshot.seq).toBe(3);
+    t.session.surrender();
+    expect(t.socket().sentNames()).toContain('surrender');
+  });
+
+  it('concedes a game while offline as soon as it is reachable again', async () => {
+    const t = await inGame();
+    t.socket().drop();
+    t.session.surrender();
+    expect(t.socket().sentNames()).not.toContain('surrender');
+    t.socket().acceptConnect();
+    t.socket().serverEmit('reconnectedToGame', { gameId: 'g1', gameState: state(2) });
+    expect(t.socket().sentNames()).toContain('surrender');
+  });
+
+  it('notices the end of a game no screen holds (presence)', async () => {
+    const t = await inGame();
+    t.start.connection.close();
+    t.socket().serverEmit('gameState', finalState(3));
+    expect(t.socket().sentOf('gameEnded')).toEqual(['g1']);
+    expect(t.session.status$.get().activity).toEqual({ kind: 'idle' });
+  });
+
+  it('closes cleanly: pending requests resolve, the socket is released', async () => {
+    const t = await setup();
+    const pending = t.session.findGame();
+    t.session.close();
+    expect(await pending).toMatchObject({ ok: false, error: { code: 'closed' } });
+    expect(t.socket().disconnectCalls).toBe(1);
+    expect(await t.session.startAIGame('easy')).toMatchObject({ ok: false, error: { code: 'closed' } });
+  });
+
+  it('survives throwing onGameStart listeners', async () => {
+    const t = await setup();
+    t.session.onGameStart(() => {
+      throw new Error('screen bug');
+    });
+    const p = t.session.startAIGame('easy');
+    expect(() => t.socket().serverEmit('gameState', state(2, started))).not.toThrow();
+    expect((await p).ok).toBe(true);
+  });
+});
