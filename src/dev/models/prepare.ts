@@ -76,28 +76,28 @@ export function createClipOutlineMaterial(color: string, widthPx: number): Shade
   });
 }
 
-interface PrepareOptions {
+export interface PrepareOptions {
   mode: MaterialMode;
   art: Texture | null;
   outlineWidthPx: number;
-  /** Rarity recolouring of `M_Frame` / `M_Gem_Rarity`; null = the neutral gold frame. */
-  rarity: Rarity | null;
-  /** Owner colour of the rim light on lit surfaces. */
-  side: Side;
+  /** Rarity recolouring of `M_Frame` / `M_Gem_Rarity`; null/omitted = the neutral gold frame. */
+  rarity?: Rarity | null;
+  /** Owner colour of the rim light on lit surfaces (default self). */
+  side?: Side;
 }
 
 const asArray = (m: Material | Material[]): Material[] => (Array.isArray(m) ? m : [m]);
 
 function slotHex(slot: SlotName | null, opts: PrepareOptions): string | undefined {
-  if (slot === 'M_Frame') return rarityRamp(opts.rarity).mid;
-  if (slot === 'M_Gem_Rarity') return rarityColor(opts.rarity);
+  if (slot === 'M_Frame') return rarityRamp(opts.rarity ?? null).mid;
+  if (slot === 'M_Gem_Rarity') return rarityColor(opts.rarity ?? null);
   const named = slot ? slotColor(slot) : null;
   return (named ? SLOT_COLOR_HEX[named] : null) ?? (slot ? PALETTE[slot] : undefined);
 }
 
 function toonFor(source: Material, hasVertexColors: boolean, opts: PrepareOptions): Material {
   const art = opts.art;
-  const ownerRim = sideColor(opts.side);
+  const ownerRim = sideColor(opts.side ?? 'self');
   const name = source.name;
   const slot = slotOf(name);
   const std = source as Partial<MeshStandardMaterial>;
