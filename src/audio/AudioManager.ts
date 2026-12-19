@@ -69,6 +69,10 @@ interface Voice {
   envUntil: number;
   priority: number;
   startedAt: number;
+  /** Playback rate (pitch jitter included). */
+  rate: number;
+  /** Where in the file it started (seconds). */
+  offset: number;
   pan: number;
   gain: number;
   releasing: boolean;
@@ -177,7 +181,7 @@ export class AudioManager {
     const pan = clamp(opts.pan ?? 0, -1, 1);
     const fadeIn = Math.max(0, opts.fadeInMs ?? 0);
     const offset = Math.max(0, Math.min(opts.offset ?? 0, Math.max(0, def.variants[variant].duration - 0.02)));
-    const voice: Voice = { handle: -1, def, variant, base, env: 1, envUntil: t + fadeIn, priority, startedAt: t, pan, gain: 0, releasing: false };
+    const voice: Voice = { handle: -1, def, variant, base, env: 1, envUntil: t + fadeIn, priority, startedAt: t, rate, offset, pan, gain: 0, releasing: false };
     const target = this.voiceGain(voice);
     const handle = this.backend.play(this.key(def, variant), { volume: fadeIn > 0 ? 0 : target, rate, loop: Boolean(def.loop), pan, offset, bus: def.bus });
     if (handle === null) return this.reject(id, 'failed', opts, def);
@@ -228,11 +232,23 @@ export class AudioManager {
     }
   }
 
-  /** Variant index the next play of `id` would use (to read its sync point ahead of time). */
+  /**
+   * Picks the variant for a play scheduled ahead (to read its sync point) and reserves it, so a
+   * second pick before that play happens chooses another one. Pass it as `variant` to `play`.
+   */
   pickVariant(id: string): number | null {
     const def = this.lookup(id);
     if (!def) return null;
-    return this.chooseVariant(def, undefined);
+    const variant = this.chooseVariant(def, undefined);
+    if (variant !== null) this.lastVariant.set(def.id, variant);
+    return variant;
+  }
+
+  /** Length (seconds at 1×) of a variant, 0 if unknown. */
+  durationOf(id: string, variant: number | null): number {
+    const def = this.lookup(id);
+    if (!def || variant === null) return 0;
+    return def.variants[variant]?.duration ?? 0;
   }
 
   /** Sync point (seconds) of a variant, 0 if unknown. */
@@ -302,12 +318,21 @@ export class AudioManager {
     return this.muted;
   }
 
-  /** Loads the sources of these definitions (pack preload). On-demand sounds are skipped. */
+  /**
+   * Loads the sources of these definitions (pack preload). On-demand sounds (ambience beds) and
+   * streamed music are skipped: they load when they start, or ahead of need via `prefetch`.
+   */
   preload(defs: readonly SoundDef[]): void {
     for (const def of defs) {
-      if (def.onDemand) continue;
+      if (def.onDemand || def.stream) continue;
       def.variants.forEach((_, i) => this.loadVariant(def, i));
     }
+  }
+
+  /** Starts loading one sound now, on-demand and streamed ones included (the next screen's music). */
+  prefetch(id: string): void {
+    const def = this.lookup(id);
+    if (def) def.variants.forEach((_, i) => this.loadVariant(def, i));
   }
 
   /** Per-source load states, for the dev panel. */
@@ -327,6 +352,9 @@ export class AudioManager {
       variant: v.variant,
       priority: v.priority,
       startedAt: v.startedAt,
+      rate: v.rate,
+      offset: v.offset,
+      duration: v.def.variants[v.variant]?.duration ?? 0,
       loop: Boolean(v.def.loop),
       gain: v.gain,
       pan: v.pan,
