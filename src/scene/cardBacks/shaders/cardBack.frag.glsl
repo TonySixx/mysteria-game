@@ -59,6 +59,7 @@ uniform float uRim;
 #endif
 
 varying vec2 vUv;
+varying float vPhase;
 varying vec3 vViewPos;
 
 const vec2 CARD = vec2(1.5, 2.1);
@@ -143,7 +144,7 @@ float roundRectSd(vec2 p, vec2 halfSize, float r) {
 
 void main() {
   vec2 uv = vUv;
-  float t = uTime;
+  float t = uTime + vPhase;
 
   // Tangent frame from screen derivatives (works for any mesh / orientation).
   vec3 dpx = dFdx(vViewPos);
@@ -178,12 +179,13 @@ void main() {
     float w = m.b * uField.w;
     float lum = dot(base, vec3(0.2126, 0.7152, 0.0722));
     float pocket = 1.0 - smoothstep(0.01, 0.3, lum);
-    // Light and shadow drift over the painting (±12 %), the dark pockets take on the deep
-    // colours (never lighter than the paint) and only the densest wisps glow.
-    col *= mix(1.0, 0.88 + 0.24 * d, w);
+    // Painted features (moon, crown, wisps) are left alone: only the darker sky breathes.
+    float sky = 1.0 - smoothstep(0.25, 0.6, lum);
+    // A faint, broad light-and-shadow drift (±12 % × strength) over the dark sky, the darkest
+    // pockets lean toward the deep colours (never lighter than the paint), plus a few stars.
+    col *= mix(1.0, 0.88 + 0.24 * d, w * sky);
     col = mix(col, min(mix(uField0, uField1, d), col * 1.6 + 0.01), w * pocket * 0.25);
-    emissive += uField2 * smoothstep(0.8, 1.0, d) * w * 0.35;
-    emissive += uField2 * fieldStars(p, t) * uFieldStars * w * 1.8;
+    emissive += uField2 * fieldStars(p, t) * uFieldStars * m.b * sky * 1.8;
   }
 #endif
 
@@ -233,11 +235,12 @@ void main() {
     float trail = exp(-behind * 1.3) + 0.6 * exp(-(TAU - behind) * 25.0);
     float inBand = smoothstep(uSweep.x - 0.012, uSweep.x + 0.012, r) * (1.0 - smoothstep(uSweep.y - 0.012, uSweep.y + 0.012, r));
     emissive += uSweepColor * trail * inBand * (m.a * 0.85 + m.r * 0.8 + 0.06) * uSweep.w;
-    // The comet head: a soft spot of light riding the band, big enough to read on a ~120 px card.
+    // The comet head: a small bright spot riding the band, strongest on the gilding and gems.
     float ha = t * uSweep.z;
     vec2 head = vec2(cos(ha), sin(ha)) * (uSweep.x + uSweep.y) * 0.5;
     float hd = length(d - head);
-    emissive += uSweepColor * (exp(-hd * hd / 0.0016) * 1.3 + exp(-hd * hd / 0.012) * 0.25) * uSweep.w;
+    float onMetal = min(m.a * 0.8 + m.r + 0.15, 1.0);
+    emissive += uSweepColor * exp(-hd * hd / 0.0012) * onMetal * min(uSweep.w * 0.47, 0.8);
   }
 #endif
 

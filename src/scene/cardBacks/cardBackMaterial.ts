@@ -1,4 +1,4 @@
-import { AdditiveBlending, Color, ShaderMaterial, Vector2, Vector3, Vector4, type IUniform } from 'three';
+import { AdditiveBlending, Color, Mesh, PlaneGeometry, Scene, ShaderMaterial, Vector2, Vector3, Vector4, type Camera, type IUniform, type Object3D } from 'three';
 import { getCardBack } from './registry';
 import type { CardBackRef } from './catalog';
 import type { CardBackDef, CardBackTextureSize, Hex } from './types';
@@ -78,9 +78,14 @@ function build(def: CardBackDef, size: CardBackTextureSize, mode: CardBackMode):
   const look = def.look;
   const { defines } = shaderSetup(def, mode);
   const handles: TextureHandle[] = [];
+  // 512 px = match size (hand, opponent hand, deck): many backs on screen at once, so the
+  // energy layers move slower and the flow is dimmer than in the 1024 px showcase.
+  const calm = size === 512 ? 0.6 : 1;
   const uniforms: Record<string, IUniform> = {
     uAlbedo: { value: placeholderTexture() },
     uTime: mode === 'full' ? sharedTime : { value: STILL_TIME },
+    // Per-card phase (see the vertex shader); still frames keep the authored STILL_TIME look.
+    uPhase: { value: mode === 'full' ? 1 : 0 },
     uGlow: { value: v3(look.glow) },
     uGlowLevel: { value: look.glowLevel },
     uCap: { value: look.cap ?? 4 },
@@ -121,18 +126,18 @@ function build(def: CardBackDef, size: CardBackTextureSize, mode: CardBackMode):
   if (look.flow) {
     uniforms.uFlowColor = { value: v3(look.flow.color) };
     uniforms.uFlowColor2 = { value: v3(look.flow.color2) };
-    uniforms.uFlow = { value: new Vector3(look.flow.speed, look.flow.scale, look.flow.strength) };
+    uniforms.uFlow = { value: new Vector3(look.flow.speed * calm, look.flow.scale, look.flow.strength * calm) };
   }
   if (look.field) {
     uniforms.uField0 = { value: v3(look.field.colors[0]) };
     uniforms.uField1 = { value: v3(look.field.colors[1]) };
     uniforms.uField2 = { value: v3(look.field.colors[2]) };
-    uniforms.uField = { value: new Vector4(look.field.depth, look.field.speed, look.field.scale, look.field.strength) };
+    uniforms.uField = { value: new Vector4(look.field.depth, look.field.speed * calm, look.field.scale, look.field.strength) };
     uniforms.uFieldStars = { value: look.field.stars };
   }
   if (look.motes) {
     uniforms.uMoteColor = { value: v3(look.motes.color) };
-    uniforms.uMotes = { value: new Vector4(look.motes.density, look.motes.speed, look.motes.size, look.motes.where === 'window' ? 1 : 0) };
+    uniforms.uMotes = { value: new Vector4(look.motes.density, look.motes.speed * calm, look.motes.size, look.motes.where === 'window' ? 1 : 0) };
     uniforms.uMoteDir = { value: new Vector2(look.motes.direction[0], look.motes.direction[1]) };
   }
   if (look.foil) uniforms.uFoil = { value: new Vector2(look.foil.strength, look.foil.spill) };
@@ -229,6 +234,52 @@ export function retainCardBackMaterial(ref: CardBackRef, opts: CardBackMaterialO
 /** Starts loading the textures of these backs (pack opening, match start) for a few seconds. */
 export function preloadCardBacks(refs: readonly CardBackRef[], size: CardBackTextureSize = 512, mode: CardBackMode = 'full'): void {
   for (const ref of refs) retainCardBackMaterial(ref, { size, mode }).release();
+}
+
+/** What `prewarmCardBacks` needs from the renderer (three's `WebGLRenderer.compileAsync`). */
+export interface CardBackCompiler {
+  compileAsync(scene: Object3D, camera: Camera): Promise<unknown>;
+}
+
+/**
+ * Builds and compiles the back (and aura) programs of these backs before they are first shown
+ * (match load, pack opening), so the first frame does not stall on shader compilation. Pass the
+ * same size/mode the cards will use (`useCardBackMode`: low tier → 'low' at 512, reduced motion →
+ * 'still'). Keeps the materials alive until the returned release function is called.
+ */
+export async function prewarmCardBacks(
+  renderer: CardBackCompiler,
+  camera: Camera,
+  refs: readonly CardBackRef[],
+  opts: CardBackMaterialOptions = {},
+): Promise<() => void> {
+  const mode = opts.mode ?? 'full';
+  const scene = new Scene();
+  const geometry = new PlaneGeometry(1, 1);
+  const releases: (() => void)[] = [];
+  const added = new Set<string>();
+  for (const ref of refs) {
+    const handle = retainCardBackMaterial(ref, opts);
+    releases.push(() => handle.release());
+    if (added.has(handle.material.uuid)) continue;
+    added.add(handle.material.uuid);
+    scene.add(new Mesh(geometry, handle.material));
+    const aura = retainAuraMaterial(handle.def, mode);
+    releases.push(() => aura.release());
+    const auraMaterial = peekAuraMaterial(handle.def, mode);
+    if (auraMaterial) scene.add(new Mesh(geometry, auraMaterial));
+  }
+  try {
+    await renderer.compileAsync(scene, camera);
+  } finally {
+    geometry.dispose();
+  }
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    for (const r of releases) r();
+  };
 }
 
 /** Live shared materials (dev gallery stats). */

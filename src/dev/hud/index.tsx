@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { MatchHud } from '../../hud/MatchHud';
 import type { HudActions, HudInfo } from '../../hud/hudContext';
 import type { AnchorProjector } from '../../hud/projection/projector';
 import type { MatchController } from '../../match/MatchController';
-import { createMatchController } from '../../match/react/createMatch';
+import { createMatchController, useMatchController } from '../../match/react/createMatch';
 import { onAnchorFrame, projectAnchor } from '../../scene/anchors/projector';
 import { MatchScene } from '../../scene/board/MatchScene';
 import { CanvasHost } from '../../scene/canvas/CanvasHost';
@@ -43,12 +43,7 @@ function HudGallery() {
   const reducedSetting = useSettings((s) => s.reducedMotion);
   const reduced = prefersReducedMotion(reducedSetting);
 
-  useEffect(
-    () => () => {
-      session.controller.dispose();
-    },
-    [session],
-  );
+  useMatchController(session.controller);
 
   const projector: AnchorProjector = useMemo(() => ({ project: (key, out, lift) => projectAnchor(key, out, lift), onFrame: onAnchorFrame }), []);
 
