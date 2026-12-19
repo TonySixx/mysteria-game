@@ -60,11 +60,27 @@ export interface QuadUniforms {
   uCell: { value: number };
 }
 
+/** Controller that animates a quad and can give it up when the pool is short (`TimedQuads`). */
+export interface QuadOwner {
+  stolen(item: QuadItem): void;
+}
+
 export interface QuadItem {
   readonly mesh: Mesh<PlaneGeometry, ShaderMaterial>;
   readonly u: QuadUniforms;
   active: boolean;
+  mode: QuadMode;
+  /** Set by the controller animating it; quads with an owner can be stolen in its tail. */
+  owner: QuadOwner | null;
 }
+
+/**
+ * Quads that may give way when the pool is exhausted: lingering ground marks first (2), then
+ * build-ups and auras (1). Flashes and rings (0) only in their fade.
+ */
+const TAIL_WEIGHT: Partial<Record<QuadMode, number>> = { scorch: 2, frost: 2, crack: 2, lightPool: 2, holyGlyph: 1, column: 1, godRays: 1, sigil: 1 };
+/** Requests that are a hit landing (impacts have priority over tails everywhere). */
+const IMPACT_MODES: ReadonlySet<QuadMode> = new Set<QuadMode>(['starburst', 'glow', 'cross', 'ring', 'shockwave', 'orb', 'sprite']);
 
 /**
  * Pool of effect quads (flash, shockwave, sigil, decals, light pools, god-rays, projectile
@@ -125,7 +141,7 @@ export class QuadPool {
       mesh.visible = false;
       mesh.renderOrder = 50;
       this.group.add(mesh);
-      this.items.push({ mesh, u: uniforms as unknown as QuadUniforms, active: false });
+      this.items.push({ mesh, u: uniforms as unknown as QuadUniforms, active: false, mode: 'glow', owner: null });
     }
     base.dispose();
   }
@@ -135,7 +151,47 @@ export class QuadPool {
     for (let i = 0; i < this.items.length; i += 1) {
       const item = this.items[i];
       if (item.active) continue;
+      return this.arm(item, mode, orient, renderOrder);
+    }
+    const victim = this.victimFor(mode);
+    if (!victim) return null;
+    victim.owner?.stolen(victim);
+    this.release(victim);
+    this.steals += 1;
+    return this.arm(victim, mode, orient, renderOrder);
+  }
+
+  /** Quads taken from tails since creation (diagnostics). */
+  steals = 0;
+
+  /**
+   * The quad to give up for `mode` when the pool is exhausted: the most finished tail; impacts
+   * may also take a flash that is already fading. Only owned (timed) quads can be stolen.
+   */
+  private victimFor(mode: QuadMode): QuadItem | null {
+    const impact = IMPACT_MODES.has(mode);
+    let best: QuadItem | null = null;
+    let bestScore = -1;
+    for (let i = 0; i < this.items.length; i += 1) {
+      const item = this.items[i];
+      if (!item.active || !item.owner) continue;
+      const weight = TAIL_WEIGHT[item.mode] ?? 0;
+      const p = item.u.uP.value;
+      if (impact ? weight === 0 && p < 0.5 : weight < 2) continue;
+      const score = weight * 2 + p;
+      if (score > bestScore) {
+        bestScore = score;
+        best = item;
+      }
+    }
+    return best;
+  }
+
+  private arm(item: QuadItem, mode: QuadMode, orient: keyof typeof QUAD_ORIENT, renderOrder: number): QuadItem {
+    {
       item.active = true;
+      item.mode = mode;
+      item.owner = null;
       const u = item.u;
       u.uMode.value = QUAD_MODE[mode];
       u.uOrient.value = QUAD_ORIENT[orient];
@@ -155,11 +211,11 @@ export class QuadPool {
       item.mesh.visible = true;
       return item;
     }
-    return null;
   }
 
   release(item: QuadItem): void {
     item.active = false;
+    item.owner = null;
     item.mesh.visible = false;
   }
 

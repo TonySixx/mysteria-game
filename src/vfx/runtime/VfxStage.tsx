@@ -1,5 +1,5 @@
 import { useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { Object3D } from 'three';
 import type { GameClock } from '../../core/clock';
 import type { CueBus, CueMap, FxOutcome } from '../../match/cues';
@@ -25,10 +25,10 @@ export interface VfxStageProps {
   cues: CueBus;
   /** Game clock: VFX advance with `clock.delta` and freeze with its hit-stop. */
   clock: GameClock;
-  /** Reduced motion (resolved settings + OS preference, from the screen). */
-  reducedMotion?: boolean;
-  /** Colour-blind palette for ownership colours (settings). */
-  colorBlind?: boolean;
+  /** Reduced motion (resolved settings + OS preference, from the screen). Required: vfx/runtime cannot read settings itself. */
+  reducedMotion: boolean;
+  /** Colour-blind palette for ownership colours (settings). Required like `reducedMotion`. */
+  colorBlind: boolean;
   /** Overrides the `unit.die` cue's `crackFor` (ghost-token crack time before the shatter). */
   crackFor?: number;
   /** Host hooks beyond the defaults (overlay changes for the board). */
@@ -48,15 +48,21 @@ const META = { beatId: -1, rate: 1 };
 /**
  * Mounts the VFX runtime into a scene and plays it from a cue bus. Hit-stop and slow motion go
  * straight to the clock; shake and sounds go back out on the bus as `camera.shake` / `sfx.play`
- * (CameraRig and audio listen there). Works for matches, menus (pack opening) and the gallery.
+ * (CameraRig and audio listen there). Effect sounds are emitted only here, never by audio from
+ * the descriptor (one path, no doubles). Works for matches, menus (pack opening) and the gallery.
  */
-export function VfxStage({ cues, clock, reducedMotion = false, colorBlind = false, crackFor, host, onRuntime, manual = false, shatterTemplate = null, art = null }: VfxStageProps) {
+export function VfxStage({ cues, clock, reducedMotion, colorBlind, crackFor, host, onRuntime, manual = false, shatterTemplate = null, art = null }: VfxStageProps) {
   const tier = useQuality((s) => s.tier);
   const particleBudget = useQuality((s) => s.settings.particleBudget);
   const maxEffects = useQuality((s) => s.settings.maxEffects);
   const calm = reducedMotion;
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
+  // The runtime outlives prop changes (it is rebuilt per tier only): read the host's hooks live.
+  const hostRef = useRef(host);
+  useEffect(() => {
+    hostRef.current = host;
+  }, [host]);
 
   // Pools are sized per tier: a tier change rebuilds the runtime (rare, between screens).
   const runtime = useMemo(
@@ -68,8 +74,11 @@ export function VfxStage({ cues, clock, reducedMotion = false, colorBlind = fals
           shake: (level) => cues.emit({ name: 'camera.shake', params: { level } }, META),
           hitStop: (ms) => clock.hitStop(ms),
           slowMotion: (ms) => clock.slowMotion(ms),
-          sound: (id) => cues.emit({ name: 'sfx.play', params: { id } }, META),
-          overlay: (target, overlay, action) => host?.overlay?.(target, overlay, action),
+          // The runtime is the only emitter of descriptor sounds (audio/match plays `sfx.play`).
+          sound: (id, at) => cues.emit({ name: 'sfx.play', params: { id, at } }, META),
+          // Loop beds (`sound.loop`) need a start/stop cue pair from WP-MATCH; until it exists
+          // looping effects play their one-shots only.
+          overlay: (target, overlay, action) => hostRef.current?.overlay?.(target, overlay, action),
         },
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- settings below are applied live
@@ -97,7 +106,7 @@ export function VfxStage({ cues, clock, reducedMotion = false, colorBlind = fals
     const offs = [
       cues.on('fx.effect', (params, meta) => {
         const p = params as FxEffectParams;
-        runtime.play({ effect: p.effectId, source: p.source, targets: p.targets, element: p.element, rate: meta.rate, outcomes: p.outcomes, targetMode: p.targetMode });
+        runtime.play({ effect: p.effectId, source: p.source, targets: p.targets, element: p.element, rate: meta.rate, outcomes: p.outcomes, targetMode: p.targetMode, silent: meta.catchUp === true });
       }),
       // `unit.shieldPop` needs nothing here: the director sends `fx.effect keyword.divineShield.pop` with it.
       cues.on('unit.die', (p, meta) => runtime.onUnitDie(p.unit, crackFor ?? p.crackFor, meta.rate, p.card.image)),
