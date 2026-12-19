@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
 import { heroRef, unitRef } from '../../domain/entities';
 import type { InteractionState } from '../../match/interaction/machine';
-import { markOf, ownRowGap, targetView } from './boardView';
+import { isAiming, markOf, ownRowGap, targetView } from './boardView';
 import { aimPointPx, movedBeyond, nearestTarget, snapRadius, toInspectTarget, toPointable, TOUCH_AIM_OFFSET_PX } from './input/gesture';
 import { heroPortraitKey, heroPowerKey } from './shared/heroArt';
 import { clamp01, damp, easeOutBack, spring, stepSpring, stepSpring3 } from './shared/springs';
@@ -91,6 +91,10 @@ describe('board view', () => {
     cardId: 'c1',
     handIndex: 0,
     armed: false,
+    phase: 'place',
+    cardType: 'unit',
+    aims: false,
+    position: null,
     isUnit: true,
     requiresTarget: false,
     targets: [],
@@ -103,8 +107,14 @@ describe('board view', () => {
   it('opens the own row at the insertion slot only while a unit is over the board (PARITY 37)', () => {
     expect(ownRowGap(cardState({ slot: 2, overBoard: true }), null)).toBe(2);
     expect(ownRowGap(cardState({ slot: 2, overBoard: false }), null)).toBeNull();
-    expect(ownRowGap(cardState({ isUnit: false, slot: 2, overBoard: true }), null)).toBeNull();
+    expect(ownRowGap(cardState({ cardType: 'spell', isUnit: false, slot: 2, overBoard: true }), null)).toBeNull();
     expect(ownRowGap({ mode: 'idle' }, 3)).toBe(3);
+  });
+
+  it('keeps the dropped slot open while a placed unit aims its battlecry (phase aim)', () => {
+    expect(ownRowGap(cardState({ phase: 'aim', aims: true, position: 1, slot: null, overBoard: false }), null)).toBe(1);
+    expect(isAiming(cardState({ phase: 'aim', aims: true, position: 1 }))).toBe(true);
+    expect(isAiming(cardState({ phase: 'place' }))).toBe(false);
   });
 
   it('keeps the gap while the unit play is pending', () => {
@@ -115,12 +125,12 @@ describe('board view', () => {
   it('highlights only valid targets and marks the hovered one hot', () => {
     const target = unitRef('opponent', 'u9');
     const state: InteractionState = { mode: 'attack', attackerId: 'a1', armed: false, targets: [target, heroRef('opponent')], hoverTarget: target };
-    const view = targetView(state);
+    const view = targetView({ valid: [target, heroRef('opponent')], hot: target }, state);
     expect(view.aiming).toBe(true);
     expect(markOf(view, 'unit:u9')).toBe('hot');
     expect(markOf(view, 'hero:opponent')).toBe('valid');
     expect(markOf(view, 'unit:zz')).toBe('none');
-    expect(targetView({ mode: 'idle' }).aiming).toBe(false);
+    expect(targetView({ valid: [], hot: null }, { mode: 'idle' }).aiming).toBe(false);
   });
 });
 

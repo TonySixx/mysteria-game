@@ -3,6 +3,7 @@
  * contains (triangles, outline hulls, slots, anchors). No React, unit-tested.
  */
 import { Box3, Mesh, Vector3, type BufferGeometry, type Material, type Object3D } from 'three';
+import { RARITIES, type Rarity, type Side } from '../../domain/types';
 import { slotOf } from '../../scene/materials/slots';
 
 export const VIEWS = ['orbit', 'front', 'game', 'top'] as const;
@@ -10,6 +11,11 @@ export type ViewName = (typeof VIEWS)[number];
 
 export const MATERIAL_MODES = ['toon', 'gltf'] as const;
 export type MaterialMode = (typeof MATERIAL_MODES)[number];
+
+/** `auto` takes the rarity from the model id (`pieces.token.epic`), `none` = neutral gold. */
+export const RARITY_OPTIONS = ['auto', 'none', ...RARITIES] as const;
+export type RarityOption = (typeof RARITY_OPTIONS)[number];
+export const SIDES: readonly Side[] = ['self', 'opponent'];
 
 export interface ViewerOptions {
   model: string | null;
@@ -19,6 +25,8 @@ export interface ViewerOptions {
   outlines: boolean;
   anchors: boolean;
   wireframe: boolean;
+  rarity: RarityOption;
+  side: Side;
   /** `ui=0` hides the panel (clean screenshots). */
   panel: boolean;
 }
@@ -28,7 +36,7 @@ const pick = <T extends string>(value: string | null, allowed: readonly T[], fal
 
 const flag = (value: string | null, fallback: boolean): boolean => (value === null ? fallback : value !== '0' && value !== 'false');
 
-/** `?v2=1&dev=models&model=pieces.token&view=game&spin=1&mode=gltf&outlines=0&anchors=0&wire=1&ui=0` */
+/** `?v2=1&dev=models&model=pieces.token&view=game&spin=1&mode=gltf&rarity=epic&side=opponent&outlines=0&anchors=0&wire=1&ui=0` */
 export function parseViewerOptions(search: string): ViewerOptions {
   const q = new URLSearchParams(search);
   return {
@@ -39,6 +47,8 @@ export function parseViewerOptions(search: string): ViewerOptions {
     outlines: flag(q.get('outlines'), true),
     anchors: flag(q.get('anchors'), true),
     wireframe: flag(q.get('wire'), false),
+    rarity: pick(q.get('rarity'), RARITY_OPTIONS, 'auto'),
+    side: pick(q.get('side'), SIDES, 'self'),
     panel: flag(q.get('ui'), true),
   };
 }
@@ -57,8 +67,34 @@ export function formatViewerOptions(search: string, opts: ViewerOptions): string
   set('outlines', opts.outlines ? '1' : '0', '1');
   set('anchors', opts.anchors ? '1' : '0', '1');
   set('wire', opts.wireframe ? '1' : '0', '0');
+  set('rarity', opts.rarity, 'auto');
+  set('side', opts.side, 'self');
   set('ui', opts.panel ? '1' : '0', '1');
   return `?${q.toString()}`;
+}
+
+/** Rarity to preview: explicit choice, or the rarity named in the model id / asset name. */
+export function resolveRarity(option: RarityOption, ...names: (string | undefined)[]): Rarity | null {
+  if (option === 'none') return null;
+  if (option !== 'auto') return option;
+  for (const name of names) {
+    const hit = name?.split(/[.\-_]/).find((part): part is Rarity => (RARITIES as readonly string[]).includes(part));
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/** Pipeline metadata of a GLB (`scenes[0].extras.mysteria`, written by tools/blender/_lib). */
+export interface GlbMeta {
+  asset?: string;
+  category?: string;
+  budget?: number;
+  nodePrefix?: string;
+}
+
+export function glbMeta(root: Object3D): GlbMeta {
+  const meta = root.userData.mysteria as GlbMeta | undefined;
+  return meta && typeof meta === 'object' ? meta : {};
 }
 
 export interface MaterialInfo {
@@ -83,6 +119,7 @@ export interface ModelInfo {
   center: [number, number, number];
   minY: number;
   vertexColors: string[];
+  meta: GlbMeta;
 }
 
 export const OUTLINE_SUFFIX = '__outline';
@@ -122,8 +159,8 @@ export function inspectModel(root: Object3D): ModelInfo {
     triangles += tris;
     box.expandByObject(obj);
     for (const key of Object.keys(obj.geometry.attributes)) if (key.startsWith('color')) vertexColors.add(key);
-    for (const m of materialsOf(obj)) {
-      const name = (m.userData.gltfName as string | undefined) ?? m.name;
+    const gltfNames = obj.userData.gltfMaterials as string[] | undefined;
+    for (const name of gltfNames ?? materialsOf(obj).map((m) => m.name)) {
       const entry = materials.get(name) ?? {
         name,
         slot: slotOf(name),
@@ -146,6 +183,7 @@ export function inspectModel(root: Object3D): ModelInfo {
     center: [center.x, center.y, center.z],
     minY: box.isEmpty() ? 0 : box.min.y,
     vertexColors: [...vertexColors].sort(),
+    meta: glbMeta(root),
   };
 }
 
