@@ -37,6 +37,7 @@ Contract (ARCHITECTURE §6.1/§6.3, card-back agreement with WP-ASSET-CARDBACKS)
   the back, no hull; its silhouette follows the painted frame, so the legendary crest, the
   ribbon ends and the socket rims overflow the body as on the 2D tile), card__art (M_Art, UV 0..1
   over the window), card__back, card__gemMana, card__gemAttack / card__gemHealth (units only),
+  card__settings (M_Gold: raised settings round the mana / attack / health gems),
   card__gemRarity (bottom diamond and the top orb; secrets: the top orb is card__gemSecret,
   M_Crystal_Violet). Anchors manaGem, attackGem, healthGem (units), rarityGem, name, art, fx,
   text (inspect only).
@@ -197,6 +198,21 @@ def gem(mb, socket, slot, *, grow=1.06, height=0.04, table=0.5, star=0.8, **extr
     return (c[0], c[1], Z_FACE + 0.006 + height)
 
 
+def setting(mb, socket, w=0.032):
+    """Raised gold setting round a stat socket (reference: octagonal gold settings): outer foot
+    on the face, bevelled crest, short inner wall down to the seated gem."""
+    L.slot("M_Gold")
+    pts = L.ensure_cw(list(socket))
+    c = centroid(pts)
+    o = [(x - c[0], y - c[1]) for x, y in pts]
+
+    def ring(d, z):
+        return [(c[0] + x, c[1] + y, z) for x, y in L.polygon_offset(o, d)]
+
+    loops = [ring(w, Z_FACE - 0.001), ring(0.7 * w, Z_FACE + 0.02), ring(0.15 * w, Z_FACE + 0.022), ring(-0.002, Z_FACE + 0.006)]
+    L.loft(mb, loops, ["M_Gold"] * 3, cols=[(0.45, 0.36, 0.26), (1.0, 1.0, 1.0), (0.92, 0.9, 0.86), (0.4, 0.33, 0.25)], smooth=False)
+
+
 def build_card(rarity: str, ctype: str, layout: str = "showcase"):
     metal = METAL[rarity]
     data = face_data(metal, layout)
@@ -206,10 +222,14 @@ def build_card(rarity: str, ctype: str, layout: str = "showcase"):
     objs = [build_body(hgt), build_face(data, metal), art_obj, build_back(hgt)]
     anchors = {}
     gems = {k: L.MeshBuilder(f"card__gem{k}") for k in ("Mana", "Attack", "Health", "Rarity", "Secret")}
-    anchors["manaGem"] = gem(gems["Mana"], s["mana"], "M_Gem_Mana")
+    settings = L.MeshBuilder("card__settings")
+    stats = [("manaGem", "Mana", "mana", "M_Gem_Mana")]
     if ctype == "unit":
-        anchors["attackGem"] = gem(gems["Attack"], s["attack"], "M_Gem_Attack")
-        anchors["healthGem"] = gem(gems["Health"], s["health"], "M_Gem_Health")
+        stats += [("attackGem", "Attack", "attack", "M_Gem_Attack"), ("healthGem", "Health", "health", "M_Gem_Health")]
+    for key, node, sock, slot in stats:
+        anchors[key] = gem(gems[node], s[sock], slot, grow=0.98)  # seated inside its gold setting
+        setting(settings, s[sock])
+    objs.append(settings.to_object(sharp_angle=math.radians(30)))
     anchors["rarityGem"] = gem(gems["Rarity"], s["rarity"], "M_Gem_Rarity", height=0.035, table=0.35)
     if ctype == "secret":
         gem(gems["Secret"], s["crest"], "M_Crystal_Violet", height=0.03, table=0.4, intensity=1.4)

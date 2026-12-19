@@ -136,9 +136,12 @@ def build_end_turn():
     xs = [p[0] for p in outer]
     positions = [(max(xs) - 0.015, 0.0), (min(xs) + 0.015, 0.0), (0.0, D / 2 - 0.015), (0.0, -D / 2 + 0.015)]
     for c in positions:
-        diamond = L.polygon_regular(4, 0.115, 0.0, sx=1.0, sy=1.0)
-        L.relief(studs, L.ensure_cw([(c[0] + x, c[1] + y) for x, y in diamond]), z0=0.08, z1=0.19, ridge=0.0, inset=0.0, mat=GOLD, bevel=0.03)
-        L.faceted_gem(studs, L.polygon_regular(4, 0.06, 0.0), z0=0.18, girdle=0.01, height=0.05, mat="M_Crystal_Green", center=c, table=0.4, star=0.85)
+        # corner diamond (reference): a bevelled gold diamond setting, drawn out along the outward
+        # axis like a kite point, holding a green stud
+        sx, sy = (1.4, 0.92) if c[1] == 0.0 else (0.92, 1.3)
+        diamond = L.polygon_regular(4, 0.13, 0.0, sx=sx, sy=sy)
+        L.relief(studs, L.ensure_cw([(c[0] + x, c[1] + y) for x, y in diamond]), z0=0.08, z1=0.2, ridge=0.0, inset=0.0, mat=GOLD, bevel=0.035)
+        L.faceted_gem(studs, L.polygon_regular(4, 0.075, 0.0, sx=sx, sy=sy), z0=0.19, girdle=0.008, height=0.05, mat="M_Crystal_Green", center=c, table=0.42, star=0.85)
     objs = [frame.to_object(sharp_angle=math.radians(35)), crystal.to_object(sharp_angle=math.radians(10)), studs.to_object(sharp_angle=math.radians(30))]
     objs.append(L.anchor("label", (0.0, 0.0, 0.18)))
     objs.append(L.anchor("fx", (0.0, 0.0, 0.2)))

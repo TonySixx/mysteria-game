@@ -42,27 +42,29 @@ GOLD = "M_Gold"
 # Medallion, designed at the nominal size (L.fit scales it to HERO).
 R = 0.875
 H = 0.3
-ART_R = 0.762  # plain thin ring like the reference (ring ≈ 6.5 % of the diameter)
-ART_Z = 0.25
+ART_R = 0.705  # gilded ring 0.17 wide (1.5 × the first thin ring; reference)
+ART_Z = 0.245
 SEGMENTS = 72
+# Two-step ring like the token's: outer bevel, flat top band, dark inner step, drop to the art.
 PROFILE = [
     (0.0, 0.03),
     (0.7, 0.03),
     (0.85, 0.0),
     (0.872, 0.02),
     (0.876, 0.075),
-    (0.876, 0.19),
-    (0.87, 0.242),
-    (0.86, 0.278),
-    (0.838, 0.3),
-    (0.815, 0.297),
-    (0.803, 0.281),
-    (0.794, 0.293),
-    (0.784, 0.28),
+    (0.876, 0.17),
+    (0.866, 0.235),  # outer bevel
+    (0.848, 0.282),
+    (0.834, 0.3),  # flat top band
+    (0.77, 0.3),
+    (0.758, 0.29),
+    (0.753, 0.264),  # inner step down
+    (0.731, 0.261),  # tread
+    (0.726, 0.25),  # second drop
     (ART_R, ART_Z),
 ]
-PROFILE_MATS = [FRAME] * 10 + [GOLD] * 3
-PROFILE_SHADE = [0.28, 0.3, 0.32, 0.42, 0.52, 0.62, 0.8, 0.96, 1.0, 0.9, 0.42, 1.0, 0.62, 0.3]
+PROFILE_MATS = [FRAME] * 10 + [GOLD] * 4
+PROFILE_SHADE = [0.28, 0.3, 0.32, 0.42, 0.52, 0.62, 0.82, 0.95, 1.0, 1.0, 0.85, 0.32, 0.26, 0.3, 0.22]
 GEM_C = (0.0, -0.8)
 GEM_S = 0.23
 GEM_TOP = 0.42
@@ -183,8 +185,9 @@ def build_hero():
     gem = L.MeshBuilder("hero__gemHealth")
     outline = T.health_outline(GEM_S)
     L.slot("M_Gem_Health")
-    L.faceted_gem(gem, outline, z0=0.24, girdle=0.08, height=GEM_TOP - 0.24, mat="M_Gem_Health", center=GEM_C, table=0.42, star=0.9)
-    L.bezel(frame, outline, width=0.045, z0=0.03, z1=0.316, mat=GOLD, center=GEM_C, lip=0.25, foot=2.0)
+    # octagonal ruby seated in a raised gold setting (girdle below the setting's crest)
+    L.faceted_gem(gem, outline, z0=0.24, girdle=0.075, height=GEM_TOP - 0.24, mat="M_Gem_Health", center=GEM_C, table=0.42, star=0.9)
+    L.bezel(frame, outline, width=0.05, z0=0.03, z1=0.332, mat=GOLD, center=GEM_C, lip=0.2, foot=1.8)
     objs = [frame.to_object(), build_art(), *build_wings(), gem.to_object(sharp_angle=math.radians(10))]
     hero = L.dims()["HERO"]
     s = hero["diameter"] / (2 * R)
@@ -204,25 +207,29 @@ def build_hero():
 # --------------------------------------------------------------------------------------------
 
 PR = 0.4
+# Heavy round button (reference): a thick gold ring (0.117 of 0.4) with a flat top band round a
+# dark recessed well; the well floor stays at 0.095+ (the hero's spikes pass under the button).
 P_PROFILE = [
     (0.0, 0.02),
     (0.33, 0.02),
     (0.39, 0.0),
     (0.402, 0.03),
-    (0.402, 0.1),
-    (0.394, 0.14),
-    (0.375, 0.168),
-    (0.345, 0.178),
-    (0.322, 0.166),
-    (0.31, 0.13),
+    (0.404, 0.11),
+    (0.398, 0.155),
+    (0.384, 0.182),
+    (0.362, 0.194),
+    (0.318, 0.194),
+    (0.302, 0.184),
+    (0.292, 0.162),
+    (0.286, 0.15),
 ]
-P_SHADE = [0.3, 0.32, 0.4, 0.55, 0.7, 0.9, 1.0, 0.95, 0.6, 0.35]
-P_WELL = [(0.31, 0.13), (0.24, 0.1), (0.0, 0.095)]
+P_SHADE = [0.3, 0.32, 0.4, 0.55, 0.7, 0.9, 1.0, 1.0, 0.95, 0.6, 0.35, 0.3]
+P_WELL = [(0.286, 0.15), (0.22, 0.104), (0.0, 0.098)]
 
 
 def crystal_outline():
     """Long hexagonal crystal pointing up the table (Blender +Y), as on the reference button."""
-    return L.ensure_cw([(0.0, 0.25), (0.105, 0.1), (0.105, -0.1), (0.0, -0.24), (-0.105, -0.1), (-0.105, 0.1)])
+    return L.ensure_cw([(0.0, 0.262), (0.136, 0.1), (0.136, -0.1), (0.0, -0.25), (-0.136, -0.1), (-0.136, 0.1)])
 
 
 def build_power(crystal: str):
@@ -233,17 +240,18 @@ def build_power(crystal: str):
     L.slot("M_Enamel")
 
     def wcol(i, k, x, y, z):
-        s = (0.55, 0.8, 1.0)[i]
+        s = (0.3, 0.42, 0.55)[i]  # dark recess
         return (s, s, s)
 
     L.lathe(well, P_WELL, ["M_Enamel"] * 2, 48, color_fn=wcol)
     gem = L.MeshBuilder("hero-power__crystal")
     L.slot(crystal, intensity=1.6)
-    L.faceted_gem(gem, crystal_outline(), z0=0.09, girdle=0.03, height=0.15, mat=crystal, center=(0.0, 0.0), table=0.22, star=0.88)
+    # larger crystal standing in the well, its crown well above the ring
+    L.faceted_gem(gem, crystal_outline(), z0=0.1, girdle=0.03, height=0.2, mat=crystal, center=(0.0, 0.0), table=0.22, star=0.88)
     objs = [bezel.to_object(), well.to_object(sharp_angle=math.radians(80)), gem.to_object(sharp_angle=math.radians(10))]
-    objs.append(L.anchor("fx", (0.0, 0.0, 0.24)))
+    objs.append(L.anchor("fx", (0.0, 0.0, 0.3)))
     # upper right of the socket: away from the hero ring and its wings, for both sides
-    objs.append(L.anchor("cost", (0.27, 0.27, 0.18)))
+    objs.append(L.anchor("cost", (0.27, 0.27, 0.2)))
     s = L.dims()["HERO"]["powerDiameter"] / (2 * PR)
     return L.fit(objs, (s, s, s))
 
