@@ -7,6 +7,7 @@ import { useAnchor } from '../../anchors/anchors';
 import { useModel } from '../../assets/useModel';
 import { useCardBackMaterial } from '../../cardBacks/useCardBackMaterial';
 import { deckPosition } from '../../layout/boardLayout';
+import { PROPS } from '../../layout/dimensions';
 import { useLayoutProfile, useProxies } from '../hooks';
 import { useProxyRef } from '../input/proxies';
 import { flatQuadGeometry } from '../shared/geometry';
@@ -42,8 +43,9 @@ export const DeckPile = memo(function DeckPile({ side, count, cardBack }: { side
   const proxyRef = useProxyRef(registry, { kind: 'deck', side });
   const profile = useLayoutProfile();
   const [x, , z] = deckPosition(side, profile);
+  // PROPS.deckScale: the piles are 0.8 of the model like battlefield.png (they flank End Turn closely).
   return (
-    <group position={[x, 0, z]}>
+    <group position={[x, 0, z]} scale={PROPS.deckScale}>
       <mesh geometry={flatQuadGeometry(DECK_D * 1.15)} material={shadowMaterial()} position-y={0.01} renderOrder={19} />
       <group position-y={DECK_LIFT} rotation-x={DECK_TILT}>
         <mesh ref={proxyRef} geometry={proxyGeometry} visible={false} />

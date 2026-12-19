@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { CylinderGeometry, Mesh, Object3D, Vector3 } from 'three';
+import { Object3D, Vector3 } from 'three';
 import { heroRef, unitRef } from '../../domain/entities';
 import type { InteractionState } from '../../match/interaction/machine';
-import { isAiming, markOf, ownRowGap, refusedOn, targetView } from './boardView';
+import { handRefused, isAiming, markOf, ownRowGap, refusedOn, targetView } from './boardView';
 import { aimPointPx, DRAG_THRESHOLD_PX, ignoreBoardKey, movedBeyond, nearestTarget, pickPriority, snapRadius, toInspectTarget, toPointable, TOUCH_AIM_OFFSET_PX } from './input/gesture';
 import { heroPortraitKey } from './shared/heroArt';
 import { idPhase } from './shared/hash';
@@ -12,7 +12,6 @@ import { devUnit } from '../../dev/scripts/scriptBuilder';
 import { anchorPosition, clearAnchors, registerAnchor } from '../anchors/anchors';
 import { unitPosition } from '../layout/boardLayout';
 import { seedGhostAnchors } from './useBoardCues';
-import { heroModelFit } from './pieces/heroFit';
 import { aimTone } from './aim/aimTone';
 import { clamp01, damp, easeOutBack, spring, stepSpring, stepSpring3 } from './shared/springs';
 
@@ -260,15 +259,9 @@ describe('refused-action feedback on pieces', () => {
     expect(refusedOn({ kind: 'invalidTarget', on: heroRef('opponent'), at: 2 }, blocked, heroRef('opponent'))).toBe(true);
     expect(refusedOn({ kind: 'blocked', reason: 'notYourTurn', at: 3 }, null, u)).toBe(false);
     expect(refusedOn({ kind: 'queued', intent: 'attack', at: 4 }, null, u)).toBe(false);
-  });
-});
-
-describe('hero model fit (layout re-fit: HERO.diameter 1.62)', () => {
-  it('scales a 1.76 ring down to the layout diameter and leaves a rebuilt one alone', () => {
-    const ring = (d: number) => new Mesh(new CylinderGeometry(d / 2, d / 2, 0.3, 24));
-    expect(heroModelFit(ring(1.752), 1.62)).toBeCloseTo(1.62 / 1.752);
-    expect(heroModelFit(ring(1.62), 1.62)).toBeCloseTo(1);
-    expect(heroModelFit(undefined, 1.62)).toBe(1);
+    // The link dropped while a move was in flight: quiet, the piece just returns to rest.
+    expect(refusedOn({ kind: 'unconfirmed', intent: 'attack', attackerId: 'u1', at: 5 }, null, u)).toBe(false);
+    expect(handRefused({ kind: 'unconfirmed', intent: 'playCard', cardId: 'c1', at: 6 }, null, 'c1')).toBe(false);
   });
 });
 

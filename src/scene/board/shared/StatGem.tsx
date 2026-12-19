@@ -17,6 +17,11 @@ const TONE_COLORS: Record<StatTone, string> = {
   taxed: '#FF5A6B',
 };
 
+function outlineProps(outline: { color: string; width: string } | null | undefined): { outlineWidth?: number | string; outlineColor?: string } {
+  if (outline === null) return { outlineWidth: 0 };
+  return outline ? { outlineWidth: outline.width, outlineColor: outline.color } : {};
+}
+
 const SHAPES: Record<GemKind, { sides: number; angle: number }> = {
   attack: { sides: 6, angle: Math.PI / 2 },
   health: { sides: 6, angle: 0 },
@@ -42,13 +47,15 @@ export interface StatGemProps {
    */
   gem?: boolean;
   gemNode?: Object3D | null;
+  /** Number outline (default: the `stat` text preset's); null = none (a dark gem gives the contrast, one draw less). */
+  outline?: { color: string; width: string } | null;
 }
 
 /**
  * Faceted stat gem with its SDF number floating just above the table (style bible §1.2).
  * Changes of `value` pop the gem (overshoot) so buffs, damage and heals read at a glance.
  */
-export function StatGem({ kind, value, tone = 'normal', radius, position = [0, 0, 0], facing = 'up', renderOrder, animate = true, gem = true, gemNode = null }: StatGemProps) {
+export function StatGem({ kind, value, tone = 'normal', radius, position = [0, 0, 0], facing = 'up', renderOrder, animate = true, gem = true, gemNode = null, outline }: StatGemProps) {
   const shape = SHAPES[kind];
   const height = radius * 0.55;
   const geometry = gemGeometry(shape.sides, radius, height, shape.angle);
@@ -84,7 +91,7 @@ export function StatGem({ kind, value, tone = 'normal', radius, position = [0, 0
       <group ref={group}>
         {gem && <mesh geometry={geometry} material={material} renderOrder={renderOrder} />}
         <group ref={textRef} position={[0, textY, 0]} rotation={FLAT}>
-          <GameText fontSize={fontSize} color={TONE_COLORS[tone]} outlineWidth="11%" renderOrder={renderOrder !== undefined ? renderOrder + 1 : undefined}>
+          <GameText preset="stat" fontSize={fontSize} color={TONE_COLORS[tone]} {...outlineProps(outline)} renderOrder={renderOrder !== undefined ? renderOrder + 1 : undefined}>
             {String(value)}
           </GameText>
         </group>

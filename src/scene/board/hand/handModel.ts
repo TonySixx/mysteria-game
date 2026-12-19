@@ -1,10 +1,10 @@
 import { PlaneGeometry, type Object3D } from 'three';
 import type { ModelInstance } from '../../assets/useModel';
 
-/** Art window of pieces.card.hand.* (width / height). */
-export const HAND_ART_ASPECT = 1.256 / 1.076;
-/** Card model height (model units). */
-export const CARD_MODEL_H = 2.1;
+/** Art window of the showcase pieces.card.hand.* (width / height; no rules plate, 18bb485). */
+export const HAND_ART_ASPECT = 1.336 / 1.351;
+/** Card body height of the showcase hand model (CARD.height × 0.94 = 1.5 × 1.974, model units). */
+export const CARD_MODEL_H = 1.974;
 
 /** Own hand card: the back is never seen; everything draws in the hand band. */
 export function prepareHandModel(model: ModelInstance, renderOrder: number): void {

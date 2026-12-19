@@ -46,8 +46,8 @@ interface AttackAnim {
   hold: boolean;
 }
 
-/** Rune ring under a token: ~1.3× the seal like the reference, its glyph band clear of the seal's front rim. */
-export const RUNE_RING_DIAMETER = TOKEN.diameter * 1.3;
+/** Rune ring under a token: two thin lines ~15 % wider than the seal (battlefield.png). */
+export const RUNE_RING_DIAMETER = TOKEN.diameter * 1.18;
 
 /** Settling back from an interrupted attack (`unit.attackCancel`), seconds. */
 export const ATTACK_SETTLE_S = 0.28;
@@ -355,7 +355,8 @@ export const Token = memo(function Token({ unit, side, x, z, scale, mark, friend
     a.flash = Math.max(0, a.flash - real * 3.2);
     a.dim = damp(a.dim, p.dimmed ? 1 : 0, 10, real);
     const artMaterial = artRef.current;
-    if (a.dying >= 0) tintArt(artMaterial, DEATH, clamp01(a.dying / 0.3) * 0.8, 0.3);
+    // A light lilac touch only: the death effect draws its cracks and burst over the art (review).
+    if (a.dying >= 0) tintArt(artMaterial, DEATH, clamp01(a.dying / 0.3) * 0.18, 0.1);
     else if (a.flash > 0.01) tintArt(artMaterial, a.flashColor, a.flash * 0.65, a.dim * DIM_DESAT);
     else tintArt(artMaterial, DIM, a.dim * DIM_AMOUNT, a.dim * DIM_DESAT);
 
