@@ -107,6 +107,40 @@ function slotSide(slot: SlotName): Side | null {
 
 const cache = new Map<string, Material>();
 
+/** Specular line of gold rims and ridges (near-white warm). */
+const GOLD_SPEC = '#FFF0C0';
+
+export type EndTurnCrystalState = 'ready' | 'hover' | 'waiting';
+
+const endTurnCrystals = new Map<EndTurnCrystalState, Material>();
+
+/**
+ * The End Turn face (`end-turn__crystal`, a table cut lying flat): deep teal rim band, lighter
+ * centre glowing from the middle. `ready` (your turn) glows just past the bloom threshold, `hover`
+ * blooms, `waiting` (not your turn) is a desaturated, dim teal that does not glow. Shared and
+ * cached per state: swap materials, do not mutate or dispose.
+ */
+export function endTurnCrystalMaterial(state: EndTurnCrystalState): Material {
+  const known = endTurnCrystals.get(state);
+  if (known) return known;
+  const teal = new Color(SLOT_COLOR_HEX.Teal);
+  const grey = teal.r * 0.2126 + teal.g * 0.7152 + teal.b * 0.0722;
+  const base = state === 'waiting' ? hex(teal.clone().lerp(new Color(grey, grey, grey), 0.7).multiplyScalar(0.6)) : hex(teal);
+  const material = createArcaneMaterial({
+    name: `end-turn-crystal:${state}`,
+    family: 'crystal',
+    tableCut: true,
+    ramp: { shadow: base, mid: base, lit: base },
+    albedo: base,
+    core: base,
+    edge: hex(new Color(base).lerp(new Color('#FFFFFF'), 0.5)),
+    glow: state === 'hover' ? 2.8 : state === 'ready' ? 1.9 : 0.15,
+    stageRim: 0.3,
+  });
+  endTurnCrystals.set(state, material);
+  return material;
+}
+
 /** Long side of unlit GLB face textures on the low tier (px). */
 export const UNLIT_LOW_MAX = 512;
 const lowTier = () => useQuality.getState().tier === 'low';
@@ -176,10 +210,11 @@ function build(slot: SlotName, o: SlotMaterialOptions): Material {
         ramp: m.ramp,
         map, // detail: multiplies the palette colour (greyscale engraving)
         shine: clampKnob(k.shine, 0, 1, m.shine),
-        // Metals (soft bands, see the shader): tops (dot ≈ 0.8) mid with a little lift, bevels
+        // Metals (soft bands, see the shader): tops (dot ≈ 0.8) halfway to the highlight, bevels
         // turned to the key lit, walls turned away dark bronze: a gradient across every bevel.
-        bandEdges: [0.45, 0.88],
-        spec: m.ramp.lit,
+        bandEdges: [0.4, 0.8],
+        // Gold: a thin near-white line on the top edges facing the key; other metals their lit tone.
+        spec: m.ramp === RAMPS.gold ? GOLD_SPEC : m.ramp.lit,
         specStrength: m.spec,
         side: owner,
         ownerRim,

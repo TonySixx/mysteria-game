@@ -15,6 +15,7 @@ import { LoadingScreen } from '../../ui/components/StatusScreen';
 import { ScreenFrame } from '../../ui/components/ScreenFrame';
 import { toast } from '../../ui/components/toastStore';
 import { buyPacks, purchaseInFlight } from '../store/purchase';
+import stagePlateUrl from '../../assets/models/pack/painted/scene.webp';
 import { FlatReveal } from './FlatReveal';
 import { canSkip } from './openingMachine';
 import { rarityOf, screenOrder, slotOrder } from './openingCards';
@@ -311,6 +312,8 @@ function Opening({ record, pack }: { record: OpeningSessionRecord; pack: Opening
 
   return (
     <div className={styles.screen}>
+      {/* no WebGL: the painted pack stage as a still behind the 2D reveal */}
+      {!use3d && <img className={styles.plate} src={stagePlateUrl} alt="" draggable={false} />}
       {!use3d && (
         <FlatReveal
           variant={pack.variant}
