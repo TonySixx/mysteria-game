@@ -4,7 +4,7 @@ import { LoadingScreen, StatusScreen } from '../ui/components/StatusScreen';
 import { ErrorBoundary } from './ErrorBoundary';
 import { navigate, routeTable, type CurrentRoute } from './router';
 import type { RouteComponentProps, RouteDef } from './routeTypes';
-import { useSession } from './session';
+import { useSession } from '../data/react/hooks';
 
 const screens = new Map<string, LazyExoticComponent<ComponentType<RouteComponentProps>>>();
 
@@ -49,7 +49,8 @@ export interface RouteViewProps {
  * boundary, document title, and focus moved to the new screen's `<main>` after navigation.
  */
 export function RouteView({ current, homeFallback: HomeFallback }: RouteViewProps) {
-  const status = useSession((s) => s.status);
+  const { ready, session } = useSession();
+  const status = !ready ? 'unknown' : session ? 'signedIn' : 'signedOut';
   const { route } = current;
   const first = useRef(true);
 

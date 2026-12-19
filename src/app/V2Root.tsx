@@ -1,8 +1,7 @@
-import { Suspense } from 'react';
+import { lazy, Suspense } from 'react';
 import '../ui/fonts.css';
 import '../ui/global.css';
 import { applyTokens } from '../ui/tokens';
-import { AppShell } from './AppShell';
 import { devToolComponent } from './devTools';
 import { ErrorBoundary } from './ErrorBoundary';
 import { requestedDevTool } from './featureFlag';
@@ -11,6 +10,8 @@ import { ShellPlaceholder } from './ShellPlaceholder';
 // Applied before the first render so the legacy page styles never flash.
 document.documentElement.dataset.app = 'v2';
 applyTokens();
+
+const AppShell = lazy(() => import('./AppShell'));
 
 // Resolved once per page load (the query string picks the app before React starts).
 const devTool = requestedDevTool(window.location.search);

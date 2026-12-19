@@ -1,14 +1,14 @@
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import { ToastHost } from '../ui/components/Toast';
 import { Button } from '../ui/components/Button';
 import { LoadingScreen, StatusScreen } from '../ui/components/StatusScreen';
 import { ScreenFrameSlotsProvider } from '../ui/components/shellSlots';
+import { useSession } from '../data/react/hooks';
 import { BackdropHost } from './BackdropHost';
 import { ShellLegalFooter, ShellLegalGate, ShellLegalLinks } from './legalSlots';
 import { back, useRoute } from './router';
 import { RouteView } from './RouteView';
 import { useSceneStore } from './sceneStore';
-import { startSessionSync, useSession } from './session';
 import { ShellPlaceholder } from './ShellPlaceholder';
 import { useApplySettings } from './useApplySettings';
 import styles from './AppShell.module.css';
@@ -47,17 +47,15 @@ function SceneOverlay() {
 
 /**
  * The 2.0 app: backdrop (painted → 3D), routed screen, toasts, legal gate. Settings are
- * applied to the document here; the session is followed for route access.
+ * applied to the document here; the session (data layer) drives route access and the legal gate.
+ * Lazy-loaded by V2Root so dev tools do not pull the data layer.
  */
-export function AppShell() {
+export default function AppShell() {
   useApplySettings();
   const current = useRoute();
-  const signedIn = useSession((s) => s.status === 'signedIn');
+  const { session } = useSession();
+  const signedIn = session !== null;
   const kind = current.route?.backdrop ?? 'menu';
-
-  useEffect(() => {
-    void startSessionSync();
-  }, []);
 
   const slots = useMemo(() => ({ footer: <ShellLegalFooter />, legalLinks: <ShellLegalLinks /> }), []);
 

@@ -16,7 +16,7 @@ export { TitleBanner } from './components/TitleBanner';
 export { Modal, type ModalProps } from './components/Modal';
 export { ConfirmDialog, type ConfirmDialogProps } from './components/ConfirmDialog';
 export { ToastHost } from './components/Toast';
-export { toast, dismissToast, useToasts, type ToastInput, type ToastTone } from './components/toastStore';
+export { toast, toastError, dismissToast, useToasts, type ToastInput, type ToastTone } from './components/toastStore';
 export { Tooltip } from './components/Tooltip';
 export { Tabs, type TabItem } from './components/Tabs';
 export { Segmented, type SegmentedOption } from './components/Segmented';

@@ -26,7 +26,7 @@
   display: flex;
   filter: drop-shadow(0 calc(4 * var(--u)) calc(6 * var(--u)) rgb(5 3 20 / 0.6));
 }
-.art > span { height: 100%; flex: none; background: no-repeat center / 100% 100%; }
+.art > span { height: 100%; flex: none; background-repeat: no-repeat; background-position: center; background-size: 100% 100%; }
 .l { aspect-ratio: 73 / 200; background-image: url('../art/banner-l.webp'); }
 .s { flex: 1 1 0 !important; min-width: 0; margin: 0 -1px; background-image: url('../art/banner-s.webp'); }
 .c { aspect-ratio: 271 / 200; background-image: url('../art/banner-c.webp'); }

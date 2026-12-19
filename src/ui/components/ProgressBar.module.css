@@ -15,7 +15,7 @@
 .gold { --fill-a: #9c6a24; --fill-b: #ffd76a; --glow: rgb(242 193 78 / 0.55); }
 .violet { --fill-a: #4a2f8f; --fill-b: #b36bff; --glow: rgb(166 77 255 / 0.5); }
 .art { position: absolute; inset: 0; display: flex; z-index: 2; pointer-events: none; }
-.art > span { height: 100%; flex: none; background: no-repeat center / 100% 100%; }
+.art > span { height: 100%; flex: none; background-repeat: no-repeat; background-position: center; background-size: 100% 100%; }
 .l { aspect-ratio: 34 / 64; background-image: url('../art/bar-l.webp'); }
 .m { flex: 1 1 0 !important; margin: 0 -1px; background-image: url('../art/bar-m.webp'); }
 .r { aspect-ratio: 34 / 64; background-image: url('../art/bar-r.webp'); }

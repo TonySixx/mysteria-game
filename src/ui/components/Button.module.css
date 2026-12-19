@@ -133,10 +133,18 @@
   line-height: 1;
   white-space: nowrap;
   color: #fbf9ff;
+  /* style bible: white with a 2–3 px #1A1240 outline and a soft drop */
   text-shadow:
-    0 calc(0.07em) 0 rgb(12 8 34 / 0.95),
-    0 0 calc(0.06em) rgb(12 8 34 / 0.95),
-    0 0 calc(0.3em) rgb(8 6 26 / 0.55);
+    0.035em 0 0 #1a1240,
+    -0.035em 0 0 #1a1240,
+    0 0.035em 0 #1a1240,
+    0 -0.035em 0 #1a1240,
+    0.025em 0.025em 0 #1a1240,
+    -0.025em 0.025em 0 #1a1240,
+    0.025em -0.025em 0 #1a1240,
+    -0.025em -0.025em 0 #1a1240,
+    0 0.09em 0 rgb(12 8 34 / 0.95),
+    0 0 0.35em rgb(8 6 26 / 0.6);
 }
 
 .text {
@@ -179,12 +187,12 @@
 /* ---- sizes ----------------------------------------------------------------------------- */
 .menu.lg {
   --h: max(54px, calc(111 * var(--u)));
-  --fs: max(20px, calc(45 * var(--u)));
+  --fs: max(20px, calc(48 * var(--u)));
   --minw: calc(488 * var(--u));
 }
 .menu.md {
   --h: max(46px, calc(83 * var(--u)));
-  --fs: max(16px, calc(32 * var(--u)));
+  --fs: max(16px, calc(35 * var(--u)));
   --minw: calc(385 * var(--u));
 }
 .menu.sm {
@@ -288,7 +296,7 @@
     transform: scale(1.04);
   }
   .button:not(:disabled):not(.loading):hover .art {
-    filter: brightness(1.14) saturate(1.08) drop-shadow(0 0 calc(5 * var(--u)) var(--glow)) drop-shadow(0 0 calc(18 * var(--u)) var(--glow));
+    filter: brightness(1.16) saturate(1.1) drop-shadow(0 0 calc(4 * var(--u)) var(--glow)) drop-shadow(0 0 calc(14 * var(--u)) var(--glow)) drop-shadow(0 0 calc(30 * var(--u)) var(--glow));
   }
   .button:not(:disabled):not(.loading):hover .sweep::before {
     animation: sweep calc(900ms * var(--motion-scale)) var(--motion-out, ease-out) 1 both;
@@ -302,7 +310,7 @@
 
 .force-hover .body { transform: scale(1.04); }
 .force-hover .art {
-  filter: brightness(1.14) saturate(1.08) drop-shadow(0 0 calc(5 * var(--u)) var(--glow)) drop-shadow(0 0 calc(18 * var(--u)) var(--glow));
+  filter: brightness(1.16) saturate(1.1) drop-shadow(0 0 calc(4 * var(--u)) var(--glow)) drop-shadow(0 0 calc(14 * var(--u)) var(--glow)) drop-shadow(0 0 calc(30 * var(--u)) var(--glow));
 }
 .force-hover .sparkles > i { animation: twinkle 1600ms ease-in-out infinite; }
 .force-hover .sweep::before { animation: sweep 2.4s var(--motion-out, ease-out) infinite; }

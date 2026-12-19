@@ -6,7 +6,7 @@
   place-items: center;
   width: var(--w);
   aspect-ratio: 520 / 409;
-  padding: 0 14%;
+  padding: 0 calc(var(--w) * 0.14);
   border: 0;
   background: url('../art/crystal-hex-teal.webp') center / contain no-repeat;
   color: #fff;

@@ -60,3 +60,12 @@ export function dismissToast(id: number): void {
   useToasts.getState().dismiss(id);
 }
 
+
+/**
+ * Shows an error toast for a failed action. Takes the data layer's `DataError` directly (its
+ * `message` is written for players) or anything with a string `message`; else `fallback`.
+ */
+export function toastError(error: unknown, fallback = 'Something went wrong. Please try again.', key?: string): number {
+  const message = typeof error === 'object' && error !== null && typeof (error as { message?: unknown }).message === 'string' && (error as { message: string }).message.trim() !== '' ? (error as { message: string }).message : fallback;
+  return toast({ message, tone: 'error', key });
+}

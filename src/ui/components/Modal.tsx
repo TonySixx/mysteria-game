@@ -50,7 +50,7 @@ export function Modal({ open, onClose, title, children, actions, size = 'md', di
     const dialog = dialogRef.current;
     const focusFirst = () => {
       if (dialog && dialog.contains(document.activeElement) && !initialFocusRef?.current) return; // autoFocus inside wins
-      const target = initialFocusRef?.current ?? dialog?.querySelector<HTMLElement>(`.${styles.body} ${FOCUSABLE}`) ?? dialog?.querySelector<HTMLElement>(FOCUSABLE) ?? dialog;
+      const target = initialFocusRef?.current ?? dialog?.querySelector(`.${styles.body}`)?.querySelector<HTMLElement>(FOCUSABLE) ?? dialog?.querySelector<HTMLElement>(FOCUSABLE) ?? dialog;
       target?.focus({ preventScroll: true });
     };
     const raf = requestAnimationFrame(focusFirst);
