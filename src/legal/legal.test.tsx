@@ -22,7 +22,7 @@ import {
   sentenceText,
 } from './copy';
 import { LegalFooter } from './LegalFooter';
-import { LegalGate } from './LegalGate';
+import { LegalGateView } from './LegalGateView';
 import { CONTACT_MAILTO, LEGAL_PAGE_PATHS } from './links';
 import { useConsentField } from './useConsentField';
 import { CONTACT_EMAIL, PRIVACY_VERSION, TERMS_VERSION, legalStatus } from './versions';
@@ -154,9 +154,9 @@ describe('LegalGate', () => {
     const user = userEvent.setup();
     const h = handlers();
     render(
-      <LegalGate session={{ acceptedTermsVersion: null, privacyVersionSeen: null }} {...h}>
+      <LegalGateView session={{ acceptedTermsVersion: null, privacyVersionSeen: null }} {...h}>
         <button type="button">Play</button>
-      </LegalGate>,
+      </LegalGateView>,
     );
     const dialog = screen.getByRole('dialog', { name: PROMPT_TITLE });
     expect(dialog).toHaveAttribute('aria-modal', 'true');
@@ -171,21 +171,38 @@ describe('LegalGate', () => {
     expect(h.onAccept).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent(CONSENT_ERROR);
 
+    await user.click(screen.getByRole('button', { name: PROMPT_LOGOUT_LABEL }));
+    expect(h.onSignOut).toHaveBeenCalled();
+
     await user.click(screen.getByRole('checkbox'));
     await user.click(screen.getByRole('button', { name: PROMPT_ACCEPT_LABEL }));
     expect(h.onAccept).toHaveBeenCalledWith({ termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION, ageConfirmed: true });
+    // Closes at once; the menu is usable again.
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText('Play').closest('[inert]')).toBeNull();
+  });
 
-    await user.click(screen.getByRole('button', { name: PROMPT_LOGOUT_LABEL }));
-    expect(h.onSignOut).toHaveBeenCalled();
+  it('without children, makes the rest of the page inert while open', async () => {
+    const outside = document.createElement('main');
+    outside.textContent = 'menu';
+    document.body.append(outside);
+    const user = userEvent.setup();
+    const h = handlers();
+    render(<LegalGateView session={{ acceptedTermsVersion: null, privacyVersionSeen: null }} {...h} />);
+    expect(outside.inert).toBe(true);
+    await user.click(screen.getByRole('checkbox'));
+    await user.click(screen.getByRole('button', { name: PROMPT_ACCEPT_LABEL }));
+    expect(outside.inert).toBe(false);
+    outside.remove();
   });
 
   it('keeps the prompt open and shows the error when saving fails', async () => {
     const user = userEvent.setup();
     const h = { ...handlers(), onAccept: vi.fn(async () => Promise.reject(new Error("Can't reach the server."))) };
     render(
-      <LegalGate session={{ acceptedTermsVersion: '0.9', privacyVersionSeen: '0.9' }} {...h}>
+      <LegalGateView session={{ acceptedTermsVersion: '0.9', privacyVersionSeen: '0.9' }} {...h}>
         <p>menu</p>
-      </LegalGate>,
+      </LegalGateView>,
     );
     expect(screen.getByRole('dialog')).toHaveTextContent(promptBodyUpdate(TERMS_VERSION));
     await user.click(screen.getByRole('checkbox'));
@@ -197,9 +214,9 @@ describe('LegalGate', () => {
   it('keeps Tab focus inside the prompt', async () => {
     const user = userEvent.setup();
     render(
-      <LegalGate session={{ acceptedTermsVersion: null, privacyVersionSeen: null }} {...handlers()}>
+      <LegalGateView session={{ acceptedTermsVersion: null, privacyVersionSeen: null }} {...handlers()}>
         <button type="button">Outside</button>
-      </LegalGate>,
+      </LegalGateView>,
     );
     const dialog = screen.getByRole('dialog');
     for (let i = 0; i < 12; i += 1) {
@@ -212,9 +229,9 @@ describe('LegalGate', () => {
     const user = userEvent.setup();
     const h = handlers();
     render(
-      <LegalGate session={{ acceptedTermsVersion: TERMS_VERSION, privacyVersionSeen: '0.9' }} {...h}>
+      <LegalGateView session={{ acceptedTermsVersion: TERMS_VERSION, privacyVersionSeen: '0.9' }} {...h}>
         <button type="button">Play</button>
-      </LegalGate>,
+      </LegalGateView>,
     );
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByText('Play').closest('[inert]')).toBeNull();
@@ -230,9 +247,9 @@ describe('LegalGate', () => {
 
   it('renders only the children when everything is accepted and seen', () => {
     render(
-      <LegalGate session={{ acceptedTermsVersion: TERMS_VERSION, privacyVersionSeen: PRIVACY_VERSION }} {...handlers()}>
+      <LegalGateView session={{ acceptedTermsVersion: TERMS_VERSION, privacyVersionSeen: PRIVACY_VERSION }} {...handlers()}>
         <p>menu</p>
-      </LegalGate>,
+      </LegalGateView>,
     );
     expect(screen.getByText('menu')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).toBeNull();

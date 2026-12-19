@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { ConsentCheckbox } from './ConsentCheckbox';
 import {
@@ -20,11 +20,31 @@ export interface LegalAcceptancePromptProps {
   /** `introduction` for accounts that never accepted, `update` after a Terms version bump. */
   variant: 'introduction' | 'update';
   /** Records the acceptance (`services.auth.acceptLegal`). Reject to show an error and stay open. */
-  onAccept: (consent: LegalConsentRecord) => Promise<void>;
+  onAccept: (consent: LegalConsentRecord) => Promise<unknown>;
   /** Always available (`services.auth.signOut`). */
-  onSignOut: () => void | Promise<void>;
+  onSignOut: () => unknown;
   /** After `onAccept` resolved. The gate closes by itself when the refreshed session arrives. */
   onAccepted?: () => void;
+}
+
+/**
+ * Makes everything else on the page inert while the modal is open (the dialog is a direct
+ * child of `<body>`), so neither pointer, keyboard nor screen reader can reach the menu.
+ */
+function useInertSiblings(ref: RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    const own = ref.current;
+    if (!own || own.parentElement !== document.body) return;
+    const changed: HTMLElement[] = [];
+    for (const child of Array.from(document.body.children)) {
+      if (child === own || !(child instanceof HTMLElement) || child.inert || child.tagName === 'SCRIPT') continue;
+      child.inert = true;
+      changed.push(child);
+    }
+    return () => {
+      for (const child of changed) child.inert = false;
+    };
+  }, [ref]);
 }
 
 function errorMessage(error: unknown): string {
@@ -46,7 +66,9 @@ export function LegalAcceptancePrompt({ variant, onAccept, onSignOut, onAccepted
   const consent = useConsentField();
   const [busy, setBusy] = useState<'accept' | 'signOut' | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
   useFocusTrap(dialogRef, true, titleRef);
+  useInertSiblings(overlayRef);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -80,7 +102,7 @@ export function LegalAcceptancePrompt({ variant, onAccept, onSignOut, onAccepted
 
   const [smallPrintBefore, smallPrintAfter] = PROMPT_SMALL_PRINT.split(CONTACT_EMAIL);
   const dialog = (
-    <div className={styles.overlay}>
+    <div ref={overlayRef} className={styles.overlay}>
       <div
         ref={dialogRef}
         className={styles.dialog}

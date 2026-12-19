@@ -7,9 +7,9 @@
  */
 import { log } from '../../core/log';
 import { usernameProblem, USERNAME_MAX, validateDeck } from '../rules';
-import type { Account, Deck, DeckCard } from '../types';
+import type { Account, CardDef, Deck, DeckCard } from '../types';
 import type { DataContext } from './context';
-import { deckFromRow, legalFromJson, profileFromJson, profileFromRow } from './mappers';
+import { deckFromRow, legalFromJson, profileFromJson, profileFromRow, rarityOf } from './mappers';
 import { bool, num, obj, rows, run, SupabaseFailure, type Row } from './raw';
 
 /** `public.starter_deck_cards()` of migration a20: 15 cards × 2, all from the sign-up collection. */
@@ -80,9 +80,11 @@ export async function loadOwned(ctx: DataContext, uid: string, cardIds?: readonl
   return owned;
 }
 
-export async function loadRarities(ctx: DataContext, cardIds: readonly number[]): Promise<{ id: number; rarity: string | null }[]> {
+export type CardRarities = Pick<CardDef, 'id' | 'rarity'>[];
+
+export async function loadRarities(ctx: DataContext, cardIds: readonly number[]): Promise<CardRarities> {
   if (cardIds.length === 0) return [];
-  return rows(await run(ctx.db.from('cards').select('id, rarity').in('id', [...cardIds]))).map((r) => ({ id: num(r.id), rarity: typeof r.rarity === 'string' ? r.rarity.toLowerCase() : null }));
+  return rows(await run(ctx.db.from('cards').select('id, rarity').in('id', [...cardIds]))).map((r) => ({ id: num(r.id), rarity: rarityOf(r.rarity) }));
 }
 
 export async function loadDecksRaw(ctx: DataContext, uid: string): Promise<Deck[]> {
@@ -104,35 +106,39 @@ export async function insertDeckTransitional(ctx: DataContext, uid: string, name
 }
 
 /** A deck the server would accept for play (`deck_problem IS NULL`). */
-export function isPlayable(deck: Deck, rarities: ReadonlyMap<number, string | null>, owned: ReadonlyMap<number, number>): boolean {
-  const cards = [...rarities].map(([id, rarity]) => ({ id, rarity: rarity as never }));
+export function isPlayable(deck: Deck, cards: CardRarities, owned: ReadonlyMap<number, number>): boolean {
   return validateDeck(deck.name || 'deck', deck.cards, { cards, owned }).length === 0;
 }
 
+const newestFirst = (a: Deck, b: Deck) => (Date.parse(b.updatedAt ?? b.createdAt ?? '') || 0) - (Date.parse(a.updatedAt ?? a.createdAt ?? '') || 0);
+
 /**
- * Keeps the 2.0 invariant "every player has one active, playable deck" on the 1.x schema:
- * activate the newest playable deck, else create the Starter Deck. Returns the active deck id.
+ * TRANSITIONAL copy of the server's `ensure_active_deck`: activate the newest playable deck
+ * (other than `excludeId`), else create the Starter Deck. One UPDATE / INSERT each, so the
+ * player is never left without an active deck half-way. Returns the active deck id, or `null`
+ * when nothing could be activated (old account without the starter cards).
  */
-export async function ensureActiveDeckTransitional(ctx: DataContext, uid: string): Promise<string | null> {
-  const decks = await loadDecksRaw(ctx, uid);
-  const active = decks.find((d) => d.isActive);
-  if (active) return active.id;
-  const ids = [...new Set(decks.flatMap((d) => d.cards.map((c) => c.cardId)))];
-  const [rarityRows, owned] = await Promise.all([loadRarities(ctx, ids), loadOwned(ctx, uid)]);
-  const rarities = new Map(rarityRows.map((r) => [r.id, r.rarity]));
-  const newest = [...decks]
-    .sort((a, b) => (Date.parse(b.updatedAt ?? b.createdAt ?? '') || 0) - (Date.parse(a.updatedAt ?? a.createdAt ?? '') || 0))
-    .find((d) => isPlayable(d, rarities, owned));
+export async function activateReplacementTransitional(ctx: DataContext, uid: string, decks: readonly Deck[], excludeId: string | null): Promise<string | null> {
+  const candidates = decks.filter((d) => d.id !== excludeId);
+  const ids = [...new Set(candidates.flatMap((d) => d.cards.map((c) => c.cardId)).concat(STARTER_DECK.map((c) => c.cardId)))];
+  const [cards, owned] = await Promise.all([loadRarities(ctx, ids), loadOwned(ctx, uid)]);
+  const newest = [...candidates].sort(newestFirst).find((d) => isPlayable(d, cards, owned));
   if (newest) {
-    await run(ctx.db.from('decks').update({ is_active: true }).eq('id', newest.id).eq('user_id', uid));
+    await run(ctx.db.from('decks').update({ is_active: true }).eq('id', newest.id).eq('user_id', uid)); // trigger deactivates the others
     return newest.id;
   }
   const missing = STARTER_DECK.filter((c) => (owned.get(c.cardId) ?? 0) < c.quantity);
   if (missing.length) {
     // Accounts older than the starter-cards trigger: the server tops them up (a20); the 1.x
-    // client cannot, so they keep building their own deck until the migration runs.
+    // database lets no client do that, so they build their own deck until the migration runs.
     log.warn('data', 'Starter Deck not created: starter cards missing', missing.map((c) => c.cardId));
     return null;
   }
   return insertDeckTransitional(ctx, uid, STARTER_DECK_NAME, STARTER_DECK, true);
+}
+
+/** Every player has one active deck (2.0 invariant), kept on the 1.x schema. */
+export async function ensureActiveDeckTransitional(ctx: DataContext, uid: string): Promise<string | null> {
+  const decks = await loadDecksRaw(ctx, uid);
+  return decks.find((d) => d.isActive)?.id ?? activateReplacementTransitional(ctx, uid, decks, null);
 }

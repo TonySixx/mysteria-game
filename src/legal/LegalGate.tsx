@@ -1,39 +1,27 @@
-import type { ReactNode } from 'react';
-import { LegalAcceptancePrompt } from './LegalAcceptancePrompt';
-import { PrivacyNotice } from './PrivacyNotice';
-import { PRIVACY_VERSION, legalStatus, type LegalConsentRecord, type LegalSessionInfo } from './versions';
-import styles from './LegalPrompt.module.css';
-
-export interface LegalGateProps {
-  /** The signed-in session (`Session` from `src/data` fits). Mount the gate only when signed in. */
-  session: LegalSessionInfo;
-  /** `services.auth.acceptLegal` — must refresh the session so `session` updates. */
-  onAccept: (consent: LegalConsentRecord) => Promise<void>;
-  /** `services.auth.markPrivacySeen`. */
-  onPrivacySeen: (version: string) => void | Promise<void>;
-  /** `services.auth.signOut`. */
-  onSignOut: () => void | Promise<void>;
-  /** The logged-in app (menu). Rendered underneath; inert while the prompt is open. */
-  children: ReactNode;
-}
-
 /**
- * Mounted by the app shell after login (ARCHITECTURE §10.6): when the session's accepted Terms
- * version is not `TERMS_VERSION`, a blocking `LegalAcceptancePrompt` covers the menu (which stays
- * visible behind it but cannot be used); when only the Privacy Policy changed, a one-time
- * `PrivacyNotice` is shown. Screens that must not run before acceptance (matchmaking) can check
- * `legalStatus(session).termsAccepted`; the play screen also opens `LegalAcceptancePrompt` itself
- * when the server answers `legal_acceptance_required`.
+ * The app shell's legal gate (discovered by WP-UI's shell; mounted only while a session exists;
+ * no props). It connects `LegalGateView` to the data layer — the one file of `src/legal` that
+ * imports `src/data` (ARCHITECTURE §10.6: "LegalGate … calls AuthService.acceptLegal").
+ *
+ * Gating record (review finding D3): with the 2.0 backend the server's `legal_acceptances`
+ * (via `ensure_my_profile`) decides; the user-editable metadata copy only before that.
  */
-export function LegalGate({ session, onAccept, onPrivacySeen, onSignOut, children }: LegalGateProps) {
-  const status = legalStatus(session);
-  return (
-    <>
-      <div className={styles.gated} inert={!status.termsAccepted}>
-        {children}
-      </div>
-      {!status.termsAccepted && <LegalAcceptancePrompt variant={status.promptVariant} onAccept={onAccept} onSignOut={onSignOut} />}
-      {status.privacyNoticeDue && <PrivacyNotice onDismiss={() => onPrivacySeen(PRIVACY_VERSION)} />}
-    </>
-  );
+import { useCallback } from 'react';
+import { getServices, legalGateInfo } from '../data';
+import { useMyAccount, useSession } from '../data/react/hooks';
+import { LegalGateView } from './LegalGateView';
+import type { LegalConsentRecord } from './versions';
+
+export function LegalGate() {
+  const { session } = useSession();
+  const account = useMyAccount(session !== null);
+  const info = legalGateInfo(session, account.data, account.status === 'error');
+
+  const accept = useCallback((consent: LegalConsentRecord) => getServices().auth.acceptLegal(consent), []);
+  const privacySeen = useCallback((version: string) => getServices().auth.markPrivacySeen(version).catch(() => undefined), []);
+  const signOut = useCallback(() => getServices().auth.signOut(), []);
+
+  if (!session || !info) return null;
+  // Keyed by user: a different account starts with a fresh prompt state.
+  return <LegalGateView key={session.userId} session={info} onAccept={accept} onPrivacySeen={privacySeen} onSignOut={signOut} />;
 }

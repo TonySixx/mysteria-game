@@ -101,7 +101,10 @@ export class ResourceCache {
     const version = entry.version;
     const previous = entry.snapshot;
     this.update(entry, { ...previous, fetching: true, status: previous.data === undefined ? 'loading' : 'success' });
-    const run = (async () => {
+    // Declared first because the closure compares `entry.inflight` with its own promise.
+    let run!: Promise<T>;
+    // eslint-disable-next-line prefer-const -- see above
+    run = (async () => {
       try {
         const data = await descriptor.load();
         if (epoch === this.epoch && version === entry.version) {

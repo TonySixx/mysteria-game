@@ -6,7 +6,7 @@ import styles from './LegalPrompt.module.css';
 
 export interface PrivacyNoticeProps {
   /** Store `privacy_version_seen` (`services.auth.markPrivacySeen(PRIVACY_VERSION)`). Failures are ignored: the notice shows again next time. */
-  onDismiss: () => void | Promise<void>;
+  onDismiss: () => unknown;
 }
 
 /**

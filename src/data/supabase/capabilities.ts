@@ -5,7 +5,9 @@
  *
  * Detection is by PostgREST's "not in the schema cache" answers, which mean nothing ran:
  * `PGRST202` (function), `PGRST205`/`42P01` (table), `42703`/`PGRST204` (column), `PGRST200`
- * (relationship). Errors raised inside an existing function never count as "missing".
+ * (relationship). A function that exists but is not granted to clients yet (`42501`
+ * "permission denied for function", e.g. RPCs whose EXECUTE grant waits for the release
+ * migration) counts as missing too. Errors raised inside an existing function never do.
  */
 import { log } from '../../core/log';
 import { SupabaseFailure, type RawError } from './raw';
@@ -21,7 +23,10 @@ const MISSING_CODES: Readonly<Record<ObjectKind, readonly string[]>> = {
 export function isMissingObject(error: unknown, kind: ObjectKind): boolean {
   if (!(error instanceof SupabaseFailure)) return false;
   const raw: RawError = error.raw;
-  return raw.code !== undefined && MISSING_CODES[kind].includes(raw.code);
+  if (raw.code === undefined) return false;
+  if (kind === 'function' && raw.code === '42501' && /^permission denied for function/i.test(raw.message ?? '')) return true;
+  if (kind === 'table' && raw.code === '42501' && /^permission denied for (table|relation)/i.test(raw.message ?? '')) return true;
+  return MISSING_CODES[kind].includes(raw.code);
 }
 
 export type CapabilityState = 'present' | 'absent' | 'unknown';

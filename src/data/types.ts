@@ -203,6 +203,8 @@ export interface LeaderboardPage {
   entries: LeaderboardEntry[];
   /** "Total Players: N". */
   totalPlayers: number;
+  /** Win-rate sorting lists only players with at least this many games. */
+  minGamesForWinRate: number;
 }
 
 export type MatchResult = 'win' | 'loss' | 'draw';

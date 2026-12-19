@@ -25,7 +25,7 @@ export const DEFAULT_CARD_BACK_ID = 1;
 /** Every hero starts with 30 health (not a column). */
 export const HERO_HEALTH = 30;
 
-function rarity(v: unknown): Rarity | null {
+export function rarityOf(v: unknown): Rarity | null {
   const s = str(v).toLowerCase();
   return (RARITIES as readonly string[]).includes(s) ? (s as Rarity) : null;
 }
@@ -36,7 +36,7 @@ export function cardFromRow(r: Row): CardDef {
     id: num(r.id),
     name: str(r.name),
     type: (type === 'unit' || type === 'secret' ? type : 'spell') as CardType,
-    rarity: rarity(r.rarity),
+    rarity: rarityOf(r.rarity),
     manaCost: num(r.mana_cost),
     attack: numOrNull(r.attack),
     health: numOrNull(r.health),
