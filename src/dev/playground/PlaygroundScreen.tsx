@@ -6,9 +6,13 @@ import { MockGameConnection } from '../../net/MockGameConnection';
 import { MatchScene } from '../../scene/board/MatchScene';
 import { CanvasHost } from '../../scene/canvas/CanvasHost';
 import { prefersReducedMotion, useSettings } from '../../settings/settingsStore';
-import { SCRIPTS, findScript } from '../scripts';
+import { SCRIPTS as BASE_SCRIPTS } from '../scripts';
+import { BOARD_SCENARIOS } from './scenarios';
 import { initiallyOpenPanels, PANELS } from './panels';
 import styles from './PlaygroundScreen.module.css';
+
+const SCRIPTS = [...BASE_SCRIPTS, ...BOARD_SCENARIOS];
+const findScript = (id: string | null | undefined) => SCRIPTS.find((s) => s.id === id) ?? SCRIPTS[0];
 
 interface Session {
   connection: MockGameConnection;

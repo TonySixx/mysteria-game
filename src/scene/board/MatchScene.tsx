@@ -3,7 +3,7 @@ import type { MatchController } from '../../match/MatchController';
 import { MatchContext, useMatch } from '../../match/react/matchContext';
 import { VfxLayer } from '../../vfx/runtime/VfxLayer';
 import { CameraRig } from '../camera/CameraRig';
-import { FrameDriver } from '../canvas/FrameDriver';
+import { FrameDriver, type FrameDriven } from '../canvas/FrameDriver';
 import { DeathGhosts } from '../placeholder/DeathGhosts';
 import { FloatingNumbers } from '../placeholder/FloatingNumbers';
 import { PlaceholderTable } from '../placeholder/PlaceholderTable';
@@ -58,9 +58,12 @@ export function MatchScene({ controller, reducedMotion = false }: MatchSceneProp
 function MatchSceneContent({ reducedMotion }: { reducedMotion: boolean }) {
   const controller = useMatch();
   const onFrame = useCallback((dt: number) => controller.tick(dt), [controller]);
+  // B6: the render loop tells the controller it drives it (`markFrameDriven`, optional until
+  // MatchController implements it; the cast only bridges that gap).
+  const driven = controller as unknown as FrameDriven;
   return (
     <>
-      <FrameDriver onFrame={onFrame} />
+      <FrameDriver onFrame={onFrame} driven={driven} />
       <CameraRig cues={controller.cues} reducedMotion={reducedMotion} />
       <MatchLights />
       <Suspense fallback={<PlaceholderTable />}>

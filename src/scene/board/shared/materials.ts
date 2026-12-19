@@ -9,7 +9,7 @@ import type { Side } from '../../../domain/types';
 import { COLOR_BLIND } from '../../../ui/tokens';
 import { SIDE_COLORS } from '../../../vfx/themes';
 import { createOutlineMaterial, createToonMaterial } from '../../materials/toon';
-import { glowTexture } from './textures';
+import { glowTexture, ringGlowTexture } from './textures';
 
 export const PALETTE = {
   gold: '#F2C14E',
@@ -48,6 +48,8 @@ function get<T extends Material>(key: string, build: () => T): T {
 /** Gilded frame with the owner rim (tokens, hero medallions, power bezels). */
 export function goldMaterial(side: Side | null, colorBlind = false): MeshToonMaterial {
   const rim = side ? sideColor(side, colorBlind) : PALETTE.goldHalo;
+  // Toon gold until WP-RENDER's Arcane metal is verified with the final tone mapping (A10):
+  // today it renders near-white under ACES.
   return get(`gold:${side}:${colorBlind}`, () =>
     createToonMaterial({ color: '#F0B847', emissive: '#5A3208', emissiveIntensity: 0.3, rim, rimStrength: side ? 0.7 : 0.4 }),
   );
@@ -101,6 +103,11 @@ export function glowMaterial(color: string, opacity = 1): MeshBasicMaterial {
     const m = new MeshBasicMaterial({ map: glowTexture(), color, transparent: true, opacity, blending: AdditiveBlending, depthWrite: false, toneMapped: false, side: DoubleSide });
     return m;
   });
+}
+
+/** Additive glow ring (annulus) in a colour: can-attack halo, selection. */
+export function ringGlowMaterial(color: string, opacity = 1): MeshBasicMaterial {
+  return get(`ringGlow:${color}:${opacity}`, () => new MeshBasicMaterial({ map: ringGlowTexture(), color, transparent: true, opacity, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
 }
 
 /** Soft blob shadow under pieces (no shadow maps, ARCHITECTURE §6.2). */

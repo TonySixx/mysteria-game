@@ -6,7 +6,8 @@ import { SIDES, type InstanceId, type Side } from '../../../domain/types';
 import { useMatch } from '../../../match/react/matchContext';
 import { anchorPosition } from '../../anchors/anchors';
 import { heroPosition } from '../../layout/boardLayout';
-import { BOARD, HERO, sideSign } from '../../layout/dimensions';
+import { BOARD, HERO, TOKEN, sideSign } from '../../layout/dimensions';
+import { RING_FORWARD, TOKEN_FORWARD } from '../tokens/tokenPose';
 import { sideColor } from '../shared/materials';
 import { damp } from '../shared/springs';
 
@@ -159,7 +160,7 @@ function SideLines({ side, ids, active, colorBlind }: { side: Side; ids: string;
     const s = state.current;
     const real = controller.clock.realDelta;
     m.uniforms.uTime.value = three.clock.elapsedTime;
-    s.intensity = damp(s.intensity, s.active ? 1.25 : 0.7, 3, real);
+    s.intensity = damp(s.intensity, s.active ? 1.45 : 0.9, 3, real);
     const sign = sideSign(side);
     const [hx, , hz] = heroPosition(side);
     const p0 = g.getAttribute('iP0') as InstancedBufferAttribute;
@@ -171,14 +172,28 @@ function SideLines({ side, ids, active, colorBlind }: { side: Side; ids: string;
     for (const id of s.ids) {
       if (n >= MAX) break;
       if (!anchorPosition(`unit:${id}`, tmp.unit)) continue;
-      const startX = hx + Math.max(-1, Math.min(1, (tmp.unit.x - hx) / 4)) * HERO.diameter * 0.3;
-      const startZ = hz - sign * HERO.diameter * 0.42;
-      const endZ = tmp.unit.z + sign * 0.78;
-      const mid = (startZ - endZ) * 0.5;
-      p0.setXYZ(n, startX, 0, startZ);
-      p1.setXYZ(n, startX + (tmp.unit.x - startX) * 0.08, 0, startZ - mid * 0.9);
-      p2.setXYZ(n, tmp.unit.x, 0, endZ + mid * 0.75);
-      p3.setXYZ(n, tmp.unit.x, 0, endZ);
+      // Roots of light (reference): out of the medallion's side, along the hero row, then up
+      // into the front arc of the unit's rune circle. Units right above the hero get a short stem.
+      const hr = HERO.diameter / 2;
+      const ux = tmp.unit.x;
+      const endZ = tmp.unit.z - TOKEN_FORWARD + RING_FORWARD + sign * (TOKEN.ringDiameter / 2) * 0.9;
+      const dx = ux - hx;
+      if (Math.abs(dx) < 0.45) {
+        const startZ = hz - sign * hr * 0.92;
+        p0.setXYZ(n, hx + dx * 0.3, 0, startZ);
+        p1.setXYZ(n, hx + dx * 0.5, 0, startZ - sign * 0.25);
+        p2.setXYZ(n, ux, 0, endZ + sign * 0.25);
+        p3.setXYZ(n, ux, 0, endZ);
+      } else {
+        const dir = Math.sign(dx);
+        const startX = hx + dir * hr * 0.72;
+        const startZ = hz - sign * hr * 0.55;
+        const reach = Math.min(Math.abs(dx), hr + 0.9);
+        p0.setXYZ(n, startX, 0, startZ);
+        p1.setXYZ(n, hx + dir * reach, 0, startZ - sign * 0.2);
+        p2.setXYZ(n, ux, 0, endZ + sign * Math.min(0.9, Math.abs(startZ - endZ) * 0.7));
+        p3.setXYZ(n, ux, 0, endZ);
+      }
       let pulse = -1;
       const pt = s.pulses.get(id);
       if (pt !== undefined) {
@@ -187,7 +202,7 @@ function SideLines({ side, ids, active, colorBlind }: { side: Side; ids: string;
         else s.pulses.set(id, next);
         pulse = next;
       }
-      params.setXYZW(n, 0.11, s.intensity, pulse, (id.charCodeAt(0) % 13) / 13);
+      params.setXYZW(n, 0.075, s.intensity, pulse, (id.charCodeAt(0) % 13) / 13);
       n += 1;
     }
     g.instanceCount = n;

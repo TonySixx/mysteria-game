@@ -5,9 +5,10 @@ import { isMyTurn } from '../../../domain/rules/targets';
 import { useMatch, useMatchState } from '../../../match/react/matchContext';
 import { useAnchor } from '../../anchors/anchors';
 import { endTurnPosition } from '../../layout/boardLayout';
+import { PROPS } from '../../layout/dimensions';
 import { createToonMaterial } from '../../materials/toon';
 import { GameText } from '../../text/GameText';
-import { useBoardUiState, useProxies } from '../hooks';
+import { useBoardUiState, useLayoutProfile, useProxies } from '../hooks';
 import { useProxyRef } from '../input/proxies';
 import { flatQuadGeometry, hexCrystalGeometry, hexFrameGeometry } from '../shared/geometry';
 import { goldMaterial, outlineMaterial, shadowMaterial } from '../shared/materials';
@@ -15,14 +16,20 @@ import { hasPlayableAction } from '../shared/actions';
 import { damp, spring, stepSpring } from '../shared/springs';
 import { glowTexture } from '../shared/textures';
 
-const RADIUS = 1.08;
-const SQUASH = 0.8;
+/** Hexagon footprint from the layout contract (pointy left/right). */
+const RADIUS = PROPS.endTurnWidth / 2;
+const SQUASH = PROPS.endTurnDepth / PROPS.endTurnWidth;
 const frameGeometry = hexFrameGeometry(RADIUS, 0.2, SQUASH, 0.16);
 const crystalGeometry = hexCrystalGeometry(RADIUS - 0.17, SQUASH, 0.16);
 const plinthGeometry = new BoxGeometry(1.2, 0.18, 0.5);
 const proxyGeometry = new BoxGeometry(RADIUS * 2.1, RADIUS * 2 * SQUASH * 1.1, 0.6);
 /** Faces the camera (upright crystal leaning back with the view). */
-const FACE_TILT = -0.62;
+const FACE_TILT = -0.78;
+/**
+ * The crystal stands up toward the camera, so its face centre is drawn lower and nearer than
+ * the footprint centre to land where the reference badge sits on screen.
+ */
+const FACE_OFFSET: [number, number, number] = [-0.25, RADIUS * SQUASH * 0.72, 0.3];
 
 const TEAL = new Color('#2EE6D6');
 const TEAL_CORE = new Color('#0E8C99');
@@ -44,6 +51,7 @@ export function EndTurnCrystal() {
   const pending = useMatchState((s) => s.interaction.mode === 'pending');
   const nothingLeft = useMatchState((s) => isMyTurn(s.presented) && !hasPlayableAction(s.presented));
   const pressed = useBoardUiState((s) => s.endTurnPressed);
+  const profile = useLayoutProfile();
   const hovered = useBoardUiState((s) => s.hoveredKey === 'endTurn');
   const crystal = useMemo(() => createToonMaterial({ color: '#2EE6D6', emissive: '#0E8C99', emissiveIntensity: 0.9, rim: '#E6FFFC', rimStrength: 0.9 }), []);
   const glow = useMemo(() => new MeshBasicMaterial({ map: glowTexture(), color: '#2EE6D6', transparent: true, opacity: 0.6, blending: AdditiveBlending, depthWrite: false, toneMapped: false }), []);
@@ -90,12 +98,12 @@ export function EndTurnCrystal() {
     h.scale.setScalar(1 + pulse * 0.12 + a.sparkle * 0.25);
   });
 
-  const [x, , z] = endTurnPosition();
+  const [x, , z] = endTurnPosition(profile);
   return (
     <group position={[x, 0, z]}>
       <mesh geometry={flatQuadGeometry(2.6)} material={shadowMaterial()} position-y={0.01} renderOrder={19} />
-      <mesh geometry={plinthGeometry} material={goldMaterial(null)} position={[0, 0.09, 0.1]} />
-      <group position={[0, RADIUS * SQUASH + 0.12, 0]} rotation-x={FACE_TILT}>
+      <mesh geometry={plinthGeometry} material={goldMaterial(null)} position={[FACE_OFFSET[0], 0.09, FACE_OFFSET[2] + 0.1]} />
+      <group position={FACE_OFFSET} rotation-x={FACE_TILT}>
         <mesh ref={proxyRef} geometry={proxyGeometry} visible={false} />
         <mesh ref={halo} geometry={flatQuadGeometry(4.2)} material={glow} rotation-x={Math.PI / 2} position-z={-0.12} renderOrder={22} />
         <group ref={body}>

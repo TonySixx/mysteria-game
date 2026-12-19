@@ -1,13 +1,15 @@
 import { useFrame } from '@react-three/fiber';
 import { memo, useEffect, useMemo, useRef } from 'react';
-import { Color, CylinderGeometry, Group, MeshBasicMaterial, Quaternion, RingGeometry, Vector3 } from 'three';
+import { Color, CylinderGeometry, Group, Quaternion, RingGeometry, Vector3, type BufferGeometry, type Mesh, type MeshBasicMaterial } from 'three';
 import type { HeroState } from '../../../domain/snapshot';
 import type { Side } from '../../../domain/types';
 import { useMatch } from '../../../match/react/matchContext';
 import { useAnchor } from '../../anchors/anchors';
 import { heroPowerPosition } from '../../layout/boardLayout';
 import { HERO } from '../../layout/dimensions';
+import type { ArtMaterial } from '../../materials/artMaterial';
 import { useCardArt } from '../../textures/useCardArt';
+import { tintArt, useArtMaterial } from '../shared/art';
 import { useProxies } from '../hooks';
 import { useProxyRef } from '../input/proxies';
 import { flatQuadGeometry, gemGeometry, sealFrameGeometry, sealHullGeometry } from '../shared/geometry';
@@ -54,9 +56,10 @@ export const HeroPowerButton = memo(function HeroPowerButton({ side, hero, usabl
   const anchorRef = useAnchor(`heroPower:${side}`);
   const proxyRef = useProxyRef(registry, { kind: 'heroPower', side });
   const art = useCardArt(heroPowerKey(hero.image), 512);
+  const artMaterial = useArtMaterial(art, heroPowerColor(hero.image));
   const body = useRef<Group>(null);
   const glow = useRef<Group>(null);
-  const artMat = useRef<MeshBasicMaterial>(null);
+  const artMesh = useRef<Mesh<BufferGeometry, ArtMaterial | MeshBasicMaterial>>(null);
   const used = hero.ability.usedThisTurn;
   const props = useRef({ usable, active, hovered, used });
   const anim = useRef({ press: spring(0), flip: spring(used ? 1 : 0), flash: 0, lift: spring(0), shine: 0 });
@@ -91,8 +94,12 @@ export const HeroPowerButton = memo(function HeroPowerButton({ side, hero, usabl
     b.quaternion.copy(tmp.tilt).multiply(tmp.flip);
     b.scale.setScalar(1 + press * 0.06);
     a.flash = Math.max(0, a.flash - real * 2.5);
-    const m = artMat.current;
-    if (m) m.color.copy(tmp.c.copy(p.usable || p.active ? WHITE : USED).lerp(WHITE, a.flash));
+    const icon = artMesh.current;
+    if (icon) {
+      const live = p.usable || p.active;
+      if (a.flash > 0.01) tintArt(icon.material, WHITE, a.flash * 0.7, 0);
+      else tintArt(icon.material, USED, live ? 0 : 0.45, live ? 0 : 0.8);
+    }
     a.shine = damp(a.shine, p.usable || p.active ? 1 : 0, 6, real);
     if (glow.current) {
       glow.current.visible = a.shine > 0.02;
@@ -114,9 +121,7 @@ export const HeroPowerButton = memo(function HeroPowerButton({ side, hero, usabl
         <group ref={anchorRef}>
           <mesh geometry={frameGeometry} material={goldMaterial(side, colorBlind)} />
           <mesh geometry={hullGeometry} material={outlineMaterial('gold', 0.03)} />
-          <mesh geometry={artGeometry} position-y={H * 0.62}>
-            <meshBasicMaterial ref={artMat} key={art ? art.uuid : 'none'} map={art} color={art ? '#FFFFFF' : color} toneMapped={false} />
-          </mesh>
+          <mesh ref={artMesh} geometry={artGeometry} material={artMaterial} position-y={H * 0.62} />
           <mesh geometry={facetGeometry} position-y={H * 0.62 + 0.004}>
             <meshBasicMaterial color={color} transparent opacity={0.22} depthWrite={false} toneMapped={false} />
           </mesh>

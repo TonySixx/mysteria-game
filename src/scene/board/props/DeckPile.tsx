@@ -5,20 +5,18 @@ import type { Side } from '../../../domain/types';
 import { useMatch } from '../../../match/react/matchContext';
 import { useAnchor } from '../../anchors/anchors';
 import { deckPosition } from '../../layout/boardLayout';
-import { CARD } from '../../layout/dimensions';
+import { CARD, PROPS } from '../../layout/dimensions';
 import { createToonMaterial } from '../../materials/toon';
 import { GameText } from '../../text/GameText';
 import { useBackMaterial } from '../card/cardBack';
-import { useProxies } from '../hooks';
+import { useLayoutProfile, useProxies } from '../hooks';
 import { useProxyRef } from '../input/proxies';
 import { flatQuadGeometry, gemGeometry } from '../shared/geometry';
 import { gemMaterial, outlineMaterial, shadowMaterial } from '../shared/materials';
 import { spring, stepSpring } from '../shared/springs';
 
-/** Deck piles are a little smaller than hand cards (reference proportions). */
-export const DECK_SCALE = 0.78;
-const W = CARD.width * DECK_SCALE;
-const D = CARD.height * DECK_SCALE;
+const W = CARD.width * PROPS.deckScale;
+const D = CARD.height * PROPS.deckScale;
 const PER_CARD = 0.016;
 const boxGeometry = new BoxGeometry(W, 1, D);
 boxGeometry.translate(0, 0.5, 0);
@@ -38,6 +36,7 @@ export const DeckPile = memo(function DeckPile({ side, count, cardBack }: { side
   const anchorRef = useAnchor(`prop:deck:${side}`);
   const proxyRef = useProxyRef(registry, { kind: 'deck', side });
   const back = useBackMaterial(cardBack);
+  const profile = useLayoutProfile();
   const edge = useMemo(() => createToonMaterial({ color: '#E7D8B0', emissive: '#3B2A12', emissiveIntensity: 0.25 }), []);
   const stack = useRef<Mesh>(null);
   const top = useRef<Group>(null);
@@ -58,7 +57,7 @@ export const DeckPile = memo(function DeckPile({ side, count, cardBack }: { side
     if (top.current) top.current.position.y = h;
   });
 
-  const [x, , z] = deckPosition(side);
+  const [x, , z] = deckPosition(side, profile);
   return (
     <group position={[x, 0, z]}>
       <mesh geometry={flatQuadGeometry(D * 1.25)} material={shadowMaterial()} position-y={0.01} renderOrder={19} />

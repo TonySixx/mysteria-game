@@ -35,7 +35,7 @@ const fragmentShader = /* glsl */ `
     float a = atan(p.y, p.x);
     float spin = uTime * 0.12;
     // two crisp circles
-    float rings = band(r, 0.95, 0.018) + band(r, 0.79, 0.012) * 0.85;
+    float rings = band(r, 0.965, 0.016) + band(r, 0.855, 0.011) * 0.85;
     // rune glyph band: 28 cells, each a short stroke pattern
     float cells = 28.0;
     float u = (a + spin) / 6.2831853 * cells;
@@ -43,11 +43,11 @@ const fragmentShader = /* glsl */ `
     float fu = fract(u);
     float h = hash(cell);
     float h2 = hash(cell + 31.0);
-    float glyphR = smoothstep(0.81, 0.83, r) * smoothstep(0.93, 0.91, r);
+    float glyphR = smoothstep(0.865, 0.88, r) * smoothstep(0.95, 0.935, r);
     float stroke = step(0.18, fu) * step(fu, 0.82);
     float vert = smoothstep(0.09, 0.0, abs(fu - 0.5 - (h - 0.5) * 0.4));
-    float hor = smoothstep(0.022, 0.0, abs(r - mix(0.835, 0.905, h2))) * stroke;
-    float diag = smoothstep(0.08, 0.0, abs((fu - 0.5) - (r - 0.87) * 6.0 * (h > 0.5 ? 1.0 : -1.0))) * step(0.35, h2);
+    float hor = smoothstep(0.016, 0.0, abs(r - mix(0.885, 0.93, h2))) * stroke;
+    float diag = smoothstep(0.08, 0.0, abs((fu - 0.5) - (r - 0.907) * 9.0 * (h > 0.5 ? 1.0 : -1.0))) * step(0.35, h2);
     float glyph = glyphR * max(max(vert * step(0.25, h), hor), diag) * 0.9;
     // small dots on the outer circle
     float dots = smoothstep(0.03, 0.0, length(vec2(fract(u * 0.5) - 0.5, (r - 0.985) * 9.0))) * 0.7;

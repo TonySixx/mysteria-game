@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber';
 import { memo, useEffect, useMemo, useRef } from 'react';
-import { Color, CylinderGeometry, Group, MeshBasicMaterial, Quaternion, RingGeometry, Vector3 } from 'three';
+import { Color, CylinderGeometry, Group, Quaternion, RingGeometry, Vector3, type BufferGeometry, type Mesh, type MeshBasicMaterial } from 'three';
 import { heroRef, sameEntity } from '../../../domain/entities';
 import type { HeroState } from '../../../domain/snapshot';
 import type { Side } from '../../../domain/types';
@@ -9,7 +9,9 @@ import { anchorPosition, useAnchor } from '../../anchors/anchors';
 import { heroPosition } from '../../layout/boardLayout';
 import { HERO } from '../../layout/dimensions';
 import { useCardArt } from '../../textures/useCardArt';
+import type { ArtMaterial } from '../../materials/artMaterial';
 import { TargetRing, type TargetMark } from '../aim/TargetRing';
+import { tintArt, useArtMaterial } from '../shared/art';
 import { useProxies } from '../hooks';
 import { useProxyRef } from '../input/proxies';
 import { flatQuadGeometry, sealFrameGeometry, sealHullGeometry, wingGeometry } from '../shared/geometry';
@@ -18,13 +20,15 @@ import { bronzeMaterial, glowMaterial, goldMaterial, outlineMaterial, shadowMate
 import { StatGem } from '../shared/StatGem';
 import { damp, spring, stepSpring } from '../shared/springs';
 import { createRuneRingMaterial } from '../tokens/runeRingMaterial';
+import { PIECE_TILT } from '../tokens/tokenPose';
 
 const R = HERO.diameter / 2;
 const WINDOW = R * 0.82;
 const H = HERO.height;
 const ART_Y = H * 0.6;
 /** Medallions face the camera more than tokens (reference: perfectly round portraits). */
-export const HERO_TILT = 0.42;
+/** Medallions share the token tilt (tokens/tokenPose.ts). */
+export const HERO_TILT = PIECE_TILT;
 const TILT_LIFT = R * Math.sin(HERO_TILT) + 0.01;
 
 const frameGeometry = sealFrameGeometry(WINDOW, R, H, 96);
@@ -37,7 +41,6 @@ const proxyGeometry = new CylinderGeometry(R * 1.02, R * 1.02, 0.9, 20);
 proxyGeometry.translate(0, 0.35, 0);
 const HIT = new Color('#FF3B4E');
 const HEAL = new Color('#9DFFBE');
-const WHITE = new Color('#FFFFFF');
 const DIM = new Color('#4A4566');
 
 export interface HeroMedallionProps {
@@ -60,8 +63,9 @@ export const HeroMedallion = memo(function HeroMedallion({ side, hero, mark, dim
   const anchorRef = useAnchor(`hero:${side}`);
   const proxyRef = useProxyRef(registry, { kind: 'hero', side });
   const body = useRef<Group>(null);
-  const artMat = useRef<MeshBasicMaterial>(null);
+  const artMesh = useRef<Mesh<BufferGeometry, ArtMaterial | MeshBasicMaterial>>(null);
   const art = useCardArt(heroPortraitKey(hero.image), 512);
+  const artMaterial = useArtMaterial(art, '#2A1F5C');
   const ring = useMemo(() => createRuneRingMaterial(sideColor(side, colorBlind), side === 'self' ? 0.21 : 0.67), [side, colorBlind]);
   const props = useRef({ dimmed, hovered, mark });
   const anim = useRef({ flash: 0, flashColor: HIT, shake: 0, knock: spring(0), knockDir: new Vector3(), recoilAt: -1, time: 0, dim: 0, lift: spring(0) });
@@ -125,11 +129,10 @@ export const HeroMedallion = memo(function HeroMedallion({ side, hero, mark, dim
     b.quaternion.copy(tmp.q);
     a.flash = Math.max(0, a.flash - real * 2.6);
     a.dim = damp(a.dim, p.dimmed ? 1 : 0, 10, real);
-    const m = artMat.current;
-    if (m) {
-      const c = tmp.color.copy(WHITE).lerp(DIM, a.dim * 0.7);
-      if (a.flash > 0) c.lerp(a.flashColor, a.flash * 0.6);
-      m.color.copy(c);
+    const portrait = artMesh.current;
+    if (portrait) {
+      if (a.flash > 0.01) tintArt(portrait.material, a.flashColor, a.flash * 0.6, a.dim * 0.5);
+      else tintArt(portrait.material, DIM, a.dim * 0.5, a.dim * 0.6);
     }
     ring.uniforms.uTime.value = state.clock.elapsedTime;
     ring.uniforms.uIntensity.value = damp(ring.uniforms.uIntensity.value, p.dimmed ? 0.35 : 1.15, 8, real);
@@ -147,13 +150,11 @@ export const HeroMedallion = memo(function HeroMedallion({ side, hero, mark, dim
       <mesh ref={proxyRef} geometry={proxyGeometry} visible={false} />
       <group ref={body}>
         <group ref={anchorRef}>
-          <mesh geometry={wingGeometry(R, variant)} material={goldMaterial(side, colorBlind)} position-y={H * 0.25} />
-          <mesh geometry={wingGeometry(R, variant)} material={goldMaterial(side, colorBlind)} position-y={H * 0.25} scale={[-1, 1, 1]} />
+          <mesh geometry={wingGeometry(R, variant)} material={goldMaterial(side, colorBlind)} position-y={H * 0.1} scale={[0.86, 1, 0.92]} />
+          <mesh geometry={wingGeometry(R, variant)} material={goldMaterial(side, colorBlind)} position-y={H * 0.1} scale={[-0.86, 1, 0.92]} />
           <mesh geometry={frameGeometry} material={goldMaterial(side, colorBlind)} />
           <mesh geometry={hullGeometry} material={outlineMaterial('gold', 0.04)} />
-          <mesh geometry={artGeometry} position-y={ART_Y}>
-            <meshBasicMaterial ref={artMat} key={art ? art.uuid : 'none'} map={art} color={art ? '#FFFFFF' : '#2A1F5C'} toneMapped={false} />
-          </mesh>
+          <mesh ref={artMesh} geometry={artGeometry} material={artMaterial} position-y={ART_Y} />
           <mesh geometry={innerRimGeometry} material={bronzeMaterial()} position-y={ART_Y + 0.004} />
           <StatGem kind="health" value={hero.health} tone="normal" radius={0.36} position={[0, H * 0.82, R * 0.9]} />
         </group>
