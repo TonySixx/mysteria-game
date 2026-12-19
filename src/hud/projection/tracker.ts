@@ -14,6 +14,10 @@ export interface Tracked {
   dy?: number;
   /** Keep the element inside the viewport with this margin (design px). */
   clamp?: number;
+  /** Told when the anchor appears or goes (only on changes; for anchors that exist only at times). */
+  onPresence?: (present: boolean) => void;
+  /** Told the element's new screen position (CSS px) whenever it moves. */
+  onMove?: (x: number, y: number) => void;
 }
 
 /** `--u` of ui/global.css in JS (1 design px in CSS px for this viewport). */
@@ -25,6 +29,7 @@ export function designUnit(width: number, height: number): number {
 
 export class AnchorTracker {
   private readonly items = new Map<HTMLElement, Tracked>();
+  private readonly present = new Map<HTMLElement, boolean>();
   private raf: number | null = null;
   private unsubscribeFrame: (() => void) | null = null;
   private readonly point: ScreenPoint = { x: 0, y: 0 };
@@ -45,6 +50,7 @@ export class AnchorTracker {
     this.ensureLoop();
     return () => {
       this.items.delete(el);
+      this.present.delete(el);
       if (this.items.size === 0) this.stop();
     };
   }
@@ -78,7 +84,12 @@ export class AnchorTracker {
 
   private place(el: HTMLElement, spec: Tracked, u: number): void {
     const p = this.point;
-    if (!this.projector || !this.projector.project(spec.key, p, spec.lift ?? 0)) {
+    const found = this.projector !== null && this.projector.project(spec.key, p, spec.lift ?? 0);
+    if (spec.onPresence && this.present.get(el) !== found) {
+      this.present.set(el, found);
+      spec.onPresence(found);
+    }
+    if (!found) {
       if (el.style.visibility !== 'hidden') el.style.visibility = 'hidden';
       return;
     }
@@ -91,7 +102,10 @@ export class AnchorTracker {
     }
     // "0px", as the browser normalises it: the comparison below then skips unchanged writes.
     const transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0px)`;
-    if (el.style.transform !== transform) el.style.transform = transform;
+    if (el.style.transform !== transform) {
+      el.style.transform = transform;
+      spec.onMove?.(Math.round(x), Math.round(y));
+    }
     if (el.style.visibility === 'hidden') el.style.visibility = '';
   }
 
