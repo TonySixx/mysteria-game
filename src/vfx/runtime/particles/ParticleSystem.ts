@@ -150,7 +150,7 @@ export class ParticleSystem {
       blendDst: OneMinusSrcAlphaFactor,
       blendSrcAlpha: OneFactor,
       blendDstAlpha: OneMinusSrcAlphaFactor,
-      toneMapped: false,
+      toneMapped: true,
     });
     this.mesh = new Mesh(geometry, material);
     this.mesh.frustumCulled = false;

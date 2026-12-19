@@ -94,7 +94,7 @@ export class NumberSystem {
       blendDst: OneMinusSrcAlphaFactor,
       blendSrcAlpha: OneFactor,
       blendDstAlpha: OneMinusSrcAlphaFactor,
-      toneMapped: false,
+      toneMapped: true,
     });
     this.mesh = new Mesh(geometry, material);
     this.mesh.name = 'vfx.numbers';
