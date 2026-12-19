@@ -5,14 +5,13 @@ import type { SecretState } from '../../../domain/snapshot';
 import type { Side } from '../../../domain/types';
 import { useMatch } from '../../../match/react/matchContext';
 import { useAnchor } from '../../anchors/anchors';
-import { heroPosition } from '../../layout/boardLayout';
-import { HERO } from '../../layout/dimensions';
 import { GameText } from '../../text/GameText';
 import { useProxies } from '../hooks';
 import { useProxyRef } from '../input/proxies';
 import { flatQuadGeometry } from '../shared/geometry';
 import { crystalMaterial, glowMaterial, goldMaterial, outlineMaterial } from '../shared/materials';
 import { easeOutBack, spring, stepSpring } from '../shared/springs';
+import { secretPosition } from './secretLayout';
 
 const sigilGeometry = new OctahedronGeometry(0.3, 0);
 sigilGeometry.scale(0.8, 1.15, 0.36);
@@ -24,15 +23,6 @@ const pupilGeometry = new CircleGeometry(0.045, 16);
 const eyeMaterial = new MeshBasicMaterial({ color: '#FFE6FF', toneMapped: false });
 const proxyGeometry = new CylinderGeometry(0.36, 0.36, 1.0, 8);
 proxyGeometry.translate(0, 0.45, 0);
-
-/** Where secret `i` of `side` floats: an arc beside the hero (reference: violet diamonds). */
-export function secretPosition(side: Side, index: number): [number, number, number] {
-  const [hx, , hz] = heroPosition(side);
-  const r = HERO.diameter / 2 + 0.55;
-  // Left of the hero, fanning upward: first one closest to the portrait.
-  const angle = Math.PI * (0.92 + index * 0.17);
-  return [hx + Math.cos(angle) * r * 1.05, 0.5, hz - Math.sin(angle) * r * 0.55 * (side === 'self' ? 1 : -1)];
-}
 
 /**
  * Secrets as small crystal diamonds hovering beside their hero. Own secrets carry a teal "?"

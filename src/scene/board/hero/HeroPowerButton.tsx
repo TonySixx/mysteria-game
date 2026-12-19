@@ -20,6 +20,7 @@ import { HERO_TILT } from './HeroMedallion';
 const R = HERO.powerDiameter / 2;
 const WINDOW = R * 0.74;
 const H = 0.24;
+const TILT_LIFT = R * Math.sin(HERO_TILT) + 0.01;
 const frameGeometry = sealFrameGeometry(WINDOW, R, H, 56);
 const hullGeometry = sealHullGeometry(R, H, 48);
 const artGeometry = new RingGeometry(0, WINDOW + 0.004, 48, 1);
@@ -83,7 +84,7 @@ export const HeroPowerButton = memo(function HeroPowerButton({ side, hero, usabl
     const p = props.current;
     const press = stepSpring(a.press, 0, 16, real);
     const lift = stepSpring(a.lift, p.active ? 0.3 : p.hovered && p.usable ? 0.14 : 0, 14, real);
-    b.position.y = lift + press * 0.1;
+    b.position.y = TILT_LIFT + lift + press * 0.1;
     // Used this turn: the medallion turns face-down like a spent token (classic card-game read).
     const flip = stepSpring(a.flip, p.used ? 1 : 0, 9, real);
     tmp.flip.setFromAxisAngle(FLIP_AXIS, flip * Math.PI);

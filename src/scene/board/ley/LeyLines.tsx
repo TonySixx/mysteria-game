@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber';
 import { memo, useEffect, useMemo, useRef } from 'react';
-import { AdditiveBlending, BufferAttribute, Color, InstancedBufferAttribute, InstancedBufferGeometry, ShaderMaterial, Vector3 } from 'three';
+import { AdditiveBlending, BufferAttribute, Color, InstancedBufferAttribute, InstancedBufferGeometry, ShaderMaterial, Vector3, type Mesh } from 'three';
 import type { GameSnapshot } from '../../../domain/snapshot';
 import { SIDES, type InstanceId, type Side } from '../../../domain/types';
 import { useMatch } from '../../../match/react/matchContext';
@@ -127,13 +127,15 @@ function SideLines({ side, ids, active, colorBlind }: { side: Side; ids: string;
   );
   const state = useRef({ ids: [] as InstanceId[], active, intensity: active ? 1 : 0.6, pulses: new Map<InstanceId, number>() });
   const tmp = useMemo(() => ({ hero: new Vector3(), unit: new Vector3() }), []);
+  const mesh = useRef<Mesh<InstancedBufferGeometry, ShaderMaterial>>(null);
 
   useEffect(() => {
     state.current.ids = ids ? ids.split(',') : [];
     state.current.active = active;
   }, [ids, active]);
   useEffect(() => {
-    (material.uniforms.uColor.value as Color).set(sideColor(side, colorBlind));
+    const m = mesh.current?.material;
+    if (m) (m.uniforms.uColor.value as Color).set(sideColor(side, colorBlind));
   }, [material, side, colorBlind]);
   useEffect(
     () => () => {
@@ -151,17 +153,20 @@ function SideLines({ side, ids, active, colorBlind }: { side: Side; ids: string;
   );
 
   useFrame((three) => {
+    const ribbons = mesh.current;
+    if (!ribbons) return;
+    const { geometry: g, material: m } = ribbons;
     const s = state.current;
     const real = controller.clock.realDelta;
-    material.uniforms.uTime.value = three.clock.elapsedTime;
+    m.uniforms.uTime.value = three.clock.elapsedTime;
     s.intensity = damp(s.intensity, s.active ? 1.25 : 0.7, 3, real);
     const sign = sideSign(side);
     const [hx, , hz] = heroPosition(side);
-    const p0 = geometry.getAttribute('iP0') as InstancedBufferAttribute;
-    const p1 = geometry.getAttribute('iP1') as InstancedBufferAttribute;
-    const p2 = geometry.getAttribute('iP2') as InstancedBufferAttribute;
-    const p3 = geometry.getAttribute('iP3') as InstancedBufferAttribute;
-    const params = geometry.getAttribute('iParams') as InstancedBufferAttribute;
+    const p0 = g.getAttribute('iP0') as InstancedBufferAttribute;
+    const p1 = g.getAttribute('iP1') as InstancedBufferAttribute;
+    const p2 = g.getAttribute('iP2') as InstancedBufferAttribute;
+    const p3 = g.getAttribute('iP3') as InstancedBufferAttribute;
+    const params = g.getAttribute('iParams') as InstancedBufferAttribute;
     let n = 0;
     for (const id of s.ids) {
       if (n >= MAX) break;
@@ -185,7 +190,7 @@ function SideLines({ side, ids, active, colorBlind }: { side: Side; ids: string;
       params.setXYZW(n, 0.11, s.intensity, pulse, (id.charCodeAt(0) % 13) / 13);
       n += 1;
     }
-    geometry.instanceCount = n;
+    g.instanceCount = n;
     if (n > 0) {
       p0.needsUpdate = true;
       p1.needsUpdate = true;
@@ -195,5 +200,5 @@ function SideLines({ side, ids, active, colorBlind }: { side: Side; ids: string;
     }
   });
 
-  return <mesh geometry={geometry} material={material} frustumCulled={false} renderOrder={18} />;
+  return <mesh ref={mesh} geometry={geometry} material={material} frustumCulled={false} renderOrder={18} />;
 }

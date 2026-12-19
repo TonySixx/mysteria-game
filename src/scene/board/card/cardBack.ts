@@ -13,12 +13,7 @@ export const DEFAULT_CARD_BACK = 'sanctum-seal';
 export function useBackMaterial(slug: string | null | undefined): Material {
   void slug;
   const texture = useCardArt('cardBack', 512);
-  const material = useMemo(() => new MeshBasicMaterial({ color: '#3A2F6E', toneMapped: false }), []);
-  useEffect(() => {
-    material.map = texture;
-    material.color.set(texture ? '#FFFFFF' : '#3A2F6E');
-    material.needsUpdate = true;
-  }, [material, texture]);
+  const material = useMemo(() => new MeshBasicMaterial({ map: texture, color: texture ? '#FFFFFF' : '#3A2F6E', toneMapped: false }), [texture]);
   useEffect(() => () => material.dispose(), [material]);
   return material;
 }

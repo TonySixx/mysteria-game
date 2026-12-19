@@ -25,6 +25,7 @@ const H = HERO.height;
 const ART_Y = H * 0.6;
 /** Medallions face the camera more than tokens (reference: perfectly round portraits). */
 export const HERO_TILT = 0.42;
+const TILT_LIFT = R * Math.sin(HERO_TILT) + 0.01;
 
 const frameGeometry = sealFrameGeometry(WINDOW, R, H, 96);
 const hullGeometry = sealHullGeometry(R, H, 72);
@@ -120,6 +121,7 @@ export const HeroMedallion = memo(function HeroMedallion({ side, hero, mark, dim
       off.x += Math.sin(state.clock.elapsedTime * 62) * 0.07 * a.shake;
     }
     b.position.copy(off);
+    b.position.y += TILT_LIFT;
     b.quaternion.copy(tmp.q);
     a.flash = Math.max(0, a.flash - real * 2.6);
     a.dim = damp(a.dim, p.dimmed ? 1 : 0, 10, real);

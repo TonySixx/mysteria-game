@@ -85,8 +85,8 @@ export function sealFrameGeometry(inner: number, outer: number, height: number, 
       new Vector2(outer - w * 0.08, 0),
       new Vector2(0.001, 0),
     ];
-    const g = new LatheGeometry(pts, segments);
-    return g;
+    // Lathe faces point outward when the profile runs bottom → top along the outer wall.
+    return new LatheGeometry(pts.reverse(), segments);
   });
 }
 
@@ -101,7 +101,7 @@ export function sealHullGeometry(outer: number, height: number, segments = 64): 
       new Vector2(outer * 0.94, 0),
       new Vector2(0.001, 0),
     ];
-    return new LatheGeometry(pts, segments);
+    return new LatheGeometry(pts.reverse(), segments);
   });
 }
 

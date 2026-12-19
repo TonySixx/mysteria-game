@@ -479,8 +479,8 @@ export function BoardInput() {
     el.addEventListener('contextmenu', onContextMenu);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
-    const previousTouchAction = el.style.touchAction;
-    el.style.touchAction = 'none';
+    const previousTouchAction = el.style.getPropertyValue('touch-action');
+    el.style.setProperty('touch-action', 'none');
     return () => {
       el.removeEventListener('pointerdown', onPointerDown);
       el.removeEventListener('pointermove', onPointerMove);
@@ -490,7 +490,7 @@ export function BoardInput() {
       el.removeEventListener('contextmenu', onContextMenu);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
-      el.style.touchAction = previousTouchAction;
+      el.style.setProperty('touch-action', previousTouchAction);
       unsubscribe();
       clearHoverTimer();
       if (gesture?.longTimer) clearTimeout(gesture.longTimer);

@@ -49,7 +49,7 @@ function get<T extends Material>(key: string, build: () => T): T {
 export function goldMaterial(side: Side | null, colorBlind = false): MeshToonMaterial {
   const rim = side ? sideColor(side, colorBlind) : PALETTE.goldHalo;
   return get(`gold:${side}:${colorBlind}`, () =>
-    createToonMaterial({ color: '#FFD978', emissive: '#7A4A10', emissiveIntensity: 0.32, rim, rimStrength: side ? 0.85 : 0.5 }),
+    createToonMaterial({ color: '#F0B847', emissive: '#5A3208', emissiveIntensity: 0.3, rim, rimStrength: side ? 0.7 : 0.4 }),
   );
 }
 

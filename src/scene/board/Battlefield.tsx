@@ -1,12 +1,10 @@
-import { entityKey, type TargetRef } from '../../domain/entities';
 import { canUnitAttack, canUseHeroPower, isMyTurn } from '../../domain/rules/targets';
 import type { GameSnapshot } from '../../domain/snapshot';
 import { SIDES, type Side } from '../../domain/types';
-import { highlightedTargets, type InteractionState } from '../../match/interaction/machine';
 import { useMatchState } from '../../match/react/matchContext';
 import { useSettings } from '../../settings/settingsStore';
 import { rowWithGap } from '../layout/boardLayout';
-import type { TargetMark } from './aim/TargetRing';
+import { markOf, ownRowGap, targetView, type TargetView } from './boardView';
 import { HeroMedallion } from './hero/HeroMedallion';
 import { HeroPowerButton } from './hero/HeroPowerButton';
 import { SecretStack } from './hero/SecretStack';
@@ -15,31 +13,6 @@ import { LeyLines } from './ley/LeyLines';
 import { DeckPile } from './props/DeckPile';
 import { EndTurnCrystal } from './props/EndTurnCrystal';
 import { Token } from './tokens/Token';
-
-/** Own-row gap while a unit card is dragged over the board, held while its play is pending. */
-export function ownRowGap(interaction: InteractionState, reserved: number | null): number | null {
-  if (interaction.mode === 'card' && interaction.isUnit && interaction.slot !== null && interaction.overBoard) return interaction.slot;
-  if (interaction.mode === 'pending' && interaction.intent.type === 'playCard' && interaction.intent.position !== undefined) return interaction.intent.position;
-  return reserved;
-}
-
-export interface TargetView {
-  valid: Set<string>;
-  hot: string | null;
-  aiming: boolean;
-}
-
-export function targetView(interaction: InteractionState): TargetView {
-  const targets: TargetRef[] = highlightedTargets(interaction);
-  const aiming = interaction.mode === 'attack' || interaction.mode === 'heroPower' || (interaction.mode === 'card' && interaction.requiresTarget);
-  const hot = 'hoverTarget' in interaction && interaction.hoverTarget ? entityKey(interaction.hoverTarget) : null;
-  return { valid: new Set(targets.map(entityKey)), hot, aiming };
-}
-
-function markOf(view: TargetView, key: string): TargetMark {
-  if (!view.valid.has(key)) return 'none';
-  return view.hot === key ? 'hot' : 'valid';
-}
 
 /**
  * The persistent battlefield: both rows of tokens (with the drag gap), heroes, hero powers,

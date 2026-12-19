@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
-import { AdditiveBlending, BoxGeometry, Color, MeshBasicMaterial, type Group, type Mesh } from 'three';
+import { AdditiveBlending, BoxGeometry, Color, MeshBasicMaterial, type BufferGeometry, type Group, type Mesh, type MeshToonMaterial } from 'three';
 import { isMyTurn } from '../../../domain/rules/targets';
 import { useMatch, useMatchState } from '../../../match/react/matchContext';
 import { useAnchor } from '../../anchors/anchors';
@@ -48,7 +48,8 @@ export function EndTurnCrystal() {
   const crystal = useMemo(() => createToonMaterial({ color: '#2EE6D6', emissive: '#0E8C99', emissiveIntensity: 0.9, rim: '#E6FFFC', rimStrength: 0.9 }), []);
   const glow = useMemo(() => new MeshBasicMaterial({ map: glowTexture(), color: '#2EE6D6', transparent: true, opacity: 0.6, blending: AdditiveBlending, depthWrite: false, toneMapped: false }), []);
   const body = useRef<Group>(null);
-  const halo = useRef<Mesh>(null);
+  const halo = useRef<Mesh<BufferGeometry, MeshBasicMaterial>>(null);
+  const core = useRef<Mesh<BufferGeometry, MeshToonMaterial>>(null);
   const props = useRef({ ready: false, nothingLeft: false, pressed: false, hovered: false });
   const anim = useRef({ press: spring(0), hover: spring(0), mix: 0, sparkle: 0 });
   const ready = myTurn && !locked && !pending;
@@ -67,7 +68,9 @@ export function EndTurnCrystal() {
 
   useFrame((state) => {
     const b = body.current;
-    if (!b) return;
+    const h = halo.current;
+    const c = core.current;
+    if (!b || !h || !c) return;
     const real = controller.clock.realDelta;
     const a = anim.current;
     const p = props.current;
@@ -77,14 +80,14 @@ export function EndTurnCrystal() {
     b.scale.setScalar(1 + hover * 0.04 - press * 0.03);
     a.mix = damp(a.mix, p.ready ? 1 : 0, 5, real);
     a.sparkle = Math.max(0, a.sparkle - real * 1.4);
-    const m = crystal;
+    const m = c.material;
     m.color.copy(VIOLET).lerp(TEAL, a.mix);
     m.emissive.copy(VIOLET_CORE).lerp(TEAL_CORE, a.mix);
     const pulse = p.nothingLeft && p.ready ? 0.5 + 0.5 * Math.sin(state.clock.elapsedTime * 4) : 0;
     m.emissiveIntensity = 0.7 + a.mix * 0.5 + pulse * 0.9 + a.sparkle * 1.2;
-    glow.color.copy(VIOLET).lerp(TEAL, a.mix);
-    glow.opacity = 0.18 + a.mix * 0.35 + pulse * 0.45 + a.sparkle * 0.5;
-    if (halo.current) halo.current.scale.setScalar(1 + pulse * 0.12 + a.sparkle * 0.25);
+    h.material.color.copy(VIOLET).lerp(TEAL, a.mix);
+    h.material.opacity = 0.18 + a.mix * 0.35 + pulse * 0.45 + a.sparkle * 0.5;
+    h.scale.setScalar(1 + pulse * 0.12 + a.sparkle * 0.25);
   });
 
   const [x, , z] = endTurnPosition();
@@ -99,7 +102,7 @@ export function EndTurnCrystal() {
           <group ref={anchorRef}>
             <mesh geometry={frameGeometry} material={goldMaterial(null)} />
             <mesh geometry={frameGeometry} material={outlineMaterial('gold', 0.03)} />
-            <mesh geometry={crystalGeometry} material={crystal} position-z={-0.02} />
+            <mesh ref={core} geometry={crystalGeometry} material={crystal} position-z={-0.02} />
             <GameText position={[0, 0.02, 0.24]} fontSize={0.36} lineHeight={0.95} textAlign="center" color="#FFFFFF" outlineWidth="9%" outlineColor="#0B3A46">
               {myTurn ? 'END\nTURN' : 'ENEMY\nTURN'}
             </GameText>

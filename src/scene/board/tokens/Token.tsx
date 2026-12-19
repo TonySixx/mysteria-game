@@ -25,6 +25,8 @@ const FRAME_H = TOKEN.height;
 const ART_Y = FRAME_H * 0.62;
 /** Tokens lean back toward the camera so their round faces read as circles (reference look). */
 export const TOKEN_TILT = 0.3;
+/** Raise the tilted seal so its near edge stays above the board. */
+const TILT_LIFT = R * Math.sin(TOKEN_TILT) + 0.01;
 
 const frameGeometry = sealFrameGeometry(WINDOW, R, FRAME_H);
 const hullGeometry = sealHullGeometry(R, FRAME_H);
@@ -285,6 +287,7 @@ export const Token = memo(function Token({ unit, side, x, z, mark, dimmed, canAt
       off.y += 0.08 * k;
     }
     b.position.copy(off);
+    b.position.y += TILT_LIFT;
 
     // Lean toward the movement (attack) on top of the camera tilt.
     if (leanAxisFrom && Math.abs(lean) > 1e-4) {

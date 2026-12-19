@@ -6,7 +6,7 @@ import { TOKEN } from '../../layout/dimensions';
 import { createToonMaterial } from '../../materials/toon';
 import { goldMaterial, outlineMaterial } from '../shared/materials';
 import { damp, spring, stepSpring } from '../shared/springs';
-import { createFrostMaterial, createShieldMaterial } from './overlayMaterials';
+import { createFrostMaterial, createShieldMaterial, type OverlayMaterial } from './overlayMaterials';
 
 const R = TOKEN.diameter / 2;
 
@@ -72,7 +72,7 @@ export function TauntWall({ on }: { on: boolean }) {
 /** Golden hex bubble; pops (expands + flashes) when the shield breaks. */
 export function DivineShield({ on, hitAt }: { on: boolean; hitAt: number }) {
   const material = useMemo(() => createShieldMaterial(), []);
-  const mesh = useRef<Mesh>(null);
+  const mesh = useRef<Mesh<BufferGeometry, OverlayMaterial>>(null);
   const onRef = useRef(on);
   const pop = useRef(0);
   useEffect(() => {
@@ -80,13 +80,14 @@ export function DivineShield({ on, hitAt }: { on: boolean; hitAt: number }) {
     onRef.current = on;
   }, [on]);
   useEffect(() => {
-    if (hitAt > 0) material.uniforms.uHit.value = 1;
+    const m = mesh.current?.material;
+    if (hitAt > 0 && m) m.uniforms.uHit.value = 1;
   }, [hitAt, material]);
   useEffect(() => () => material.dispose(), [material]);
   useFrame((state, dt) => {
     const m = mesh.current;
     if (!m) return;
-    const u = material.uniforms;
+    const u = m.material.uniforms;
     u.uTime.value = state.clock.elapsedTime;
     u.uHit.value = damp(u.uHit.value, 0, 6, dt);
     if (pop.current > 0) {
@@ -127,6 +128,7 @@ export function FrostShell({ on }: { on: boolean }) {
   const material = useMemo(() => createFrostMaterial(), []);
   const ice = useMemo(() => createToonMaterial({ color: '#BDF2FF', emissive: '#3FA8D8', emissiveIntensity: 0.5, rim: '#FFFFFF', rimStrength: 0.8 }), []);
   const group = useRef<Group>(null);
+  const shell = useRef<Mesh<BufferGeometry, OverlayMaterial>>(null);
   const amount = useRef(spring(on ? 1 : 0));
   const onRef = useRef(on);
   useEffect(() => {
@@ -141,16 +143,17 @@ export function FrostShell({ on }: { on: boolean }) {
   );
   useFrame((state, dt) => {
     const g = group.current;
-    if (!g) return;
+    const s = shell.current;
+    if (!g || !s) return;
     const a = stepSpring(amount.current, onRef.current ? 1 : 0, 9, Math.min(dt, 0.1));
-    material.uniforms.uAmount.value = Math.max(0, Math.min(1, a));
-    material.uniforms.uTime.value = state.clock.elapsedTime;
+    s.material.uniforms.uAmount.value = Math.max(0, Math.min(1, a));
+    s.material.uniforms.uTime.value = state.clock.elapsedTime;
     g.visible = a > 0.01;
     g.scale.setScalar(Math.max(0.001, 0.6 + a * 0.4));
   });
   return (
     <group ref={group} visible={on}>
-      <mesh geometry={frostGeometry} material={material} scale={[1, 0.42, 1]} renderOrder={41} />
+      <mesh ref={shell} geometry={frostGeometry} material={material} scale={[1, 0.42, 1]} renderOrder={41} />
       <mesh geometry={shardGeometry} material={ice} />
     </group>
   );
