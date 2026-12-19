@@ -2,7 +2,7 @@ import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import { AdditiveBlending, Color, DoubleSide, Mesh, MeshBasicMaterial, ShaderMaterial, type Material, type MeshStandardMaterial, type Texture } from 'three';
 import { createOutlineMaterial } from '../../materials/outline';
-import { useModel } from '../../assets/useModel';
+import { useModelGltf } from '../../assets/useModel';
 import { applyBackdropMaterials, bakedMetalMaterial, emissiveMaterial, paintedMaterial, type BackdropUniforms } from '../shared/backdropMaterials';
 import { collectPackParts, posePack, type PackOpenPose, type PackParts } from './packRuntime';
 import { PACK_COLORS, packModelId, type PackVariant } from './packSpec';
@@ -113,7 +113,7 @@ export interface PackModelProps {
  * documented in packSpec.ts; `posePack` / `packPoseAt` (packRuntime.ts) animate them.
  */
 export function PackModel({ variant, uniforms, pose, poseAt, onParts }: PackModelProps) {
-  const gltf = useModel(packModelId(variant));
+  const gltf = useModelGltf(packModelId(variant));
   const { parts, materials } = useMemo(() => {
     const root = gltf.scene.clone(true);
     const outline = createOutlineMaterial('#0A1030', 0.02);

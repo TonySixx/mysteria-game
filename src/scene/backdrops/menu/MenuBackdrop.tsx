@@ -4,7 +4,7 @@ import { Suspense, useEffect, useMemo, useRef } from 'react';
 import { Quaternion, Vector3, type Group, type Material, type Object3D } from 'three';
 import { useQuality } from '../../../quality/qualityStore';
 import { prefersReducedMotion, useSettings } from '../../../settings/settingsStore';
-import { useModel } from '../../assets/useModel';
+import { useModelGltf } from '../../assets/useModel';
 import skyMenuUrl from '../../../assets/models/menu/sky-menu.webp';
 import skyMenuLowUrl from '../../../assets/models/menu/sky-menu-low.webp';
 import { BackdropCamera } from '../shared/BackdropCamera';
@@ -40,7 +40,7 @@ export interface MenuBackdropProps {
 }
 
 function SanctumModel({ uniforms, lod, motion, onReady }: { uniforms: BackdropUniforms; lod: 'lod0' | 'lod1'; motion: number; onReady?: () => void }) {
-  const gltf = useModel(lod === 'lod0' ? 'menu.sanctum' : 'menu.sanctum.lod1');
+  const gltf = useModelGltf(lod === 'lod0' ? 'menu.sanctum' : 'menu.sanctum.lod1');
   const { scene, materials, crystal, ring } = useMemo(() => {
     const root = gltf.scene.clone(true);
     const made = applyBackdropMaterials(root, (slot, original) => {

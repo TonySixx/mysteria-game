@@ -54,7 +54,7 @@ function RevealCard({ face, index, anchors, uniforms, localTime }: RevealCardPro
   });
   return (
     <group ref={group} visible={false}>
-      <BackdropCard face={face} uniforms={uniforms} />
+      <BackdropCard face={face} artSize={1024} backSize={1024} />
     </group>
   );
 }
@@ -81,7 +81,7 @@ function BackDropCard({ anchors, uniforms, localTime }: { anchors: StageAnchors;
   });
   return (
     <group ref={group} visible={false}>
-      <BackdropCard face={CARD_BACK_FACE} uniforms={uniforms} />
+      <BackdropCard face={CARD_BACK_FACE} backSize={1024} />
     </group>
   );
 }

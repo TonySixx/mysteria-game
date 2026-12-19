@@ -1,13 +1,16 @@
-import { useEffect, useMemo } from 'react';
-import { Mesh, Vector3, type Material, type MeshBasicMaterial } from 'three';
+import { useEffect } from 'react';
+import type { Material } from 'three';
 import type { CardType, Rarity } from '../../../domain/types';
 import { useModel } from '../../assets/useModel';
+import type { CardBackRef } from '../../cardBacks/catalog';
+import type { CardBackTextureSize } from '../../cardBacks/types';
+import { useCardBackMaterial } from '../../cardBacks/useCardBackMaterial';
+import { setArtTexture } from '../../materials/artMaterial';
 import { GameText } from '../../text/GameText';
 import type { ArtSize } from '../../textures/cardArtCache';
 import { useCardArt } from '../../textures/useCardArt';
-import { applyBackdropMaterials, type BackdropUniforms } from './backdropMaterials';
-import { setMaterialMap } from './backdropRuntime';
-import { cardModelId, cardOutlineMaterial, cardSlotMaterial } from './cardLook';
+import { setBackMaterial } from './backdropRuntime';
+import { cardModelId } from './cardLook';
 
 export interface BackdropCardFace {
   rarity: Rarity;
@@ -20,78 +23,66 @@ export interface BackdropCardFace {
   health?: number;
 }
 
-const OUTLINE_SUFFIX = '__outline';
-
-function anchorOf(root: { getObjectByName(n: string): { position: Vector3 } | undefined }, name: string): [number, number, number] | null {
-  const a = root.getObjectByName(`anchor__${name}`);
-  return a ? [a.position.x, a.position.y, a.position.z] : null;
-}
-
-/**
- * The shared 3D card (`pieces.card.<rarity>.<type>`, 1.5 × 2.1 m, pivot centre, front +Z) with
- * the backdrop card look, its art and optional name / stats. The back face is the card back.
- */
 export interface BackdropCardProps {
   face: BackdropCardFace;
-  uniforms: BackdropUniforms;
-  /** Material of the card back (e.g. the player's equipped back, `useCardBackMaterial`); not disposed here. Default: placeholder sigil. */
+  /** Card back to show (the player's equipped back; slug, id or `{ id, slug }`); default Sanctum Seal. */
+  cardBack?: CardBackRef;
+  /** Explicit back material instead (not disposed here); wins over `cardBack`. */
   back?: Material;
+  /** Card-back texture size (1024 for close-ups such as the pack reveal). */
+  backSize?: CardBackTextureSize;
   /** Art texture size (ARCHITECTURE §6.9: the pack reveal uses 1024 on medium/high). */
   artSize?: ArtSize;
 }
 
-export function BackdropCard({ face, uniforms, back, artSize = 512 }: BackdropCardProps) {
-  const gltf = useModel(cardModelId(face.rarity, face.type));
-  const art = useCardArt(face.art, artSize);
-  const { scene, materials, artMaterial, anchors } = useMemo(() => {
-    const root = gltf.scene.clone(true);
-    const outline = cardOutlineMaterial();
-    root.traverse((o) => {
-      if (o instanceof Mesh && o.name.endsWith(OUTLINE_SUFFIX)) o.material = outline;
-    });
-    const made = applyBackdropMaterials(root, (slot, original) => (original === outline ? null : slot === 'M_CardBack' && back ? back : cardSlotMaterial(slot, original, face.rarity, uniforms)));
-    let artMat: MeshBasicMaterial | null = null;
-    root.traverse((o) => {
-      if (o instanceof Mesh && o.name.endsWith('__art')) artMat = o.material as MeshBasicMaterial;
-    });
-    return {
-      scene: root,
-      materials: made.filter((m) => m !== outline && m !== back),
-      artMaterial: artMat as MeshBasicMaterial | null,
-      anchors: {
-        name: anchorOf(root, 'name'),
-        mana: anchorOf(root, 'manaGem'),
-        attack: anchorOf(root, 'attackGem'),
-        health: anchorOf(root, 'healthGem'),
-      },
-    };
-  }, [gltf, uniforms, face.rarity, back]);
-  useEffect(() => () => materials.forEach((m: Material) => m.dispose()), [materials]);
-  useEffect(() => {
-    if (artMaterial) setMaterialMap(artMaterial, art, '#2a1d4a');
-  }, [art, artMaterial]);
+type Vec3 = [number, number, number];
+const TEXT_Z = 0.035;
 
-  const z = 0.035;
+/**
+ * The shared 3D card (`pieces.card.<rarity>.<type>`, 1.5 × 2.1 m body, pivot centre, front +Z,
+ * top +Y) with the game's slot materials (`useModel`), its art, name and stats, and a card back
+ * on the −Z face. Used by the menu's floating cards and the pack reveal.
+ */
+export function BackdropCard({ face, cardBack, back, backSize = 512, artSize = 512 }: BackdropCardProps) {
+  const model = useModel(cardModelId(face.rarity, face.type), { rarity: face.rarity, artShape: 'roundRect' });
+  const equipped = useCardBackMaterial(cardBack, { size: backSize });
+  const backMaterial = back ?? equipped;
+  const art = useCardArt(face.art, artSize);
+  const scene = model.scene;
+  const artMeshes = model.art;
+  useEffect(() => setBackMaterial(scene, backMaterial), [scene, backMaterial]);
+  useEffect(() => {
+    for (const mesh of artMeshes) setArtTexture(mesh.material, art);
+  }, [artMeshes, art]);
+
+  const at = (name: string): Vec3 | null => {
+    const a = model.anchors[name];
+    return a ? [a.position.x, a.position.y, a.position.z + TEXT_Z] : null;
+  };
+  const name = at('name');
+  const mana = at('manaGem');
+  const attack = at('attackGem');
+  const health = at('healthGem');
   return (
     <group>
       <primitive object={scene} />
-      {face.name && anchors.name && (
-        <GameText font="body" position={[anchors.name[0], anchors.name[1], anchors.name[2] + z]} fontSize={0.15} color="#3B2410" outlineWidth={0} maxWidth={1.2}>
+      {face.name && name && (
+        <GameText font="body" position={name} fontSize={0.15} color="#3B2410" outlineWidth={0} maxWidth={1.2}>
           {face.name}
         </GameText>
       )}
-      {face.mana !== undefined && anchors.mana && (
-        <GameText position={[anchors.mana[0], anchors.mana[1], anchors.mana[2] + z]} fontSize={0.3} color="#FFFFFF" outlineColor="#0B2A55">
+      {face.mana !== undefined && mana && (
+        <GameText position={mana} fontSize={0.3} color="#FFFFFF" outlineColor="#0B2A55">
           {String(face.mana)}
         </GameText>
       )}
-      {face.attack !== undefined && anchors.attack && (
-        <GameText position={[anchors.attack[0], anchors.attack[1], anchors.attack[2] + z]} fontSize={0.28} color="#FFFFFF" outlineColor="#5A2E05">
+      {face.attack !== undefined && attack && (
+        <GameText position={attack} fontSize={0.28} color="#FFFFFF" outlineColor="#5A2E05">
           {String(face.attack)}
         </GameText>
       )}
-      {face.health !== undefined && anchors.health && (
-        <GameText position={[anchors.health[0], anchors.health[1], anchors.health[2] + z]} fontSize={0.28} color="#FFFFFF" outlineColor="#4A0A18">
+      {face.health !== undefined && health && (
+        <GameText position={health} fontSize={0.28} color="#FFFFFF" outlineColor="#4A0A18">
           {String(face.health)}
         </GameText>
       )}

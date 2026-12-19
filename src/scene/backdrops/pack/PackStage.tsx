@@ -4,7 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import { Quaternion, Vector3, type Material, type Object3D } from 'three';
 import { useQuality } from '../../../quality/qualityStore';
 import { prefersReducedMotion, useSettings } from '../../../settings/settingsStore';
-import { useModel } from '../../assets/useModel';
+import { useModelGltf } from '../../assets/useModel';
 import skyPackUrl from '../../../assets/models/pack/sky-pack.webp';
 import skyPackLowUrl from '../../../assets/models/pack/sky-pack-low.webp';
 import { BackdropCamera } from '../shared/BackdropCamera';
@@ -49,7 +49,7 @@ function readAnchors(root: Object3D): StageAnchors {
 }
 
 function StageModel({ uniforms, onAnchors, onReady }: { uniforms: BackdropUniforms; onAnchors?: (a: StageAnchors) => void; onReady?: () => void }) {
-  const gltf = useModel('pack.stage');
+  const gltf = useModelGltf('pack.stage');
   const { scene, materials, anchors } = useMemo(() => {
     const root = gltf.scene.clone(true);
     const made = applyBackdropMaterials(root, (slot, original) => {

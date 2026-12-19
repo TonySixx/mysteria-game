@@ -39,10 +39,10 @@ function FloatingCard({ spec, uniforms, glow, glowMaterial: glowMat, motion }: C
     <group ref={group} position={spec.position as [number, number, number]} scale={spec.scale}>
       <mesh geometry={glow} material={glowMat} renderOrder={5} />
       {spec.face ? (
-        <BackdropCard face={spec.face} uniforms={uniforms} />
+        <BackdropCard face={spec.face} />
       ) : (
         <group rotation={[0, Math.PI, 0]}>
-          <BackdropCard face={{ rarity: 'common', type: 'unit', art: null }} uniforms={uniforms} />
+          <BackdropCard face={{ rarity: 'common', type: 'unit', art: null }} />
         </group>
       )}
     </group>

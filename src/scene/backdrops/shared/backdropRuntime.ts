@@ -2,7 +2,7 @@
  * Per-frame mutations of backdrop three.js objects, kept out of the React components (three
  * objects are mutable by design; the React compiler lint forbids mutating hook values inline).
  */
-import { SRGBColorSpace, Vector3, type Color, type MeshBasicMaterial, type Object3D, type PerspectiveCamera, type Quaternion, type Texture } from 'three';
+import { SRGBColorSpace, Vector3, type Color, type Material, type Mesh, type MeshBasicMaterial, type Object3D, type PerspectiveCamera, type Quaternion, type Texture } from 'three';
 import type { BackdropUniforms } from './backdropMaterials';
 import { applyLensShift, frameShot, type ShotSpec } from './framing';
 
@@ -37,6 +37,20 @@ export function writePair(target: { current: [number, number] }, x: number, y: n
 
 export function setPosition(obj: Object3D, x: number, y: number, z: number): void {
   obj.position.set(x, y, z);
+}
+
+/** Puts `material` on the card-back face (`card__back` / slot `M_CardBack`) of a card instance. */
+export function setBackMaterial(root: Object3D, material: Material): void {
+  root.traverse((o) => {
+    const mesh = o as Mesh;
+    if (!mesh.isMesh) return;
+    const current = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+    const slot = String(current?.userData?.slot ?? current?.userData?.gltfName ?? current?.name ?? '');
+    if (mesh.userData.cardBack === true || mesh.name === 'card__back' || slot.startsWith('M_CardBack')) {
+      mesh.userData.cardBack = true;
+      mesh.material = material;
+    }
+  });
 }
 
 export function setScale(obj: Object3D, s: number): void {
