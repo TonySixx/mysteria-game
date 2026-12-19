@@ -21,8 +21,9 @@ import { createRuneRingMaterial } from './runeRingMaterial';
 import { DivineShield, FrostShell } from './TokenOverlays';
 
 const R = TOKEN.diameter / 2;
-const proxyGeometry = new CylinderGeometry(R * 1.05, R * 1.05, 0.7, 16);
-proxyGeometry.translate(0, 0.25, 0);
+/** Collider = the seal's face, in the tilted frame (review M6): a flat disc a hair wider than the bezel. */
+const proxyGeometry = new CylinderGeometry(R * 1.03, R * 1.03, 0.4, 24);
+proxyGeometry.translate(0, 0.15, 0);
 
 const HIT = new Color('#FF3B4E');
 const HEAL = new Color('#9DFFBE');
@@ -308,7 +309,10 @@ export const Token = memo(function Token({ unit, side, x, z, mark, dimmed, canAt
       <mesh ref={halo} geometry={flatQuadGeometry(TOKEN.ringDiameter * 1.25)} material={ringGlowMaterial(owner, 0.9)} position-y={0.02} renderOrder={22} visible={false} />
       <mesh ref={shadow} geometry={flatQuadGeometry(R * 2.5)} material={shadowMat} position-y={0.012} renderOrder={19} />
       <TargetRing mark={mark} friendly={side === 'self'} radius={R * 1.45} />
-      <mesh ref={proxyRef} geometry={proxyGeometry} visible={false} />
+      {/* Tilted like the resting seal, but not with its motion: input stays put while it lunges. */}
+      <group position-y={tiltLift} rotation-x={tiltAngle}>
+        <mesh ref={proxyRef} geometry={proxyGeometry} visible={false} />
+      </group>
       <group ref={body}>
         <group ref={anchorRef}>
           <Suspense fallback={null}>
