@@ -1,0 +1,72 @@
+.tabs {
+  --h: max(44px, calc(64 * var(--u)));
+  display: flex;
+  flex-wrap: wrap;
+  gap: max(6px, calc(10 * var(--u)));
+  padding: max(4px, calc(6 * var(--u)));
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgb(10 8 30 / 0.7), rgb(18 15 46 / 0.55));
+  box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.5), inset 0 0 0 1px rgb(242 193 78 / 0.25);
+}
+.sm { --h: 44px; }
+.tab {
+  --dur: calc(180ms * var(--motion-scale));
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45em;
+  flex: 1 1 auto;
+  min-width: max(72px, calc(150 * var(--u)));
+  min-height: var(--h);
+  padding: 0 max(12px, calc(26 * var(--u)));
+  border: 0;
+  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%);
+  background: linear-gradient(180deg, #2c2068, #1b1446);
+  color: var(--color-text-muted);
+  font: 900 max(14px, calc(23 * var(--u))) / 1 var(--font-label);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color var(--dur) ease-out, filter var(--dur) ease-out, transform var(--dur) var(--motion-spring);
+}
+.tab::before {
+  /* gold rim along the hexagonal plate */
+  content: '';
+  position: absolute;
+  inset: 0;
+  clip-path: inherit;
+  background: linear-gradient(180deg, #ffe9a8, #c98a2e 55%, #7a4f16);
+  z-index: -1;
+}
+.tab::after {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 50%, calc(100% - 9px) 100%, 9px 100%, 0 50%);
+  background: linear-gradient(180deg, #2c2068, #18123f);
+  z-index: -1;
+}
+.tab { isolation: isolate; background: none; }
+.label { position: relative; text-shadow: 0 1px 0 rgb(8 6 26 / 0.9); }
+.badge {
+  position: relative;
+  min-width: 1.5em;
+  padding: 0.15em 0.4em;
+  border-radius: 1em;
+  background: rgb(242 193 78 / 0.18);
+  color: var(--color-halo-gold);
+  font: 400 0.85em/1 var(--font-numbers);
+}
+@media (hover: hover) {
+  .tab:not(:disabled):not(.selected):hover { color: #fff; filter: brightness(1.15); }
+}
+.selected { color: #fff; }
+.selected::after {
+  background: linear-gradient(180deg, #34e9da 0%, #12a3ad 45%, #0b5b66 100%);
+  box-shadow: inset 0 0 12px rgb(255 255 255 / 0.3);
+}
+.selected .label { text-shadow: 0 1px 0 rgb(4 40 46 / 0.95), 0 0 8px rgb(4 40 46 / 0.6); }
+.selected .badge { background: rgb(4 40 46 / 0.55); color: #fff; }
+.tab:focus-visible { outline: none; box-shadow: none; filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff) drop-shadow(0 0 6px rgb(255 233 168 / 0.95)); }
+.tab:disabled { cursor: not-allowed; opacity: 0.5; }

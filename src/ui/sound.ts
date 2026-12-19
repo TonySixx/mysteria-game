@@ -6,26 +6,24 @@
  * is silently ignored by the AudioManager.
  */
 export const UI_SOUNDS = {
-  /** Pointer enters an enabled control (short, quiet tick; cooldown in the sound def). */
+  /** Pointer enters an enabled button or menu item (the sound def has its own cooldown). */
   hover: 'ui.hover',
-  /** Default press of buttons, tabs, list rows. */
+  /** Secondary buttons, menu items, tiles, list rows. */
   click: 'ui.click',
-  /** Primary/confirming action (Play, Confirm, Buy). */
+  /** Primary actions (Play, Confirm, Buy, Save) — instead of click. */
   confirm: 'ui.confirm',
-  /** Back, cancel, close. */
-  back: 'ui.back',
-  /** Modal, menu or drawer opens / closes. */
-  open: 'ui.open',
-  close: 'ui.close',
-  /** Toggle, checkbox, segmented choice. */
-  toggle: 'ui.toggle',
-  /** Slider step (throttled). */
-  slider: 'ui.slider',
-  /** A blocked or invalid action. */
-  deny: 'ui.deny',
-  /** Toasts by tone. */
+  /** Modal, panel, drawer or menu opens / closes. */
+  panelOpen: 'ui.panel.open',
+  panelClose: 'ui.panel.close',
+  /** Tab or segmented choice changes. */
+  tab: 'ui.tab',
+  /** Toggle, checkbox. */
+  toggleOn: 'ui.toggle.on',
+  toggleOff: 'ui.toggle.off',
+  /** A blocked or invalid action (disabled press, validation error). */
+  invalid: 'ui.invalid',
+  /** Toast appears. */
   notify: 'ui.notify',
-  error: 'ui.error',
 } as const;
 
 export type UiSoundId = (typeof UI_SOUNDS)[keyof typeof UI_SOUNDS] | (string & {});
