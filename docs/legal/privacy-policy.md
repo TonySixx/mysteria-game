@@ -70,7 +70,7 @@ We use a few service providers (processors) that process data only on our behalf
 | Provider | What it does for us | Data involved | Where |
 |---|---|---|---|
 | **Supabase** | Login service and database: stores your account, profile, progress, decks and match records, and sends the e-mails of the login service (for example a password-reset link when you ask for one) | Account, record of acceptance, profile and progress, match records, login session, and technical data (IP address, browser type) when your browser or the game server connects to it | Database hosted in the EU (Frankfurt, Germany) |
-| **Render** | Runs the game server (matches, matchmaking, chat relay, rewards) | Account ID, username, login token (checked, not stored), match data, chat messages in transit, online status, technical data, server logs | United States (Oregon) |
+| **Render** | Runs the game server (matches, matchmaking, chat relay, rewards) | Account ID, username, login token (checked, not stored), match data, chat messages in transit, online status, technical data, server logs | The EU (Frankfurt, Germany) |
 | **Vercel** | Hosts and delivers the website files | Technical data (IP address, browser type) | Global content delivery network |
 | **Google (Gmail)** | Our e-mail service, only if you e-mail us or we e-mail you | Your e-mail address and the content of the messages | Google's data centres |
 
