@@ -48,18 +48,41 @@ export function readOnlinePlayers(raw: unknown, selfUserId: string | null): Onli
   const rows = Array.isArray(raw) ? raw : isObj(raw) && Array.isArray(raw.players) ? raw.players : [];
   const players: OnlinePlayer[] = [];
   for (const row of rows) {
-    if (!isObj(row) || typeof row.id !== 'string' || typeof row.username !== 'string') continue;
-    const status = presence(row.status);
-    if (!status) continue;
-    players.push({
-      userId: row.id,
-      username: row.username,
-      rank: typeof row.rank === 'number' && Number.isFinite(row.rank) ? row.rank : 0,
-      status,
-      isSelf: selfUserId !== null && row.id === selfUserId,
-    });
+    const player = playerRow(row, selfUserId);
+    if (player) players.push(player);
   }
   return players;
+}
+
+/**
+ * `online_players_delta { changed, removed }` (v2, §3.2) applied to the current list: `changed`
+ * upserted by id (a new player is appended), then `removed` deleted. Unreadable rows are skipped.
+ */
+export function applyOnlinePlayersDelta(current: readonly OnlinePlayer[], raw: unknown, selfUserId: string | null): OnlinePlayer[] {
+  if (!isObj(raw)) return [...current];
+  const next = [...current];
+  for (const row of Array.isArray(raw.changed) ? raw.changed : []) {
+    const player = playerRow(row, selfUserId);
+    if (!player) continue;
+    const index = next.findIndex((p) => p.userId === player.userId);
+    if (index === -1) next.push(player);
+    else next[index] = player;
+  }
+  const removed = new Set((Array.isArray(raw.removed) ? raw.removed : []).filter((id): id is string => typeof id === 'string'));
+  return removed.size > 0 ? next.filter((p) => !removed.has(p.userId)) : next;
+}
+
+function playerRow(row: unknown, selfUserId: string | null): OnlinePlayer | null {
+  if (!isObj(row) || typeof row.id !== 'string' || typeof row.username !== 'string') return null;
+  const status = presence(row.status);
+  if (!status) return null;
+  return {
+    userId: row.id,
+    username: row.username,
+    rank: typeof row.rank === 'number' && Number.isFinite(row.rank) ? row.rank : 0,
+    status,
+    isSelf: selfUserId !== null && row.id === selfUserId,
+  };
 }
 
 export interface JoinResponse {
@@ -134,10 +157,6 @@ export function readAuthRefreshAck(raw: unknown): { ok: boolean; code: string | 
   return { ok: raw.ok === true, code: typeof raw.code === 'string' ? raw.code : null };
 }
 
-/** `gameStarted` (PvP): the gameId string, or null. */
-export function readGameStarted(raw: unknown): string | null {
-  return typeof raw === 'string' && raw ? raw : null;
-}
 
 /** The gameId of a `gameState` / `reconnectedToGame` payload without mapping the rest. */
 export function gameIdOf(raw: unknown, reconnect: boolean): string | null {

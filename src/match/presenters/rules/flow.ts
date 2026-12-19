@@ -16,14 +16,17 @@ export const gameStartRule: BeatRule = {
     const first = e.firstSide;
     const second = otherSide(first);
     const heroImage = (side: Side) => ctx.presented.players[side].hero.image;
+    // The second hero speaks once the first line has ended (+ a breath): voices never overlap.
+    const firstLength = ctx.effects.voiceSeconds(heroImage(first));
+    const secondLineAt = firstLength !== undefined && Number.isFinite(firstLength) ? Math.max(t.secondLineAt, t.firstLineAt + firstLength + t.lineGap) : t.secondLineAt;
     return {
       kind: 'gameStart',
-      duration: t.duration,
+      duration: Math.max(t.duration, secondLineAt),
       hold: t.hold,
       cues: [
         at(0, cue('game.start', { firstSide: first, duration: t.duration })),
         at(t.firstLineAt, cue('voice.line', { side: first, heroImage: heroImage(first), line: 'intro' })),
-        at(t.secondLineAt, cue('voice.line', { side: second, heroImage: heroImage(second), line: 'intro' })),
+        at(secondLineAt, cue('voice.line', { side: second, heroImage: heroImage(second), line: 'intro' })),
       ],
     };
   },

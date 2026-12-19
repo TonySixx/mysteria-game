@@ -1,0 +1,94 @@
+/* Own connection: the table dims and stops taking input; the card sits in the upper third. */
+.scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: calc(var(--safe-top) + max(56px, calc(170 * var(--u))));
+  background: color-mix(in srgb, var(--color-void-indigo) 45%, transparent);
+  pointer-events: auto;
+  animation: fade calc(var(--motion-base) * var(--motion-scale)) var(--motion-out);
+}
+
+.card {
+  display: flex;
+  align-items: center;
+  gap: max(10px, calc(20 * var(--u)));
+  max-width: min(92vw, max(320px, calc(760 * var(--u))));
+}
+
+.copy {
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font: 800 max(15px, calc(26 * var(--u))) / 1.2 var(--font-title);
+  color: var(--color-halo-gold);
+}
+
+.hint {
+  margin: max(2px, calc(4 * var(--u))) 0 0;
+  font-size: max(12px, calc(18 * var(--u)));
+  color: var(--color-text-muted);
+}
+
+/* Opponent connection: a slim card under the opponent's plate; the table stays fully playable. */
+.anchor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  will-change: transform;
+}
+
+.banner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: max(8px, calc(12 * var(--u)));
+  width: max-content;
+  max-width: min(46vw, max(240px, calc(390 * var(--u))));
+  font-size: max(12px, calc(18 * var(--u)));
+  line-height: 1.25;
+  transform: translateY(-50%);
+  animation: drop calc(var(--motion-slow) * var(--motion-scale)) var(--motion-out);
+}
+
+.bannerText {
+  min-width: 0;
+}
+
+.bannerText strong {
+  color: var(--color-white);
+}
+
+.countdown {
+  flex: none;
+  min-width: 3.2em;
+  padding: max(2px, calc(4 * var(--u))) max(8px, calc(12 * var(--u)));
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-heart-ruby) 25%, transparent);
+  font: 400 max(14px, calc(24 * var(--u))) / 1 var(--font-numbers);
+  color: var(--color-white);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(-80%);
+  }
+}
