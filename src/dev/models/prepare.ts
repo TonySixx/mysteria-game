@@ -1,55 +1,27 @@
 /**
- * Viewer materials for a loaded GLB. `gltf` keeps what the file says (useful to check the
- * exported colours and vertex colours); `toon` approximates the runtime slot look with the
- * public toon factory: palette colours for `detail`/`ignored` slots, Blender colour/texture for
- * `albedo` slots, emissive gems/crystals/accents, unlit card art. The definitive in-game look is
- * WP-RENDER's slot material set; switch this module to `applySlotMaterials` once it exists.
+ * Viewer materials for a loaded GLB.
  *
- * Outline hulls (`__outline` nodes) always get a clip-space outline: each vertex is pushed
- * along its projected normal by a constant pixel width - the same contract as the runtime pass
- * (docs/ASSETS.md §9), so cracks from split normals would show here too.
+ * - `toon` (the runtime look): WP-RENDER's `applySlotMaterials` on a private clone, exactly what
+ *   `useModel` / `prepareModelInstance` do in the game: Arcane slot materials (shared, cached),
+ *   per-instance art materials, the constant-width outline on `__outline` hulls (it reads
+ *   `STAGE.uResolution`, which `<StageLights>` writes; `CanvasHost` mounts it). Side and rarity
+ *   recolour the owner rim and `M_Gem_Rarity` (`M_Frame` stays gold by decision).
+ * - `gltf`: the materials as exported (to check Blender colours and vertex colours); hulls get
+ *   the viewer's own clip-space outline below (same contract, docs/ASSETS.md §9).
+ *
+ * The original glTF material names are kept on each mesh (`userData.gltfMaterials`) so the panel
+ * can report slots whatever the runtime material is called.
  */
-import {
-  AdditiveBlending,
-  BackSide,
-  Color,
-  Mesh,
-  MeshBasicMaterial,
-  ShaderMaterial,
-  Vector2,
-  type Material,
-  type MeshStandardMaterial,
-  type Object3D,
-  type Texture,
-} from 'three';
+import { BackSide, Color, Mesh, ShaderMaterial, type Material, type MeshBasicMaterial, type Object3D, type Texture } from 'three';
 import type { Rarity, Side } from '../../domain/types';
-import { rarityColor, rarityRamp, sideColor } from '../../scene/materials/palette';
-import { createToonMaterial } from '../../scene/materials/toon';
-import { SLOT_COLOR_HEX, SLOT_SPECS, slotColor, slotOf, type SlotName } from '../../scene/materials/slots';
+import { setArtFocus, setArtTexture, type ArtFocus, type ArtShape } from '../../scene/materials/artMaterial';
+import { applySlotMaterials, type PreparedParts } from '../../scene/materials/slotMaterials';
+import { SLOT_SPECS, slotOf, type SlotName } from '../../scene/materials/slots';
+import { STAGE } from '../../scene/materials/stage';
 import { OUTLINE_SUFFIX, type MaterialMode } from './inspect';
 
-/**
- * Palette used by the toon preview for slots whose colour does not come from Blender. `M_Frame`
- * and `M_Gem_Rarity` follow the rarity control, the rim of lit surfaces the side control
- * (interim: `scene/materials/palette.ts` until WP-RENDER's applySlotMaterials replaces this).
- */
-const PALETTE: Partial<Record<SlotName, string>> = {
-  M_Gold: '#E8B64A',
-  M_Silver: '#C8D0E0',
-  M_Metal: '#3A4566',
-  M_Holo: '#B9F3FF',
-  M_Gem_Attack: '#FFAA2B',
-  M_Gem_Health: '#E2324E',
-  M_Gem_Mana: '#57D4FF',
-  M_Gem_Rarity: '#A64DFF',
-  M_Ley_Self: SLOT_COLOR_HEX.Self,
-  M_Ley_Opponent: SLOT_COLOR_HEX.Opponent,
-  M_Glass: '#BFE9FF',
-  M_CardBack: '#3B2F6E',
-};
-
-/** Shared by every outline material; the stage writes the drawing-buffer size each frame. */
-export const outlineResolution = { value: new Vector2(1920, 1080) };
+/** Drawing-buffer size for the viewer outline: the stage uniform `<StageLights>` keeps current. */
+export const outlineResolution = STAGE.uResolution;
 
 export function createClipOutlineMaterial(color: string, widthPx: number): ShaderMaterial {
   return new ShaderMaterial({
@@ -78,176 +50,81 @@ export function createClipOutlineMaterial(color: string, widthPx: number): Shade
 
 export interface PrepareOptions {
   mode: MaterialMode;
+  /** Texture for `M_Art` windows (null = the art material's placeholder colour). */
   art: Texture | null;
+  /** Viewer outline width in `gltf` mode (the runtime outline has its own per-tier width). */
   outlineWidthPx: number;
-  /** Rarity recolouring of `M_Frame` / `M_Gem_Rarity`; null/omitted = the neutral gold frame. */
+  /** Rarity of `M_Gem_Rarity` (and rarity-driven slots); null/omitted = none. */
   rarity?: Rarity | null;
-  /** Owner colour of the rim light on lit surfaces (default self). */
-  side?: Side;
+  /** Owner rim colour; null/omitted = neutral. */
+  side?: Side | null;
+  /** Mask of the art window: circle (token, hero, power), roundRect (card). Default circle. */
+  artShape?: ArtShape;
+  /** Focal point / zoom of the art in the window (`getCardArtFocus`). */
+  artFocus?: ArtFocus | null;
 }
 
 const asArray = (m: Material | Material[]): Material[] => (Array.isArray(m) ? m : [m]);
 
-function slotHex(slot: SlotName | null, opts: PrepareOptions): string | undefined {
-  if (slot === 'M_Frame') return rarityRamp(opts.rarity ?? null).mid;
-  if (slot === 'M_Gem_Rarity') return rarityColor(opts.rarity ?? null);
-  const named = slot ? slotColor(slot) : null;
-  return (named ? SLOT_COLOR_HEX[named] : null) ?? (slot ? PALETTE[slot] : undefined);
-}
-
-function toonFor(source: Material, hasVertexColors: boolean, opts: PrepareOptions): Material {
-  const art = opts.art;
-  const ownerRim = sideColor(opts.side ?? 'self');
-  const name = source.name;
-  const slot = slotOf(name);
-  const std = source as Partial<MeshStandardMaterial>;
-  const spec = slot ? SLOT_SPECS[slot] : null;
-  const family = spec?.family ?? 'surface';
-  const map = spec?.map === 'ignored' ? null : (std.map ?? null);
-  const blenderColor = std.color ? std.color.clone() : new Color('#808080');
-  const extras = (source.userData ?? {}) as { intensity?: number };
-  const intensity = Math.min(4, extras.intensity ?? 1);
-  const paletteHex = slotHex(slot, opts);
-  const color = spec?.map === 'albedo' || !paletteHex ? blenderColor : new Color(paletteHex);
-  let out: Material;
-  switch (family) {
-    case 'art':
-      out = new MeshBasicMaterial({
-        map: art,
-        color: art ? 0xffffff : 0x6a6390,
-        toneMapped: false,
-      });
-      break;
-    case 'unlit':
-    case 'cardBack':
-      out = new MeshBasicMaterial({
-        color,
-        map,
-        vertexColors: hasVertexColors,
-      });
-      break;
-    case 'glow':
-      out = new MeshBasicMaterial({
-        color,
-        map,
-        transparent: true,
-        opacity: 0.6,
-        blending: AdditiveBlending,
-        depthWrite: false,
-      });
-      break;
-    case 'shadow':
-      out = new MeshBasicMaterial({
-        color: '#120F2E',
-        map,
-        transparent: true,
-        opacity: 0.55,
-        depthWrite: false,
-      });
-      break;
-    case 'glass':
-      out = new MeshBasicMaterial({
-        color,
-        transparent: true,
-        opacity: 0.35,
-        depthWrite: false,
-      });
-      break;
-    case 'gem':
-    case 'crystal':
-      out = createToonMaterial({
-        color,
-        emissive: color,
-        emissiveIntensity: 0.35 * intensity,
-        rim: '#ffffff',
-        rimStrength: 0.7,
-      });
-      break;
-    case 'emissive':
-    case 'ley':
-      out = createToonMaterial({
-        color,
-        map,
-        emissive: color,
-        emissiveIntensity: 0.9 * intensity,
-        rim: null,
-      });
-      break;
-    case 'metal':
-      out = createToonMaterial({
-        color,
-        map,
-        rim: ownerRim,
-        rimStrength: 0.45,
-      });
-      break;
-    default:
-      out = createToonMaterial({
-        color,
-        map,
-        rim: ownerRim,
-        rimStrength: 0.3,
-      });
-  }
-  if ('vertexColors' in out && family !== 'art' && family !== 'gem' && family !== 'crystal') out.vertexColors = hasVertexColors;
-  out.side = source.side;
-  out.name = name;
-  return out;
+function rememberGltfMaterials(root: Object3D): void {
+  root.traverse((obj) => {
+    if (obj instanceof Mesh) obj.userData.gltfMaterials = asArray(obj.material).map((m) => m.name);
+  });
 }
 
 /**
- * Clones `scene` and gives it viewer materials. The clone shares geometry with the cached GLB;
- * only materials are new (call `disposePrepared` when done).
+ * Clones `scene` (geometry shared with the cached GLB) and gives it viewer materials. Call
+ * `disposePrepared` when done; it disposes only what this clone owns.
  */
 export function prepareModel(scene: Object3D, opts: PrepareOptions): Object3D {
   const root = scene.clone(true);
-  const cache = new Map<Material, Material>();
-  const partSlots = new Map<string, SlotName | null>();
-  root.traverse((obj) => {
-    if (obj instanceof Mesh && !obj.name.endsWith(OUTLINE_SUFFIX)) partSlots.set(obj.name, slotOf(asArray(obj.material)[0]?.name));
-  });
-  root.traverse((obj) => {
-    if (!(obj instanceof Mesh)) return;
-    if (obj.name.endsWith(OUTLINE_SUFFIX)) {
+  rememberGltfMaterials(root);
+  if (opts.mode === 'gltf') {
+    const partSlots = new Map<string, SlotName | null>();
+    root.traverse((obj) => {
+      if (obj instanceof Mesh && !obj.name.endsWith(OUTLINE_SUFFIX)) partSlots.set(obj.name, slotOf(asArray(obj.material)[0]?.name));
+    });
+    const owned: Material[] = [];
+    root.traverse((obj) => {
+      if (!(obj instanceof Mesh) || !obj.name.endsWith(OUTLINE_SUFFIX)) return;
       const slot = partSlots.get(obj.name.slice(0, -OUTLINE_SUFFIX.length)) ?? null;
       obj.material = createClipOutlineMaterial(slot ? SLOT_SPECS[slot].outline : '#1A1240', opts.outlineWidthPx);
+      owned.push(obj.material);
       obj.userData.outlineHull = true;
       obj.renderOrder = 30;
-      return;
-    }
-    const hasVertexColors = obj.geometry.getAttribute('color') !== undefined;
-    const next = asArray(obj.material).map((m) => {
-      if (opts.mode === 'gltf') {
-        m.userData.gltfName = m.name;
-        return m;
-      }
-      let prepared = cache.get(m);
-      if (!prepared) {
-        prepared = toonFor(m, hasVertexColors, opts);
-        prepared.userData.gltfName = m.name;
-        cache.set(m, prepared);
-      }
-      return prepared;
     });
-    obj.material = Array.isArray(obj.material) ? next : next[0];
+    root.userData.viewerOwned = owned;
+    return root;
+  }
+  const parts: PreparedParts = applySlotMaterials(root, {
+    side: opts.side ?? null,
+    rarity: opts.rarity ?? null,
+    artShape: opts.artShape,
+    outlines: true,
   });
-  root.userData.viewerMaterials = [...cache.values()];
+  for (const mesh of parts.art) {
+    setArtTexture(mesh.material, opts.art);
+    setArtFocus(mesh.material, opts.artFocus ?? null);
+  }
+  for (const hull of parts.hulls) hull.userData.outlineHull = true;
+  // Slot and outline materials are shared caches of the renderer: only the art materials are ours.
+  root.userData.viewerOwned = parts.art.map((mesh) => mesh.material);
+  root.userData.viewerParts = parts;
   return root;
 }
 
 export function disposePrepared(root: Object3D): void {
-  const owned = (root.userData.viewerMaterials as Material[] | undefined) ?? [];
-  for (const m of owned) m.dispose();
-  root.traverse((obj) => {
-    if (obj instanceof Mesh && obj.userData.outlineHull === true) asArray(obj.material).forEach((m) => m.dispose());
-  });
+  for (const m of (root.userData.viewerOwned as Material[] | undefined) ?? []) m.dispose();
 }
 
-/** Applies the viewer toggles without rebuilding materials. */
+/**
+ * Applies the viewer toggles without rebuilding materials. Wireframe is set on the (shared)
+ * slot materials too; the viewer always writes the current state, so it never sticks.
+ */
 export function applyToggles(root: Object3D, toggles: { outlines: boolean; wireframe: boolean }): void {
   root.traverse((obj) => {
     if (!(obj instanceof Mesh)) return;
-    if (obj.userData.outlineHull === true) {
+    if (obj.userData.outlineHull === true || obj.name.endsWith(OUTLINE_SUFFIX)) {
       obj.visible = toggles.outlines && !toggles.wireframe; // a filled hull would hide the wireframe
       return;
     }

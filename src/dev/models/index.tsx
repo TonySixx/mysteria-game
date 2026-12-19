@@ -117,7 +117,7 @@ export default function ModelsViewer() {
             <span className={styles.label}>Look</span>
             {MATERIAL_MODES.map((m) => (
               <button key={m} type="button" aria-pressed={options.mode === m} onClick={() => update({ mode: m })}>
-                {m === 'toon' ? 'slots (toon)' : 'as exported'}
+                {m === 'toon' ? 'runtime' : 'as exported'}
               </button>
             ))}
           </div>

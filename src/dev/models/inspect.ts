@@ -159,8 +159,8 @@ export function inspectModel(root: Object3D): ModelInfo {
     triangles += tris;
     box.expandByObject(obj);
     for (const key of Object.keys(obj.geometry.attributes)) if (key.startsWith('color')) vertexColors.add(key);
-    for (const m of materialsOf(obj)) {
-      const name = (m.userData.gltfName as string | undefined) ?? m.name;
+    const gltfNames = obj.userData.gltfMaterials as string[] | undefined;
+    for (const name of gltfNames ?? materialsOf(obj).map((m) => m.name)) {
       const entry = materials.get(name) ?? {
         name,
         slot: slotOf(name),
