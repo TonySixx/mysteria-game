@@ -1,6 +1,6 @@
 import type { Element } from '../../../domain/types';
 import { ELEMENT_THEMES } from '../../themes';
-import type { Anchor, EffectDescriptor, EffectLayer, ThemeColor, VfxOutcome, VfxTargetMode } from '../../types';
+import type { Anchor, EffectDescriptor, EffectLayer, ParticlePreset, ThemeColor, VfxOutcome, VfxTargetMode } from '../../types';
 
 /**
  * WP-VFX-CONTENT authoring kit: the shared building blocks every effect file composes from.
@@ -180,7 +180,7 @@ function base(c: HitCtx, dt = 0): { at: number; on: Anchor; stagger?: number } {
  */
 export function hit(el: Element, o: HitOpts): Layers {
   const c = hitCtx(o);
-  const struck = elementHit(el, c);
+  const struck = [...elementHit(el, c), ...anatomy(el, c)];
   if (o.outcomes === false) return struck;
   return [...only(STRUCK, struck), ...only(KILLED, killingBlow(c)), ...only(SHIELDED, deflect(c)), ...only(NOTHING, fizzle(c))];
 }
@@ -193,7 +193,9 @@ export function hit(el: Element, o: HitOpts): Layers {
 function killingBlow(c: HitCtx): Layers {
   const s = c.s;
   return [
-    { kind: 'flash', ...base(c, 0.03), style: 'ring', size: Math.min(1.25, 1.0 * s), duration: 0.16, color: INK.white },
+    { kind: 'flash', ...base(c, 0.03), style: 'ring', size: Math.min(1.2, 1.0 * s), duration: 0.16, color: INK.white },
+    { kind: 'flash', ...base(c, 0.05), style: 'starburst', size: Math.min(1.2, 1.1 * s), duration: 0.14, color: INK.goldPale },
+    { kind: 'burst', ...base(c, 0.03), particles: 'sparks', count: n(16, s), direction: 'radial', speed: 14, drag: 3, life: 0.3, size: 0.18 * s, color: INK.white, colorEnd: INK.gold },
     { kind: 'burst', ...base(c, 0.02), particles: 'rocks', count: n(9, s), shape: 'token', direction: 'radial', speed: 4.6, gravity: 9, size: 0.24 * s, color: '#6A6F96' },
     { kind: 'burst', ...base(c, 0.03), particles: 'dust', count: n(8, s), shape: 'ring', radius: 0.6 * s, direction: 'radial', speed: 2.2, life: 0.6, minTier: c.extra },
     { kind: 'shockwave', ...base(c, 0.03), style: 'upright', radius: 1.1 * s, duration: 0.24, thickness: 0.1, color: INK.white, minTier: c.extra },
@@ -211,6 +213,35 @@ function fizzle(c: HitCtx): Layers {
   return [
     { kind: 'burst', ...base(c), particles: 'smoke', count: n(3, c.s), direction: 'up', speed: 0.8, life: 0.5, size: 0.3 * c.s, color: '#B8B4C8', colorEnd: '#8A869C' },
     { kind: 'burst', ...base(c), particles: 'sparks', count: n(5, c.s), direction: 'random', speed: 2, life: 0.25, color: '#C9C6D6' },
+  ];
+}
+
+/** Ray-fan / debris / aftermath palette per element (literal colours: hits may play without an element). */
+const AFTER: Record<Element, { ray: ThemeColor; rayEnd: ThemeColor; debris: ParticlePreset; debrisColor?: ThemeColor; linger: ParticlePreset; lingerColor: ThemeColor }> = {
+  fire: { ray: '#FFF4C2', rayEnd: '#FF7A2E', debris: 'embers', linger: 'embers', lingerColor: '#FFB347' },
+  frost: { ray: '#FFFFFF', rayEnd: '#8FE3FF', debris: 'iceShards', debrisColor: '#CFF6FF', linger: 'snow', lingerColor: '#E6F7FF' },
+  lightning: { ray: '#FFFFFF', rayEnd: '#5FE8FF', debris: 'lightningSparks', debrisColor: '#BFF8FF', linger: 'glowMotes', lingerColor: '#8FF3FF' },
+  arcane: { ray: '#FFE9FF', rayEnd: '#B678FF', debris: 'starMotes', debrisColor: '#E7C8FF', linger: 'runes', lingerColor: '#D9B3FF' },
+  holy: { ray: '#FFFFFF', rayEnd: '#FFC93C', debris: 'starMotes', debrisColor: '#FFE9A8', linger: 'feathers', lingerColor: '#FFF4D0' },
+  shadow: { ray: '#F0D2FF', rayEnd: '#7A2FB8', debris: 'glowMotes', debrisColor: '#B678FF', linger: 'smoke', lingerColor: '#6B4F9E' },
+  nature: { ray: '#F2FFD9', rayEnd: '#6CF79A', debris: 'leaves', linger: 'glowMotes', lingerColor: '#9BFFB8' },
+  physical: { ray: '#FFFFFF', rayEnd: '#F2C14E', debris: 'rocks', debrisColor: '#8A8FB0', linger: 'dust', lingerColor: '#D9D2C0' },
+};
+
+/**
+ * Shared per-hit anatomy on top of each element's own silhouette (orchestrator D2 direction):
+ * a 1–2 frame near-white core, a ray fan of velocity-stretched sparks reaching ~1.5 token widths,
+ * debris thrown 1–2 token widths, and an aftermath that lingers (curling motes / smoke). Scales
+ * with the hit (ordinary 1, signature spells up to ~1.35).
+ */
+function anatomy(el: Element, c: HitCtx): Layers {
+  const s = c.s;
+  const a = AFTER[el];
+  return [
+    { kind: 'flash', ...base(c), style: 'glow', size: 0.42 * s, duration: 0.06, color: INK.white },
+    { kind: 'burst', ...base(c), particles: 'sparks', count: n(22, s), shape: 'sphere', radius: 0.2, direction: 'radial', speed: 13, drag: 3, life: 0.32, size: 0.24 * s, color: a.ray, colorEnd: a.rayEnd },
+    { kind: 'burst', ...base(c, 0.01), particles: a.debris, count: n(8, s), direction: 'radial', speed: 5.5, gravity: el === 'physical' || el === 'frost' ? 9 : 2, life: 0.65, size: (el === 'physical' ? 0.2 : 0.24) * s, ...(a.debrisColor ? { color: a.debrisColor } : {}) },
+    { kind: 'burst', ...base(c, 0.14), particles: a.linger, count: n(6, s), shape: 'token', direction: 'up', speed: 0.7, life: 0.8, size: (a.linger === 'smoke' || a.linger === 'dust' ? 0.34 : 0.2) * s, color: a.lingerColor, minTier: 'medium' },
   ];
 }
 
