@@ -131,7 +131,7 @@ describe('snapshot (§4)', () => {
     expect(s.players.self.hand[0]).toMatchObject({ instanceId: 'own000000001', name: 'Fireball', type: 'spell' });
     expect(s.players.opponent.hand[0]).toEqual({ instanceId: 'opp000000001', hidden: true });
     expect(s.players.opponent.deckSize).toBe(19);
-    expect(s.players.opponent.cardBack).toBe('classic');
+    expect(s.players.opponent.cardBack).toBe('sanctum-seal');
   });
 
   it('reads unit readiness from the agreed fields, then from the engine flags (B5)', () => {
@@ -166,7 +166,7 @@ describe('snapshot (§4)', () => {
     expect(cardBackOf('sanctum-seal')).toBe('sanctum-seal');
     expect(cardBackOf({ id: 2, slug: 'moonstone-ward', name: 'Moonstone Ward' })).toBe('moonstone-ward');
     expect(cardBackOf(4)).toBe('4');
-    expect(cardBackOf(null)).toBe('classic');
+    expect(cardBackOf(null)).toBe('sanctum-seal');
   });
 
   it('maps targeting, playable and abilityUsable into hints (A8)', () => {
