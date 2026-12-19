@@ -5,6 +5,8 @@ import { isDataError } from '../../data/errors';
 import type { CardDef } from '../../data/types';
 import { Button } from '../../ui/components/Button';
 import { EmptyState } from '../../ui/components/EmptyState';
+import { IconButton } from '../../ui/components/IconButton';
+import { Panel } from '../../ui/components/Panel';
 import { ProgressBar } from '../../ui/components/ProgressBar';
 import { RarityGem } from '../../ui/components/RarityGem';
 import { ScreenFrame } from '../../ui/components/ScreenFrame';
@@ -14,9 +16,10 @@ import { CardTileSkeleton } from '../decks/shared/card';
 import { CardGrid, type GridTileState } from '../decks/shared/CardGrid';
 import { collectionCount, collectionProgress, DEFAULT_FILTERS, filterCards, type CardFilters } from '../decks/shared/cardModel';
 import { Drawer } from '../../ui';
+import { StatePanel } from '../decks/shared/StatePanel';
 import { FilterBar } from '../decks/shared/FilterBar';
 import { InspectDialog } from '../decks/shared/InspectDialog';
-import { useCompact } from '../decks/shared/useCompact';
+import { useCompact, useMediaQuery } from '../decks/shared/useCompact';
 import { useDeckData } from '../decks/shared/useDeckData';
 import styles from './CollectionScreen.module.css';
 
@@ -36,6 +39,7 @@ export default function CollectionScreen() {
   const [inspectId, setInspectId] = useState<number | null>(null);
   const [progressOpen, setProgressOpen] = useState(false);
   const compact = useCompact();
+  const narrow = useMediaQuery('(max-width: 600px)');
   const searchRef = useRef<HTMLInputElement>(null);
 
   const list = useMemo(() => filterCards(catalog, deferred, owned), [catalog, deferred, owned]);
@@ -55,7 +59,7 @@ export default function CollectionScreen() {
   const inspectOwned = inspectCard ? (owned.get(inspectCard.id) ?? 0) : 0;
 
   const progressPanel = (
-    <section className={cx(styles.progress, compact && styles.progressCompact)} aria-labelledby="collection-progress">
+    <Panel as="section" variant={compact ? 'inset' : 'ornate'} padding={compact ? 'none' : 'sm'} className={cx(styles.progress, compact && styles.progressCompact)} aria-labelledby="collection-progress">
       <h2 id="collection-progress" className={styles.progressTitle}>
         Your collection
       </h2>
@@ -86,14 +90,14 @@ export default function CollectionScreen() {
           Build a deck
         </Button>
       </div>
-    </section>
+    </Panel>
   );
 
   let body;
   if (data.error) {
     body = (
       <div className={styles.center}>
-        <EmptyState
+        <StatePanel
           icon="alert"
           title="Your collection could not be loaded"
           message={isDataError(data.error) ? data.error.message : 'Something went wrong. Please try again.'}
@@ -116,7 +120,7 @@ export default function CollectionScreen() {
   } else {
     body = (
       <div className={cx(styles.layout, compact && styles.compact)}>
-        <section className={styles.cards} aria-label="All cards">
+        <Panel as="section" variant={compact ? 'inset' : 'ornate'} padding={compact ? 'none' : 'sm'} className={styles.cards} aria-label="All cards">
           <FilterBar
             value={filters}
             onChange={setFilters}
@@ -154,7 +158,7 @@ export default function CollectionScreen() {
               />
             }
           />
-        </section>
+        </Panel>
         {compact ? (
           <Drawer open={progressOpen} onClose={() => setProgressOpen(false)} title="Your collection">
             {progressPanel}
@@ -174,9 +178,13 @@ export default function CollectionScreen() {
       width="full"
       footer={compact ? false : undefined}
       actions={
-        <Button variant="cta" tone="violet" size="sm" onClick={() => navigate('decks.list')}>
-          Decks
-        </Button>
+        narrow ? (
+          <IconButton icon="cards" label="Decks" size="md" tone="violet" onClick={() => navigate('decks.list')} />
+        ) : (
+          <Button variant="cta" tone="violet" size="sm" onClick={() => navigate('decks.list')}>
+            Decks
+          </Button>
+        )
       }
     >
       {body}
