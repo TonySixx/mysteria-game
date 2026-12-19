@@ -15,21 +15,24 @@ export interface Ramp {
 }
 
 export const RAMPS = {
-  stone: { shadow: COLORS.duskSlate, mid: '#8C94C2', lit: COLORS.moonstone },
+  // Desaturated blue-grey slate (battlefield.png floor ≈ #7A7DA4), not lilac.
+  stone: { shadow: '#4A4C72', mid: '#7378A6', lit: '#9CA3C6' },
   rock: { shadow: '#1F1A45', mid: '#3B3A70', lit: '#5E6296' },
   enamel: { shadow: '#0E0B26', mid: COLORS.deepViolet, lit: '#3A2C78' },
   parchment: { shadow: '#9C7C5A', mid: '#E8D6B0', lit: '#FFF3DA' },
   leather: { shadow: '#151B33', mid: '#2C3A63', lit: '#4A5E92' },
   toon: { shadow: '#5C5C78', mid: '#FFFFFF', lit: '#FFFFFF' },
-  gold: { shadow: COLORS.oldBronze, mid: COLORS.gildedGold, lit: COLORS.haloGold },
+  // Warm antique gold of the reference frames: dark bronze underside, honey mid, cream highlight.
+  gold: { shadow: '#5C3A24', mid: '#CFA25A', lit: '#F6E0B0' },
   silver: { shadow: '#5F6A8C', mid: '#C9D3E6', lit: '#F4F7FF' },
   metal: { shadow: '#1C2036', mid: '#4A5274', lit: '#8A93B8' },
   sapphire: { shadow: '#14306E', mid: '#3D8BFF', lit: '#A9D0FF' },
   amethyst: { shadow: '#3E1773', mid: '#A64DFF', lit: '#E2C2FF' },
   sunGold: { shadow: '#A8661A', mid: '#FFC93C', lit: '#FFF0B8' },
-  gemAttack: { shadow: '#9A4A06', mid: COLORS.emberAmber, lit: '#FFE08A' },
-  gemHealth: { shadow: '#6E0F25', mid: COLORS.heartRuby, lit: '#FF9AAE' },
-  gemMana: { shadow: '#0F4E8A', mid: COLORS.manaCyan, lit: '#C8F2FF' },
+  // Gems (battlefield.png): deep two-tone facets, highlights are the white specular dot only.
+  gemAttack: { shadow: '#7A3A0C', mid: '#D8861A', lit: '#F3B23A' },
+  gemHealth: { shadow: '#5E0610', mid: '#A4121C', lit: '#C8283A' },
+  gemMana: { shadow: '#0B3A78', mid: '#1C78C8', lit: '#4FB2F0' },
 } as const satisfies Record<string, Ramp>;
 
 /** Frame ramp per card rarity (style bible: silver, sapphire, amethyst, sun gold). */
