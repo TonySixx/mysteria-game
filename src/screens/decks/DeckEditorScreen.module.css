@@ -1,0 +1,25 @@
+.skeleton {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max(300px, calc(480 * var(--u)));
+  gap: max(12px, calc(26 * var(--u)));
+  overflow: hidden;
+}
+.skGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(max(112px, calc(196 * var(--u))), 1fr));
+  gap: max(12px, calc(20 * var(--u)));
+  align-content: start;
+  padding-top: max(80px, calc(150 * var(--u)));
+}
+.skPanel {
+  display: grid;
+  gap: max(6px, calc(8 * var(--u)));
+  align-content: start;
+  padding-top: max(80px, calc(260 * var(--u)));
+}
+@media (max-height: 520px), (max-width: 760px) {
+  .skeleton { grid-template-columns: 1fr; }
+  .skPanel { display: none; }
+}
