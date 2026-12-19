@@ -1,4 +1,4 @@
-import { Color, Group, Vector3, type Camera } from 'three';
+import { Color, Group, Vector3, type Camera, type Object3D, type Quaternion } from 'three';
 import { log } from '../../core/log';
 import type { EntityRef } from '../../domain/entities';
 import { entityKey } from '../../domain/entities';
@@ -6,7 +6,7 @@ import type { Element, Side } from '../../domain/types';
 import { customLayers } from '../custom';
 import { getEffect } from '../registry';
 import { ELEMENT_THEMES, SIDE_COLORS, SIDE_COLORS_COLOR_BLIND, resolveThemeColor, type ElementTheme } from '../themes';
-import type { Anchor, EffectDescriptor, EffectId, EffectLayer, ThemeColor } from '../types';
+import type { Anchor, EffectDescriptor, EffectId, EffectLayer, ThemeColor, VfxOutcome, VfxTargetMode } from '../types';
 import { AnchorResolver, ENTITY_HIT_HEIGHT, GROUND_Y } from './core/anchors';
 import { linearColor } from './core/colors';
 import { normalize } from './core/math';
@@ -15,10 +15,12 @@ import { Beams } from './controllers/Beams';
 import { Projectiles, type ProjectileLanding } from './controllers/Projectiles';
 import { Ribbons } from './controllers/Ribbons';
 import { TimedQuads } from './controllers/TimedQuads';
+import { NumberSystem, type NumberKind, type NumberVariant } from './numbers/NumberSystem';
 import { emitParticles, type EmitContext, type EmitRequest } from './particles/emit';
 import { ParticleSystem } from './particles/ParticleSystem';
 import { QuadPool, type QuadItem, type QuadMode } from './systems/QuadPool';
 import { StripPool } from './systems/StripPool';
+import { ShatterSystem, type ArtHandle, type ArtProvider } from './shatter/ShatterSystem';
 import { RAMP } from './textures/atlasLayout';
 import type { VfxTextures } from './textures/vfxTextures';
 
@@ -66,11 +68,17 @@ export interface PlayRequest {
   direction?: Vector3 | null;
   /** Deterministic seed (gallery); default: next of the runtime's sequence. */
   seed?: number;
+  /** What happened to each target (parallel to `targets`): drives `when` layers. */
+  outcomes?: readonly VfxOutcome[] | null;
+  /** How the targets were picked: drives `mode` layers. */
+  targetMode?: VfxTargetMode | null;
 }
 
 type Layer<K extends EffectLayer['kind']> = Extract<EffectLayer, { kind: K }>;
 
 const MAX_TARGETS = 16;
+/** Seconds a `unit.die` is remembered so a `shatter` layer of the same death does not burst twice. */
+const DIED_MEMORY = 1.5;
 const MAX_LAYERS = 64;
 const MAX_DEPTH = 4;
 const TIER_RANK: Record<VfxTier, number> = { low: 0, medium: 1, high: 2 };
@@ -91,6 +99,13 @@ interface Slot {
   side: Side | null;
   point: Vector3;
   hasPoint: boolean;
+  /** Caster's hero key for a `card` ref (spells: the card has no anchor until the board registers one). */
+  heroKey: string | null;
+  /** Key / kind the last anchor lookup used (the card's own, or its hero's). */
+  useKey: string | null;
+  useKind: EntityRef['kind'];
+  /** Outcome of this target (`fx.effect.outcomes`), null when unknown. */
+  outcome: VfxOutcome | null;
 }
 
 interface Instance {
@@ -113,17 +128,24 @@ interface Instance {
   impactSound: boolean;
   /** Order of creation (oldest tail is dropped first when over budget). */
   serial: number;
+  hasOutcomes: boolean;
+  targetMode: VfxTargetMode | null;
 }
 
-const newSlot = (): Slot => ({ ref: null, key: null, kind: 'unit', side: null, point: new Vector3(), hasPoint: false });
+const newSlot = (): Slot => ({ ref: null, key: null, kind: 'unit', side: null, point: new Vector3(), hasPoint: false, heroKey: null, useKey: null, useKind: 'unit', outcome: null });
+const HERO_KEYS: Record<Side, string> = { self: 'hero:self', opponent: 'hero:opponent' };
 
-function setSlot(slot: Slot, ref: EntityRef | null, point: Vector3 | null | undefined): void {
+function setSlot(slot: Slot, ref: EntityRef | null, point: Vector3 | null | undefined, outcome: VfxOutcome | null = null): void {
   slot.ref = ref;
   slot.key = ref ? entityKey(ref) : null;
   slot.kind = ref ? ref.kind : 'unit';
   slot.side = ref ? ref.side : null;
   slot.hasPoint = Boolean(point);
   if (point) slot.point.copy(point);
+  slot.heroKey = ref && ref.kind === 'card' ? HERO_KEYS[ref.side] : null;
+  slot.useKey = slot.key;
+  slot.useKind = slot.kind;
+  slot.outcome = outcome;
 }
 
 /**
@@ -145,9 +167,12 @@ export class VfxRuntime {
   readonly projectiles: Projectiles;
   readonly beams: Beams;
   readonly ribbons: Ribbons;
+  readonly numbers: NumberSystem;
 
   private settings: VfxSettings;
   private camera: Camera | null = null;
+  private viewportW = 1920;
+  private viewportH = 1080;
   private readonly instances: Instance[] = [];
   private time = 0;
   private serial = 0;
@@ -160,7 +185,11 @@ export class VfxRuntime {
   private readonly forward = new Vector3();
   private readonly burstCtx: EmitContext = { rng: new SeededRng(), theme: ELEMENT_THEMES.arcane, sideColor: SIDE_COLORS.self, rate: 1, countScale: 1 };
   /** Scheduled token bursts (the `shatter` layer waits for `unit.die`). */
-  private readonly shatters: { active: boolean; key: string | null; at: number; point: Vector3; rate: number; fallback: boolean }[] = [];
+  private readonly shatters: { active: boolean; key: string | null; at: number; point: Vector3; rate: number; fallback: boolean; art: ArtHandle | null }[] = [];
+  private artProvider: ArtProvider | null = null;
+  /** Units whose real `unit.die` burst is done or scheduled (key → runtime time): the `shatter` layer's fallback skips them. */
+  private readonly diedAt = new Map<string, number>();
+  readonly shards: ShatterSystem;
 
   constructor(
     textures: VfxTextures,
@@ -179,8 +208,11 @@ export class VfxRuntime {
     this.projectiles = new Projectiles(this.quads, this.strips, this.particles, pools.projectiles, (landing) => this.land(landing));
     this.beams = new Beams(this.strips, pools.beams);
     this.ribbons = new Ribbons(this.strips, this.particles, this.anchors, pools.ribbons);
-    this.group.add(this.quads.group, this.strips.group, this.particles.mesh);
-    for (let i = 0; i < 12; i += 1) this.shatters.push({ active: false, key: null, at: 0, point: new Vector3(), rate: 1, fallback: false });
+    this.numbers = new NumberSystem();
+    this.group.add(this.quads.group, this.strips.group, this.particles.mesh, this.numbers.mesh);
+    for (let i = 0; i < 12; i += 1) this.shatters.push({ active: false, key: null, at: 0, point: new Vector3(), rate: 1, fallback: false, art: null });
+    this.shards = new ShatterSystem(TIER_RANK[settings.tier] === 0 ? 4 : 6);
+    this.group.add(this.shards.group);
     for (let i = 0; i < pools.instances; i += 1) {
       const rng = new SeededRng();
       this.instances.push({
@@ -202,12 +234,36 @@ export class VfxRuntime {
         startSound: false,
         impactSound: false,
         serial: 0,
+        hasOutcomes: false,
+        targetMode: null,
       });
     }
   }
 
   setCamera(camera: Camera | null): void {
     this.camera = camera;
+  }
+
+  /** Canvas size in CSS pixels (numbers are sized in screen pixels). */
+  setViewport(width: number, height: number): void {
+    this.viewportW = width;
+    this.viewportH = height;
+  }
+
+  /** Floating combat number over an entity (`number.float`). */
+  number(target: EntityRef, value: number, kind: NumberKind, rate = 1, variant?: NumberVariant): void {
+    const key = entityKey(target);
+    if (!this.anchors.hit(key, target.kind, this.tmpA)) {
+      if (import.meta.env.DEV) log.warnOnce('vfx', `anchor:${key}`, `no anchor for ${key}: number skipped`);
+      return;
+    }
+    this.tmpA.y += 0.35;
+    this.numbers.spawn(this.tmpA, value, kind, rate, key, variant);
+  }
+
+  /** Floating number at a world point. */
+  numberAt(point: Vector3, value: number, kind: NumberKind, rate = 1): void {
+    this.numbers.spawn(point, value, kind, rate);
   }
 
   /** Budget / accessibility changes. Particle budget reallocates (drops what is in flight). */
@@ -246,9 +302,12 @@ export class VfxRuntime {
     inst.fired.fill(0);
     setSlot(inst.source, request.source ?? null, request.sourcePoint);
     const targets = request.targets ?? [];
+    const outcomes = request.outcomes ?? null;
+    inst.hasOutcomes = Boolean(outcomes && outcomes.length > 0);
+    inst.targetMode = request.targetMode ?? null;
     inst.targetCount = 0;
     for (let i = 0; i < targets.length && i < MAX_TARGETS; i += 1) {
-      setSlot(inst.targets[i], targets[i], i === 0 ? request.targetPoint : null);
+      setSlot(inst.targets[i], targets[i], i === 0 ? request.targetPoint : null, outcomes?.[i] ?? null);
       inst.targetCount += 1;
     }
     if (inst.targetCount === 0 && request.targetPoint) {
@@ -292,7 +351,14 @@ export class VfxRuntime {
     this.quads.releaseAll();
     this.strips.releaseAll();
     this.particles.clear();
-    for (const rec of this.shatters) rec.active = false;
+    this.numbers.clear();
+    this.shards.clear();
+    this.diedAt.clear();
+    for (const rec of this.shatters) {
+      rec.active = false;
+      rec.art?.release();
+      rec.art = null;
+    }
   }
 
   /** Restarts the seed sequence (deterministic gallery frames). */
@@ -309,7 +375,9 @@ export class VfxRuntime {
     this.beams.update(dt);
     this.ribbons.update(dt);
     this.updateShatters();
+    this.shards.update(dt);
     this.particles.update(this.time);
+    this.numbers.update(dt, this.viewportW, this.viewportH);
   }
 
   stats(): { effects: number; quads: number; projectiles: number; particles: number } {
@@ -323,6 +391,18 @@ export class VfxRuntime {
     this.particles.dispose();
     this.quads.dispose();
     this.strips.dispose();
+    this.numbers.dispose();
+    this.shards.dispose();
+  }
+
+  /** The loaded `pieces.token.shatter` scene (null: procedural fracture). */
+  setShatterTemplate(root: Object3D | null): void {
+    this.shards.setTemplate(root);
+  }
+
+  /** Card art for shattered tokens (the scene passes its card-art cache). */
+  setArtProvider(provider: ArtProvider | null): void {
+    this.artProvider = provider;
   }
 
   // ------------------------------------------------------------------ scheduling
@@ -381,7 +461,7 @@ export class VfxRuntime {
       while (inst.fired[i] < count && age >= layer.at + inst.fired[i] * stagger) {
         const k = inst.fired[i];
         inst.fired[i] += 1;
-        if (this.allowed(layer)) this.fire(inst, layer, k);
+        if (this.allowed(layer) && this.matches(inst, layer, k)) this.fire(inst, layer, k);
         if (!inst.active) return;
       }
       if (inst.fired[i] < count) pending = true;
@@ -415,13 +495,44 @@ export class VfxRuntime {
     return true;
   }
 
+  /** `mode` / `when` filters (targeting mode of the play, per-target outcomes). */
+  private matches(inst: Instance, layer: EffectLayer, k: number): boolean {
+    if (layer.mode && inst.targetMode && layer.mode !== inst.targetMode) return false;
+    const when = layer.when;
+    if (!when || !inst.hasOutcomes) return true;
+    const anchor = this.perTargetAnchor(layer);
+    if (anchor === 'allTargets' || anchor === 'target') {
+      const index = anchor === 'target' ? 0 : Math.min(k, inst.targetCount - 1);
+      const outcome = inst.targetCount > 0 ? inst.targets[index].outcome : null;
+      return outcome === null || when.includes(outcome);
+    }
+    for (let i = 0; i < inst.targetCount; i += 1) {
+      const outcome = inst.targets[i].outcome;
+      if (outcome === null || when.includes(outcome)) return true;
+    }
+    return false;
+  }
+
+  /** The anchor that makes a layer per-target (`on`, or `to` of projectiles/beams). */
+  private perTargetAnchor(layer: EffectLayer): Anchor | null {
+    if (layer.kind === 'beam' && layer.chain) return 'allTargets';
+    if (layer.kind === 'projectile' || layer.kind === 'beam') return layer.to;
+    return 'on' in layer && layer.on !== undefined ? layer.on : null;
+  }
+
   // ------------------------------------------------------------------ anchors
 
   private slotPoint(slot: Slot, out: Vector3, ground: boolean): boolean {
     if (slot.key) {
-      const ok = ground ? this.anchors.base(slot.key, out) : this.anchors.hit(slot.key, slot.kind, out);
-      if (ok) {
-        if (ground) out.y = GROUND_Y;
+      if (this.anchorPoint(slot.key, slot.kind, out, ground)) {
+        slot.useKey = slot.key;
+        slot.useKind = slot.kind;
+        return true;
+      }
+      // Spells: the caster is a card with no anchor of its own → the caster's hero.
+      if (slot.heroKey && this.anchorPoint(slot.heroKey, 'hero', out, ground)) {
+        slot.useKey = slot.heroKey;
+        slot.useKind = 'hero';
         return true;
       }
     }
@@ -430,7 +541,14 @@ export class VfxRuntime {
       if (ground) out.y = GROUND_Y;
       return true;
     }
+    if (slot.key && import.meta.env.DEV) log.warnOnce('vfx', `anchor:${slot.key}`, `no anchor for ${slot.key}: its layers are skipped`);
     return false;
+  }
+
+  private anchorPoint(key: string, kind: EntityRef['kind'], out: Vector3, ground: boolean): boolean {
+    const ok = ground ? this.anchors.base(key, out) : this.anchors.hit(key, kind, out);
+    if (ok && ground) out.y = GROUND_Y;
+    return ok;
   }
 
   private slotOf(inst: Instance, anchor: Anchor, k: number): Slot | null {
@@ -479,7 +597,10 @@ export class VfxRuntime {
   private followOf(inst: Instance, layer: EffectLayer & { on?: Anchor }, k: number, byDefault: boolean): Slot | null {
     if (!(layer.follow ?? byDefault) || layer.on === undefined) return null;
     const slot = this.slotOf(inst, layer.on, k);
-    return slot && slot.key ? slot : null;
+    if (!slot || !slot.key) return null;
+    // Settles `useKey` (a spell's card falls back to its hero).
+    this.slotPoint(slot, this.tmpC, false);
+    return slot;
   }
 
   private color(inst: Instance, token: ThemeColor | undefined, fallback: ThemeColor, intensity: number): Color {
@@ -520,10 +641,11 @@ export class VfxRuntime {
         this.host.shake?.(layer.level);
         return;
       case 'hitStop':
-        this.host.hitStop?.(Math.min(200, layer.ms));
+        // Racing through a backlog: no freeze frames (same rule as the director's accents).
+        if (inst.rate <= 2) this.host.hitStop?.(Math.min(200, layer.ms));
         return;
       case 'slowMotion':
-        this.host.slowMotion?.(layer.ms);
+        if (inst.rate <= 1.5) this.host.slowMotion?.(layer.ms);
         return;
       case 'sound':
         this.host.sound?.(layer.id);
@@ -597,14 +719,14 @@ export class VfxRuntime {
     if (!q) return;
     // Wider than what stands on it, so the glyph ring shows around a token or hero.
     const on = this.slotOf(inst, layer.on, k);
-    const r = (on?.key ? (on.kind === 'hero' ? 1.85 : 1.3) : 1.25) * (layer.scale ?? 1);
+    const r = (on?.useKey ? (on.useKind === 'hero' ? 1.85 : on.useKind === 'card' ? 1.1 : 1.3) : 1.25) * (layer.scale ?? 1);
     q.u.uCenter.value.copy(this.tmpA);
     q.u.uSize.value.set(r, r);
     const style = layer.style === 'holy' ? 1 : layer.style === 'hex' ? 2 : layer.style === 'star' ? 3 : 0;
     q.u.uParams.value.set(layer.spin ?? 0.25, style, 0, 0);
     q.u.uColor.value.copy(this.color(inst, layer.color, 'core', GLOW.sigil));
     const follow = this.followOf(inst, layer, k, true);
-    this.timed.start(q, layer.duration, inst.rate, { followKey: follow?.key, followKind: follow?.kind, ground: true, offset: offsetOf(layer.offset) });
+    this.timed.start(q, layer.duration, inst.rate, { followKey: follow?.useKey, followKind: follow?.useKind, ground: true, offset: offsetOf(layer.offset) });
   }
 
   private projectile(inst: Instance, layer: Layer<'projectile'>, k: number): void {
@@ -725,14 +847,14 @@ export class VfxRuntime {
     q.u.uRampRow.value = style === inst.theme.column ? RAMP[inst.theme.ramp] : style === 'light' ? RAMP.holy : style === 'fire' ? RAMP.fire : style === 'frost' ? RAMP.frost : RAMP.shadow;
     q.u.uColor.value.copy(this.color(inst, layer.color, 'white', GLOW.column));
     const follow = this.followOf(inst, layer, k, true);
-    this.timed.start(q, layer.duration, inst.rate, { followKey: follow?.key, followKind: follow?.kind, ground: true, offset: offsetOf(layer.offset) });
+    this.timed.start(q, layer.duration, inst.rate, { followKey: follow?.useKey, followKind: follow?.useKind, ground: true, offset: offsetOf(layer.offset) });
     // The stone lights up under the column.
     const pool = this.quad('lightPool', 'ground', 10, inst);
     if (pool) {
       pool.u.uCenter.value.copy(this.tmpA);
       pool.u.uSize.value.set(radius * 2.4, radius * 2.4);
       pool.u.uColor.value.copy(this.color(inst, layer.color, 'core', style === 'shadow' ? 0.9 : GLOW.light));
-      this.timed.start(pool, layer.duration, inst.rate, { followKey: follow?.key, followKind: follow?.kind, ground: true });
+      this.timed.start(pool, layer.duration, inst.rate, { followKey: follow?.useKey, followKind: follow?.useKind, ground: true });
     }
   }
 
@@ -752,14 +874,14 @@ export class VfxRuntime {
   private ribbon(inst: Instance, layer: Layer<'ribbon'>, k: number): void {
     if (!this.resolve(inst, layer.on, k, this.tmpA, true, layer.offset)) return;
     const follow = this.followOf(inst, layer, k, true);
-    const hero = follow?.kind === 'hero';
+    const hero = follow?.useKind === 'hero';
     const ramp = layer.ramp ? (layer.ramp === 'element' ? inst.theme.ramp : layer.ramp) : inst.theme.ramp;
     this.tmpA.y += 0.05;
     this.ribbons.start(
       {
         center: this.tmpA,
-        followKey: follow?.key ?? null,
-        followKind: follow?.kind ?? 'unit',
+        followKey: follow?.useKey ?? null,
+        followKind: follow?.useKind ?? 'unit',
         duration: layer.duration,
         radius: layer.radius ?? (hero ? 1.35 : 0.98),
         height: layer.height ?? 1.5,
@@ -784,7 +906,7 @@ export class VfxRuntime {
     q.u.uSize.value.set(r, r);
     q.u.uColor.value.copy(this.color(inst, layer.color, 'core', GLOW.light * (layer.intensity ?? 1)));
     const follow = this.followOf(inst, layer, k, true);
-    this.timed.start(q, layer.duration, inst.rate, { followKey: follow?.key, followKind: follow?.kind, ground: true });
+    this.timed.start(q, layer.duration, inst.rate, { followKey: follow?.useKey, followKind: follow?.useKind, ground: true });
   }
 
   /**
@@ -819,9 +941,17 @@ export class VfxRuntime {
    * Schedules a token burst `delay` scaled seconds from now. `fallback` bursts are cancelled
    * when `unit.die` for the same unit schedules the real one (`onUnitDie`).
    */
-  private scheduleShatter(key: string | null, at: Vector3, delay: number, rate: number, fallback: boolean): void {
+  private scheduleShatter(key: string | null, at: Vector3, delay: number, rate: number, fallback: boolean, art: ArtHandle | null = null): void {
+    if (fallback && key !== null) {
+      const died = this.diedAt.get(key);
+      if (died !== undefined && this.time - died < DIED_MEMORY) return;
+    }
     let rec = this.shatters.find((s) => !s.active);
-    if (!rec) rec = this.shatters[0];
+    if (!rec) {
+      rec = this.shatters[0];
+      rec.art?.release();
+    }
+    rec.art = art;
     rec.active = true;
     rec.key = key;
     rec.at = this.time + delay;
@@ -834,23 +964,41 @@ export class VfxRuntime {
    * `unit.die`: the unit left the snapshot; the board's ghost token cracks for `crackFor`
    * seconds, then the token bursts here.
    */
-  onUnitDie(ref: EntityRef, crackFor: number, rate = 1): void {
+  onUnitDie(ref: EntityRef, crackFor: number, rate = 1, artKey?: string | null): void {
     const key = entityKey(ref);
-    for (const rec of this.shatters) if (rec.active && rec.fallback && rec.key === key) rec.active = false;
+    for (const rec of this.shatters) {
+      if (rec.active && rec.fallback && rec.key === key) {
+        rec.active = false;
+        rec.art?.release();
+        rec.art = null;
+      }
+    }
+    this.diedAt.set(key, this.time);
+    if (this.diedAt.size > 32) {
+      for (const [k, t] of this.diedAt) if (this.time - t >= DIED_MEMORY) this.diedAt.delete(k);
+    }
     if (!this.anchors.base(key, this.tmpC)) return;
-    this.scheduleShatter(key, this.tmpC, crackFor / Math.max(0.05, rate), rate, false);
+    // Acquire the art now: it loads while the ghost token cracks.
+    const art = artKey && this.artProvider ? this.artProvider(artKey) : null;
+    this.scheduleShatter(key, this.tmpC, crackFor / Math.max(0.05, rate), rate, false, art);
   }
 
   private updateShatters(): void {
     for (const rec of this.shatters) {
       if (!rec.active || this.time < rec.at) continue;
       rec.active = false;
-      this.burstShatter(rec.point, '#B678FF', rec.rate);
+      this.burstShatter(rec.point, '#B678FF', rec.rate, rec.art);
+      rec.art = null;
     }
   }
 
-  /** Burst of a dying token (from the `shatter` fallback or `unit.die`). */
-  burstShatter(at: Vector3, color = '#B678FF', rate = 1): void {
+  /**
+   * Burst of a dying token (from the `shatter` fallback or `unit.die`): the fractured token
+   * with the unit's art, plus debris, violet light and a ground ring. `art` is handed over
+   * (released when the chunks are gone).
+   */
+  burstShatter(at: Vector3, color = '#B678FF', rate = 1, art: ArtHandle | null = null, orientation: Quaternion | null = null): void {
+    this.shards.burst(at, art, rate, orientation);
     const local = this.burstCtx;
     (local.rng as SeededRng).seed(Math.imul(this.seedSeq++, 0x85ebca6b));
     local.rate = rate;
@@ -860,7 +1008,7 @@ export class VfxRuntime {
     const r = this.req;
     resetRequest(r);
     r.preset = 'rocks';
-    r.count = 22;
+    r.count = 10;
     r.shape = 'token';
     r.direction = 'radial';
     emitParticles(this.particles, r, origin, local);
