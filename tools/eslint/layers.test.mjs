@@ -2,6 +2,7 @@
 // End-to-end check of the REAL eslint.config.js: module boundaries (ARCHITECTURE §2.1) and the
 // raw-HTML ban. Files do not need to exist; ESLint lints the text under the given path.
 import { ESLint } from 'eslint';
+import layers from './layers.mjs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -118,10 +119,22 @@ const cases = [
   ['src/audio/match/x.ts', "import { Director } from '../../match/director/Director';\nexport const b = Director;", [LAYERS]],
   ['src/audio/match/x.ts', "import { slotPosition } from '../../scene/layout/boardLayout';\nexport const b = slotPosition;", [LAYERS]],
   ['src/audio/match/x.ts', "import { useEffect } from 'react';\nexport const b = useEffect;", [LAYERS]],
-  // known violations on remake-2.0 are warnings under their own rule id
-  ['src/settings/settingsStore.ts', "import type { QualityTier } from '../quality/tiers';\nexport type B = QualityTier;", [`${LAYERS}-baseline`]],
-  ['src/match/director/Director.ts', "import { effectTiming } from '../../vfx/registry';\nexport const b = effectTiming;", [`${LAYERS}-baseline`]],
+  // the former baseline entries are errors again (fixed on remake-2.0)
+  ['src/settings/settingsStore.ts', "import type { QualityTier } from '../quality/tiers';\nexport type B = QualityTier;", [LAYERS]],
+  ['src/match/director/Director.ts', "import { effectTiming } from '../../vfx/registry';\nexport const b = effectTiming;", [LAYERS]],
   ['src/match/director/Director.ts', "import { Group } from 'three';\nexport const b = Group;", [LAYERS]],
+  // vfx/catalog: match/react may inject it, plain match may not; the catalog stays Node-runnable
+  ['src/match/react/createMatch.ts', "import { castEffectFor } from '../../vfx/catalog/cardEffects';\nimport { getEffect } from '../../vfx/registry';\nexport const b = [castEffectFor, getEffect];", []],
+  ['src/match/director/Director.ts', "import { castEffectFor } from '../../vfx/catalog/cardEffects';\nexport const b = castEffectFor;", [LAYERS]],
+  ['src/vfx/catalog/cardEffects.ts', "import type { EffectId } from '../types';\nimport type { CardId } from '../../domain/types';\nimport { log } from '../../core/log';\nexport const b = log;\nexport type B = EffectId | CardId;", []],
+  ['src/vfx/catalog/cardEffects.ts', "import type { VfxStageProps } from '../runtime/VfxStage';\nexport type B = VfxStageProps;", []],
+  ['src/vfx/catalog/cardEffects.ts', "import { VfxStage } from '../runtime/VfxStage';\nexport const b = VfxStage;", [LAYERS]],
+  ['src/vfx/catalog/cardEffects.ts', "import { getEffect } from '../registry';\nexport const b = getEffect;", [LAYERS]],
+  ['src/vfx/catalog/cardEffects.ts', "import { useMemo } from 'react';\nexport const b = useMemo;", [LAYERS]],
+  ['src/vfx/catalog/cardEffects.ts', "import { Color } from 'three';\nexport const b = Color;", [LAYERS]],
+  ['src/vfx/catalog/cardEffects.ts', 'export const w = window.innerWidth;\nexport const d = () => document.title;', ['no-restricted-globals', 'no-restricted-globals']],
+  ['src/vfx/catalog/cardEffects.ts', "export const m = import.meta.glob('./*.ts', { eager: true });", ['no-restricted-syntax']],
+  ['src/vfx/catalog/cardEffects.ts', 'export const t = () => [setTimeout, console, structuredClone, URL, performance];', []],
   // ui, legal, lib
   ['src/ui/x.tsx', "import { getServices } from '../data';\nexport const b = getServices;", [LAYERS]],
   ['src/legal/x.ts', "import { getServices } from '../data';\nimport { useSession } from '../data/react/hooks';\nimport { Button } from '../ui/components/Button';\nexport const b = [getServices, useSession, Button];", []],
@@ -150,5 +163,43 @@ const cases = [
 describe('eslint.config.js module boundaries and raw-HTML ban', () => {
   it.each(cases)('%s: %s', async (file, code, expected) => {
     expect(await problems(file, code)).toEqual(expected);
+  });
+});
+
+// The real baseline is empty; the mechanism is checked with a minimal config of its own.
+describe('baseline entries', () => {
+  const options = {
+    root,
+    layers: [
+      { name: 'a', path: 'src/a', may: [] },
+      { name: 'b', path: 'src/b', may: [] },
+    ],
+    baseline: [{ file: 'src/a/known.js', target: 'src/b/y', owner: 'WP-TEST (why)' }],
+  };
+  const tiny = new ESLint({
+    cwd: root,
+    overrideConfigFile: true,
+    overrideConfig: [
+      {
+        files: ['**/*.js'],
+        plugins: { mysteria: layers },
+        rules: {
+          'mysteria/layers': ['error', options],
+          'mysteria/layers-baseline': ['warn', { ...options, mode: 'baseline' }],
+        },
+      },
+    ],
+  });
+  const lint = async (file) => {
+    const [result] = await tiny.lintText("import { y } from '../b/y';\nexport const b = y;\n", { filePath: `${root}/${file}` });
+    return result.messages.map((m) => [m.ruleId, m.severity, m.message.includes('WP-TEST (why)')]);
+  };
+
+  it('reports a listed violation as a warning naming its owner', async () => {
+    expect(await lint('src/a/known.js')).toEqual([[`${LAYERS}-baseline`, 1, true]]);
+  });
+
+  it('reports the same import elsewhere as an error', async () => {
+    expect(await lint('src/a/other.js')).toEqual([[LAYERS, 2, false]]);
   });
 });

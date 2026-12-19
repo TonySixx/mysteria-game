@@ -222,8 +222,12 @@ The other scripts fail with Node's "Cannot find module" until their tool is deli
   `src/match` must not reach into `src/match/react`), `src/assets`, and the prefixes in `may`.
 - Lower layers have closed lists (amendment 1 of the table), for example `domain` → `core`;
   `match` → `domain`, `net` (not `net/protocol`), `core`, and **types only** from `vfx/types`
-  (never `vfx/registry` or another `import.meta.glob` module; `match/react` may wire
-  `vfx/registry` into the director's `effectTiming` option); `vfx/runtime` → `scene/anchors`,
+  (never `vfx/registry`, `vfx/catalog` or another `import.meta.glob` module); `match/react` may
+  inject `vfx/registry` (the director's `effectTiming`) and `vfx/catalog` (`createMatch`:
+  per-card and hero-power effect ids); `vfx/catalog` → `vfx/types`, `domain/types`, `core`,
+  types from `vfx/runtime`, and runs in plain Node: no React/three, no browser globals
+  (`no-restricted-globals`), no `import.meta.glob/env/hot` (`NODE_RUNNABLE` in
+  `eslint.config.js`); `vfx/runtime` → `scene/anchors`,
   `scene/materials`, `scene/layout`, `quality`, `match/react`, types from `match/cues` (no
   `settings`, no `scene/assets`: the mounting scene passes reduced motion, colour-blind mode and
   templates in as props);
@@ -251,7 +255,7 @@ The other scripts fail with Node's "Cannot find module" until their tool is deli
   `insertAdjacentHTML` and `document.write` in all non-legacy code.
 
 **Baseline.** Violations already delivered by other work packages are listed in
-`LAYER_OPTIONS.baseline` with their owner. They show as warnings
+`LAYER_OPTIONS.baseline` with their owner (empty at the moment: lint is clean). They show as warnings
 (`mysteria/layers-baseline`) so the gate stays green; the owner removes the entry in the same
 commit as the fix (request it through the orchestrator — `eslint.config.js` is tooling's file).
 New code never gets a baseline entry. If you believe the table is wrong for your case, ask the
