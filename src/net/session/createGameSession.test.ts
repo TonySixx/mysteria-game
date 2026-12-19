@@ -93,7 +93,8 @@ describe('session: connection', () => {
   it('connects with a fresh handshake and asks for players and a running game', async () => {
     const t = await setup();
     expect(t.sockets).toHaveLength(1); // the `initial` session event does not open a second socket
-    expect(t.socket().handshakes[0]).toEqual({ token: 'token-1', userId: 'user-1', username: 'test_remake_1', clientVersion: CLIENT_VERSION, protocolVersion: 2 });
+    // §1.1: token, version and protocol only — never a user id or name (L1).
+    expect(t.socket().handshakes[0]).toEqual({ token: 'token-1', clientVersion: CLIENT_VERSION, protocolVersion: 2 });
     expect(t.session.status$.get()).toMatchObject({ connection: 'connected', problem: null, userId: 'user-1', activity: { kind: 'idle' } });
     expect(t.socket().sentNames()).toEqual(['request_online_players', 'attemptReconnect']);
     expect(t.socket().sentOf('attemptReconnect')[0]).toEqual({});
@@ -197,7 +198,7 @@ describe('session: matchmaking and AI games', () => {
     t.socket().serverEmit('reconnectFailed');
     const result = t.session.findGame();
     expect(t.session.status$.get().activity.kind).toBe('searching');
-    expect(t.socket().sentOf('joinGame')).toEqual([{ userId: 'user-1', username: 'test_remake_1' }]);
+    expect(t.socket().sentOf('joinGame')).toEqual([{}]);
     t.socket().serverEmit('joinGameResponse', { status: 'joined', gameId: {} });
     t.socket().serverEmit('gameStarted', 'g1');
     expect(t.socket().sentOf('gameStarted')).toEqual([]);
@@ -364,6 +365,7 @@ describe('session: reconnect, resume, surrender', () => {
     t.start.connection.close();
     expect(t.session.status$.get().activity).toMatchObject({ kind: 'inGame', attached: false, over: false });
     t.socket().serverEmit('gameState', state(3, [wev(3, 'turnEnded', { player: 'self' })]));
+    t.socket().serverEmit('gameState', state(2)); // late: never replaces the newer state (L6)
     const resumed = t.session.resumeGame();
     expect(resumed?.info.reason).toBe('resume');
     expect(resumed?.snapshot.seq).toBe(3);
@@ -399,6 +401,44 @@ describe('session: reconnect, resume, surrender', () => {
     expect(t.socket().disconnectCalls).toBe(1);
     expect(t.clock.pending).toBe(0);
     expect(await t.session.startAIGame('easy')).toMatchObject({ ok: false, error: { code: 'closed' } });
+  });
+
+  it('releases every timer on close: a retry waiting, a game with a move in flight, a token push answered by a reconnect (L3)', async () => {
+    // A kicked socket waits for its retry.
+    const kicked = await setup();
+    kicked.socket().drop('io server disconnect');
+    expect(kicked.clock.pending).toBe(1);
+    kicked.session.close();
+    expect(kicked.clock.pending).toBe(0);
+
+    // A game screen with a move waiting for its answer.
+    const playing = await setup();
+    const ai = playing.session.startAIGame('easy');
+    playing.socket().serverEmit('gameState', state(2, started));
+    const r = await ai;
+    if (!r.ok) throw new Error('no game');
+    r.start.connection.send({ type: 'endTurn', intentId: 'e1' });
+    expect(playing.clock.pending).toBeGreaterThan(0);
+    playing.session.close();
+    expect(playing.clock.pending).toBe(0);
+
+    // A token push in flight is answered by the reconnect's handshake (it carried the token):
+    // the request waiting for it goes on, and no timer is left behind.
+    const t = await setup();
+    const search = t.session.findGame();
+    t.auth.session = { userId: 'user-1', accessToken: 'token-5', username: null } as Session;
+    t.socket().serverEmit('joinGameResponse', { status: 'error', code: 'AUTH_TOKEN_EXPIRED', message: 'expired' });
+    await flush();
+    expect(t.socket().sentOf('auth:refresh')).toEqual([{ token: 'token-5' }]);
+    t.socket().drop();
+    t.socket().connect(); // socket.io's own reconnect: a fresh handshake
+    await flush();
+    expect(t.socket().handshakes.at(-1)).toMatchObject({ token: 'token-5' });
+    expect(t.socket().sentOf('joinGame')).toHaveLength(2);
+    t.socket().serverEmit('joinGameResponse', { status: 'waiting' });
+    t.session.close();
+    expect(t.clock.pending).toBe(0);
+    expect(await search).toMatchObject({ ok: false, error: { code: 'closed' } });
   });
 
   it('survives throwing onGameStart listeners', async () => {
@@ -464,9 +504,17 @@ describe('session: handshake and session contract (server meta)', () => {
     await flush();
     expect(t.socket().handshakes).toHaveLength(2);
     expect(t.session.status$.get().problem).toBe('serverUnavailable');
-    t.socket().nextConnect = 'ok';
+    // The banner stays through the next attempts (no flicker, L4) until a connection succeeds.
+    const seen: Array<string | null> = [];
+    const off = t.session.status$.subscribe((st) => seen.push(st.problem));
     t.clock.advance(2000);
     await flush();
+    expect(t.socket().handshakes).toHaveLength(3);
+    expect(seen.every((p) => p === 'serverUnavailable')).toBe(true);
+    t.socket().nextConnect = 'ok';
+    t.clock.advance(4000);
+    await flush();
+    off();
     expect(t.session.status$.get()).toMatchObject({ connection: 'connected', problem: null });
   });
 
@@ -488,7 +536,11 @@ describe('session: handshake and session contract (server meta)', () => {
     expect(t.auth.refreshes).toBe(1);
     t.auth.session = { userId: 'user-1', accessToken: 'token-9', username: null } as Session;
     t.socket().drop('io server disconnect');
-    t.clock.advance(1000);
+    // A kick is retried after 1–2 s (jitter, L4).
+    t.clock.advance(999);
+    await flush();
+    expect(t.socket().handshakes.at(-1)).toMatchObject({ token: 'token-1' });
+    t.clock.advance(1001);
     await flush();
     expect(t.socket().handshakes.at(-1)).toMatchObject({ token: 'token-9' });
     expect(t.session.status$.get().connection).toBe('connected');
