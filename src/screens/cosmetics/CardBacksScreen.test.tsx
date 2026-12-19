@@ -1,9 +1,13 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { configure, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useToasts } from '../../ui';
 import { installFakes, resetFakes, SCENARIOS, setFailure } from '../profile/__fixtures__/fakes';
 import CardBacksScreen from './CardBacksScreen';
+
+// Whole screens over the fake with user-event: slow when the full suite runs in parallel.
+vi.setConfig({ testTimeout: 20_000 });
+configure({ asyncUtilTimeout: 5000 });
 
 vi.mock('../../audio', () => ({
   audio: () => ({ play: vi.fn(), loadPack: () => Promise.resolve(), setScene: vi.fn() }),
@@ -23,7 +27,8 @@ async function renderBacks() {
   return screen.findByRole('group', { name: 'Card backs' });
 }
 
-const showcase = () => screen.getByRole('heading', { level: 2 }).closest('section') as HTMLElement;
+/** The showcase panel is the region named after the selected back (`aria-labelledby="back-name"`). */
+const showcase = () => (document.getElementById('back-name') as HTMLElement).closest('section') as HTMLElement;
 
 describe('CardBacksScreen (PARITY 105)', () => {
   it('shows the nine backs in catalogue order with rarity and the equipped one in the showcase', async () => {

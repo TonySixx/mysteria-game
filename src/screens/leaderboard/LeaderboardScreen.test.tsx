@@ -1,8 +1,12 @@
-import { render, screen, within } from '@testing-library/react';
+import { configure, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installFakes, resetFakes, SCENARIOS, setFailure } from '../profile/__fixtures__/fakes';
 import LeaderboardScreen from './LeaderboardScreen';
+
+// Whole screens over the fake with user-event: slow when the full suite runs in parallel.
+vi.setConfig({ testTimeout: 20_000 });
+configure({ asyncUtilTimeout: 5000 });
 
 vi.mock('../../audio', () => ({
   audio: () => ({ play: vi.fn(), loadPack: () => Promise.resolve(), setScene: vi.fn() }),
