@@ -5,7 +5,8 @@ import { aiLabel } from '../text';
 /**
  * Where the name plates sit, in design px from the hero medallion: the own plate left of the
  * wings, below the own secrets and above the resting hand fan; the opponent's right of their hero
- * power, past their fourth secret (WP-BOARD secretLayout: slots +2.75 and +3.45 right of the hero).
+ * power, past their fourth secret (WP-BOARD secretLayout: slots +2.75 and +3.45 right of the hero);
+ * phones held sideways pull it back to dx 300 and cap it before the mana bar (NamePlates.module.css).
  * Other pieces that belong to a player (opponent connection, emote bubbles) line up with them.
  */
 export const PLATE_OFFSET: Readonly<Record<Side, { dx: number; dy: number }>> = {

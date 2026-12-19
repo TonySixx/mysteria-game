@@ -16,6 +16,8 @@ export interface Tracked {
   clamp?: number;
   /** Told when the anchor appears or goes (only on changes; for anchors that exist only at times). */
   onPresence?: (present: boolean) => void;
+  /** Told the element's new screen position (CSS px) whenever it moves. */
+  onMove?: (x: number, y: number) => void;
 }
 
 /** `--u` of ui/global.css in JS (1 design px in CSS px for this viewport). */
@@ -100,7 +102,10 @@ export class AnchorTracker {
     }
     // "0px", as the browser normalises it: the comparison below then skips unchanged writes.
     const transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0px)`;
-    if (el.style.transform !== transform) el.style.transform = transform;
+    if (el.style.transform !== transform) {
+      el.style.transform = transform;
+      spec.onMove?.(Math.round(x), Math.round(y));
+    }
     if (el.style.visibility === 'hidden') el.style.visibility = '';
   }
 

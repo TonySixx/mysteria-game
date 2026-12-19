@@ -10,15 +10,22 @@ import styles from './NamePlates.module.css';
 
 function Plate({ side }: { side: Side }) {
   const { info } = useHud();
+  const root = useRef<HTMLDivElement | null>(null);
   const username = useMatchState((s) => s.presented.players[side].username);
   const over = useMatchState((s) => s.presented.result !== null);
   // The server relays no emotes once the game has ended (even while the board still plays the end).
   const ended = useMatchState((s) => s.authoritative.result !== null);
   const active = useMatchState((s) => s.presented.activeSide === side && s.presented.result === null && s.presented.gameId !== 'pending');
-  const ref = useAnchored<HTMLDivElement>({ key: `hero:${side}`, lift: 0.3, ...PLATE_OFFSET[side] });
+  const ref = useAnchored<HTMLDivElement>({
+    key: `hero:${side}`,
+    lift: 0.3,
+    ...PLATE_OFFSET[side],
+    // Phones: the opponent plate ends before the mana bar in the corner (CSS reads its left edge).
+    onMove: side === 'opponent' ? (x) => root.current?.style.setProperty('--plate-left', `${x}px`) : undefined,
+  });
   // The own plate gives way while a hand card is lifted or held: that card reaches over it.
-  const root = useRef<HTMLDivElement | null>(null);
-  const holding = useMatchState((s) => side === 'self' && s.interaction.mode === 'card');
+  // Until the board registers `hand:focus`, the hand card's rules box (inspect) stands for "lifted".
+  const holding = useMatchState((s) => side === 'self' && (s.interaction.mode === 'card' || s.inspect?.kind === 'hand'));
   const focus = useAnchored<HTMLSpanElement>(
     side === 'self'
       ? {
