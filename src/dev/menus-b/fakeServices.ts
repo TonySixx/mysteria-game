@@ -212,7 +212,28 @@ export function createFakeServices(world: FakeWorld, options: FakeOptions = {}):
     return { active: clone(world.mine), available: world.challenges.filter((c) => !accepted.has(c.id)), canClaim: true };
   };
 
+  // WP-DATA's password-reset and capability methods (optional in `Services` until every fake has
+  // them): spread in, so this fake compiles against the contract before and after they land.
+  const passwordMethods = {
+    requestPasswordReset: () => call('auth.requestPasswordReset', () => undefined),
+    updatePassword: () => call('auth.updatePassword', () => undefined),
+  };
+  const featureService = {
+    features: {
+      getFeatures: () =>
+        call('features.getFeatures', () => ({
+          buyPacks: true,
+          claimChallenges: true,
+          buyCardBacks: is2() && !world.releaseLocked,
+          equipCardBacks: is2() && !world.releaseLocked,
+          changeUsername: is2(),
+        })),
+      legalRecord: (): 'server' | 'metadata' | 'unknown' => (is2() ? 'server' : 'metadata'),
+    },
+  };
+
   const services: FakeServices = {
+    ...featureService,
     world,
     options,
     calls,
@@ -236,6 +257,7 @@ export function createFakeServices(world: FakeWorld, options: FakeOptions = {}):
       markPrivacySeen: () => call('auth.markPrivacySeen', () => undefined),
       refreshSession: () => call('auth.refreshSession', session),
       signOut: () => call('auth.signOut', () => undefined),
+      ...passwordMethods,
     },
     profile: {
       getMyAccount: () =>
