@@ -470,6 +470,13 @@ def main():
         holder.location = item.get("loc", (0, 0, 0))
         holder.rotation_euler = [math.radians(a) for a in item.get("rot", (0, 0, 0))]
         holder.scale = [item.get("scale", 1.0)] * 3
+        if item.get("explode"):
+            # fracture check: push every chunk away from the centre (outward and up)
+            f = float(item["explode"])
+            for r in roots:
+                if r.type == "MESH":
+                    v = r.location.copy()
+                    r.location = (v.x * (1 + f), v.y * (1 + f), v.z + f * 0.6 * (1.0 - min(1.0, v.length)))
         for o in objs:
             if o.type == "EMPTY" and o.name.startswith("anchor__"):
                 o.hide_render = True
