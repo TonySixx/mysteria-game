@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber';
 import { memo, Suspense, useEffect, useRef } from 'react';
-import { BoxGeometry, type Group, type Material, type Mesh } from 'three';
+import { BoxGeometry, Vector3, type Group, type Material, type Mesh } from 'three';
 import type { Side } from '../../../domain/types';
 import { useMatch } from '../../../match/react/matchContext';
 import { useAnchor } from '../../anchors/anchors';
@@ -14,6 +14,7 @@ import { flatQuadGeometry } from '../shared/geometry';
 import { shadowMaterial } from '../shared/materials';
 import { spring, stepSpring } from '../shared/springs';
 import { StatGem } from '../shared/StatGem';
+import { deskewMatrix } from './deskew';
 
 /** Footprint of `pieces.deck` (card laid portrait, gilded edges) and its full-stack height. */
 const DECK_W = 1.36;
@@ -25,26 +26,22 @@ const FULL_DECK = 30;
 const MIN_SCALE = 0.12;
 /**
  * The piles lie flat on the stone like battlefield.png's: top card parallel to the table, the
- * stack's thickness showing along the near and inner edges. The reference's piles are chunky
- * (a mid-game deck ≈ 30 px thick at 1920×1080): the stack grows with √count up to STACK_GAIN
- * times the model's height.
+ * stack's thickness showing along the near and inner edges. The reference's piles are low (a full
+ * deck ≈ 12 % of the card's length): the stack grows with √count up to STACK_GAIN times the
+ * model's height.
  */
-const STACK_GAIN = 1.9;
+const STACK_GAIN = 0.95;
 /**
  * The reference paints the top card less foreshortened than the stone around it (portrait, ~1.2
  * high per wide on screen); lying flat under our camera a card reads ~0.95, so the pile is drawn
  * this much longer along the table (the card back's proportions on screen then match).
  */
 const DECK_STRETCH = 1.2;
-/**
- * Turned a little toward the camera (landscape, at the frame's right edge) so the long edges
- * lean only slightly on screen like the reference's, instead of fanning out with the perspective.
- * Portrait phones (props nearer the centre) need half.
- */
-const DECK_YAW = { self: 0.16, opponent: 0.1 } as const;
 /** Collider = the stack itself, lying on the table (review H3). */
 const proxyGeometry = new BoxGeometry(DECK_W, STACK_H * STACK_GAIN + 0.1, DECK_D * DECK_STRETCH);
 proxyGeometry.translate(-0.08, (STACK_H * STACK_GAIN + 0.1) / 2, 0.04 * DECK_STRETCH);
+/** The contact shadow follows the pile's portrait footprint. */
+const SHADOW_ASPECT = (DECK_W + 0.2) / (DECK_D * DECK_STRETCH);
 /** The count gem leans toward the camera like the tokens' stat gems, so it reads at a glance. */
 const BADGE_TILT = (TOKEN.tiltDeg * Math.PI) / 180;
 
@@ -62,17 +59,32 @@ export const DeckPile = memo(function DeckPile({ side, count, cardBack }: { side
   const [x, , z] = deckPosition(side, profile);
   // PROPS.deckScale: the piles are 0.8 of the model like battlefield.png (they flank End Turn closely).
   const outer = x >= 0 ? 1 : -1;
-  const yaw = -DECK_YAW[side] * outer * (profile === 'portrait' ? 0.5 : 1);
+  // Upright and level on screen like the reference's piles (see deskewMatrix): their card edges
+  // then run along pixel rows and columns instead of aliasing into dashes.
+  const skew = useRef<Group>(null);
+  useFrame(({ camera }) => {
+    const g = skew.current;
+    if (!g?.parent) return;
+    g.parent.getWorldPosition(pileAt);
+    pileAt.y = 0.15;
+    deskewMatrix(camera, pileAt, g.matrix);
+    g.matrixWorldNeedsUpdate = true;
+  });
   return (
-    <group position={[x, 0, z]} rotation-y={yaw} scale={PROPS.deckScale}>
-      <mesh geometry={flatQuadGeometry(DECK_D * DECK_STRETCH * 1.1)} material={shadowMaterial()} position-y={0.01} renderOrder={19} />
-      <mesh ref={proxyRef} geometry={proxyGeometry} visible={false} />
-      <Suspense fallback={null}>
-        <DeckModel side={side} count={count} cardBack={cardBack} outer={outer} />
-      </Suspense>
+    <group position={[x, 0, z]} scale={PROPS.deckScale}>
+      <group ref={skew} matrixAutoUpdate={false}>
+        {/* soft contact shadow the pile's footprint wide, with a darker core right under it */}
+        <mesh geometry={flatQuadGeometry(DECK_D * DECK_STRETCH * 1.15)} material={shadowMaterial()} scale-x={SHADOW_ASPECT} position={[-0.06, 0.01, 0.04]} renderOrder={19} />
+        <mesh geometry={flatQuadGeometry(DECK_D * DECK_STRETCH * 0.95)} material={shadowMaterial()} scale-x={SHADOW_ASPECT} position={[-0.06, 0.011, 0.04]} renderOrder={19} />
+        <mesh ref={proxyRef} geometry={proxyGeometry} visible={false} />
+        <Suspense fallback={null}>
+          <DeckModel side={side} count={count} cardBack={cardBack} outer={outer} />
+        </Suspense>
+      </group>
     </group>
   );
 });
+const pileAt = new Vector3();
 
 function DeckModel({ side, count, cardBack, outer }: { side: Side; count: number; cardBack: string | null | undefined; outer: 1 | -1 }) {
   const controller = useMatch();

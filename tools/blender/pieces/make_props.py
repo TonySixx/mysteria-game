@@ -49,49 +49,57 @@ def shade(s):
 # Deck pile
 # --------------------------------------------------------------------------------------------
 
-DECK_CARDS = 12
+#: The pile is drawn as a few thick layers (battlefield.png shows 6-8 distinct card edges); many
+#: thin cards alias into dots at 1920x1080 and on phones. The stack keeps the height of 12 cards.
+DECK_CARDS = 6
+DECK_HEIGHT_CARDS = 12
 
 
 def build_deck():
     d = L.dims()
     card, props = d["CARD"], d["PROPS"]
     k = props["deckScale"]
-    w, h, t, cr = card["width"] * k, card["height"] * k, card["thickness"] * k, card["cornerRadius"] * k
+    w, h, cr = card["width"] * k, card["height"] * k, card["cornerRadius"] * k
+    t = card["thickness"] * k * DECK_HEIGHT_CARDS / DECK_CARDS
     rng = random.Random(42)
     stack = L.MeshBuilder("deck__stack")
     L.slot(GOLD)
+    # the pile's sides are dark gold-brown (battlefield.png ~#5A3E1A-#7A5524): a toon surface, not
+    # the gold metal, whose lit ramp turns any face toward the key light pale yellow
+    edge = L.slot("M_Leather", color="#6E4C22")
     # 2 segments per corner (the corners are a few px on screen): the closed slabs stay in budget
     outline = L.rounded_rect(w, h, cr, 2)
     top_z = DECK_CARDS * t
     top_off = (0.0, 0.0)
     for i in range(DECK_CARDS):
         depth = DECK_CARDS - 1 - i  # 0 = top card
-        ox = -0.014 * depth + rng.uniform(-0.004, 0.004)
-        oy = -0.007 * depth + rng.uniform(-0.004, 0.004)
-        rot = math.radians(rng.uniform(-0.8, 0.8)) if depth else 0.0
+        # few, wider steps with nearly parallel edges: distinct layers, no moire at 1920x1080
+        ox = -0.036 * depth + rng.uniform(-0.002, 0.002)
+        oy = -0.012 * depth + rng.uniform(-0.002, 0.002)
+        rot = math.radians(rng.uniform(-0.3, 0.3)) if depth else 0.0
         pts = [L.rot2(p, rot) for p in outline]
         pts = [(x + ox, y + oy) for x, y in pts]
         z0, z1 = i * t, (i + 1) * t
         if depth == 0:
             top_off = (ox, oy)
         chamfer = L.polygon_offset(pts, -0.006)
-        gap = L.polygon_offset(pts, -0.005)
-        # each card edge (battlefield.png): a broad dark gold-brown gap (M_Gold × COLOR_0 ~0.3, so
-        # it follows the gold retunes), then a thin bright gilded edge line
+        gap = L.polygon_offset(pts, -0.006)
+        # each card edge (battlefield.png): dark gold-brown sides over a darker seam, and one thin
+        # bright gilded line along the top edge
         loops = [
             [(x, y, z0 + 0.001) for x, y in gap],
-            [(x, y, z0 + t * 0.58) for x, y in pts],
-            [(x, y, z1 - 0.005) for x, y in pts],
+            [(x, y, z0 + t * 0.2) for x, y in pts],
+            [(x, y, z1 - t * 0.24) for x, y in pts],
+            [(x, y, z1 - t * 0.06) for x, y in pts],
             [(x, y, z1) for x, y in chamfer],
         ]
-        s = 0.62 + 0.22 * (i % 2)
-        vl = L.loft(stack, loops, [GOLD, GOLD, GOLD], cols=[shade(0.26), shade(0.32), shade(s), shade(1.0)], smooth=False)
+        vl = L.loft(stack, loops, [edge, edge, GOLD, GOLD], cols=[shade(0.5), shade(0.9), shade(0.8), shade(0.8), shade(0.7)], smooth=False)
         if i == 0:
-            L.cap(stack, vl[0], GOLD, col=shade(0.25))
+            L.cap(stack, vl[0], edge, col=shade(0.5))
         if depth:
             # every card is a closed slab: the staggered pile shows the top of each lower card as a
-            # thin gilded step, and lying flat the open steps let the table show through the pile
-            L.cap(stack, vl[-1], GOLD, col=shade(0.5), flip=True)
+            # dark step under the next card's edge (lying flat, open steps let the table show through)
+            L.cap(stack, vl[-1], edge, col=shade(0.8), flip=True)
     back = L.MeshBuilder("deck__back", colors=False)
     L.slot("M_CardBack")
     inner = L.polygon_offset([(x + top_off[0], y + top_off[1]) for x, y in outline], -0.006)
@@ -340,7 +348,8 @@ def build_taunt_wall():
 def main():
     args = L.parse_args(__file__)
     jobs = [
-        ("deck", "prop", "deck", build_deck, ("stack",)),
+        # no outline hull on the pile: per layer it drew dark dashes between the card edges
+        ("deck", "prop", "deck", build_deck, ()),
         ("end-turn", "end-turn", "end-turn", build_end_turn, ("frame", "studs")),
         ("mana-crystal", "mana-crystal", "mana-crystal", lambda: build_mana_crystal("M_Crystal_Cyan", {"intensity": 1.6}), ()),
         ("mana-crystal-spent", "mana-crystal", "mana-crystal", lambda: build_mana_crystal("M_Enamel", {}), ()),
