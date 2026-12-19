@@ -18,7 +18,6 @@ import { useGameSession, useOnlinePlayers, useSessionStatus } from '../play/game
 import { RunningGamePrompt } from '../play/RunningGamePrompt';
 import { isTutorialDone, markTutorialDone } from '../tutorial/progress';
 import { AccountMenu } from './AccountMenu';
-import { FullscreenGlyph } from './glyphs';
 import { COMMUNITY_URL, go, ROUTES } from './nav';
 import { RouteLink } from './RouteLink';
 import { useFullscreen } from './useFullscreen';
@@ -174,7 +173,7 @@ export default function HomeScreen() {
             />
             {fullscreen.supported && (
               <IconButton
-                icon={<FullscreenGlyph exit={fullscreen.active} />}
+                icon={fullscreen.active ? 'fullscreenExit' : 'fullscreen'}
                 label={fullscreen.active ? 'Leave fullscreen' : 'Fullscreen'}
                 size="sm"
                 pressed={fullscreen.active}

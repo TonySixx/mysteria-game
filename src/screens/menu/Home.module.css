@@ -53,6 +53,7 @@
 .goldButton:focus-visible,
 .avatarButton:focus-visible { box-shadow: var(--focus-ring); }
 .avatarButton { border-radius: 50%; }
+.goldButton { align-items: center; min-height: var(--touch-target); }
 .goldSkeleton {
   width: max(140px, calc(240 * var(--u)));
   height: max(40px, calc(61 * var(--u)));
@@ -147,10 +148,13 @@
 }
 .extras > * { --s: max(44px, calc(64 * var(--u))) !important; }
 
-/* Bottom left: how many players are online (to the online lobby). */
+/*
+ * How many players are online (to the online lobby): bottom left, beside the menu column rather
+ * than under it, so its 44 px touch height never reaches the Leaderboard button (review L3).
+ */
 .online {
   position: absolute;
-  left: calc(36 * var(--u) + var(--safe-left, 0px));
+  left: calc(520 * var(--u) + var(--safe-left, 0px));
   bottom: calc(41 * var(--u) + var(--safe-bottom, 0px));
   display: inline-flex;
   align-items: center;
@@ -201,10 +205,39 @@
   .online { bottom: auto; top: calc(var(--safe-top, 0px) + var(--space-sm) + max(56px, calc(126 * var(--u))) + var(--space-sm)); left: auto; right: calc(31 * var(--u) + var(--safe-right, 0px)); }
 }
 
-/* Portrait phones: one centred column. */
+/*
+ * Portrait phones: gold and avatar stay top-right under the safe area, the menu is one centred
+ * column below them, the round buttons form one wrapping bar at the bottom and the online count
+ * sits above that bar (review H3).
+ */
 @media (max-aspect-ratio: 4/5) {
-  .menu { left: 0; right: 0; top: calc(4vh + var(--safe-top, 0px)); align-items: center; }
+  .home { --top-row: max(56px, calc(126 * var(--u))); --bottom-row: max(48px, calc(92 * var(--u))); }
+  .top { top: calc(var(--space-sm) + var(--safe-top, 0px)); right: calc(var(--space-sm) + var(--safe-right, 0px)); gap: var(--space-xs); }
+  .challenges { margin-right: 0; }
+  .menu {
+    left: 0;
+    right: 0;
+    top: calc(var(--safe-top, 0px) + var(--space-sm) + var(--top-row) + var(--space-xs));
+    bottom: calc(var(--safe-bottom, 0px) + var(--space-sm) + var(--bottom-row) + var(--space-sm) + var(--touch-target) + var(--space-sm));
+    align-items: center;
+    justify-content: center;
+  }
   .buttons { align-items: center; }
   .primary, .secondary { align-items: center; margin-left: 0; }
-  .top { top: auto; bottom: calc(var(--space-md) + var(--safe-bottom, 0px)); right: auto; left: var(--space-md); }
+  .bottom {
+    left: calc(var(--space-sm) + var(--safe-left, 0px));
+    right: calc(var(--space-sm) + var(--safe-right, 0px));
+    bottom: calc(var(--space-sm) + var(--safe-bottom, 0px));
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-xs);
+  }
+  .extras { flex-wrap: wrap; justify-content: center; gap: var(--space-xs); margin-right: 0; }
+  .online {
+    left: 0;
+    right: 0;
+    bottom: calc(var(--safe-bottom, 0px) + var(--space-sm) + var(--bottom-row) + var(--space-sm));
+    width: fit-content;
+    margin: 0 auto;
+  }
 }

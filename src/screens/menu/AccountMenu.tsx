@@ -73,7 +73,7 @@ export function AccountMenu({ username, rank, portraitUrl, items, className }: A
           setOpen((v) => !v);
         }}
       >
-        <AvatarBadge imageUrl={portraitUrl} name={username} level={null} />
+        <AvatarBadge imageUrl={portraitUrl} name={username} level={rank} levelLabel="rank" />
       </button>
       <div id={id} className={styles.accountPopover} hidden={!open}>
         <Panel variant="plain" padding="sm" as="div" className={styles.accountPanel}>

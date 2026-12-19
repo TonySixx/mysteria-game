@@ -57,7 +57,17 @@
 .formError > svg,
 .formInfo > svg { flex: none; width: 1.2em; height: 1.2em; margin-top: 0.1em; }
 .formInfo > svg { color: var(--color-arcane-teal); }
-.switch { margin: 0; text-align: center; color: var(--color-text-muted); font-size: max(14px, calc(19 * var(--u))); }
+.switch { margin: 0; padding-top: var(--space-xs); text-align: center; color: var(--color-text-muted); font-size: max(14px, calc(19 * var(--u))); }
+/*
+ * Inline links keep the text's line height; their vertical padding (inline boxes are hit-tested
+ * with it) gives the finger a full touch-target-tall area (review M3).
+ */
+.link,
+.consent :global(a) {
+  padding: calc((var(--touch-target) - 1.2em) / 2) 0.3em;
+  margin: 0 -0.3em;
+}
+.consent :global(label) { min-height: var(--touch-target); align-items: center; }
 .link {
   color: var(--color-arcane-teal);
   font-weight: 700;
@@ -73,8 +83,8 @@
 .reveal {
   display: grid;
   place-items: center;
-  width: max(40px, calc(52 * var(--u)));
-  height: max(40px, calc(52 * var(--u)));
+  width: max(var(--touch-target), calc(52 * var(--u)));
+  height: max(var(--touch-target), calc(52 * var(--u)));
   padding: max(9px, calc(13 * var(--u)));
   border: 0;
   border-radius: var(--radius-sm);

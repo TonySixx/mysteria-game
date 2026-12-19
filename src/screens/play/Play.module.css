@@ -247,7 +247,9 @@
   .versus { padding: var(--space-md); }
   .versusHint { bottom: var(--space-sm); }
   .duel { display: none; }
-  .presence { white-space: normal; line-height: 1.1; }
+  /* Phones: status as an icon (label kept for screen readers and as a tooltip), names get the room. */
+  .tr { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .presenceLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 
 /* Portrait. */

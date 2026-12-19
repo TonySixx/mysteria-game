@@ -236,7 +236,7 @@ export default function RegisterScreen() {
             }}
           />
         </div>
-        <ConsentCheckbox {...consent.props} disabled={pending} />
+        <ConsentCheckbox {...consent.props} disabled={pending} className={styles.consent} />
         {problem && <FormMessage tone="error">{problem}</FormMessage>}
         <Button type="submit" variant="cta" tone="teal" size="md" fullWidth loading={pending} className={styles.submit}>
           Create account
