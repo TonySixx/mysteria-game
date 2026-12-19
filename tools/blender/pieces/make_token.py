@@ -33,12 +33,12 @@ import pieces_lib as L  # noqa: E402
 # Designed at the nominal size; `L.fit` scales the result to TOKEN in dimensions.ts.
 R = 0.8
 H = 0.22
-ART_R = 0.655
+ART_R = 0.705  # thin gilded ring like battlefield.png (art ≈ 88 % of the seal)
 ART_Z = 0.17
-GEM_RADIUS = 0.70  # distance of the gem centres from the token centre
-GEM_ANGLE = math.radians(42)  # from straight down (towards the player)
-GEM_SIZE = 0.195
-GEM_TOP = 0.288
+GEM_RADIUS = 0.69  # distance of the gem centres from the token centre
+GEM_ANGLE = math.radians(44)  # from straight down (towards the player)
+GEM_SIZE = 0.155  # stat gems ≈ 23 % of the seal diameter with the bezel (battlefield.png)
+GEM_TOP = 0.272
 
 RARITIES = ["common", "uncommon", "rare", "epic", "legendary"]
 
@@ -70,18 +70,18 @@ def health_outline(s=GEM_SIZE):
 # (r, z) from the back centre outward, up the outer wall, over the crest, down to the art.
 PROFILE = [
     (0.0, 0.02),
-    (0.56, 0.02),
-    (0.745, 0.0),
-    (0.79, 0.012),
-    (0.80, 0.045),
+    (0.6, 0.02),
+    (0.77, 0.0),
+    (0.793, 0.014),
+    (0.80, 0.05),
     (0.80, 0.11),
-    (0.788, 0.16),
-    (0.76, 0.198),
-    (0.72, 0.22),
-    (0.688, 0.212),
-    (0.674, 0.194),
-    (0.665, 0.207),
-    (0.657, 0.196),
+    (0.792, 0.16),
+    (0.778, 0.198),
+    (0.758, 0.22),
+    (0.738, 0.214),
+    (0.728, 0.196),
+    (0.72, 0.207),
+    (0.712, 0.196),
     (ART_R, ART_Z),
 ]
 # slot per band (len(PROFILE) - 1): the band is M_Frame (rarity metal), the inner bead is gold
@@ -104,11 +104,6 @@ def build_frame(name="token__frame"):
         return (s, s * 0.97, s * 0.93)
 
     L.lathe(mb, PROFILE, PROFILE_MATS, SEGMENTS, color_fn=color)
-    # small gold rivets on the shoulder between the ornaments (the "notches" of the seal)
-    for deg in (68, 112, 180, 248, 292):
-        a = math.radians(deg)
-        c = (math.sin(a) * 0.758, math.cos(a) * 0.758)
-        L.faceted_gem(mb, L.polygon_regular(4, 0.034, math.radians(deg)), z0=0.185, girdle=0.008, height=0.05, mat=GOLD, center=c, table=0.25, star=0.75, base_col=(0.6, 0.52, 0.42))
     return mb
 
 
@@ -125,11 +120,12 @@ def build_art(name="token__art", radius=ART_R, z=ART_Z, n=64):
     return mb.to_object(sharp_angle=math.radians(80))
 
 
-def gem_with_bezel(mb_gem, mb_frame, outline, center, gem_slot, *, z_gem=0.17, top=GEM_TOP, bezel_w=0.03, bezel_top=0.206):
+def gem_with_bezel(mb_gem, mb_frame, outline, center, gem_slot, *, z_gem=0.17, top=GEM_TOP, bezel_w=0.02, bezel_top=0.212):
     L.slot(gem_slot)
     # girdle ends level with the bezel crest so the whole faceted crown shows (jewel setting)
-    L.faceted_gem(mb_gem, outline, z0=z_gem, girdle=bezel_top - z_gem + 0.004, height=top - z_gem, mat=gem_slot, center=center, table=0.38, star=0.9)
-    L.bezel(mb_frame, outline, width=bezel_w, z0=0.03, z1=bezel_top, mat=GOLD, center=center, lip=0.25, foot=2.4)
+    # large flat table: the stat number sits on it
+    L.faceted_gem(mb_gem, outline, z0=z_gem, girdle=bezel_top - z_gem + 0.004, height=top - z_gem, mat=gem_slot, center=center, table=0.56, star=0.9)
+    L.bezel(mb_frame, outline, width=bezel_w, z0=0.03, z1=bezel_top, mat=GOLD, center=center, lip=0.25, foot=1.3)
 
 
 # --------------------------------------------------------------------------------------------
@@ -137,46 +133,34 @@ def gem_with_bezel(mb_gem, mb_frame, outline, center, gem_slot, *, z_gem=0.17, t
 # --------------------------------------------------------------------------------------------
 
 
-KITE = [(0.0, 0.17), (0.11, 0.035), (0.075, -0.09), (0.0, -0.125), (-0.075, -0.09), (-0.11, 0.035)]
-STUD = None
-# Wing feathers per side: (base angle from the top along the rim, direction above the horizontal,
-# length, width, tip curl). Inner feathers rise steeply, outer ones spread sideways like a wing.
-FEATHERS = {
-    "common": [],
-    "uncommon": [(14, 48, 0.16, 0.08, 0.2)],
-    "rare": [(14, 52, 0.22, 0.095, 0.2), (26, 24, 0.15, 0.075, 0.15)],
-    "epic": [(13, 58, 0.31, 0.115, 0.22), (25, 32, 0.25, 0.1, 0.18), (37, 10, 0.17, 0.08, 0.12)],
-    "legendary": [(12, 64, 0.44, 0.15, 0.25), (24, 40, 0.38, 0.13, 0.2), (36, 17, 0.3, 0.11, 0.16), (47, -4, 0.2, 0.085, 0.1)],
-}
-KITE_SCALE = {"common": 0.0, "uncommon": 0.0, "rare": 1.0, "epic": 1.15, "legendary": 1.45}
+# The reference seals are plain round medallions: rarity reads from the small rarity stone at
+# 12 o'clock only (tiny setting, within ~5 % of the diameter); legendary adds fine filigree ON
+# the ring (never outside it). The frame itself is gold for every rarity.
+RARITY_GEM_R = {"common": 0.048, "uncommon": 0.05, "rare": 0.052, "epic": 0.055, "legendary": 0.058}
+RING_MID = (ART_R + R) / 2 + 0.004
 
 
 def build_ornament(kind: str, mb_frame: L.MeshBuilder, mb_gem: L.MeshBuilder):
-    """Rarity crest at the top of the rim plus the rarity gem; returns the rarity gem centre."""
-    top = (0.0, R - 0.035)
-    # wings: feathers spread outward from the rim on both sides of the crest
-    for deg, direction, length, width, bend in FEATHERS[kind]:
-        for side in (1, -1):
-            a = math.radians(deg) * side
-            base = (math.sin(a) * 0.7, math.cos(a) * 0.7)
-            heading = math.radians(direction) if side > 0 else math.pi - math.radians(direction)
-            outline = L.feather_outline(length, width * 1.6, bend=bend * side)
-            pts = L.place_outline(outline, base, heading)
-            big = length > 0.25
-            L.relief(mb_frame, pts, z0=0.1, z1=0.196, ridge=0.022 if big else 0.0, inset=width * 0.2 if big else 0.0, mat=GOLD, bevel=0.016, top_col=(1.0, 0.97, 0.9))
-    ks = KITE_SCALE[kind]
-    gem_c = (0.0, top[1] + (0.02 if ks else 0.0))
-    if ks:
-        kite = [(top[0] + x * ks, top[1] + y * ks) for x, y in KITE]
-        L.relief(mb_frame, L.ensure_cw(kite), z0=0.08, z1=0.205, ridge=0.02, inset=0.022, mat=GOLD, bevel=0.014)
-    gem_r = {"common": 0.058, "uncommon": 0.064, "rare": 0.072, "epic": 0.08, "legendary": 0.09}[kind]
-    diamond = ks > 0
-    gem_outline = L.polygon_regular(4 if diamond else 8, gem_r, 0.0, sx=0.78 if diamond else 1.0, sy=1.2 if diamond else 1.0)
+    """Rarity stone at the top of the ring (+ legendary filigree); returns the stone's crown."""
+    gem_c = (0.0, RING_MID)
+    gem_outline = L.polygon_regular(4, RARITY_GEM_R[kind], 0.0, sx=0.8, sy=1.18)
     L.slot("M_Gem_Rarity")
-    z0 = 0.2 if diamond else 0.19
-    L.faceted_gem(mb_gem, gem_outline, z0=z0, girdle=0.012, height=0.07, mat="M_Gem_Rarity", center=gem_c, table=0.36, star=0.82)
-    L.bezel(mb_frame, gem_outline, width=0.022, z0=0.15, z1=z0 + 0.03, mat=GOLD, center=gem_c, lip=0.3)
-    return (gem_c[0], gem_c[1], z0 + 0.07)
+    z0 = 0.205
+    L.faceted_gem(mb_gem, gem_outline, z0=z0, girdle=0.012, height=0.058, mat="M_Gem_Rarity", center=gem_c, table=0.36, star=0.82)
+    L.bezel(mb_frame, gem_outline, width=0.016, z0=0.16, z1=z0 + 0.024, mat=GOLD, center=gem_c, lip=0.3)
+    if kind == "legendary":
+        # engraved filigree: small raised diamonds along the ring crest, clear of the gems
+        leaf = L.ensure_cw([(-0.034, 0.0), (0.0, 0.013), (0.034, 0.0), (0.0, -0.013)])
+        skip = [0.0, 180.0 - math.degrees(GEM_ANGLE), 180.0 + math.degrees(GEM_ANGLE)]
+        for k in range(24):
+            deg = k * 15.0 + 7.5
+            if min(abs((deg - s_ + 180.0) % 360.0 - 180.0) for s_ in skip) < 24.0:
+                continue
+            a = math.radians(deg)
+            c = (math.sin(a) * RING_MID, math.cos(a) * RING_MID)
+            pts = L.place_outline(leaf, c, -a)
+            L.relief(mb_frame, pts, z0=0.2, z1=0.229, ridge=0.006, inset=0.006, mat=GOLD, bevel=0.004)
+    return (gem_c[0], gem_c[1], z0 + 0.058)
 
 
 # --------------------------------------------------------------------------------------------
@@ -265,7 +249,7 @@ def main():
         L.reset_scene()
         objs = build_token(rarity)
         L.triangulate_all(objs)
-        L.export_asset(args, f"token-{rarity}", "token", objs, node_prefix="token", outline=("frame",), anchors=("rarity",))
+        L.export_asset(args, f"token-{rarity}", "token", objs, node_prefix="token", outline=("frame", "gemAttack", "gemHealth"), anchors=("rarity",))
     if L.wanted(args, "token-taunt"):
         L.reset_scene()
         objs = build_taunt()

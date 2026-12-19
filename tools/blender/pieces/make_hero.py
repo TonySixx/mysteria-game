@@ -14,7 +14,8 @@ Nodes (prefix `hero`): hero__frame (M_Frame ring, recoloured/owner rim at runtim
 rivets and the gem bezel), hero__wings (M_Gold), hero__art (M_Art, UV0 = portrait square,
 window = inscribed circle), hero__gemHealth (M_Gem_Health); outlines for frame and wings.
 Anchors: healthGem (crown of the gem), art, fx (top centre), armor (upper right of the ring),
-power (where the hero power button sits: x = HERO.powerOffsetX).
+power / powerOpponent (where the hero power button sits: x = HERO.powerOffsetX for the own hero,
+HERO.powerOffsetOpponentX for the opponent's).
 
 Hero power: round gilded bezel (M_Gold) with an indigo enamel well (M_Enamel) holding a long
 faceted crystal (M_Crystal_Amber / M_Crystal_Violet). Nodes (prefix `hero-power`):
@@ -39,7 +40,7 @@ GOLD = "M_Gold"
 # Medallion, designed at the nominal size (L.fit scales it to HERO).
 R = 0.875
 H = 0.3
-ART_R = 0.735
+ART_R = 0.762  # plain thin ring like the reference (ring ≈ 6.5 % of the diameter)
 ART_Z = 0.25
 SEGMENTS = 72
 PROFILE = [
@@ -49,29 +50,29 @@ PROFILE = [
     (0.872, 0.02),
     (0.876, 0.075),
     (0.876, 0.19),
-    (0.866, 0.242),
-    (0.845, 0.278),
-    (0.81, 0.3),
-    (0.782, 0.297),
-    (0.768, 0.281),
-    (0.758, 0.293),
-    (0.748, 0.28),
+    (0.87, 0.242),
+    (0.86, 0.278),
+    (0.838, 0.3),
+    (0.815, 0.297),
+    (0.803, 0.281),
+    (0.794, 0.293),
+    (0.784, 0.28),
     (ART_R, ART_Z),
 ]
 PROFILE_MATS = [FRAME] * 10 + [GOLD] * 3
 PROFILE_SHADE = [0.28, 0.3, 0.32, 0.42, 0.52, 0.62, 0.8, 0.96, 1.0, 0.9, 0.42, 1.0, 0.62, 0.3]
 GEM_C = (0.0, -0.8)
-GEM_S = 0.29
+GEM_S = 0.23
 GEM_TOP = 0.42
 
 # Blades per side: (root angle on the rim from the top, heading above the horizontal, length,
-# root width). Mirrored for the left side.
+# root width). Mirrored for the left side. battlefield.png: three long, mostly horizontal blades
+# per side sweeping outwards; nothing reaches above or below the round frame (the tilted
+# medallion must stay clear of the unit row).
 BLADES = [
-    (48, 34, 0.95, 0.24),
-    (68, 16, 1.2, 0.26),
-    (92, -2, 1.45, 0.28),
-    (116, -20, 1.0, 0.24),
-    (136, -36, 0.7, 0.2),
+    (56, 14, 0.98, 0.26),
+    (84, -2, 1.24, 0.3),
+    (113, -20, 1.0, 0.26),
 ]
 
 
@@ -80,13 +81,13 @@ def blade_outline(length: float, width: float):
     w = width
     pts = [
         (0.0, -w * 0.5),
-        (length * 0.38, -w * 0.4),
-        (length * 0.76, -w * 0.2),
+        (length * 0.38, -w * 0.46),
+        (length * 0.7, -w * 0.28),
         (length, 0.0),
-        (length * 0.72, w * 0.26),
-        (length * 0.5, w * 0.28),
-        (length * 0.3, w * 0.46),
-        (0.0, w * 0.45),
+        (length * 0.82, w * 0.16),
+        (length * 0.55, w * 0.4),
+        (length * 0.25, w * 0.52),
+        (0.0, w * 0.5),
     ]
     return L.ensure_cw(pts)
 
@@ -106,11 +107,6 @@ def build_frame():
     L.slot(FRAME)
     L.slot(GOLD)
     L.lathe(mb, PROFILE, PROFILE_MATS, SEGMENTS, color_fn=shade_fn(PROFILE_SHADE, R))
-    # rivets on the shoulder, spaced around the ring away from the gem
-    for deg in (0, 40, 80, 120, 240, 280, 320):
-        a = math.radians(deg)
-        c = (math.sin(a) * 0.83, math.cos(a) * 0.83)
-        L.faceted_gem(mb, L.polygon_regular(4, 0.04, a), z0=0.265, girdle=0.01, height=0.06, mat=GOLD, center=c, table=0.25, star=0.75, base_col=(0.6, 0.52, 0.42))
     return mb
 
 
@@ -157,6 +153,7 @@ def build_hero():
     L.fit(objs, (s, s, hero["height"] / H))
     # in final units: the button offset is a layout distance, not a medallion size
     objs.append(L.anchor("power", (hero["powerOffsetX"], 0.0, 0.0)))
+    objs.append(L.anchor("powerOpponent", (hero.get("powerOffsetOpponentX", hero["powerOffsetX"]), 0.0, 0.0)))
     return objs
 
 
@@ -203,7 +200,8 @@ def build_power(crystal: str):
     L.faceted_gem(gem, crystal_outline(), z0=0.09, girdle=0.03, height=0.15, mat=crystal, center=(0.0, 0.0), table=0.22, star=0.88)
     objs = [bezel.to_object(), well.to_object(sharp_angle=math.radians(80)), gem.to_object(sharp_angle=math.radians(10))]
     objs.append(L.anchor("fx", (0.0, 0.0, 0.24)))
-    objs.append(L.anchor("cost", (-0.27, 0.27, 0.18)))
+    # upper right of the socket: away from the hero ring and its wings, for both sides
+    objs.append(L.anchor("cost", (0.27, 0.27, 0.18)))
     s = L.dims()["HERO"]["powerDiameter"] / (2 * PR)
     return L.fit(objs, (s, s, s))
 
