@@ -1,0 +1,138 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useToasts } from '../../ui';
+import { installFakes, resetFakes, SCENARIOS, setFailure } from '../profile/__fixtures__/fakes';
+import CardBacksScreen from './CardBacksScreen';
+
+vi.mock('../../audio', () => ({
+  audio: () => ({ play: vi.fn(), loadPack: () => Promise.resolve(), setScene: vi.fn() }),
+}));
+
+beforeEach(() => {
+  document.documentElement.dataset.motion = 'reduce';
+});
+afterEach(() => {
+  resetFakes();
+  useToasts.getState().clear();
+  delete document.documentElement.dataset.motion;
+});
+
+async function renderBacks() {
+  render(<CardBacksScreen />);
+  return screen.findByRole('group', { name: 'Card backs' });
+}
+
+const showcase = () => screen.getByRole('heading', { level: 2 }).closest('section') as HTMLElement;
+
+describe('CardBacksScreen (PARITY 105)', () => {
+  it('shows the nine backs in catalogue order with rarity and the equipped one in the showcase', async () => {
+    installFakes(SCENARIOS.veteran.input);
+    const grid = await renderBacks();
+    const tiles = within(grid).getAllByRole('button');
+    expect(tiles.map((t) => t.getAttribute('aria-label')?.split(',')[0])).toEqual([
+      'Sanctum Seal',
+      'Moonstone Ward',
+      'Frostglass Lattice',
+      'Ember Sigil',
+      'Ley-Line Conduit',
+      'Astral Astrolabe',
+      'Amethyst Eclipse',
+      'Phoenix Pyre',
+      'Crown of the Sanctum',
+    ]);
+    expect(tiles[3]).toHaveAccessibleName('Ember Sigil, common, equipped');
+    expect(tiles[8]).toHaveAccessibleName('Crown of the Sanctum, legendary, locked');
+    expect(screen.getByRole('heading', { level: 2, name: 'Ember Sigil' })).toBeInTheDocument();
+    expect(within(showcase()).getByText('Equipped')).toBeInTheDocument();
+    expect(screen.getByText('3 of 9 collected')).toBeInTheDocument();
+  });
+
+  it('equips an owned back', async () => {
+    const user = userEvent.setup();
+    const fake = installFakes(SCENARIOS.veteran.input);
+    const grid = await renderBacks();
+    await user.click(within(grid).getByRole('button', { name: /^Moonstone Ward/ }));
+    await user.click(within(showcase()).getByRole('button', { name: 'Equip' }));
+    await waitFor(() => expect(fake.world.equippedCardBackId).toBe(2));
+    expect(await within(grid).findByRole('button', { name: 'Moonstone Ward, common, equipped' })).toBeInTheDocument();
+  });
+
+  it('buys a gold back after a confirmation that states the balance', async () => {
+    const user = userEvent.setup();
+    const fake = installFakes(SCENARIOS.veteran.input);
+    const grid = await renderBacks();
+    await user.click(within(grid).getByRole('button', { name: /^Frostglass Lattice/ }));
+    expect(within(showcase()).getByText('Buy it for 600 gold.')).toBeInTheDocument();
+    await user.click(within(showcase()).getByRole('button', { name: /Buy for 600/ }));
+    const confirm = await screen.findByRole('dialog', { name: 'Buy Frostglass Lattice?' });
+    expect(within(confirm).getByText('You will have 1,750 gold left.')).toBeInTheDocument();
+    await user.click(within(confirm).getByRole('button', { name: 'Buy for 600 gold' }));
+    expect(await screen.findByRole('dialog', { name: 'Yours!' })).toBeInTheDocument();
+    expect(fake.world.gold).toBe(1750);
+    expect(fake.world.cardBacks.find((b) => b.slug === 'frostglass-lattice')?.owned).toBe(true);
+  });
+
+  it('says how much gold is missing', async () => {
+    const user = userEvent.setup();
+    installFakes(SCENARIOS.newPlayer.input);
+    const grid = await renderBacks();
+    await user.click(within(grid).getByRole('button', { name: /^Moonstone Ward/ }));
+    expect(await within(showcase()).findByText(/You need 300 more gold/)).toBeInTheDocument();
+    await user.click(within(showcase()).getByRole('button', { name: /Buy for 400/ }));
+    const confirm = await screen.findByRole('dialog', { name: 'Buy Moonstone Ward?' });
+    expect(within(confirm).getByText(/300 short/)).toBeInTheDocument();
+    await user.click(within(confirm).getByRole('button', { name: 'Buy for 400 gold' }));
+    await waitFor(() => expect(useToasts.getState().items.map((t) => t.message)).toContain('You need 300 more gold for Moonstone Ward.'));
+  });
+
+  it('explains locked backs in plain words with progress, including the pack guarantee and the Hard AI milestone', async () => {
+    const user = userEvent.setup();
+    installFakes(SCENARIOS.veteran.input);
+    const grid = await renderBacks();
+    await user.click(within(grid).getByRole('button', { name: /^Ley-Line Conduit/ }));
+    expect(within(showcase()).getByText('Claim the reward of a daily challenge 7 times.')).toBeInTheDocument();
+    expect(within(showcase()).getByRole('progressbar', { name: 'Daily challenge rewards claimed' })).toHaveAttribute('aria-valuenow', '5');
+    await user.click(within(grid).getByRole('button', { name: /^Phoenix Pyre/ }));
+    expect(within(showcase()).getByText(/7,500 gold spent on packs/)).toBeInTheDocument();
+    await user.click(within(grid).getByRole('button', { name: /^Crown of the Sanctum/ }));
+    expect(within(showcase()).getByText(/Win 100 games against Hard AI opponents. It can never be bought./)).toBeInTheDocument();
+    expect(within(showcase()).getByRole('progressbar', { name: 'Wins against Hard AI' })).toHaveAttribute('aria-valuenow', '37');
+    expect(within(showcase()).queryByRole('button', { name: /Buy/ })).not.toBeInTheDocument();
+  });
+
+  it('moves through the grid with the arrow keys and inspects large', async () => {
+    const user = userEvent.setup();
+    installFakes(SCENARIOS.veteran.input);
+    const grid = await renderBacks();
+    within(grid).getByRole('button', { name: /^Ember Sigil/ }).focus();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('heading', { level: 2, name: 'Ley-Line Conduit' })).toBeInTheDocument();
+    await user.keyboard('{ArrowUp}');
+    expect(screen.getByRole('heading', { level: 2, name: 'Moonstone Ward' })).toBeInTheDocument();
+    await user.click(within(showcase()).getByRole('button', { name: /^Inspect$/ }));
+    expect(await screen.findByRole('dialog', { name: 'Moonstone Ward' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('before the 2.0 backend it is a read-only preview of what is coming', async () => {
+    installFakes(SCENARIOS.legacy.input);
+    const grid = await renderBacks();
+    expect(within(grid).getAllByRole('button')).toHaveLength(9);
+    expect(screen.getByText(/Collecting card backs starts with Mysteria 2.0/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Sanctum Seal' })).toBeInTheDocument();
+    expect(within(grid).getAllByText('Coming with 2.0')).toHaveLength(8);
+    expect(screen.queryByRole('button', { name: /Buy|^Equip$/ })).not.toBeInTheDocument();
+  });
+
+  it('shows an error with a working retry', async () => {
+    const user = userEvent.setup();
+    const fake = installFakes(SCENARIOS.veteran.input, { fail: { 'cosmetics.getMyCardBacks': 'network' } });
+    render(<CardBacksScreen />);
+    expect(await screen.findByText("We couldn't load your card backs")).toBeInTheDocument();
+    setFailure(fake, 'cosmetics.getMyCardBacks', null);
+    await user.click(screen.getByRole('button', { name: /try again/i }));
+    expect(await screen.findByRole('group', { name: 'Card backs' })).toBeInTheDocument();
+  });
+});
