@@ -9,13 +9,15 @@ import { materialForSlot } from '../../materials/slotMaterials';
 import { useCardArt } from '../../textures/useCardArt';
 import { heroPortraitKey } from '../shared/heroArt';
 import { StatGem } from '../shared/StatGem';
-import { heroModelFit } from './heroFit';
 import { artOf, useModelArt } from './modelArt';
 
 type Vec3 = [number, number, number];
 
 const at = (o: { position: { x: number; y: number; z: number } } | undefined, fallback: Vec3): Vec3 => (o ? [o.position.x, o.position.y, o.position.z] : fallback);
 
+
+/** battlefield.png: the hero's health is white on the red gem with a thin dark-red outline. */
+const HERO_HEALTH_OUTLINE = { color: '#5A0B18', width: '6%' };
 /**
  * The hero medallion model (`pieces.hero`): gilded ring with blade wings, the portrait in its
  * window and the health number on the ruby gem. Lies flat in its own space; HeroMedallion tilts
@@ -31,12 +33,11 @@ export function HeroMedallionModel({ side, hero, artRef }: { side: Side; hero: H
       artRef.current = null;
     };
   }, [model, artRef]);
-  const fit = heroModelFit(model.nodes.hero__frame);
   return (
-    <group scale={fit}>
+    <>
       <primitive object={model.scene} />
-      <StatGem kind="health" value={hero.health} tone={hero.health < hero.maxHealth ? 'damaged' : 'normal'} radius={0.24} gem={false} gemNode={model.nodes.hero__gemHealth} position={at(model.anchors.healthGem, [0, 0.42, 0.8])} />
-    </group>
+      <StatGem kind="health" value={hero.health} outline={HERO_HEALTH_OUTLINE} radius={0.24} gem={false} gemNode={model.nodes.hero__gemHealth} position={at(model.anchors.healthGem, [0, 0.42, 0.8])} />
+    </>
   );
 }
 

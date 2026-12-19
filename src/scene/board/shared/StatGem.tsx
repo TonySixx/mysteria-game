@@ -42,13 +42,15 @@ export interface StatGemProps {
    */
   gem?: boolean;
   gemNode?: Object3D | null;
+  /** Number outline (default: the style bible's navy, 11 %); null = none (a dark gem gives the contrast, one draw less). */
+  outline?: { color: string; width: string } | null;
 }
 
 /**
  * Faceted stat gem with its SDF number floating just above the table (style bible §1.2).
  * Changes of `value` pop the gem (overshoot) so buffs, damage and heals read at a glance.
  */
-export function StatGem({ kind, value, tone = 'normal', radius, position = [0, 0, 0], facing = 'up', renderOrder, animate = true, gem = true, gemNode = null }: StatGemProps) {
+export function StatGem({ kind, value, tone = 'normal', radius, position = [0, 0, 0], facing = 'up', renderOrder, animate = true, gem = true, gemNode = null, outline }: StatGemProps) {
   const shape = SHAPES[kind];
   const height = radius * 0.55;
   const geometry = gemGeometry(shape.sides, radius, height, shape.angle);
@@ -84,7 +86,7 @@ export function StatGem({ kind, value, tone = 'normal', radius, position = [0, 0
       <group ref={group}>
         {gem && <mesh geometry={geometry} material={material} renderOrder={renderOrder} />}
         <group ref={textRef} position={[0, textY, 0]} rotation={FLAT}>
-          <GameText fontSize={fontSize} color={TONE_COLORS[tone]} outlineWidth="11%" renderOrder={renderOrder !== undefined ? renderOrder + 1 : undefined}>
+          <GameText fontSize={fontSize} color={TONE_COLORS[tone]} outlineWidth={outline === null ? 0 : (outline?.width ?? '11%')} outlineColor={outline?.color ?? '#1A1240'} renderOrder={renderOrder !== undefined ? renderOrder + 1 : undefined}>
             {String(value)}
           </GameText>
         </group>

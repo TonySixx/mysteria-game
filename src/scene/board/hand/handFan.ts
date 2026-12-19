@@ -8,7 +8,7 @@
  */
 
 /** Card model (pieces.card.hand.*) width / height. */
-export const CARD_ASPECT = 1.5 / 2.1;
+export const CARD_ASPECT = 1.5 / 1.974;
 /** Camera → hand plane distance (world units), in front of the mana bar (4). */
 export const HAND_DISTANCE = 3.5;
 

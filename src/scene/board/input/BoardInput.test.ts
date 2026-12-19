@@ -20,7 +20,7 @@ import type { GameConnection, MatchMessage } from '../../../net/GameConnection';
 import { clearAnchors, registerAnchor } from '../../anchors/anchors';
 import { createBoardUi, type BoardUi } from '../boardUi';
 import { attachBoardInput } from './boardInputCore';
-import { TOUCH_AIM_OFFSET_PX } from './gesture';
+import { HAND_INSPECT_MS, TOUCH_AIM_OFFSET_PX } from './gesture';
 import { ProxyRegistry, type ProxyTarget } from './proxies';
 
 class TestConnection implements GameConnection {
@@ -489,12 +489,34 @@ describe('BoardInput: the hand (drag to play, touch tap reads)', () => {
     expect(rig.mode()).toBe('idle');
   });
 
-  it('touch: a tap on a hand card opens it in the inspect view and arms nothing', () => {
+  it('touch: a press reads the card at once, a tap keeps it lifted and pinned, a second tap puts it back', () => {
     const at = handLayout(rig);
-    tap(rig, at(0));
+    const id = recruit.instanceId;
+    rig.el.dispatchEvent(ptr('pointerdown', at(0), { kind: 'touch' }));
+    expect(rig.ui.store.getState()).toMatchObject({ hoveredHand: id, inspect: { pinned: false, target: { kind: 'hand', id } } });
+    rig.el.dispatchEvent(ptr('pointerup', at(0), { kind: 'touch' }));
     expect(rig.inputs.some((i) => i.type === 'pressHandCard')).toBe(false);
     expect(rig.mode()).toBe('idle');
-    expect(rig.ui.store.getState().inspect?.target).toEqual({ kind: 'hand', id: recruit.instanceId });
+    expect(rig.ui.store.getState()).toMatchObject({ hoveredHand: id, inspect: { pinned: true, target: { kind: 'hand', id } } });
+    expect(rig.controller.store.getState().inspect).toMatchObject({ kind: 'hand', id });
+    tap(rig, at(0));
+    expect(rig.ui.store.getState()).toMatchObject({ hoveredHand: null, inspect: null });
+    // Pinned, then a touch on the table: it drops.
+    tap(rig, at(0));
+    tap(rig, rig.screen(0, 0, 0.8));
+    expect(rig.ui.store.getState()).toMatchObject({ hoveredHand: null, inspect: null });
+  });
+
+  it('mouse: resting on a hand card reads it after a moment; pressing it closes the box', async () => {
+    const at = handLayout(rig);
+    rig.el.dispatchEvent(ptr('pointermove', at(0), { buttons: 0 }));
+    expect(rig.ui.store.getState().hoveredHand).toBe(recruit.instanceId);
+    expect(rig.ui.store.getState().inspect).toBeNull();
+    await new Promise((r) => setTimeout(r, HAND_INSPECT_MS + 60));
+    expect(rig.ui.store.getState().inspect).toMatchObject({ pinned: false, target: { kind: 'hand', id: recruit.instanceId } });
+    rig.el.dispatchEvent(ptr('pointerdown', at(0)));
+    expect(rig.ui.store.getState().inspect).toBeNull();
+    rig.el.dispatchEvent(ptr('pointerup', at(0)));
   });
 
   it('touch: a press lifts the card, the drag presses it and a release on the row plays it', () => {
@@ -506,6 +528,7 @@ describe('BoardInput: the hand (drag to play, touch tap reads)', () => {
     const row = rig.screen(1.5, 0, 2.5);
     for (let i = 1; i <= 6; i += 1) rig.el.dispatchEvent(ptr('pointermove', { x: at(0).x + ((row.x - at(0).x) * i) / 6, y: at(0).y + ((row.y - at(0).y) * i) / 6 }, { kind: 'touch' }));
     expect(rig.inputs.filter((i) => i.type === 'pressHandCard')).toHaveLength(1);
+    expect(rig.ui.store.getState().inspect).toBeNull();
     rig.el.dispatchEvent(ptr('pointerup', row, { kind: 'touch' }));
     expect(rig.connection.sent.find((i) => i.type === 'playCard')).toMatchObject({ cardId: recruit.instanceId });
   });
