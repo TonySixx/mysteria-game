@@ -24,7 +24,8 @@ export interface OpeningOverlayProps {
   phase: ScenePhase;
   allRevealed: boolean;
   /** Sealed packs left in this session (the one on stage included). */
-  packsLeft: number;
+  /** Packs bought together still waiting after this one; the counter shows from 1. */
+  packsWaiting: number;
   hasNext: boolean;
   banner: Banner | null;
   /** Live-region text (what was just revealed). */
@@ -45,7 +46,7 @@ const format = new Intl.NumberFormat('en-US');
 
 /** DOM layer over the 3D opening (pack-opening.png): back, packs-left pill, the one big action, skip, banners, summary. */
 export function OpeningOverlay(props: OpeningOverlayProps) {
-  const { pack, cards, phase, packsLeft, hasNext, banner, announce, drop, price, loadingScene, busy, onBack, onPrimary, onSkip, onCollection, onStore, onCardBacks } = props;
+  const { pack, cards, phase, packsWaiting, hasNext, banner, announce, drop, price, loadingScene, busy, onBack, onPrimary, onSkip, onCollection, onStore, onCardBacks } = props;
   const sealed = phase === 'sealed' || phase === 'tearing';
   const summary = phase === 'summary';
   const primaryLabel = sealed ? 'Open pack' : phase === 'backDrop' ? 'Continue' : summary ? (hasNext ? `Open next pack` : price !== null ? `Buy another · ${format.format(price)}` : null) : 'Reveal all';
@@ -58,10 +59,10 @@ export function OpeningOverlay(props: OpeningOverlayProps) {
       <div className={styles.topLeft}>
         <IconButton icon="arrowLeft" label="Back" size="lg" onClick={onBack} />
       </div>
-      {packsLeft > 0 && (
+      {packsWaiting > 0 && (
         <div className={styles.topRight}>
-          <Pill size="lg" lead={<img className={styles.pillPack} src={packArtUrl(pack.variant, 256)} alt="" draggable={false} />} aria-label={`${packsLeft} ${packsLeft === 1 ? 'pack' : 'packs'} left to open`} role="img">
-            <span className={styles.pillCount}>×{packsLeft}</span>
+          <Pill size="lg" className={styles.counter} lead={<img className={styles.pillPack} src={packArtUrl(pack.variant, 256)} alt="" draggable={false} />} aria-label={`${packsWaiting} more ${packsWaiting === 1 ? 'pack' : 'packs'} to open`} role="img">
+            <span className={styles.pillCount}>×{packsWaiting}</span>
           </Pill>
         </div>
       )}
@@ -146,7 +147,7 @@ export function OpeningOverlay(props: OpeningOverlayProps) {
 
       {!summary && (
         <div className={styles.skip}>
-          <Button variant="plain" size="sm" onClick={onSkip}>
+          <Button variant="cta" tone="violet" size="sm" onClick={onSkip}>
             Skip
           </Button>
         </div>

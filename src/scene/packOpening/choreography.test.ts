@@ -116,4 +116,15 @@ describe('pack-opening choreography', () => {
     expect(a.openAt).toBe(0);
     expect(scriptedLog('summary', [true, true, true], false, true).skipped).toBe(true);
   });
+
+  it('the two decorative backs fly out after the cards and rest in place once settled or skipped', () => {
+    const input = { rarities, hasBack: false, reduced: false, tear: 0 };
+    const opened = { ...emptyLog(3), openAt: 0 };
+    expect(stagePose(emptyLog(3), 1, input).decor.every((d) => !d.shown)).toBe(true);
+    const early = stagePose(opened, 1.6, input);
+    expect(early.decor[0].travel).toBeLessThanOrEqual(early.cards[0].travel);
+    const settled = stagePose(opened, SETTLE_AT + 0.01, input);
+    expect(settled.decor.map((d) => d.travel)).toEqual([1, 1]);
+    expect(stagePose({ ...emptyLog(3), skipped: true }, 0, input).decor.every((d) => d.shown && d.scale === 1)).toBe(true);
+  });
 });
