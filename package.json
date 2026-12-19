@@ -23,7 +23,7 @@
     "assets:build": "node tools/build-assets.mjs build",
     "assets:check": "node tools/build-assets.mjs check",
     "assets:preview": "node tools/build-assets.mjs preview",
-    "legal:build": "node tools/if-present.mjs tools/legal/build-legal.mjs",
+    "legal:build": "node tools/legal/build-legal.mjs",
     "legal:check": "node tools/legal/build-legal.mjs --check",
     "audio:import": "node tools/audio/import-sfx.mjs",
     "audio:check": "node tools/audio/import-sfx.mjs --check",
