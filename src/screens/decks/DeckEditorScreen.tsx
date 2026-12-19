@@ -5,9 +5,9 @@ import type { RouteComponentProps } from '../../app/routeTypes';
 import { isDataError } from '../../data/errors';
 import { MAX_DECKS } from '../../data/rules';
 import { Button } from '../../ui/components/Button';
-import { EmptyState } from '../../ui/components/EmptyState';
 import { ScreenFrame } from '../../ui/components/ScreenFrame';
 import { DeckEditor } from './editor/DeckEditor';
+import { StatePanel } from './shared/StatePanel';
 import { CardTileSkeleton } from './shared/card';
 import { useDeckData } from './shared/useDeckData';
 import styles from './DeckEditorScreen.module.css';
@@ -32,7 +32,8 @@ export default function DeckEditorScreen({ params }: RouteComponentProps) {
 
   const onSaved = useCallback((id: string) => {
     setSession((s) => (s.ids.includes(id) ? s : { ...s, ids: [...s.ids, id] }));
-    navigate('decks.edit', { deckId: id }, { replace: true });
+    // force: edits made while saving keep the draft dirty, and this is not leaving the editor.
+    navigate('decks.edit', { deckId: id }, { replace: true, force: true });
   }, []);
 
   const frame = (body: ReactNode) => (
@@ -43,7 +44,7 @@ export default function DeckEditorScreen({ params }: RouteComponentProps) {
 
   if (data.error) {
     return frame(
-      <EmptyState
+      <StatePanel
         icon="alert"
         title="The deck builder could not load"
         message={isDataError(data.error) ? data.error.message : 'Something went wrong. Please try again.'}
@@ -80,7 +81,7 @@ export default function DeckEditorScreen({ params }: RouteComponentProps) {
 
   if (!isNew && !deck) {
     return frame(
-      <EmptyState
+      <StatePanel
         icon="cards"
         title="Deck not found"
         message="This deck does not exist any more. It may have been deleted on another device."
@@ -95,7 +96,7 @@ export default function DeckEditorScreen({ params }: RouteComponentProps) {
 
   if (isNew && data.decks.length >= MAX_DECKS && current.ids.length === 1) {
     return frame(
-      <EmptyState
+      <StatePanel
         icon="cards"
         title="Deck limit reached"
         message={`You can have at most ${MAX_DECKS} decks. Delete one to make room for a new deck.`}
