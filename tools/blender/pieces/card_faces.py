@@ -180,6 +180,26 @@ def thin_rails(frame, k=HAND_RAIL):
     return out
 
 
+# Hand frame top bar: the same 25 % thinner, scaled toward the top edge, between the mana socket
+# and the top-right corner bracket; the crest ring and the corners keep their size (ramped).
+BAR_ROWS = (104, 178)  # outer edge, just past the inner bevel
+BAR_COLS = [(0, 1.0), (205, 1.0), (235, HAND_RAIL), (290, HAND_RAIL), (318, 1.0), (442, 1.0), (470, HAND_RAIL),
+            (555, HAND_RAIL), (585, 1.0), (768, 1.0)]  # (column, factor)
+
+
+def thin_top_bar(frame):
+    h, w = frame.shape[:2]
+    sy, sx = h / 1181.0, w / 768.0
+    yo, yi = BAR_ROWS[0] * sy, BAR_ROWS[1] * sy
+    ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
+    f = np.interp(xs[0], [c * sx for c, _ in BAR_COLS], [v for _, v in BAR_COLS]).astype(np.float32)[None, :]
+    band = (ys >= yo) & (ys < yi)
+    my = np.where(band, yo + (ys - yo) / f, ys)
+    out = cv2.remap(frame, xs, my, interpolation=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+    out[band & (my >= yi)] = 0.0  # uncovered by the thinner bar: art window
+    return out
+
+
 def stone(frame, h, w):
     """Dark metal of the frame (its own tint), for the area between the gems in the showcase."""
     top = frame[: int(h * TOP_END / 1181.0)]  # above the (always gold) ribbon: the frame's own metal
@@ -199,7 +219,7 @@ def build(metal: str, layout: str):
         top = (137 - 9) * k
         frame = frame.copy()
         frame[: int(top - 2 * k), int((300 - 63) * k) : int((760 - 63) * k), 3] = 0.0
-        frame = thin_rails(frame)  # hand: lighter rails at hand size (battlefield.png)
+        frame = thin_top_bar(thin_rails(frame))  # hand: lighter rails and top bar at hand size (battlefield.png)
 
     def at(fx, fy, h0=h):  # a CardTile point (card-box fractions) → px in the frame as laid out here
         px, py = card_point(fx, fy, w, h0)
