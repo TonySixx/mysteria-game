@@ -198,7 +198,7 @@ export function VfxGallery() {
         <Suspense fallback={null}>
           <ShatterTemplate onLoad={setShatterTemplate} />
         </Suspense>
-        <VfxStage cues={cues} clock={clock} reducedMotion={reduced} onRuntime={onRuntime} manual shatterTemplate={shatterTemplate} art={galleryArt} />
+        <VfxStage cues={cues} clock={clock} reducedMotion={reduced} colorBlind={false} onRuntime={onRuntime} manual shatterTemplate={shatterTemplate} art={galleryArt} />
       </CanvasHost>
       {hud ? (
         <div style={panel}>
@@ -343,7 +343,9 @@ const btn: React.CSSProperties = {
   padding: '2px 6px',
   background: '#2B2460',
   color: '#E8E6F5',
-  border: '1px solid #4B3F98',
+  borderWidth: 1,
+  borderStyle: 'solid',
+  borderColor: '#4B3F98',
   borderRadius: 4,
   font: 'inherit',
   cursor: 'pointer',
