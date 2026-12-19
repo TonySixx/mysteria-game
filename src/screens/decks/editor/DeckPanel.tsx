@@ -1,7 +1,8 @@
-import { forwardRef, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { forwardRef, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { DECK_NAME_MAX, DECK_SIZE, type DeckIssue } from '../../../data/rules';
 import type { CardDef } from '../../../data/types';
 import { Icon } from '../../../ui/components/Icon';
+import { Panel } from '../../../ui/components/Panel';
 import { cx } from '../../../ui/cx';
 import { cardArtUrl } from '../shared/art';
 import { CardTile } from '../shared/card';
@@ -70,6 +71,7 @@ export const DeckPanel = forwardRef<HTMLElement, DeckPanelProps>(function DeckPa
       return;
     } else if (e.key === 'Delete' || e.key === 'Backspace' || e.key === '-') {
       e.preventDefault();
+      refocus.current = index;
       onRemove(entry.card);
       return;
     } else if (e.key === 'i' || e.key === 'I') {
@@ -84,8 +86,23 @@ export const DeckPanel = forwardRef<HTMLElement, DeckPanelProps>(function DeckPa
 
   const rowFocus = Math.min(focusRow, Math.max(0, entries.length - 1));
 
+  // Removing the last copy unmounts the focused row: focus moves to the row now in its place (or
+  // the one above), or to the empty deck area, never to <body> (review M4).
+  const refocus = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const index = refocus.current;
+    refocus.current = null;
+    const zone = dropRef.current;
+    if (index === null || !zone) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && zone.contains(active)) return;
+    const next = Math.min(index, entries.length - 1);
+    const target = next >= 0 ? zone.querySelector<HTMLElement>(`li[data-row="${next}"] [data-row-tile]`) : zone;
+    target?.focus({ preventScroll: false });
+  }, [entries]);
+
   return (
-    <section ref={ref} className={cx(styles.panel, className)} aria-label="Your deck">
+    <Panel ref={ref} as="section" variant={compact ? 'inset' : 'ornate'} padding={compact ? 'none' : 'sm'} className={cx(styles.panel, className)} aria-label="Your deck">
       <div className={styles.head}>
         <div className={styles.nameField}>
           <label htmlFor={nameId} className={styles.nameLabel}>
@@ -143,15 +160,26 @@ export const DeckPanel = forwardRef<HTMLElement, DeckPanelProps>(function DeckPa
       {issues.length > 0 && (
         <ul className={cx(styles.issues, refused && styles.refused)} aria-label={refused ? 'Why the server did not save the deck' : 'Deck problems'}>
           {refused && <li className={styles.issueHead}>The deck was not saved:</li>}
-          {issues.map((issue, i) => (
-            <li key={`${issue.code}-${issue.cardId ?? i}`} className={styles.issue}>
-              <Icon name="alert" /> {issue.message}
-            </li>
-          ))}
+          {issues.map((issue, i) => {
+            // Name the card, so a refusal for several cards does not repeat one sentence (review L7).
+            const cardName = issue.cardId === undefined ? undefined : entries.find((e) => e.card.id === issue.cardId)?.card.name;
+            return (
+              <li key={`${issue.code}-${issue.cardId ?? i}`} className={styles.issue}>
+                <Icon name="alert" />{' '}
+                {cardName ? (
+                  <>
+                    <b>{cardName}:</b> {issue.message}
+                  </>
+                ) : (
+                  issue.message
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
 
-      <div ref={dropRef} className={styles.drop} data-drop-zone="deck">
+      <div ref={dropRef} className={styles.drop} data-drop-zone="deck" tabIndex={-1}>
         {entries.length === 0 ? (
           <div className={styles.empty}>
             <span className={styles.emptyIcon} aria-hidden="true" />
@@ -183,6 +211,7 @@ export const DeckPanel = forwardRef<HTMLElement, DeckPanelProps>(function DeckPa
                     onClick={() => {
                       if (justDragged()) return;
                       setFocusRow(index);
+                      refocus.current = index;
                       onRemove(card);
                     }}
                     onContextMenu={(e) => {
@@ -219,6 +248,6 @@ export const DeckPanel = forwardRef<HTMLElement, DeckPanelProps>(function DeckPa
       </div>
 
       <div className={styles.footer}>{footer}</div>
-    </section>
+    </Panel>
   );
 });
