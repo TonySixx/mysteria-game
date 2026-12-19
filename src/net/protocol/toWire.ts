@@ -12,7 +12,7 @@ import type { Intent } from '../../domain/intents';
 import type { GameSnapshot } from '../../domain/snapshot';
 import { BOARD_LIMIT } from '../../domain/constants';
 import type { RejectionReason } from '../rejections';
-import type { WireClientMessageName, WireClientMessages, WireTargetRequest } from './wire';
+import { WIRE_EMOTES, type WireClientMessageName, type WireClientMessages, type WireTargetRequest } from './wire';
 
 /** Longest chat line the server keeps (`GameManager.js` `CHAT_MAX_LENGTH`). */
 export const CHAT_MAX_LENGTH = 200;
@@ -87,7 +87,7 @@ export function translateIntent(intent: Intent, snapshot: GameSnapshot): IntentT
       return ok({ name: 'chatMessage', payload: { message } });
     }
     case 'emote':
-      return ok({ name: 'emote', payload: { emote: intent.emote } });
+      return ok({ name: 'emote', payload: { emote: WIRE_EMOTES[intent.emote] } });
   }
 }
 
@@ -105,6 +105,8 @@ export function withRequestId(command: WireCommand, requestId: number): WireComm
     case 'endTurn':
     case 'surrender':
       return { name: command.name, payload: { requestId } };
+    case 'emote':
+      return { name: 'emote', payload: { ...command.payload, requestId } };
     default:
       return command;
   }

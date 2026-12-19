@@ -5,18 +5,24 @@
  * The socket itself belongs to the session (`src/net/session`): it routes the game's server
  * messages here (`receive`), tells the link state (`setLink`), and sends through `GameLink`.
  * This class owns everything per game:
- *  - wire → domain (`readGameState`): join snapshot + intro, batches, late/duplicate messages
- *    (never regresses to an older state), draw and fatigue carried over;
- *  - a gap in the event stream first asks the server for the missing events (`resync` with our
- *    `lastEventSeq`, §6.2) and falls back to the snapshot only when they do not come (review B2);
+ *  - wire → domain (`readGameState`): join snapshot + intro (a game seen from its start only),
+ *    batches, late/duplicate messages dropped (`snapshot.seq` never goes back), draw and
+ *    fatigue carried over. The ordering guarantees are listed on `MatchMessage`;
+ *  - a gap in the event stream — also one visible only in `snapshot.seq` — first asks the
+ *    server for the missing events (`resync` with our `lastEventSeq`, §6.2); newer states wait,
+ *    and the snapshot is adopted only when the events do not come (review B2);
+ *  - resyncs are coalesced: one at a time, none while reconnecting (the session's
+ *    `attemptReconnect { lastEventSeq }` is the resync of a reconnect);
  *  - intents → wire against the last authoritative view, each with a `requestId`. Answers are
- *    matched by the server's echo (`replies` / `replyTo`, agreed contract) or — on servers
- *    without it — by order: the first reply without new events after `send()` is the refusal
- *    (review A2). Unanswered intents time out. Every refusal becomes `rejected { intentId }`;
- *  - notifications are deduplicated (by id, or by consecutive text on servers that repeat
- *    them, review A3) and become `notice`s;
- *  - chat (ownership by the server's `senderSide`), emotes, opponent link, rewards, game over
- *    (`gameEnded` is emitted at once — the server forgets the game 5 s after the end, B11);
+ *    matched by the server's echo (`replies` / `replyTo`, protocol v2) — then every `batch`
+ *    names the intents it accepted (`accepted`) — or, on servers without it, by order: the
+ *    first reply without new events after `send()` is the refusal (review A2). Replies are
+ *    honoured even in states that are not delivered (late, or skipped while closing a gap).
+ *    Unanswered intents time out. Every refusal becomes `rejected { intentId }`;
+ *  - notifications are shown once: deduplicated by id (or, on servers that repeat a text, by
+ *    consecutive text, review A3); a snapshot without a base (reload, resume) shows none;
+ *  - chat (ownership by the server's `senderSide`), emotes (answered by `replyTo`), opponent
+ *    link, rewards, game over;
  *  - malformed messages are reported (`log.error`, `stats`) and repaired with a resync (B3);
  *  - messages produced before the match layer subscribed are queued and delivered on the first
  *    `subscribe`; a later subscriber starts from the current snapshot (review A1).
@@ -32,7 +38,7 @@ import { realTimers, type Timers } from '../timers';
 import { classifyServerText, rejectionCodeOf } from './serverText';
 import { isGameState, readGameState, requestIdOf, rewardsFromWire, serverError, type ReadResult, type ServerNotice, type SnapshotContext } from './toDomain';
 import { translateIntent, withRequestId, type WireCommand } from './toWire';
-import type { GameScopedMessageName, WireClientMessageName, WireClientMessages, WireGameState, WireRewards } from './wire';
+import { WIRE_EMOTES, type GameScopedMessageName, type WireClientMessageName, type WireClientMessages, type WireGameState, type WireRewards } from './wire';
 
 /** How the connection sends; implemented by the session over its socket. */
 export interface GameLink {
@@ -78,7 +84,11 @@ export interface ConnectionStats {
 /** Intents the server answers (a state with events = accepted; none / a reason = refused). */
 const ANSWERED_INTENTS = new Set<Intent['type']>(['playCard', 'attack', 'heroPower', 'endTurn']);
 
-const EMOTES: readonly EmoteId[] = ['greetings', 'wellPlayed', 'thanks', 'wow', 'oops', 'threaten'];
+/** Intents that carry a request id (PROTOCOL §2.3); emotes are tracked once the server echoes. */
+const ID_INTENTS = new Set<Intent['type']>(['playCard', 'attack', 'heroPower', 'endTurn', 'surrender', 'emote']);
+
+/** Wire emote name → domain id (§2.4: `well_played` ↔ `wellPlayed`). */
+const EMOTE_FROM_WIRE = new Map<string, EmoteId>(Object.entries(WIRE_EMOTES).map(([id, wire]) => [wire, id as EmoteId]));
 
 interface PendingIntent {
   intentId: string;
@@ -97,8 +107,14 @@ interface Answer {
 const DEFAULT_INTENT_TIMEOUT_MS = 5000;
 const DEFAULT_GAP_TIMEOUT_MS = 2000;
 
-/** Don't ask for another resync while one asked less than this long ago is unanswered. */
+/** A resync (or a reconnect answer) came less than this long ago: another one adds nothing. */
 const RESYNC_COOLDOWN_MS = 1000;
+
+/** An unanswered resync is given up after this long (a new request may then go out). */
+const RESYNC_STALE_MS = 3000;
+
+/** Notification ids remembered for deduplication. */
+const NOTICE_MEMORY = 64;
 
 /** Request ids are unique per page, so a late answer never matches another connection's intent. */
 let lastRequestId = 0;
@@ -130,14 +146,18 @@ export class SocketGameConnection implements GameConnection {
   private pending: PendingIntent[] = [];
   private linkStatus: LinkStatus = 'connected';
   private over = false;
-  private gameEndedSent = false;
   private resyncAskedAt = -Infinity;
+  private resyncAnsweredAt = -Infinity;
   private resyncsInFlight = 0;
+  /** `lastEventSeq` of the resync in flight. */
+  private resyncBase: number | null = null;
+  /** Intents accepted by a state that was not delivered: named by the next `batch`. */
+  private acceptedCarry: string[] = [];
   /** A gap is being closed: states that arrived meanwhile wait here (oldest first). */
   private gap: { held: WireGameState[]; timer: unknown } | null = null;
   /** The server echoes request ids (agreed contract): answers are matched exactly, never by order. */
   private echoSeen = false;
-  private lastNoticeId: string | null = null;
+  private seenNoticeIds: string[] = [];
   private previousNoticeText: string | null = null;
   private readonly counters: ConnectionStats = { malformed: 0, unreadableEvents: 0, gapsRecovered: 0, gapFallbacks: 0, timeouts: 0, rejections: 0 };
 
@@ -179,8 +199,9 @@ export class SocketGameConnection implements GameConnection {
     if (!this.latest) return this.reject(intent.intentId, 'stale');
     const translated = translateIntent(intent, this.latest);
     if (!translated.ok) return this.reject(intent.intentId, translated.code);
-    const answered = ANSWERED_INTENTS.has(intent.type);
-    const requestId = answered || intent.type === 'surrender' ? nextRequestId() : null;
+    // Emotes are answered only by servers that echo ids (v2); legacy ones never answer them.
+    const answered = ANSWERED_INTENTS.has(intent.type) || (intent.type === 'emote' && this.echoSeen);
+    const requestId = ID_INTENTS.has(intent.type) ? nextRequestId() : null;
     const command = requestId === null ? translated.command : withRequestId(translated.command, requestId);
     if (!this.emitCommand(command)) return this.reject(intent.intentId, 'offline');
     if (answered && requestId !== null) {
@@ -190,15 +211,19 @@ export class SocketGameConnection implements GameConnection {
   }
 
   /**
-   * Asks for the state and the events after `lastSeq` (gap, tab wake-up, desync). When the
-   * caller holds less than we delivered, the answer restarts from its `lastSeq`, so the batch it
-   * gets begins at `lastSeq + 1` (WP-MATCH contract item 5).
+   * Asks for the state and the events after `lastSeq` (own gap, answer timeout, tab wake-up).
+   * Idempotent: ignored while reconnecting (the reconnect resyncs), while a resync is under
+   * way (up to 3 s) and within 1 s after one was answered. When the caller holds less than we
+   * delivered, the answer restarts from its `lastSeq`, so the batch it gets begins at
+   * `lastSeq + 1` (WP-MATCH contract item 5).
    */
   requestResync(lastSeq?: number): void {
     if (this.closed || this.linkStatus !== 'connected') return;
     const behind = typeof lastSeq === 'number' && Number.isInteger(lastSeq) && lastSeq >= 0 && this.seq !== null && lastSeq < this.seq;
     const now = this.timers.now();
-    if (!behind && now - this.resyncAskedAt < RESYNC_COOLDOWN_MS) return;
+    const inFlight = this.resyncsInFlight > 0 && now - this.resyncAskedAt < RESYNC_STALE_MS;
+    if (!behind && (inFlight || now - this.resyncAnsweredAt < RESYNC_COOLDOWN_MS)) return;
+    if (behind && inFlight && this.resyncBase !== null && this.resyncBase <= lastSeq) return;
     if (behind) this.seq = lastSeq;
     this.askResync();
   }
@@ -209,7 +234,6 @@ export class SocketGameConnection implements GameConnection {
     for (const p of this.pending) this.timers.clearTimeout(p.timer);
     this.pending = [];
     this.endGap();
-    this.sendGameEnded();
     this.listeners.clear();
     this.queue = [];
     try {
@@ -279,6 +303,7 @@ export class SocketGameConnection implements GameConnection {
     if (status !== 'connected') {
       this.resyncsInFlight = 0;
       this.resyncAskedAt = -Infinity;
+      this.resyncAnsweredAt = -Infinity;
       this.flushGap();
       // The fate of a move in flight is unknown; bounce it now, the resync after the reconnect
       // replays it if the server did play it.
@@ -335,10 +360,17 @@ export class SocketGameConnection implements GameConnection {
         return;
       }
       case 'emote': {
-        const data = payload as { player?: unknown; emote?: unknown } | null;
+        const data = payload as { player?: unknown; emote?: unknown; replyTo?: unknown } | null;
+        // Our own emote, accepted (v2 `replyTo`, §2.4).
+        const replyTo = requestIdOf(data?.replyTo);
+        if (replyTo !== null) {
+          this.echoSeen = true;
+          this.takePending(replyTo);
+        }
         const side = data?.player === 'self' || data?.player === 'opponent' ? data.player : null;
-        if (!side || !EMOTES.includes(data?.emote as EmoteId)) return;
-        this.emit({ type: 'emote', side, emote: data?.emote as EmoteId });
+        const emote = typeof data?.emote === 'string' ? EMOTE_FROM_WIRE.get(data.emote) : undefined;
+        if (!side || !emote) return;
+        this.emit({ type: 'emote', side, emote });
         return;
       }
       case 'error': {
@@ -366,20 +398,23 @@ export class SocketGameConnection implements GameConnection {
     }
     const reconnect = mode !== 'live';
     const read = readGameState(raw, { lastSeq: this.seq, reconnect, context: this.context });
-    if (read.kind === 'late') return;
+    if (read.kind === 'late') {
+      // Older than what we hold: never delivered. Its replies still count (review item 1).
+      this.settleUndelivered(raw);
+      if (mode === 'reconnect') this.onReconnectAnswer();
+      return;
+    }
     if (read.kind === 'gap' && mode === 'live' && this.linkStatus === 'connected') {
       if (this.gap) {
         // Still missing events: keep it until the answer to our resync comes (or the timeout).
         this.gap.held.push(raw);
         return;
       }
-      if (this.resyncsInFlight === 0) {
-        // Ask for the events between what we hold and this state before snapping (B2).
-        this.gap = { held: [raw], timer: this.timers.setTimeout(() => this.onGapTimeout(), this.gapTimeoutMs) };
-        this.askResync();
-        return;
-      }
-      // A resync of ours is already out and this still does not connect: snap (below).
+      // Ask for the events between what we hold and this state before going on (B2); a resync
+      // already under way brings them too. Newer states wait; after the timeout, snap.
+      this.gap = { held: [raw], timer: this.timers.setTimeout(() => this.onGapTimeout(), this.gapTimeoutMs) };
+      if (!(this.resyncsInFlight > 0 && this.timers.now() - this.resyncAskedAt < RESYNC_STALE_MS)) this.askResync();
+      return;
     }
     const closesGap = this.gap !== null && read.kind !== 'gap';
     this.apply(raw, read, mode);
@@ -402,15 +437,9 @@ export class SocketGameConnection implements GameConnection {
     }
     if (read.kind === 'gap') this.counters.gapFallbacks += 1;
 
-    if (mode === 'reconnect') {
-      // The reconnect answer is a full resync: skip the resync the match layer asks for on
-      // `connected` (cooldown, review B1).
-      this.resyncAskedAt = this.timers.now();
-      this.resyncsInFlight = 0;
-    }
-
     const answers = mode === 'live' ? this.answersOf(raw, read) : [];
-    const notice = this.freshNotice(read.notification);
+    // A snapshot without a base (reload, resume) is no news: its notification was shown before.
+    const notice = this.freshNotice(read.notification, read.kind === 'adopt' && mode !== 'live');
     const noticeText = notice ? classifyServerText(notice.code, notice.text) : null;
 
     // Refusals first, so events in the same message (Hand of Fate becoming a Fate Token while
@@ -428,14 +457,19 @@ export class SocketGameConnection implements GameConnection {
       // A refusal reason without a move of ours in flight (e.g. answered after our timeout).
       if (noticeText.code && read.unchanged) this.emit(rejectedMessage(noticeText.code, noticeText.message));
     }
-    for (const message of read.messages) this.emit(message);
+    const accepted = this.echoSeen ? [...this.acceptedCarry, ...answers.filter((a) => !a.refused).map((a) => a.pending.intentId)] : null;
+    for (const message of read.messages) {
+      if (message.type === 'batch' && accepted) {
+        this.acceptedCarry = [];
+        this.emit({ ...message, accepted });
+      } else this.emit(message);
+    }
     if (noticeText && !explained && !(noticeText.code && read.unchanged)) this.emit({ type: 'notice', message: noticeText.message });
-    if (mode === 'reconnect' && this.linkStatus !== 'connected') this.setLink('connected');
+    if (mode === 'reconnect') this.onReconnectAnswer();
 
     if (read.snapshot.result && !this.over) {
       this.over = true;
       for (const p of this.pending.splice(0)) this.timers.clearTimeout(p.timer);
-      this.sendGameEnded();
       try {
         this.onGameOver?.(this);
       } catch (err) {
@@ -473,7 +507,10 @@ export class SocketGameConnection implements GameConnection {
       pending = this.takePending(replyTo);
     } else if (this.resyncsInFlight > 0 && (read.unchanged || this.pending.length === 0 || this.echoSeen)) {
       this.resyncsInFlight -= 1;
-      if (this.resyncsInFlight === 0) this.resyncAskedAt = -Infinity;
+      if (this.resyncsInFlight === 0) {
+        this.resyncAskedAt = -Infinity;
+        this.resyncAnsweredAt = this.timers.now();
+      }
       return [];
     } else if (this.echoSeen) {
       return []; // a state that answers none of our requests (the opponent's move…)
@@ -487,16 +524,55 @@ export class SocketGameConnection implements GameConnection {
     return [{ pending, refused, code: refused ? noticeCode : null, text: null }];
   }
 
-  /** The notification when it is new (by id, or a text different from the previous state's). */
-  private freshNotice(notice: ServerNotice | null): ServerNotice | null {
-    const fresh = notice !== null && this.isNewNotice(notice) ? notice : null;
-    if (notice?.id) this.lastNoticeId = notice.id;
+  /**
+   * The notification when it is new (an id not seen before, or a text different from the
+   * previous state's); remembers it. `quiet`: remember only (a snapshot without a base).
+   */
+  private freshNotice(notice: ServerNotice | null, quiet = false): ServerNotice | null {
+    const fresh = notice !== null && !quiet && this.isNewNotice(notice) ? notice : null;
+    if (notice?.id && !this.seenNoticeIds.includes(notice.id)) {
+      this.seenNoticeIds.push(notice.id);
+      if (this.seenNoticeIds.length > NOTICE_MEMORY) this.seenNoticeIds.shift();
+    }
     this.previousNoticeText = notice && notice.id === null ? notice.text : null;
     return fresh;
   }
 
   private isNewNotice(notice: ServerNotice): boolean {
-    return notice.id !== null ? notice.id !== this.lastNoticeId : notice.text !== this.previousNoticeText;
+    return notice.id !== null ? !this.seenNoticeIds.includes(notice.id) : notice.text !== this.previousNoticeText;
+  }
+
+  /** The reconnect answer is the resync of the reconnect: back to `connected`, no extra resync. */
+  private onReconnectAnswer(): void {
+    this.resyncsInFlight = 0;
+    this.resyncAskedAt = -Infinity;
+    this.resyncAnsweredAt = this.timers.now();
+    if (this.linkStatus !== 'connected') this.setLink('connected');
+  }
+
+  /**
+   * A state that will not be delivered (older than ours, or replaced while closing a gap):
+   * its echoed replies still answer our intents — refusals now, acceptances with the next batch.
+   */
+  private settleUndelivered(raw: WireGameState): void {
+    if (!Array.isArray(raw.replies) && requestIdOf(raw.replyTo) === null) return;
+    this.echoSeen = true;
+    const replies: unknown[] = Array.isArray(raw.replies) ? raw.replies : [{ requestId: raw.replyTo, ok: true }];
+    for (const reply of replies) {
+      if (typeof reply !== 'object' || reply === null) continue;
+      const r = reply as { requestId?: unknown; ok?: unknown; code?: unknown; text?: unknown };
+      const id = requestIdOf(r.requestId);
+      const pending = id === null ? undefined : this.takePending(id);
+      if (!pending) continue;
+      if (r.ok !== false) {
+        this.acceptedCarry.push(pending.intentId);
+        continue;
+      }
+      const text = typeof r.text === 'string' && r.text.trim() ? r.text.trim() : null;
+      const code = rejectionCodeOf(typeof r.code === 'string' ? r.code : null) ?? (text ? classifyServerText(null, text).code : null) ?? 'invalid';
+      this.counters.rejections += 1;
+      this.emit(rejectedMessage(code, text ? classifyServerText(code, text).message : REJECTION_MESSAGES[code], pending.intentId));
+    }
   }
 
   private takePending(requestId: number): PendingIntent | undefined {
@@ -524,16 +600,21 @@ export class SocketGameConnection implements GameConnection {
     this.endGap();
     const held = gap.held;
     if (snap && held.length > 0) {
+      for (const skipped of held.slice(0, -1)) this.settleUndelivered(skipped);
       const newest = held[held.length - 1];
       const read = readGameState(newest, { lastSeq: this.seq, reconnect: false, context: this.context });
       if (read.kind !== 'late') this.apply(newest, read, 'live');
+      else this.settleUndelivered(newest);
       return;
     }
     for (const state of held) {
       if (this.closed) return;
       const read = readGameState(state, { lastSeq: this.seq, reconnect: false, context: this.context });
       // Covered by the answer that closed the gap: nothing new to deliver.
-      if (read.kind === 'late' || (read.kind === 'unchanged' && !read.notification)) continue;
+      if (read.kind === 'late' || (read.kind === 'unchanged' && !read.notification && !state.replies && state.replyTo === undefined)) {
+        this.settleUndelivered(state);
+        continue;
+      }
       this.apply(state, read, 'live');
     }
   }
@@ -545,7 +626,11 @@ export class SocketGameConnection implements GameConnection {
   }
 
   private askResync(): void {
-    this.resyncAskedAt = this.timers.now();
+    const now = this.timers.now();
+    // An earlier resync that was never answered is given up: count only the new one.
+    if (this.resyncsInFlight > 0 && now - this.resyncAskedAt >= RESYNC_STALE_MS) this.resyncsInFlight = 0;
+    this.resyncAskedAt = now;
+    this.resyncBase = this.seq;
     if (this.link.emit('resync', this.seq === null ? {} : { lastEventSeq: this.seq })) this.resyncsInFlight += 1;
   }
 
@@ -566,12 +651,6 @@ export class SocketGameConnection implements GameConnection {
 
   private reject(intentId: string, code: RejectionReason): void {
     this.emit(rejectedMessage(code, null, intentId));
-  }
-
-  private sendGameEnded(): void {
-    if (!this.over || this.gameEndedSent) return;
-    // The server marks both players `online` only while it still holds the game (5 s).
-    this.gameEndedSent = this.link.emit('gameEnded', this.gameId);
   }
 
   private emitCommand(command: WireCommand): boolean {

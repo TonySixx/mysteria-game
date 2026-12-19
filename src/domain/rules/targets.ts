@@ -71,11 +71,16 @@ export interface CardAim {
   /** The player picks a target (spell: required; unit: battlecry, skipped when `targets` is empty). */
   chosen: boolean;
   targets: TargetRef[];
+  /**
+   * A chosen target must be given (PROTOCOL §9 `required`; absent = true). False: the card may
+   * also be played without one (a battlecry with no valid target is skipped).
+   */
+  required: boolean;
 }
 
 function aimOf(t: Targeting | undefined): CardAim {
-  if (!t || t.mode !== 'chosen') return { chosen: false, targets: [] };
-  return { chosen: true, targets: t.validTargets };
+  if (!t || t.mode !== 'chosen') return { chosen: false, targets: [], required: false };
+  return { chosen: true, targets: t.validTargets, required: t.required !== false };
 }
 
 /** Player-chosen target for a card, from server hints only (PROTOCOL.md §9). */
@@ -165,10 +170,12 @@ export function validateIntent(s: GameSnapshot, intent: Intent): IntentBlockReas
     case 'playCard': {
       const reason = playBlockReason(s, intent.cardId);
       if (reason) return reason;
+      // Insertion index: a whole number from 0; past the end is the right end (PROTOCOL §3).
+      if (intent.position !== undefined && (!Number.isInteger(intent.position) || intent.position < 0)) return 'invalidTarget';
       const aim = cardAim(s, intent.cardId);
       if (intent.target) {
         if (!aim.chosen || !aim.targets.some((t) => sameEntity(t, intent.target))) return 'invalidTarget';
-      } else if (aim.chosen && aim.targets.length > 0) {
+      } else if (aim.chosen && aim.required && aim.targets.length > 0) {
         return 'invalidTarget';
       }
       return null;
@@ -184,8 +191,8 @@ export function validateIntent(s: GameSnapshot, intent: Intent): IntentBlockReas
       const reason = heroPowerBlockReason(s);
       if (reason) return reason;
       const aim = heroPowerAim(s);
-      if (aim.chosen) return intent.target && aim.targets.some((t) => sameEntity(t, intent.target)) ? null : 'invalidTarget';
-      return null;
+      if (intent.target) return aim.chosen && aim.targets.some((t) => sameEntity(t, intent.target)) ? null : 'invalidTarget';
+      return aim.chosen && aim.required ? 'invalidTarget' : null;
     }
     case 'endTurn':
       if (s.result) return 'gameOver';
