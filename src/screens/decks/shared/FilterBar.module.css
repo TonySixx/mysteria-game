@@ -1,0 +1,172 @@
+.bar {
+  display: grid;
+  gap: max(6px, calc(10 * var(--u)));
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: max(8px, calc(14 * var(--u)));
+  min-width: 0;
+}
+.wrap { flex-wrap: wrap; row-gap: max(6px, calc(10 * var(--u))); }
+.search { flex: 1 1 max(160px, calc(320 * var(--u))); min-width: 0; }
+.searchIcon,
+.clear {
+  display: grid;
+  place-items: center;
+  width: max(36px, calc(44 * var(--u)));
+  height: max(36px, calc(44 * var(--u)));
+  font-size: max(16px, calc(22 * var(--u)));
+  color: var(--color-gilded-gold);
+}
+.clear {
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+.clear:hover { color: var(--color-halo-gold); background: color-mix(in srgb, var(--color-gilded-gold) 15%, transparent); }
+.select { flex: 0 1 max(150px, calc(250 * var(--u))); }
+.toggle { flex: none; gap: max(8px, calc(12 * var(--u))); }
+.sep {
+  flex: none;
+  width: max(1px, calc(2 * var(--u)));
+  height: max(26px, calc(40 * var(--u)));
+  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--color-gilded-gold) 60%, transparent), transparent);
+}
+
+.group,
+.mana {
+  display: flex;
+  align-items: center;
+  gap: max(4px, calc(6 * var(--u)));
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35em;
+  min-width: max(44px, calc(56 * var(--u)));
+  height: max(36px, calc(46 * var(--u)));
+  padding: 0 0.85em;
+  border: max(1px, calc(2 * var(--u))) solid transparent;
+  border-radius: 999px;
+  font: 800 max(13px, calc(18 * var(--u))) / 1 var(--font-label);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-body);
+  background:
+    linear-gradient(180deg, var(--color-deep-violet), var(--color-void-indigo)) padding-box,
+    linear-gradient(180deg, color-mix(in srgb, var(--color-gilded-gold) 75%, transparent), var(--color-old-bronze)) border-box;
+  cursor: pointer;
+  transition: transform calc(var(--motion-scale) * 140ms) var(--motion-spring), filter calc(var(--motion-scale) * 140ms) linear;
+}
+.chip:hover { filter: brightness(1.25); transform: translateY(-1px); }
+.chip.on {
+  color: var(--color-white);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--color-arcane-teal) 70%, var(--color-white)), var(--color-tide-teal) 60%, var(--color-outline-teal)) padding-box,
+    linear-gradient(180deg, var(--color-halo-gold), var(--color-old-bronze)) border-box;
+  text-shadow: 0 1px 0 var(--color-outline-teal);
+  box-shadow: 0 0 calc(14 * var(--u)) color-mix(in srgb, var(--color-arcane-teal) 55%, transparent);
+}
+@media (pointer: coarse) {
+  .chip { min-height: 44px; }
+}
+
+/* mana crystals: hexagonal gems with Lilita numbers, like the cards' cost gem */
+.crystal {
+  min-width: 0;
+  width: max(36px, calc(48 * var(--u)));
+  height: max(40px, calc(54 * var(--u)));
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  clip-path: polygon(50% 0, 100% 24%, 100% 76%, 50% 100%, 0 76%, 0 24%);
+  font: 400 max(15px, calc(22 * var(--u))) / 1 var(--font-numbers);
+  letter-spacing: 0;
+  color: var(--color-white);
+  text-shadow: 0 1px 0 var(--color-text-outline), 0 0 3px var(--color-text-outline);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-mana-cyan) 55%, var(--color-deep-violet)), var(--color-deep-violet) 75%);
+  box-shadow: none;
+}
+.crystal.on {
+  background: linear-gradient(180deg, var(--color-white) 0%, var(--color-mana-cyan) 22%, var(--color-tide-teal) 75%, var(--color-outline-teal));
+  box-shadow: none;
+  filter: drop-shadow(0 0 calc(10 * var(--u)) color-mix(in srgb, var(--color-mana-cyan) 80%, transparent));
+}
+.crystal:hover { transform: translateY(-2px) scale(1.06); }
+
+.rarityChip { padding: 0 0.7em 0 0.45em; }
+.gem { flex: none; }
+.rarityChip.on { color: var(--color-white); }
+
+.counts {
+  display: flex;
+  align-items: center;
+  gap: max(10px, calc(20 * var(--u)));
+  margin: 0 0 0 auto;
+  padding-left: max(6px, calc(10 * var(--u)));
+  font: 600 max(13px, calc(18 * var(--u))) / 1.2 var(--font-body);
+  color: var(--color-text-muted);
+}
+.counts strong { font-family: var(--font-numbers); font-weight: 400; color: var(--color-halo-gold); }
+.shown { color: var(--color-text-muted); }
+.reset {
+  padding: 0.3em 0.2em;
+  border: 0;
+  background: none;
+  font: 800 1em / 1 var(--font-label);
+  letter-spacing: 0.03em;
+  color: var(--color-gilded-gold);
+  cursor: pointer;
+  border-bottom: max(1px, calc(2 * var(--u))) solid transparent;
+}
+.reset:hover { border-bottom-color: currentColor; color: var(--color-halo-gold); }
+
+/* phone */
+.compact { gap: 6px; }
+.compact .row { gap: 6px; }
+.compact .search { flex: 1 1 150px; }
+.compact .mana { flex-wrap: nowrap; gap: 2px; }
+.compact .crystal { width: 32px; height: 40px; flex: none; font-size: 15px; }
+.more {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 2px solid var(--color-gilded-gold);
+  border-radius: 10px;
+  color: var(--color-white);
+  background: linear-gradient(180deg, var(--color-deep-violet), var(--color-void-indigo));
+  cursor: pointer;
+}
+.moreOn { border-color: var(--color-arcane-teal); box-shadow: 0 0 10px color-mix(in srgb, var(--color-arcane-teal) 55%, transparent); }
+.moreCount {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border-radius: 10px;
+  font: 400 12px / 1 var(--font-numbers);
+  color: var(--color-void-indigo);
+  background: var(--color-arcane-teal);
+}
+.sheet {
+  display: grid;
+  gap: 14px;
+}
+.sheet .group { gap: 6px; }
+/* the field has its own clear button */
+.search input::-webkit-search-cancel-button,
+.search input::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }

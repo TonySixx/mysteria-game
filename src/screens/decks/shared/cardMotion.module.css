@@ -1,0 +1,25 @@
+.ghost {
+  position: fixed;
+  z-index: var(--z-toast, 40);
+  border-radius: 10%;
+  background-color: var(--color-void-indigo);
+  background-size: cover;
+  background-position: 50% 35%;
+  box-shadow:
+    0 0 0 3px var(--color-gilded-gold),
+    0 0 0 5px var(--color-outline-gold),
+    0 10px 30px color-mix(in srgb, var(--color-void-indigo) 80%, transparent),
+    0 0 26px color-mix(in srgb, var(--color-arcane-teal) 55%, transparent);
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.dragging {
+  left: 0 !important;
+  top: 0 !important;
+  opacity: 0.95;
+}
+:global(html).dragActive,
+:global(html).dragActive * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
