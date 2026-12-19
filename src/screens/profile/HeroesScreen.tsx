@@ -31,7 +31,7 @@ function Spotlight({
 }) {
   const lore = heroLore(hero.image);
   const powerUrl = heroPowerUrl(hero.image);
-  const backdropUrl = heroPortraitUrl(hero.image, 512);
+  const backdropUrl = heroPortraitUrl(hero.image);
   return (
     <section className={styles.spotlight} aria-labelledby="hero-name">
       {backdropUrl && <img key={`bg-${hero.id}`} className={styles.backdrop} src={backdropUrl} alt="" draggable={false} aria-hidden="true" />}

@@ -1,31 +1,9 @@
 /**
  * Hero art for the menu screens (portrait, power icon, accent colour) keyed by `HeroDef.image`
- * (mage, priest, seer, defender, warrior, frostmage).
- *
- * Interim mapping until WP-CARDART's `getHeroPortraitUrl` / `getHeroPowerIconUrl` (with 512 and
- * 1024 px variants) land in `src/lib/cardAssets.ts`: every WP-MENUS-B file imports hero art from
- * here only, so the swap is this file. Same files as the 1.x HeroSelector: portrait
- * `<name>-hero.png`, power icon `<name>.png`.
+ * (mage, priest, seer, defender, warrior, frostmage). Files and sizes come from WP-CARDART's
+ * `src/lib/cardAssets.ts`; this file only adds the menu accent colour and the null handling.
  */
-import { getCardArtUrl } from '../../../lib/cardAssets';
-
-const PORTRAIT_KEYS: Readonly<Record<string, string>> = {
-  mage: 'fire-mage-hero',
-  priest: 'priest-hero',
-  seer: 'seer-hero',
-  defender: 'defender-hero',
-  warrior: 'warrior-hero',
-  frostmage: 'frost-mage-hero',
-};
-
-const POWER_KEYS: Readonly<Record<string, string>> = {
-  mage: 'mage',
-  priest: 'priest',
-  seer: 'seer',
-  defender: 'defender',
-  warrior: 'warrior',
-  frostmage: 'frost-mage',
-};
+import { getHeroPortraitUrl, getHeroPowerIconUrl, type CardArtSize } from '../../../lib/cardAssets';
 
 /**
  * Accent per hero as a design token (CSS custom property), picked from the portrait's own light:
@@ -43,19 +21,15 @@ const ACCENTS: Readonly<Record<string, string>> = {
 
 const DEFAULT_ACCENT = 'var(--color-arcane-teal)';
 
-/** Requested size is a hint (256 / 512 / 1024) for when larger variants exist. */
-export type HeroArtSize = 256 | 512 | 1024;
+/** 256 for small avatars, 512 for medallions and the profile, 1024 for the hero spotlight. */
+export type HeroArtSize = CardArtSize;
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- `_size` picks the 512/1024 variant once it exists
-export function heroPortraitUrl(image: string | null | undefined, _size: HeroArtSize = 256): string | undefined {
-  if (!image) return undefined;
-  return getCardArtUrl(PORTRAIT_KEYS[image] ?? `${image}-hero`);
+export function heroPortraitUrl(image: string | null | undefined, size: HeroArtSize = 256): string | undefined {
+  return image ? getHeroPortraitUrl(image, size) : undefined;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- see heroPortraitUrl
-export function heroPowerUrl(image: string | null | undefined, _size: HeroArtSize = 256): string | undefined {
-  if (!image) return undefined;
-  return getCardArtUrl(POWER_KEYS[image] ?? image);
+export function heroPowerUrl(image: string | null | undefined, size: HeroArtSize = 256): string | undefined {
+  return image ? getHeroPowerIconUrl(image, size) : undefined;
 }
 
 export function heroAccent(image: string | null | undefined): string {
