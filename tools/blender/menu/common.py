@@ -22,6 +22,11 @@ from mathutils import Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
+sys.dont_write_bytecode = True
+if os.path.dirname(HERE) not in sys.path:
+    sys.path.insert(0, os.path.dirname(HERE))  # tools/blender -> shared pipeline library `_lib`
+from _lib import materials as lib_materials  # noqa: E402
+from _lib import scene as lib_scene  # noqa: E402
 
 
 # --------------------------------------------------------------------------------------------
@@ -55,11 +60,9 @@ def parse_args(defaults: dict) -> dict:
 
 
 def reset_scene():
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    scene = bpy.context.scene
-    scene.unit_settings.system = 'METRIC'
-    scene.render.fps = 30
-    return scene
+    """Empty factory scene, metric units (the shared pipeline's reset)."""
+    lib_scene.reset()
+    return bpy.context.scene
 
 
 def rng(seed: int) -> random.Random:
@@ -244,9 +247,10 @@ def disk_bm(radius, z, rings=8, seg=48, r_inner=0.0):
         for k in range(seg):
             a, b = grid[i][k], grid[i][(k + 1) % seg]
             c, d = grid[i + 1][(k + 1) % seg], grid[i + 1][k]
-            vs = [a, b, c, d] if a is not b else [a, c, d]
-            if len(set(vs)) >= 3:
-                bm.faces.new(list(dict.fromkeys(vs)))
+            vs = [d, c, b, a] if a is not b else [d, c, a]
+            vs = list(dict.fromkeys(vs))
+            if len(vs) >= 3:
+                bm.faces.new(vs)
     return bm
 
 
@@ -264,6 +268,15 @@ def rock_bm(r, radius, squash=(1, 1, 0.7), subdiv=1, noise=0.25):
         d = 1 + r.uniform(-noise, noise)
         v.co = Vector((n.x * radius * d * squash[0], n.y * radius * d * squash[1], n.z * radius * d * squash[2]))
     return bm
+
+
+def subdivide_obj(obj, max_len):
+    """Splits long edges of a mesh object (more vertices = finer baked vertex light)."""
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    subdivide_long_edges(bm, max_len)
+    bm.to_mesh(obj.data)
+    bm.free()
 
 
 def subdivide_long_edges(bm, max_len):
@@ -382,6 +395,7 @@ def slot_material(slot, color=(1, 1, 1), image=None, emission=None, emission_str
     The glTF exporter writes base colour texture/factor and vertex colours; the runtime replaces
     the shader by slot (slots.ts) and keeps those inputs. `extras` become glTF material extras.
     """
+    lib_materials.check_slot_name(slot)  # only slots from src/scene/materials/slots.ts
     mat = bpy.data.materials.get(slot)
     if mat is not None:
         return mat
@@ -432,8 +446,11 @@ def slot_material(slot, color=(1, 1, 1), image=None, emission=None, emission_str
             pass
     for k, v in (extras or {}).items():
         mat[k] = v
-    mat['bake_emission'] = emission_strength
+    _BAKE_EMISSION[mat.name] = emission_strength
     return mat
+
+
+_BAKE_EMISSION: dict[str, float] = {}   # material name -> emission strength used by the light bake
 
 
 def set_bake_emission(mats, on: bool, scale=1.0):
@@ -444,7 +461,7 @@ def set_bake_emission(mats, on: bool, scale=1.0):
         bsdf = next((n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
         if bsdf is None:
             continue
-        strength = float(m.get('bake_emission', 0.0))
+        strength = float(_BAKE_EMISSION.get(m.name, 0.0))
         bsdf.inputs['Emission Strength'].default_value = strength * scale if on else min(strength, 1.0)
 
 
@@ -496,7 +513,8 @@ def rune_atlas_image(name, cols=4, rows=4, cell=128, width=0.075, seed=7, color=
         alpha[cy * cell:(cy + 1) * cell, cx * cell:(cx + 1) * cell] = val
     img = bpy.data.images.new(name, W, H, alpha=True)
     px = np.zeros((H, W, 4), dtype=np.float32)
-    px[..., 0], px[..., 1], px[..., 2] = color
+    for ch in range(3):
+        px[..., ch] = alpha * color[ch]
     px[..., 3] = alpha
     img.pixels.foreach_set(px[::-1].ravel())
     img.pack()
@@ -531,10 +549,10 @@ def setup_cycles(samples=64, gpu=True):
                 try:
                     prefs.compute_device_type = t
                     prefs.get_devices()
-                    gpus = [d for d in prefs.devices if d.type != 'CPU']
+                    gpus = [d for d in prefs.devices if d.type == t]
                     if gpus:
                         for d in prefs.devices:
-                            d.use = d.type != 'CPU'
+                            d.use = d.type == t
                         scene.cycles.device = 'GPU'
                         print(f'[bake] cycles device {t}: {[d.name for d in gpus]}')
                         return
@@ -557,6 +575,71 @@ def bake_vertex_light(objs, samples=64, name='Light'):
     bpy.context.view_layer.objects.active = objs[0]
     bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, target='VERTEX_COLORS',
                         use_clear=True, margin=0)
+
+
+def tag_islands(objs, attr='island'):
+    """Writes the object index into a FACE int attribute (survives join; used per-part later)."""
+    for i, o in enumerate(objs):
+        me = o.data
+        a = me.attributes.get(attr) or me.attributes.new(attr, 'INT', 'FACE')
+        a.data.foreach_set('value', np.full(len(me.polygons), i + 1, dtype=np.int32))
+
+
+def fill_occluded_islands(obj, name='Light', keep=0.5, attr='island'):
+    """`fill_occluded` per tagged part of a joined mesh."""
+    me = obj.data
+    l = color_array(obj, name)
+    fa = np.empty(len(me.polygons), dtype=np.int32)
+    me.attributes[attr].data.foreach_get('value', fa)
+    starts = np.empty(len(me.polygons), dtype=np.int32)
+    totals = np.empty(len(me.polygons), dtype=np.int32)
+    me.polygons.foreach_get('loop_start', starts)
+    me.polygons.foreach_get('loop_total', totals)
+    within = np.arange(totals.sum()) - np.repeat(np.cumsum(totals) - totals, totals)
+    loop_island = np.empty(len(me.loops), dtype=np.int32)
+    loop_island[np.repeat(starts, totals) + within] = np.repeat(fa, totals)
+    lum = l[:, :3].mean(axis=1)
+    for isl in np.unique(loop_island):
+        idx = np.nonzero(loop_island == isl)[0]
+        li = lum[idx]
+        mx = li.max() if len(li) else 0
+        if mx <= 0:
+            continue
+        bad = li < 0.015 * mx
+        if bad.any() and (~bad).any():
+            l[idx[bad], :3] = l[idx[~bad], :3].mean(axis=0) * keep
+    set_color_array(obj, l, name)
+    me.attributes.remove(me.attributes[attr])
+
+
+def fill_occluded(obj, name='Light', keep=0.5):
+    """Corners whose vertex sits inside other geometry bake to ~0 and would darken whole faces:
+    give them a fraction of the object's lit mean instead (reads as contact shadow)."""
+    l = color_array(obj, name)
+    lum = l[:, :3].mean(axis=1)
+    mx = float(lum.max()) if len(lum) else 0.0
+    if mx <= 0:
+        return
+    bad = lum < 0.015 * mx
+    if bad.any() and (~bad).any():
+        l[bad, :3] = l[~bad, :3].mean(axis=0) * keep
+        set_color_array(obj, l, name)
+
+
+def apply_haze(obj, cam_loc, color, start, span, max_amount, name='Col'):
+    """Distance haze baked into COLOR_0 (the menu camera barely moves)."""
+    c = color_array(obj, name)
+    me = obj.data
+    mw = obj.matrix_world
+    cam = Vector(cam_loc)
+    pos = np.empty((len(me.loops), 3), dtype=np.float32)
+    vco = [mw @ v.co for v in me.vertices]
+    for li, loop in enumerate(me.loops):
+        pos[li] = vco[loop.vertex_index]
+    d = np.linalg.norm(pos - np.array(cam, dtype=np.float32), axis=1)
+    f = np.clip((d - start) / span, 0, 1) ** 0.85 * max_amount
+    c[:, :3] = c[:, :3] * (1 - f[:, None]) + np.array(color, dtype=np.float32) * f[:, None]
+    set_color_array(obj, c, name)
 
 
 def combine_light(obj, exposure=1.0, gamma=1.0, floor=(0, 0, 0), sat=1.0, light='Light', albedo='Col'):

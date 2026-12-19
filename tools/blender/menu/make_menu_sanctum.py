@@ -7,21 +7,26 @@ the foreground, ruins on the island floor. Static light (moonlight, crystal glow
 baked with Cycles into COLOR_0 (the slot contract multiplies it in), so the runtime renders the
 static stone as painted (`M_Unlit`) and only the animated parts are lit live.
 
-    blender -b -P tools/blender/menu/make_menu_sanctum.py -- --out src/assets/models/menu
-        [--samples 96] [--no-bake] [--preview path.png] [--lod 0|1]
+    npm run assets:build -- menu [--only make_menu_sanctum]
+    blender -b --factory-startup --python-exit-code 1 -P tools/blender/menu/make_menu_sanctum.py -- \
+        [--out DIR] [--samples 96] [--no-bake] [--no-export] [--preview path.png] [--res 960] [--lod 0|1] [--projection]
 
-Outputs `menu-sanctum.glb` (lod0, ≤ 120k tris) and `menu-sanctum-lod1.glb` (lighter set for
-the `low` tier). Node names (runtime contract, see src/scene/backdrops/menu/menuSceneSpec.ts):
+Outputs `menu-sanctum.glb` (lod0, <= 120k tris) and `menu-sanctum-lod1.glb` (lighter set for
+the `low` tier), built on the shared pipeline (tools/blender/_lib, docs/ASSETS.md). Both use
+the node prefix `menu-sanctum` (runtime contract, src/scene/backdrops/menu/menuSceneSpec.ts):
 
-    sanctum__static        everything that never moves (baked)
-    sanctum__glyphs        emissive rune glyphs on the dais (M_Emissive_Teal, texture = glyph mask)
-    sanctum__strips        violet rune strips on the pillars (M_Emissive_Violet)
-    sanctum__blossoms      glowing magenta blossoms (M_Emissive_Magenta)
-    sanctum__lamps         teal crystal lamps on the ruins (M_Crystal_Teal)
-    sanctum__crystal       the hovering crystal (M_Crystal_Teal), pivot at its centre
-    sanctum__ring          orbiting runestone ring, pivot at the crystal centre
-    sanctum__ringGlyphs    gold glyphs on the ring blocks (M_Emissive_Gold), child of the ring
-    anchor__crystal / anchor__card_<n> / anchor__camera   placement empties
+    menu-sanctum__static        everything that never moves (baked; M_Unlit stone + M_Gold)
+    menu-sanctum__glyphs        emissive rune glyphs on the dais (M_Emissive_Teal, texture = glyph mask)
+    menu-sanctum__strips        violet rune strips on the pillars (M_Emissive_Violet)
+    menu-sanctum__blossoms      glowing magenta blossoms (M_Emissive_Magenta)
+    menu-sanctum__lamps         teal crystal lamps on the ruins (M_Crystal_Cyan)
+    menu-sanctum__crystal       the hovering crystal (M_Crystal_Teal), pivot at its centre
+    menu-sanctum__ring          orbiting runestone ring (baked), pivot at the crystal centre, local
+                                +Z (game +Y) = spin axis
+    menu-sanctum__ringGlyphs    gold glyphs on the ring (M_Emissive_Gold), same transform as the ring
+    anchor__crystal, anchor__card0..3 (floating card slots), anchor__camera
+
+The light bake runs on the GPU when Cycles finds one (HIP/CUDA/OptiX), else on the CPU.
 """
 from __future__ import annotations
 
@@ -33,11 +38,25 @@ import bmesh
 import bpy
 from mathutils import Matrix, Vector
 
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # tools/blender
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _lib import Asset, begin  # noqa: E402
 import common as C  # noqa: E402
 
-ARGS = C.parse_args({'out': os.path.join(C.REPO, 'src', 'assets', 'models', 'menu'), 'samples': 96,
-                     'bake': True, 'preview': '', 'lod': -1, 'export': True, 'res': 960})
+
+def _extra_args(p):
+    p.add_argument('--samples', type=int, default=96, help='Cycles bake samples')
+    p.add_argument('--no-bake', dest='bake', action='store_false', help='skip the light bake (fast blockout)')
+    p.add_argument('--no-export', dest='export', action='store_false', help='build (and preview) without writing GLBs')
+    p.add_argument('--preview', default='', help='EEVEE preview PNG of the camera view (transparent sky)')
+    p.add_argument('--res', type=int, default=960, help='preview width in px')
+    p.add_argument('--lod', type=int, default=-1, help='0 or 1 (default: both)')
+    p.add_argument('--projection', action='store_true', help='print where key points land in the reference frame')
+
+
+ARGS_NS = begin(__file__, extra=_extra_args)
+ARGS = vars(ARGS_NS)
 
 # ---------------------------------------------------------------------------------------------
 # Camera (mirrored in src/scene/backdrops/menu/menuSceneSpec.ts — keep in sync)
@@ -49,23 +68,29 @@ CAM_SHIFT = (-0.1796, 0.063)          # lens shift in frame HEIGHTS (sensor_fit 
 
 CRYSTAL_CENTER = (0.0, 0.0, 6.57)
 CRYSTAL_HEIGHT = 8.6
-RING_RADIUS = 3.7
+RING_RADIUS = 4.5
 RING_TILT = (math.radians(24), math.radians(-20), 0.0)
 
-# Linear albedo tints (× stone detail texture ≈ 0.69 linear)
-PALE = (0.78, 0.76, 0.98)
-PALE_LIGHT = (0.86, 0.84, 1.0)
-PALE_BLUE = (0.70, 0.78, 1.0)
-SLATE = (0.46, 0.46, 0.70)
-EARTH = (0.10, 0.10, 0.16)
-GRASS = (0.13, 0.30, 0.20)
-ROCK_VIOLET = (0.30, 0.17, 0.62)
-LEAF = (0.10, 0.34, 0.16)
-LEAF_LIGHT = (0.22, 0.52, 0.24)
-GOLD = (1.0, 0.62, 0.16)
+# Linear albedo tints (multiplied by the stone detail texture, linear mean ≈ 0.73). Calibrated so
+# lit tops land near sRGB (190,188,225), camera-facing sides near (110,105,165) like menu.png.
+PALE = (0.70, 0.70, 0.80)
+PALE_LIGHT = (0.76, 0.76, 0.85)
+PALE_BLUE = (0.62, 0.70, 0.86)
+BAND = (0.42, 0.60, 0.82)       # rune bands: stone washed teal-blue by the glyph glow
+SLATE = (0.48, 0.48, 0.64)
+EARTH = (0.06, 0.05, 0.10)
+GRASS = (0.08, 0.20, 0.14)
+ROCK_VIOLET = (0.16, 0.10, 0.36)
+LEAF = (0.08, 0.30, 0.16)
+LEAF_LIGHT = (0.18, 0.46, 0.22)
+GOLD = (0.86, 0.42, 0.07)       # warm ochre gold (menu.png trims ≈ sRGB 235,175,75)
+HAZE = (0.27, 0.10, 0.66)       # distance haze in COLOR_0 space (far floor → violet)
+STONE_SATURATION = 0.6          # baked moonlight is violet; the reference stone reads grey-lilac
+ASSET = 'menu-sanctum'
 
 R = C.rng(20261219)
 
+LOD = [0]     # level being built (lod1 = coarser light resolution, fewer props)
 STATIC = []   # objects joined into sanctum__static
 GLYPHS = []
 STRIPS = []
@@ -82,7 +107,7 @@ def make_materials():
     glyph_img = C.rune_atlas_image('rune_glyphs', seed=11)
     m = {}
     m['stone'] = C.slot_material('M_Unlit', image=stone_img)          # fully baked moonstone
-    m['plain'] = C.slot_material('M_Unlit.001')                      # baked, untextured (foliage, earth)
+    m['plain'] = m['stone']                                          # one M_Unlit per asset (slot rule)
     m['gold'] = C.slot_material('M_Gold', color=GOLD, extras={'shine': 0.6})
     m['glyph'] = C.slot_material('M_Emissive_Teal', image=glyph_img, alpha_image=True, use_vcol=False,
                                  emission=(0.18, 0.9, 0.84), emission_strength=6.0,
@@ -95,9 +120,9 @@ def make_materials():
                                      extras={'intensity': 1.4, 'pulse': 0.2})
     m['blossom'] = C.slot_material('M_Emissive_Magenta', use_vcol=False, emission=(0.95, 0.25, 0.8),
                                    emission_strength=3.0, color=(0.95, 0.3, 0.85), extras={'intensity': 1.2, 'pulse': 0.15})
-    m['lamp'] = C.slot_material('M_Crystal_Teal', use_vcol=False, color=(0.2, 0.9, 0.85),
+    m['lamp'] = C.slot_material('M_Crystal_Cyan', use_vcol=False, color=(0.2, 0.9, 0.85),
                                 emission=(0.18, 0.9, 0.84), emission_strength=20.0, extras={'intensity': 1.5})
-    m['crystal'] = C.slot_material('M_Crystal_Teal.001', use_vcol=False, color=(0.2, 0.9, 0.85),
+    m['crystal'] = C.slot_material('M_Crystal_Teal', use_vcol=False, color=(0.2, 0.9, 0.85),
                                    emission=(0.2, 1.0, 0.9), emission_strength=8.0, extras={'intensity': 1.4})
     return m
 
@@ -118,8 +143,14 @@ def tint_obj(obj, base, var=0.06, top_boost=0.0, seed=0):
     C.paint_corners(obj, fn)
 
 
-def add_static(obj, base, var=0.05, top_boost=0.04, uv_scale=0.35, seed=None):
-    C.box_uv(obj, scale=uv_scale, offset_seed=seed if seed is not None else len(STATIC))
+def add_static(obj, base, var=0.05, top_boost=0.04, uv_scale=0.35, seed=None, subdiv=True):
+    if subdiv:
+        # vertex-light resolution: finer near the camera
+        bb = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
+        centre = sum(bb, Vector()) / 8
+        d = (centre - Vector(CAM_LOC)).length
+        steps = (0.8, 1.4, 3.0) if LOD[0] == 0 else (1.5, 3.0, 6.0)
+        C.subdivide_obj(obj, steps[0] if d < 20 else steps[1] if d < 32 else steps[2])
     tint_obj(obj, base, var=var, top_boost=top_boost, seed=len(STATIC) * 7 + 1)
     STATIC.append(obj)
     return obj
@@ -141,7 +172,7 @@ def sector_blocks(name, r0, r1, z0, z1, n, mat, base, gap=0.025, bevel=0.035, se
             a = phase + math.tau * i / n
             g = C.annular_sector_bm(r0 - 0.03, r1 + 0.03, a - 0.07 / r1, a + 0.07 / r1, z0, z1 + 0.035, seg=1,
                                     bevel=0.01)
-            add_static(C.obj_from_bm(f'{name}_gold_{i}', g, [gold_mat]), (1, 1, 1), var=0.0, top_boost=0.0)
+            add_static(C.obj_from_bm(f'{name}_gold_{i}', g, [gold_mat]), (1, 1, 1), var=0.0, top_boost=0.0, subdiv=False)
     return objs
 
 
@@ -204,20 +235,20 @@ def build_dais(m):
     sector_blocks('dais_step1', 2.0, 2.7, 0.7, 1.0, 14, stone, PALE, seg=3, gold_every=2, gold_mat=gold, phase=0.1)
     sector_blocks('dais_step2', 2.7, 3.4, 0.38, 0.7, 16, stone, PALE, seg=3, gold_every=2, gold_mat=gold, phase=0.3)
     band = C.disk_bm(4.6, 0.7, rings=4, seg=64, r_inner=3.4)
-    add_static(C.obj_from_bm('dais_band2', band, [stone]), PALE_BLUE, var=0)
+    add_static(C.obj_from_bm('dais_band2', band, [stone]), BAND, var=0)
     for r0, r1 in ((3.38, 3.48), (4.52, 4.62)):
-        add_static(C.obj_from_bm('dais_band2gold', C.ring_band_bm(r0, r1, 0.66, 0.74, seg=72), [gold]), (1, 1, 1), 0, 0)
+        add_static(C.obj_from_bm('dais_band2gold', C.ring_band_bm(r0, r1, 0.66, 0.74, seg=72), [gold]), (1, 1, 1), 0, 0, subdiv=False)
     sector_blocks('dais_band2wall', 4.45, 4.62, 0.38, 0.69, 24, stone, PALE, seg=2, bevel=0.015)
     glyph_ring('dais_band2glyphs', 4.0, 0.712, 22, 0.55, m['glyph'], rot_offset=0.05)
     sector_blocks('dais_step3', 4.62, 5.3, 0.0, 0.38, 18, stone, PALE, seg=3, gold_every=3, gold_mat=gold, phase=0.2)
     band = C.disk_bm(7.4, 0.38, rings=6, seg=72, r_inner=5.3)
-    add_static(C.obj_from_bm('dais_band1', band, [stone]), PALE_BLUE, var=0)
+    add_static(C.obj_from_bm('dais_band1', band, [stone]), BAND, var=0)
     for r0, r1 in ((5.28, 5.4), (7.3, 7.42)):
-        add_static(C.obj_from_bm('dais_band1gold', C.ring_band_bm(r0, r1, 0.34, 0.43, seg=96), [gold]), (1, 1, 1), 0, 0)
+        add_static(C.obj_from_bm('dais_band1gold', C.ring_band_bm(r0, r1, 0.34, 0.43, seg=96), [gold]), (1, 1, 1), 0, 0, subdiv=False)
     for i in range(12):
         a = math.tau * (i + 0.5) / 12
         g = C.annular_sector_bm(5.4, 7.3, a - 0.012, a + 0.012, 0.34, 0.42, seg=1)
-        add_static(C.obj_from_bm(f'dais_band1div_{i}', g, [gold]), (1, 1, 1), 0, 0)
+        add_static(C.obj_from_bm(f'dais_band1div_{i}', g, [gold]), (1, 1, 1), 0, 0, subdiv=False)
     glyph_ring('dais_band1glyphs', 6.35, 0.392, 36, 0.78, m['glyph'], rot_offset=0.02)
     emissive_ring_band('dais_band1glow', 5.48, 5.56, 0.392, 96, m['glyph'], GLYPHS)
     n = 22
@@ -230,7 +261,7 @@ def build_dais(m):
         if i % 4 == 1:
             for aa in (a0 + 0.02, a1 - 0.02):
                 cap = C.annular_sector_bm(7.9, 8.3, aa - 0.035, aa + 0.035, 0.0, h + 0.06, seg=1, bevel=0.02)
-                add_static(C.obj_from_bm(f'dais_rimcap_{i}', cap, [gold]), (1, 1, 1), 0, 0)
+                add_static(C.obj_from_bm(f'dais_rimcap_{i}', cap, [gold]), (1, 1, 1), 0, 0, subdiv=False)
 
 
 def build_floor(m, lod):
@@ -341,7 +372,7 @@ def pillar(m, name, x, y, height, width=2.4, broken=False, strip=True, ivy=True,
     for bz in ([1.25, height - 0.05] if not broken else [1.25]):
         bm = C.box_bm(width * 1.06, width * 1.06, 0.16, bevel=0.02)
         C.transform_bm(bm, loc=(0, 0, bz - 0.08))
-        add_static(C.obj_from_bm(f'{name}_gold', put(bm), [gold]), (1, 1, 1), 0, 0)
+        add_static(C.obj_from_bm(f'{name}_gold', put(bm), [gold]), (1, 1, 1), 0, 0, subdiv=False)
     if strip:
         top = (height if not broken else height * 0.75) - 1.2
         sh = top - 2.0
@@ -352,7 +383,7 @@ def pillar(m, name, x, y, height, width=2.4, broken=False, strip=True, ivy=True,
             for dx in (-1, 1):
                 bm = C.box_bm(0.08, 0.1, sh + 0.1)
                 C.transform_bm(bm, loc=(dx * width * 0.23, -width * 0.5 - 0.03, 1.95))
-                add_static(C.obj_from_bm(f'{name}_pgold', put(bm), [gold]), (1, 1, 1), 0, 0)
+                add_static(C.obj_from_bm(f'{name}_pgold', put(bm), [gold]), (1, 1, 1), 0, 0, subdiv=False)
             gb = bmesh.new()
             uvl = gb.loops.layers.uv.new('UVMap')
             gs = width * 0.34
@@ -412,7 +443,7 @@ def arch(m, name, p0, p1, height, width=2.2, thickness=1.6, seed=0, broken_at=No
             kb = C.box_bm(0.6, thickness + 0.1, 0.25, bevel=0.03)
             C.transform_bm(kb, loc=(0, 0, rad + width * 0.5 - 0.05))
             bmesh.ops.transform(kb, matrix=M, verts=kb.verts)
-            add_static(C.obj_from_bm(f'{name}_key', kb, [gold]), (1, 1, 1), 0, 0)
+            add_static(C.obj_from_bm(f'{name}_key', kb, [gold]), (1, 1, 1), 0, 0, subdiv=False)
     for k in range(4):
         t = r.uniform(0.15, 0.85) * math.pi
         if broken_at is not None and t > math.pi * broken_at / n:
@@ -507,12 +538,12 @@ def gold_block(m, name, loc, size, rot=0.0, seed=0):
             gb = C.box_bm(0.22, 0.22, sz + 0.06, bevel=0.03)
             C.transform_bm(gb, loc=(cx * (sx / 2 - 0.06), cy * (sy / 2 - 0.06), -0.02))
             bmesh.ops.transform(gb, matrix=M, verts=gb.verts)
-            add_static(C.obj_from_bm(name + '_g', gb, [m['gold']]), (1, 1, 1), 0, 0)
+            add_static(C.obj_from_bm(name + '_g', gb, [m['gold']]), (1, 1, 1), 0, 0, subdiv=False)
     for cy in (-1, 1):
         gb = C.box_bm(sx + 0.04, 0.16, 0.14, bevel=0.03)
         C.transform_bm(gb, loc=(0, cy * (sy / 2 - 0.04), sz - 0.08))
         bmesh.ops.transform(gb, matrix=M, verts=gb.verts)
-        add_static(C.obj_from_bm(name + '_gt', gb, [m['gold']]), (1, 1, 1), 0, 0)
+        add_static(C.obj_from_bm(name + '_gt', gb, [m['gold']]), (1, 1, 1), 0, 0, subdiv=False)
 
 
 def build_ruins(m, lod):
@@ -539,13 +570,43 @@ def build_ruins(m, lod):
     rubble(m, 'rubD', (-20.0, 24.0), 5, 2.5, seed=4)
     rubble(m, 'rubE', (4.0, 20.0), 4, 2.0, seed=5)
     rubble(m, 'rubF', (30.0, 8.0), 6, 3.0, seed=6, size=(0.8, 1.6))
+    broken_wall(m, 'wallL', (-9.5, 6.0), 4, rot=0.35, seed=1)
+    broken_wall(m, 'wallR', (10.5, 8.5), 5, rot=-0.5, seed=2)
+    broken_wall(m, 'wallB', (-2.0, 24.0), 6, rot=0.05, seed=3)
+    broken_wall(m, 'wallR2', (17.0, 2.5), 3, rot=-1.1, seed=4)
+    rubble(m, 'rubG', (-7.5, 2.5), 4, 1.6, seed=7, size=(0.4, 0.9))
+    rubble(m, 'rubH', (8.0, 5.5), 4, 1.6, seed=8, size=(0.4, 0.9))
     gold_block(m, 'fgBlockL', (-2.9, -9.3, 0.0), (1.6, 1.4, 1.4), rot=0.12, seed=1)
     gold_block(m, 'fgBlockR', (3.7, -7.6, 0.0), (1.4, 1.2, 1.15), rot=-0.2, seed=2)
     gold_block(m, 'fgBlockR2', (9.6, -3.6, 0.0), (1.4, 1.3, 1.0), rot=0.3, seed=3)
-    foreground_rocks(m, 'rocksL', (-5.4, -9.6), 6, 1.6, seed=1)
-    foreground_rocks(m, 'rocksR', (6.6, -9.2), 6, 1.6, seed=2)
+    foreground_rocks(m, 'rocksL', (-4.9, -10.3), 5, 1.25, seed=1)
+    foreground_rocks(m, 'rocksR', (5.7, -9.3), 6, 1.45, seed=2)
     foreground_rocks(m, 'rocksM', (13.5, 0.5), 4, 1.3, seed=3)
     foreground_rocks(m, 'rocksB', (-13.0, 2.0), 4, 1.4, seed=4)
+
+
+def broken_wall(m, name, origin, n_blocks, rot=0.0, seed=0):
+    """Low ruined wall: two courses of chunky blocks, upper course partly fallen."""
+    r = C.rng(seed)
+    T = Matrix.Translation((origin[0], origin[1], 0)) @ Matrix.Rotation(rot, 4, 'Z')
+    x = 0.0
+    for i in range(n_blocks):
+        w = r.uniform(1.1, 1.6)
+        for course in range(2):
+            if course == 1 and r.random() < 0.45:
+                continue
+            h = r.uniform(0.7, 0.95)
+            bm = C.box_bm(w - 0.06, r.uniform(0.9, 1.1), h, bevel=0.07, jitter=0.04, r=r)
+            if course == 1 and r.random() < 0.5:
+                for v in bm.verts:
+                    if v.co.z > h * 0.5:
+                        v.co.z -= r.uniform(0, h * 0.4)
+            C.transform_bm(bm, loc=(x + w / 2, r.uniform(-0.05, 0.05), course * 0.85), rot=(0, 0, r.uniform(-0.05, 0.05)))
+            bmesh.ops.transform(bm, matrix=T, verts=bm.verts)
+            add_static(C.obj_from_bm(f'{name}_{i}_{course}', bm, [m['stone']]), PALE if r.random() < 0.6 else PALE_LIGHT, var=0.06)
+        x += w
+    if r.random() < 0.8:
+        ivy_strand(m, f'{name}_ivy', T @ Vector((x * 0.4, -0.55, 1.75)), length=1.4, seed=seed * 13)
 
 
 def build_crystal(m):
@@ -591,7 +652,7 @@ def build_crystal(m):
         C.transform_bm(sb, loc=(dx, 0.2, dz), rot=(0.1, tilt, 0), scale=(sc, sc, sc))
         C.add_bm(bm, sb)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    o = C.obj_from_bm('sanctum__crystal', bm, [m['crystal']])
+    o = C.obj_from_bm(f'{ASSET}__crystal', bm, [m['crystal']])
     o.location = CRYSTAL_CENTER
     return o
 
@@ -599,7 +660,7 @@ def build_crystal(m):
 def build_ring(m):
     """Orbiting runestones linked by gold bars; built in the ring plane, then tilted."""
     stone, gold = m['stone'], m['gold']
-    n = 8
+    n = 10
     parts = []
     glyph_bm = bmesh.new()
     uvl = glyph_bm.loops.layers.uv.new('UVMap')
@@ -607,47 +668,57 @@ def build_ring(m):
     for i in range(n):
         a = math.tau * i / n
         M = Matrix.Translation((math.cos(a) * RING_RADIUS, math.sin(a) * RING_RADIUS, 0)) @ Matrix.Rotation(a, 4, 'Z')
-        bm = C.box_bm(0.45, 1.05, 0.62, bevel=0.06)
-        C.transform_bm(bm, loc=(0, 0, -0.31))
+        bm = C.box_bm(0.5, 1.3, 0.84, bevel=0.07)
+        C.transform_bm(bm, loc=(0, 0, -0.42))
         bmesh.ops.transform(bm, matrix=M, verts=bm.verts)
         o = C.obj_from_bm(f'ring_blk{i}', bm, [stone])
         C.box_uv(o, 0.6, offset_seed=i)
-        C.fill_color(o, PALE_LIGHT)
+        C.fill_color(o, SLATE)
         parts.append(o)
-        for zz in (-0.31, 0.31):
-            gb = C.box_bm(0.5, 1.12, 0.09, bevel=0.02)
+        for zz in (-0.42, 0.42):
+            gb = C.box_bm(0.56, 1.38, 0.1, bevel=0.025)
             C.transform_bm(gb, loc=(0.0, 0, zz - 0.045))
             bmesh.ops.transform(gb, matrix=M, verts=gb.verts)
             go = C.obj_from_bm(f'ring_gold{i}', gb, [gold])
             C.box_uv(go)
             C.fill_color(go, (1, 1, 1))
             parts.append(go)
-        gs = 0.5
+        gs = 0.62
         quad = [(-gs / 2, -gs / 2), (gs / 2, -gs / 2), (gs / 2, gs / 2), (-gs / 2, gs / 2)]
-        f = glyph_bm.faces.new([glyph_bm.verts.new(M @ Vector((0.232, qy, qz))) for qy, qz in quad])
+        f = glyph_bm.faces.new([glyph_bm.verts.new(M @ Vector((0.258, qy, qz))) for qy, qz in quad])
         for loop, uv in zip(f.loops, _cell_uvs((i * 5 + 3) % 16)):
             loop[uvl].uv = uv
         a2 = a + half
-        L = 2 * RING_RADIUS * math.sin(half) - 1.05
-        lb = C.box_bm(0.12, L + 0.1, 0.12, bevel=0.03)
-        C.transform_bm(lb, loc=(0, 0, -0.06))
+        L = 2 * RING_RADIUS * math.sin(half) - 1.3
+        lb = C.box_bm(0.15, L + 0.1, 0.15, bevel=0.035)
+        C.transform_bm(lb, loc=(0, 0, -0.075))
         Ml = Matrix.Translation((math.cos(a2) * RING_RADIUS * math.cos(half), math.sin(a2) * RING_RADIUS * math.cos(half), 0)) @ Matrix.Rotation(a2, 4, 'Z')
         bmesh.ops.transform(lb, matrix=Ml, verts=lb.verts)
         lo = C.obj_from_bm(f'ring_link{i}', lb, [gold])
         C.box_uv(lo)
         C.fill_color(lo, (1, 1, 1))
         parts.append(lo)
-    ring = C.join(parts, 'sanctum__ring')
-    glyphs = C.obj_from_bm('sanctum__ringGlyphs', glyph_bm, [m['ringGlyph']])
-    ring.location = CRYSTAL_CENTER
-    ring.rotation_euler = RING_TILT
-    glyphs.parent = ring
-    return ring, glyphs
+    T = ring_matrix()
+    for o in parts:
+        o.data.transform(T)
+    glyph_bm.transform(T)
+    glyphs = C.obj_from_bm(f'{ASSET}__ringGlyphs', glyph_bm, [m['ringGlyph']])
+    return parts, glyphs
 
 
-# ---------------------------------------------------------------------------------------------
-# Camera, lights, bake, preview
-# ---------------------------------------------------------------------------------------------
+def ring_matrix():
+    from mathutils import Euler
+    return Matrix.Translation(CRYSTAL_CENTER) @ Euler(RING_TILT, 'XYZ').to_matrix().to_4x4()
+
+
+def pivot_ring(ring, glyphs):
+    """After the bake: the ring and its glyphs get the ring frame as object transform (pivot at
+    the crystal centre, local +Z = spin axis), exported with keep_transform."""
+    T = ring_matrix()
+    for o in (ring, glyphs):
+        o.data.transform(T.inverted())
+        o.matrix_world = T
+
 
 def make_camera():
     cam_data = bpy.data.cameras.new('cam')
@@ -680,11 +751,11 @@ def make_bake_lights():
     nt.links.new(geo.outputs['Generated'], sep.inputs[0])
     nt.links.new(sep.outputs['Z'], ramp.inputs['Fac'])
     ramp.color_ramp.elements[0].position = 0.45
-    ramp.color_ramp.elements[0].color = (0.32, 0.14, 0.52, 1)
+    ramp.color_ramp.elements[0].color = (0.20, 0.10, 0.42, 1)
     ramp.color_ramp.elements[1].position = 0.75
-    ramp.color_ramp.elements[1].color = (0.10, 0.10, 0.34, 1)
+    ramp.color_ramp.elements[1].color = (0.08, 0.09, 0.30, 1)
     nt.links.new(ramp.outputs['Color'], bg.inputs['Color'])
-    bg.inputs['Strength'].default_value = 1.15
+    bg.inputs['Strength'].default_value = 0.85
 
     def light(name, kind, loc, rot, color, energy, size=1.0):
         ld = bpy.data.lights.new(name, kind)
@@ -701,12 +772,13 @@ def make_bake_lights():
         lo.rotation_euler = rot
         C.link(lo)
         return lo
-    light('moon', 'SUN', (0, 0, 30), (math.radians(52), 0, math.radians(-35)), (0.86, 0.84, 1.0), 0.85, 12)
-    light('crystalGlow', 'POINT', CRYSTAL_CENTER, (0, 0, 0), (0.25, 1.0, 0.92), 5200, 1.6)
-    light('crystalLow', 'POINT', (0, 0, 2.6), (0, 0, 0), (0.25, 1.0, 0.92), 900, 0.6)
-    light('rimL', 'AREA', (-22, -4, 5), (math.radians(90), 0, math.radians(-75)), (1.0, 0.25, 0.85), 9000, 14)
-    light('rimR', 'AREA', (24, -2, 5), (math.radians(90), 0, math.radians(75)), (1.0, 0.3, 0.9), 9000, 14)
-    light('back', 'AREA', (0, 45, 14), (math.radians(-70), 0, 0), (0.55, 0.3, 1.0), 26000, 30)
+    # moonlight from high front-left: lit tops pale, camera-facing sides mid, rest in violet fill
+    light('moon', 'SUN', (0, 0, 30), (math.radians(34), 0, math.radians(-30)), (0.92, 0.90, 1.0), 0.95, 8)
+    light('crystalGlow', 'POINT', CRYSTAL_CENTER, (0, 0, 0), (0.2, 1.0, 0.9), 2600, 1.6)
+    light('crystalLow', 'POINT', (0, 0, 2.6), (0, 0, 0), (0.2, 1.0, 0.9), 600, 0.6)
+    light('rimL', 'AREA', (-24, -2, 6), (math.radians(90), 0, math.radians(-75)), (1.0, 0.3, 0.85), 4500, 14)
+    light('rimR', 'AREA', (26, 0, 6), (math.radians(90), 0, math.radians(75)), (1.0, 0.3, 0.85), 4500, 14)
+    light('back', 'AREA', (0, 45, 14), (math.radians(-70), 0, 0), (0.5, 0.3, 1.0), 16000, 30)
 
 
 def preview_materials(mats):
@@ -771,6 +843,7 @@ CARD_ANCHORS = [
 
 
 def build(lod):
+    LOD[0] = lod
     for lst in (STATIC, GLYPHS, STRIPS, BLOSSOMS, LAMPS):
         lst.clear()
     C.reset_scene()
@@ -781,36 +854,67 @@ def build(lod):
     crystal = build_crystal(m)
     ring, ring_glyphs = build_ring(m)
     make_camera()
-    anchors = [C.empty('anchor__crystal', CRYSTAL_CENTER)]
-    for i, (loc, rot, sc) in enumerate(CARD_ANCHORS):
-        e = C.empty(f'anchor__card_{i}', loc, rot)
-        e.scale = (sc, sc, sc)
-        anchors.append(e)
-    anchors.append(C.empty('anchor__camera', CAM_LOC))
-    return crystal, ring, ring_glyphs, anchors
+    return crystal, ring, ring_glyphs
 
 
-def finish(crystal, ring, ring_glyphs, anchors, lod, preview, export_path):
-    static = C.join(STATIC, 'sanctum__static')
-    glyphs = C.join(GLYPHS, 'sanctum__glyphs')
-    strips = C.join(STRIPS, 'sanctum__strips')
-    blossoms = C.join(BLOSSOMS, 'sanctum__blossoms')
-    lamps = C.join(LAMPS, 'sanctum__lamps')
+def light_stats(objs):
+    """Median baked irradiance on up-facing vs. camera-facing corners (calibration log)."""
+    import numpy as np
+    ups, sides = [], []
+    for o in objs:
+        if True:
+            arr = C.color_array(o, 'Light')[:, :3]
+            nm = o.matrix_world.to_3x3()
+            for poly in o.data.polygons:
+                n = nm @ poly.normal
+                tgt = ups if n.z > 0.8 else sides if n.y < -0.8 else None
+                if tgt is not None:
+                    tgt.extend(arr[li] for li in poly.loop_indices)
+    for name, v in (('up', ups), ('side(-Y)', sides)):
+        if v:
+            print(f'[light] {name:9s} median {np.median(np.array(v), axis=0).round(3)}  n={len(v)}')
+
+
+def finish(crystal, ring_parts, ring_glyphs, lod, preview, export):
+    if ARGS['bake']:
+        C.tag_islands(STATIC)
+        C.tag_islands(ring_parts)
+    static = C.join(STATIC, f'{ASSET}__static')
+    ring = C.join(ring_parts, f'{ASSET}__ring')
     if ARGS['bake']:
         make_bake_lights()
         C.set_bake_emission(bpy.data.materials, True)
         C.bake_vertex_light([static, ring], samples=ARGS['samples'])
+        light_stats([static])
         for o in (static, ring):
-            C.combine_light(o, exposure=1.0)
+            C.fill_occluded_islands(o)
+            C.combine_light(o, exposure=1.0, gamma=1.2, floor=(0.05, 0.035, 0.12), sat=STONE_SATURATION)
+        C.apply_haze(static, CAM_LOC, HAZE, start=20, span=40, max_amount=0.8)
         C.set_bake_emission(bpy.data.materials, False)
-    meshes = [o for o in (static, glyphs, strips, blossoms, lamps, crystal, ring, ring_glyphs) if o is not None]
-    for o in meshes:
-        C.strip_extra_colors(o)
-    print(f'[menu] lod{lod} triangles: {C.tri_count(meshes)}')
-    if export_path:
-        roots = [o for o in (static, glyphs, strips, blossoms, lamps, crystal, ring) if o is not None] + anchors
-        C.export_glb(export_path, roots)
-    if preview:
+    pivot_ring(ring, ring_glyphs)
+    glyphs = C.join(GLYPHS, f'{ASSET}__glyphs')
+    strips = C.join(STRIPS, f'{ASSET}__strips')
+    blossoms = C.join(BLOSSOMS, f'{ASSET}__blossoms')
+    lamps = C.join(LAMPS, f'{ASSET}__lamps')
+    parts = [('static', static, False), ('glyphs', glyphs, False), ('strips', strips, False),
+             ('blossoms', blossoms, False), ('lamps', lamps, False), ('crystal', crystal, True),
+             ('ring', ring, True), ('ringGlyphs', ring_glyphs, True)]
+    for _, o, _ in parts:
+        if o is not None:
+            C.strip_extra_colors(o)
+            C.remove_unused_uvs(o)
+    print(f'[menu] lod{lod} triangles: {C.tri_count([o for _, o, _ in parts if o is not None])}')
+    if export:
+        asset = Asset(ASSET if lod == 0 else f'{ASSET}-lod1', category='menu', node_prefix=ASSET)
+        for part, o, keep in parts:
+            if o is not None:
+                asset.add(part, o, keep_transform=keep)
+        asset.anchor('crystal', CRYSTAL_CENTER)
+        for i, (loc, rot, _scale) in enumerate(CARD_ANCHORS):
+            asset.anchor(f'card{i}', loc, tuple(math.degrees(r) for r in rot))
+        asset.anchor('camera', CAM_LOC)
+        asset.export(ARGS_NS, image_format='WEBP')
+    if preview:  # after the export: the preview swaps the materials for emission look-alikes
         preview_materials(bpy.data.materials)
         for lo in [o for o in bpy.context.scene.objects if o.type == 'LIGHT']:
             bpy.data.objects.remove(lo)
@@ -836,17 +940,15 @@ def report_projection():
 
 
 def main():
-    if ARGS.get('report'):
+    if ARGS['projection']:
         build(0)
         report_projection()
         return
     lods = [0, 1] if ARGS['lod'] == -1 else [ARGS['lod']]
     for lod in lods:
-        crystal, ring, ring_glyphs, anchors = build(lod)
-        name = 'menu-sanctum.glb' if lod == 0 else 'menu-sanctum-lod1.glb'
-        export_path = os.path.join(ARGS['out'], name) if ARGS['export'] else ''
+        crystal, ring, ring_glyphs = build(lod)
         preview = ARGS['preview'] if (ARGS['preview'] and lod == lods[0]) else ''
-        finish(crystal, ring, ring_glyphs, anchors, lod, preview, export_path)
+        finish(crystal, ring, ring_glyphs, lod, preview, ARGS['export'])
 
 
 main()
