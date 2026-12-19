@@ -2,13 +2,14 @@ import { useThree } from '@react-three/fiber';
 import { useEffect } from 'react';
 import { Plane, Raycaster, Vector2, Vector3, type Camera } from 'three';
 import { entityKey, sameEntity, type TargetRef } from '../../../domain/entities';
-import { isMyTurn } from '../../../domain/rules/targets';
-import { highlightedTargets, type InteractionState, type Pointable } from '../../../match/interaction/machine';
+import { fullInteraction, type InteractionState, type Pointable } from '../../../match/interaction/machine';
 import { useMatch } from '../../../match/react/matchContext';
+import { selectHighlights, selectInputLocked, selectIsMyTurn } from '../../../match/selectors';
 import { anchorPosition } from '../../anchors/anchors';
 import { insertionIndex } from '../../layout/boardLayout';
 import { BOARD } from '../../layout/dimensions';
-import { inspectKey, type InspectTarget } from '../boardUi';
+import { isAiming } from '../boardView';
+import { inspectKey, toMatchInspect, type InspectTarget } from '../boardUi';
 import { useBoardUi, useProxies } from '../hooks';
 import {
   aimPointPx,
@@ -46,13 +47,10 @@ interface Gesture {
 
 const AIMING_MODES = new Set<InteractionState['mode']>(['card', 'attack', 'heroPower']);
 
-function isAiming(s: InteractionState): boolean {
-  if (s.mode === 'attack' || s.mode === 'heroPower') return true;
-  return s.mode === 'card' && s.requiresTarget;
-}
-
-function targetsOf(s: InteractionState): TargetRef[] {
-  return highlightedTargets(s);
+/** A unit card choosing its insertion slot (phase `place`). */
+function placingUnit(s: InteractionState): boolean {
+  const i = fullInteraction(s);
+  return i.mode === 'card' && i.cardType === 'unit' && i.phase === 'place';
 }
 
 /**
@@ -82,13 +80,14 @@ export function BoardInput() {
     let hoverTimer: ReturnType<typeof setTimeout> | null = null;
     let hoverInspect: string | null = null;
     let lastMoveKey = '';
-    let keyboardIndex = -1;
     let spaceHurry = false;
     let lastPx = { x: 0, y: 0 };
 
     const camera = (): Camera => getThree().camera;
     const state = () => controller.store.getState();
     const interaction = () => state().interaction;
+    /** Valid targets of what is held (authoritative, WP-MATCH selector). */
+    const targetsOf = (): readonly TargetRef[] => selectHighlights(state()).valid;
 
     const toNdc = (x: number, y: number, out: Vector2) => {
       const r = el.getBoundingClientRect();
@@ -133,13 +132,13 @@ export function BoardInput() {
     };
 
     /** Aim point (touch offset + snapping) → pointer.aim / aimTarget, returns the machine's `over`. */
-    const resolveAim = (clientX: number, clientY: number, kind: PointerKind, s: InteractionState): Pointable | null => {
+    const resolveAim = (clientX: number, clientY: number, kind: PointerKind): Pointable | null => {
       const p = localPx(clientX, clientY);
       const aim = aimPointPx(kind, p.x, p.y);
       const r = el.getBoundingClientRect();
       const hit = pickAt(aim.x + r.left, aim.y + r.top);
       const direct = toPointable(hit);
-      const targets = targetsOf(s);
+      const targets = targetsOf();
       let snapped: TargetRef | null = null;
       if (direct && direct.kind !== 'hand') snapped = targets.find((t) => sameEntity(t, direct)) ?? null;
       if (!snapped) snapped = nearestTarget(screenTargets(targets), aim.x, aim.y, snapRadius(kind));
@@ -158,7 +157,7 @@ export function BoardInput() {
       pointer.aboveHand && pointer.boardValid && Math.abs(pointer.board.x) < BOARD.halfWidth + 1.4 && pointer.board.z > -BOARD.halfDepth - 0.8 && pointer.board.z < BOARD.halfDepth;
 
     const slotNow = (s: InteractionState): number | null => {
-      if (s.mode !== 'card' || !s.isUnit || !overTable()) return null;
+      if (!placingUnit(s) || !overTable()) return null;
       return insertionIndex(pointer.board.x, state().presented.players.self.board.length);
     };
 
@@ -166,7 +165,7 @@ export function BoardInput() {
     const feedMove = (clientX: number, clientY: number, kind: PointerKind) => {
       const s = interaction();
       if (!AIMING_MODES.has(s.mode)) return;
-      const over = isAiming(s) ? resolveAim(clientX, clientY, kind, s) : toPointable(pickAt(clientX, clientY));
+      const over = isAiming(s) ? resolveAim(clientX, clientY, kind) : toPointable(pickAt(clientX, clientY));
       if (!isAiming(s)) pointer.aimTarget = null;
       const overBoard = overTable();
       const slot = slotNow(s);
@@ -178,12 +177,14 @@ export function BoardInput() {
 
     const releaseArgs = (clientX: number, clientY: number, kind: PointerKind) => {
       const s = interaction();
-      const over = isAiming(s) ? resolveAim(clientX, clientY, kind, s) : toPointable(pickAt(clientX, clientY));
+      const over = isAiming(s) ? resolveAim(clientX, clientY, kind) : toPointable(pickAt(clientX, clientY));
       return { overBoard: overTable(), slot: slotNow(s), over };
     };
 
     const setInspect = (target: InspectTarget | null, pinned: boolean) => {
       store.setState({ inspect: target ? { target, pinned, at: performance.now() } : null });
+      // The large card itself is the HUD's (store `inspect`, WP-MATCH input).
+      controller.setInspect(target ? toMatchInspect(target) : null);
     };
 
     const clearHoverTimer = () => {
@@ -215,7 +216,7 @@ export function BoardInput() {
     const endGesture = () => {
       if (!gesture) return;
       if (gesture.longTimer) clearTimeout(gesture.longTimer);
-      if (gesture.hurry) controller.setHurry(false);
+      if (gesture.hurry) controller.input({ type: 'hurry', on: false });
       try {
         el.releasePointerCapture(gesture.id);
       } catch {
@@ -229,7 +230,6 @@ export function BoardInput() {
     const cancelAction = () => {
       if (AIMING_MODES.has(interaction().mode)) controller.input({ type: 'cancel' });
       pointer.aimTarget = null;
-      keyboardIndex = -1;
     };
 
     const onPointerDown = (e: PointerEvent) => {
@@ -302,9 +302,9 @@ export function BoardInput() {
         else if (hit?.kind === 'heroPower' && hit.side === 'self') controller.input({ type: 'pressHeroPower' });
         g.started = AIMING_MODES.has(interaction().mode);
         // Press-and-hold the table during the opponent's turn hurries the show.
-        if (!hit && (!isMyTurn(state().presented) || state().status.inputLocked)) {
+        if (!hit && (!selectIsMyTurn(state()) || selectInputLocked(state()))) {
           g.hurry = true;
-          controller.setHurry(true);
+          controller.input({ type: 'hurry', on: true });
         }
       }
       if (g.started) feedMove(e.clientX, e.clientY, kind);
@@ -392,21 +392,24 @@ export function BoardInput() {
       return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
     };
 
-    /** Keyboard aiming (accessibility): Tab/arrows cycle valid targets, Enter confirms. */
-    const cycleTarget = (dir: 1 | -1) => {
-      const s = interaction();
-      const targets = targetsOf(s);
-      if (targets.length === 0) return;
-      keyboardIndex = (keyboardIndex + dir + targets.length) % targets.length;
-      const target = targets[keyboardIndex];
-      pointer.aimTarget = target;
-      if (anchorPosition(entityKey(target), pointer.aim)) pointer.aim.y += 0.25;
-      lastMoveKey = '';
-      controller.input({ type: 'move', overBoard: true, slot: s.mode === 'card' && s.isUnit ? state().presented.players.self.board.length : null, over: target });
+    /** The machine's hot target → the arrow's aim point (keyboard picks). */
+    const aimAtHot = () => {
+      const hot = selectHighlights(state()).hot;
+      pointer.aimTarget = hot;
+      if (hot && anchorPosition(entityKey(hot), pointer.aim)) pointer.aim.y += 0.25;
     };
 
+    /** Keyboard aiming (accessibility): Tab/arrows cycle valid targets (WP-MATCH `cycleTarget`). */
+    const cycleTarget = (dir: 1 | -1) => {
+      lastMoveKey = '';
+      controller.input({ type: 'cycleTarget', direction: dir });
+      aimAtHot();
+    };
+
+    // Bubble phase on window: the HUD stops propagation for its focused buttons and dialogs;
+    // anything it (or an input) already handled is ignored too.
     const onKeyDown = (e: KeyboardEvent) => {
-      if (typing(e)) return;
+      if (e.defaultPrevented || typing(e)) return;
       const s = interaction();
       switch (e.key) {
         case 'Escape':
@@ -422,14 +425,7 @@ export function BoardInput() {
           break;
         case 'Enter':
           if (!AIMING_MODES.has(s.mode)) return;
-          if (isAiming(s) && !pointer.aimTarget) return;
-          controller.input({
-            type: 'tap',
-            overBoard: true,
-            slot: s.mode === 'card' && s.isUnit ? state().presented.players.self.board.length : null,
-            over: pointer.aimTarget,
-          });
-          keyboardIndex = -1;
+          controller.input({ type: 'confirm' });
           break;
         case ' ':
         case 'e':
@@ -438,11 +434,12 @@ export function BoardInput() {
             if (e.key === ' ') e.preventDefault();
             return;
           }
-          if (isMyTurn(state().presented) && !state().status.inputLocked) {
-            if (s.mode === 'idle') controller.input({ type: 'endTurn' });
+          // End Turn works in every mode (the machine drops what is held); otherwise Space hurries.
+          if (selectIsMyTurn(state()) && !selectInputLocked(state())) {
+            controller.input({ type: 'endTurn' });
           } else if (e.key === ' ') {
             spaceHurry = true;
-            controller.setHurry(true);
+            controller.input({ type: 'hurry', on: true });
           }
           break;
         default:
@@ -454,7 +451,7 @@ export function BoardInput() {
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.key === ' ' && spaceHurry) {
         spaceHurry = false;
-        controller.setHurry(false);
+        controller.input({ type: 'hurry', on: false });
       }
     };
 
@@ -462,8 +459,7 @@ export function BoardInput() {
     const unsubscribe = controller.store.subscribe((next, prev) => {
       if (next.interaction.mode === 'idle' && prev.interaction.mode !== 'idle') {
         pointer.aimTarget = null;
-        keyboardIndex = -1;
-        lastMoveKey = '';
+          lastMoveKey = '';
       }
       if (next.interaction !== prev.interaction && AIMING_MODES.has(next.interaction.mode) && !AIMING_MODES.has(prev.interaction.mode) && !gesture) {
         // Armed via keyboard/HUD: aim from the last known pointer.
@@ -494,7 +490,7 @@ export function BoardInput() {
       unsubscribe();
       clearHoverTimer();
       if (gesture?.longTimer) clearTimeout(gesture.longTimer);
-      if (spaceHurry || gesture?.hurry) controller.setHurry(false);
+      if (spaceHurry || gesture?.hurry) controller.input({ type: 'hurry', on: false });
     };
   }, [controller, ui, registry, gl, getThree]);
 

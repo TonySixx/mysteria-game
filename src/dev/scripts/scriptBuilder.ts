@@ -1,9 +1,9 @@
 import type { CardFace, HandCard, UnitCard } from '../../domain/cards';
 import { cardRef, heroRef, unitRef, type EntityRef, type HeroRef, type TargetRef, type UnitRef } from '../../domain/entities';
-import { makeEvent, type GameEvent, type GameEventMap, type GameEventType } from '../../domain/events';
+import { makeEvent, type GameEvent, type GameEventMap, type GameEventType, type TargetMode } from '../../domain/events';
 import { applyEvent, unitFromCard } from '../../domain/reducer';
 import { findUnit, type GameSnapshot } from '../../domain/snapshot';
-import type { Rarity, Side } from '../../domain/types';
+import type { GameOverReason, Keyword, Rarity, Side } from '../../domain/types';
 
 import type { MatchScript, ScriptBatch } from '../../net/MockGameConnection';
 
@@ -115,6 +115,107 @@ export class BatchBuilder {
     this.push('spellCast', { side, card });
     effects(this, cardRef(side, card.instanceId ?? 'unknown'));
     return this.sweepDeaths();
+  }
+
+  /**
+   * A spell as the server sends it (PROTOCOL §5.2): cardPlayed (+ target), mana, spellCast with
+   * every unit/hero its effects land on, the effects (source = the card), then the death sweep.
+   * `react` adds what happens after the deaths (deathrattles, on-death triggers…).
+   */
+  spell(
+    side: Side,
+    card: CardFace,
+    opts: { target?: TargetRef | null; targetMode?: TargetMode; targets?: EntityRef[] },
+    effects: (b: this, source: EntityRef) => void,
+    react?: (b: this) => void,
+  ): this {
+    const p = this.state.players[side];
+    const handIndex = p.hand.findIndex((c) => c.instanceId === card.instanceId);
+    const source = cardRef(side, card.instanceId ?? 'unknown');
+    const aimed = opts.target ? { target: opts.target, targetMode: opts.targetMode ?? 'chosen' } : {};
+    this.push('cardPlayed', { side, card, handIndex, cost: card.manaCost, extraCost: 0, ...aimed });
+    this.push('manaChanged', { side, mana: p.mana - card.manaCost, maxMana: p.maxMana, delta: -card.manaCost, pendingOverload: 0, reason: 'cardPlayed', source });
+    this.push('spellCast', { side, card, targets: opts.targets ?? (opts.target ? [opts.target] : []), ...aimed });
+    effects(this, source);
+    this.sweepDeaths();
+    react?.(this);
+    return this;
+  }
+
+  /** A unit's ability fires (`triggered`), then its effects (source = the unit). */
+  trigger(source: UnitRef, name: string, trigger: string, effects: (b: this, source: UnitRef) => void, targets?: EntityRef[]): this {
+    this.push('triggered', { source, name, trigger, ...(targets ? { targets } : {}) });
+    effects(this, source);
+    return this.sweepDeaths();
+  }
+
+  /** Hero power: heroAbilityUsed, effects (source = the hero), deaths, then the mana change (§5.6). */
+  heroPower(side: Side, target: TargetRef | null, effects: (b: this, source: HeroRef) => void): this {
+    const p = this.state.players[side];
+    const hero = heroRef(side);
+    this.push('heroAbilityUsed', {
+      side,
+      heroId: p.hero.heroId,
+      abilityName: p.hero.ability.name,
+      cost: p.hero.ability.cost,
+      ...(target ? { target, targetMode: 'chosen' as const, targets: [target] } : {}),
+    });
+    effects(this, hero);
+    this.sweepDeaths();
+    const after = this.state.players[side];
+    return this.push('manaChanged', { side, mana: after.mana - p.hero.ability.cost, maxMana: after.maxMana, delta: -p.hero.ability.cost, pendingOverload: 0, reason: 'heroAbility', source: hero });
+  }
+
+  /** Plays a secret face down (the opponent's arrives hidden). */
+  setSecret(side: Side, card: CardFace): this {
+    const p = this.state.players[side];
+    const handIndex = p.hand.findIndex((c) => c.instanceId === card.instanceId);
+    const shown: HandCard = side === 'self' ? card : { instanceId: card.instanceId, hidden: true, type: 'secret' };
+    this.push('cardPlayed', { side, card: shown, handIndex, cost: card.manaCost, extraCost: 0 });
+    this.push('manaChanged', { side, mana: p.mana - card.manaCost, maxMana: p.maxMana, delta: -card.manaCost, pendingOverload: 0, reason: 'cardPlayed', source: null });
+    return this.push('secretSet', { side, secret: shown });
+  }
+
+  /** A secret fires (revealed to both), then its effects (source = the secret card). */
+  revealSecret(side: Side, card: CardFace, trigger: string, triggeredBy: EntityRef | null, effects: (b: this, source: EntityRef) => void, targets?: EntityRef[]): this {
+    this.push('secretTriggered', { side, secret: card, trigger, triggeredBy, ...(targets ? { targets } : {}) });
+    effects(this, cardRef(side, card.instanceId ?? 'unknown'));
+    return this.sweepDeaths();
+  }
+
+  /** A unit summoned by an effect (not played). */
+  summon(side: Side, unit: UnitCard, position: number, source: EntityRef | null): this {
+    return this.push('unitSummoned', { side, unit, position, reason: 'summoned', source });
+  }
+
+  keyword(unit: UnitRef, keyword: Keyword, gained: boolean, source: EntityRef | null): this {
+    return gained ? this.push('keywordGained', { unit, keyword, refreshed: false, source }) : this.push('keywordLost', { unit, keyword, source });
+  }
+
+  /** Attack / health change with the resulting values computed from the current state. */
+  buff(unit: UnitRef, attackDelta: number, healthDelta: number, source: EntityRef | null, reason = 'buff'): this {
+    const u = findUnit(this.state, unit.id)?.unit;
+    if (!u) return this;
+    return this.push('statsChanged', {
+      unit,
+      attack: Math.max(0, u.attack + attackDelta),
+      health: u.health + healthDelta,
+      maxHealth: u.maxHealth + Math.max(0, healthDelta),
+      attackDelta,
+      healthDelta,
+      reason,
+      source,
+    });
+  }
+
+  /** Empty deck: fatigue + its damage to the hero. */
+  fatigue(side: Side, amount: number): this {
+    this.push('fatigue', { side, amount });
+    return this.damage(heroRef(side), amount, null);
+  }
+
+  gameOver(winner: Side | 'draw', reason: GameOverReason): this {
+    return this.push('gameOver', { winner, reason, surrenderedBy: reason === 'surrender' && winner !== 'draw' ? (winner === 'self' ? 'opponent' : 'self') : null });
   }
 
   /** Damage with resulting health computed from the current state (Divine Shield is NOT applied). */
