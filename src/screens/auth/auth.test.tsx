@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { setServices } from '../../data';
+import { setServices, USERNAME_PROBLEM_MESSAGES } from '../../data';
 import { CONSENT_ERROR } from '../../legal/copy';
 import { createFakeServices, type FakeWorld } from '../menu/fakeServices';
 import { useWelcomeNote } from '../menu/welcome';
@@ -104,6 +104,23 @@ describe('RegisterScreen', () => {
     expect(await screen.findByText(CONSENT_ERROR)).toBeInTheDocument();
     expect(screen.getByRole('checkbox')).toHaveFocus();
     expect(fake.calls).not.toContain('auth.signUp');
+  });
+
+  it('refuses non-ASCII and reserved usernames inline with the shared messages', async () => {
+    vi.useFakeTimers();
+    const fake = install();
+    render(<RegisterScreen />);
+    type('Username', 'Lümen');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(USERNAME_CHECK_DELAY_MS + 50);
+    });
+    expect(screen.getAllByText(USERNAME_PROBLEM_MESSAGES.invalid_characters).length).toBeGreaterThan(0);
+    type('Username', 'Admin');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(USERNAME_CHECK_DELAY_MS + 50);
+    });
+    expect(screen.getAllByText(USERNAME_PROBLEM_MESSAGES.reserved).length).toBeGreaterThan(0);
+    expect(fake.calls).not.toContain('auth.checkUsername');
   });
 
   it('checks the username live after a pause in typing: rules, then availability', async () => {

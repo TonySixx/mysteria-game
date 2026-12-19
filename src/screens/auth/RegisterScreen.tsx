@@ -50,7 +50,7 @@ function usernameFeedback(status: UsernameStatus): { error?: string; hint: React
     case 'unknown':
       return { hint: 'Availability could not be checked right now; it is checked again when you register.' };
     default:
-      return { hint: `${USERNAME_MIN}–${USERNAME_MAX} letters, digits, _ or -. Other players see it.` };
+      return { hint: `${USERNAME_MIN}–${USERNAME_MAX} characters: letters A–Z, digits, _ or -. Other players see it.` };
   }
 }
 
