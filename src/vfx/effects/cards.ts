@@ -33,6 +33,9 @@ const LESSER_HEAL = fx({
   impactAt: 0.4,
   duration: 0.95,
   layers: [
+    // Single target (engine D2): a green-gold mote flies from the hero to the friendly character.
+    ...charge('holy', { duration: 0.45, scale: 0.8, motes: false }),
+    gift('holy', { at: 0.08, travel: 0.32, color: INK.heal }),
     { kind: 'castCircle', at: 0, on: 'allTargets', duration: 0.7, scale: 0.85, style: 'holy', color: INK.heal, spin: 0.4, ...st },
     { kind: 'ribbon', at: 0.04, on: 'allTargets', duration: 0.36, turns: 1.8, height: 1.7, radius: 1.1, width: 0.2, ramp: 'heal', runes: true, ...st },
     { kind: 'column', at: 0.32, on: 'allTargets', duration: 0.45, height: 2.4, radius: 0.5, style: 'light', color: '#DFFFE8', ...st },
@@ -73,7 +76,7 @@ const BATTLE_COMMAND = fx({
   sound: { start: spellSound('physical', 'cast') },
 });
 
-/** Frost Nova: a ring of frost leaves the hero and a shard pins the chosen minion (freeze = keyword fx). */
+/** Frost Nova (single target, engine D2): a frost ring leaves the hero and a shard pins the chosen enemy minion (freeze = keyword fx). */
 const FROST_NOVA = fx({
   id: 'power.frostNova',
   element: 'frost',
@@ -86,7 +89,7 @@ const FROST_NOVA = fx({
     { kind: 'flash', at: 0.4, on: 'allTargets', style: 'cross', size: 0.6, duration: 0.14, color: INK.white, ...st },
     { kind: 'burst', at: 0.4, on: 'allTargets', particles: 'snow', count: 12, shape: 'token', direction: 'radial', speed: 1.8, life: 0.7, ...st },
   ],
-  sound: { start: spellSound('frost', 'cast'), impact: spellSound('frost', 'aoe') },
+  sound: { start: spellSound('frost', 'cast'), impact: spellSound('frost', 'impact') },
 });
 
 // ─────────────────────────────────────────────────────────────── ability families
