@@ -3,7 +3,7 @@ import { isHiddenCard } from '../../domain/cards';
 import type { GameSnapshot, UnitState } from '../../domain/snapshot';
 import type { InspectTarget } from '../../match/interaction/machine';
 import type { CardTileCard } from '../../ui';
-import { HERO_CLASS, INSPECT_TEXT } from '../text';
+import { HERO_CLASS, INSPECT_TEXT, plainName } from '../text';
 
 /** What the inspect panel shows: a large card, or a short info card for heroes, powers, hidden secrets. */
 export type InspectView =
@@ -49,7 +49,10 @@ function findUnit(s: GameSnapshot, id: string): UnitState | undefined {
   return s.players.self.board.find((u) => u.instanceId === id) ?? s.players.opponent.board.find((u) => u.instanceId === id);
 }
 
-export function inspectView(target: InspectTarget, s: GameSnapshot): InspectView | null {
+/** Extra words for a hero card: the plate's sub-line (rank, AI difficulty), which phones leave out. */
+export type HeroDetail = (side: 'self' | 'opponent') => string | null;
+
+export function inspectView(target: InspectTarget, s: GameSnapshot, heroDetail?: HeroDetail): InspectView | null {
   switch (target.kind) {
     case 'hand': {
       const card = s.players.self.hand.find((c) => c.instanceId === target.id);
@@ -64,8 +67,8 @@ export function inspectView(target: InspectTarget, s: GameSnapshot): InspectView
       const a = p.hero.ability;
       return {
         kind: 'info',
-        title: p.username,
-        subtitle: HERO_CLASS[p.hero.image] ?? INSPECT_TEXT.hero,
+        title: target.side === 'opponent' ? plainName(p.username, s.isAIGame) : p.username,
+        subtitle: [HERO_CLASS[p.hero.image] ?? INSPECT_TEXT.hero, heroDetail?.(target.side)].filter(Boolean).join(' \u00b7 '),
         lines: [INSPECT_TEXT.health(p.hero.health, p.hero.maxHealth), `${a.name} (${INSPECT_TEXT.mana(a.cost)}): ${a.description}`],
         chips: [],
       };

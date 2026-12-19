@@ -132,7 +132,7 @@ export function UsernameDialog({ open, current, onClose }: UsernameDialogProps) 
             setSaveError(null);
           }}
           error={error}
-          hint={`${USERNAME_MIN}–${USERNAME_MAX} letters, digits, "_" or "-". Other players see this name.`}
+          hint={`${USERNAME_MIN}–${USERNAME_MAX} letters, digits, "_" or "-". Other players see this name. You can change it once every 30 days.`}
           trailing={<span className={styles.count} aria-hidden="true">{`${[...name].length}/${USERNAME_MAX}`}</span>}
         />
         <p className={styles.status} aria-live="polite">

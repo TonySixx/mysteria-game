@@ -10,7 +10,7 @@ import { UnlockDialog } from '../cosmetics/UnlockDialog';
 import { unlockText } from '../cosmetics/unlockText';
 import { cardBackFeatures } from '../profile/shared/dataExtras';
 import { formatCountdown, formatNumber } from '../profile/shared/format';
-import { HeaderGold } from '../profile/shared/HeaderGold';
+import { HeaderGold, PhoneGold } from '../profile/shared/HeaderGold';
 import { playSound } from '../profile/shared/sound';
 import { useNow } from '../profile/shared/useNow';
 import { CoinBurst, type CoinBurstRequest } from './CoinBurst';
@@ -37,13 +37,21 @@ function Tag({ challenge }: { challenge: Challenge }) {
   return <span className={cx(styles.tag, styles[key])}>{PERIOD_LABELS[key]}</span>;
 }
 
-function Countdown({ entry, now }: { entry: PlayerChallenge; now: number }) {
+/** A period ended but the server has not reset it yet: read again after 2 s, 5 s and 15 s (review M6). */
+const RESET_RETRY_MS = [2000, 5000, 15_000] as const;
+
+function Countdown({ entry, now, onRefresh }: { entry: PlayerChallenge; now: number; onRefresh: (() => void) | null }) {
   if (!entry.challenge.resetPeriod) return <span className={styles.timer}>No time limit</span>;
   if (!entry.resetsAt) return null;
   const left = formatCountdown(entry.resetsAt, now);
   return (
     <span className={styles.timer}>
-      <Icon name="refresh" /> {left ? `Resets in ${left}` : 'Resetting…'}
+      <Icon name="refresh" /> {left ? `Resets in ${left}` : onRefresh ? 'Reset is late' : 'Resetting…'}
+      {!left && onRefresh && (
+        <Button variant="plain" size="sm" onClick={onRefresh}>
+          Refresh
+        </Button>
+      )}
     </span>
   );
 }
@@ -55,9 +63,12 @@ function ActiveCard({
   flash,
   canClaim,
   onClaim,
+  onRefresh,
 }: {
   entry: PlayerChallenge;
   now: number;
+  /** Set when the reset is late after the automatic retries. */
+  onRefresh: (() => void) | null;
   pending: boolean;
   flash: boolean;
   /** `ChallengeBoard.canClaim`: false hides the claim button (the data layer sets it). */
@@ -77,7 +88,7 @@ function ActiveCard({
       </div>
       <div className={styles.descRow}>
         <p className={styles.desc}>{challenge.description}</p>
-        <Countdown entry={entry} now={now} />
+        <Countdown entry={entry} now={now} onRefresh={onRefresh} />
       </div>
       <div className={styles.cardFoot}>
         <ProgressBar
@@ -227,14 +238,23 @@ export default function ChallengesScreen() {
   const data = board.data;
   const canClaim = data?.canClaim === true;
 
-  // A daily/weekly period ended: the server resets progress on the next read.
-  const expired = data?.active.some((e) => e.resetsAt !== null && Date.parse(e.resetsAt) <= now) ?? false;
+  // A daily/weekly period ended: the server resets progress on the next read. If it has not yet
+  // (slow reset job, client clock ahead), read again with backoff, then offer a manual refresh.
+  const ended = data?.active.filter((e) => e.resetsAt !== null && Date.parse(e.resetsAt) <= now) ?? [];
+  const endedKey = ended.length > 0 ? ended.map((e) => `${e.challenge.id}@${e.resetsAt}`).join(',') : null;
+  const [retries, setRetries] = useState<{ key: string | null; count: number }>({ key: null, count: 0 });
+  const retryCount = retries.key === endedKey ? retries.count : 0;
+  const resetLate = endedKey !== null && retryCount >= RESET_RETRY_MS.length;
   const { reload } = board;
   useEffect(() => {
-    if (!expired) return;
-    const id = window.setTimeout(() => void reload(), 1500);
+    if (endedKey === null || retryCount >= RESET_RETRY_MS.length) return;
+    const id = window.setTimeout(() => {
+      setRetries({ key: endedKey, count: retryCount + 1 });
+      void reload();
+    }, RESET_RETRY_MS[retryCount]);
     return () => window.clearTimeout(id);
-  }, [expired, reload]);
+  }, [endedKey, retryCount, reload]);
+  const refresh = resetLate ? () => void reload() : null;
 
   const claim = async (entry: PlayerChallenge, event: MouseEvent<HTMLButtonElement>) => {
     if (pending !== null) return;
@@ -242,7 +262,9 @@ export default function ChallengesScreen() {
     setPending(entry.challenge.id);
     try {
       const result = await getServices().challenges.claim(entry.challenge.id);
-      const to = document.querySelector('[data-gold-anchor]')?.getBoundingClientRect() ?? null;
+      // The visible gold counter (header, or under it on phones).
+      const anchor = [...document.querySelectorAll('[data-gold-anchor]')].find((el) => el.getClientRects().length > 0);
+      const to = anchor?.getBoundingClientRect() ?? null;
       setBurst((b) => ({ id: (b?.id ?? 0) + 1, from, to, coins: Math.round(result.gold / 30) }));
       setFlashId(entry.challenge.id);
       window.setTimeout(() => setFlashId((id) => (id === entry.challenge.id ? null : id)), 1600);
@@ -250,7 +272,6 @@ export default function ChallengesScreen() {
       window.setTimeout(() => playSound('meta.gold'), 650);
       setAnnouncement(`${entry.challenge.name}: ${formatNumber(result.gold)} gold claimed.`);
       if (result.unlockedCardBacks.length > 0) setUnlocked(result.unlockedCardBacks);
-      if (features.available) void cardBacks.reload();
     } catch (error) {
       toastError(error, `Could not claim ${entry.challenge.name}. Please try again.`);
     } finally {
@@ -294,7 +315,7 @@ export default function ChallengesScreen() {
       ) : (
         <ul className={styles.list}>
           {activeList.map((entry) => (
-            <ActiveCard key={entry.challenge.id} entry={entry} now={now} pending={pending === entry.challenge.id} flash={flashId === entry.challenge.id} canClaim={canClaim} onClaim={(e, ev) => void claim(e, ev)} />
+            <ActiveCard key={entry.challenge.id} entry={entry} now={now} pending={pending === entry.challenge.id} flash={flashId === entry.challenge.id} canClaim={canClaim} onClaim={(e, ev) => void claim(e, ev)} onRefresh={refresh} />
           ))}
         </ul>
       );
@@ -315,6 +336,7 @@ export default function ChallengesScreen() {
 
   return (
     <ScreenFrame title="Challenges" onBack={() => back('menu.home')} actions={<HeaderGold />} width="wide">
+      <PhoneGold />
       <div className={styles.layout}>
         <Panel variant="ornate" padding="lg" className={styles.main} aria-labelledby="active-title" aria-busy={board.fetching || undefined}>
           <header className={styles.head}>
