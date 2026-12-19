@@ -1,0 +1,62 @@
+.actions {
+  display: flex;
+  align-items: center;
+  gap: max(8px, calc(14 * var(--u)));
+}
+
+/* The shelf: offers side by side, centred; wraps on narrow screens. */
+.shelf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  justify-content: center;
+  gap: max(28px, calc(60 * var(--u))) max(28px, calc(140 * var(--u)));
+  padding: max(20px, calc(40 * var(--u))) max(12px, calc(30 * var(--u))) max(24px, calc(40 * var(--u)));
+}
+
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(16 * var(--u));
+  width: min(100%, max(300px, calc(500 * var(--u))));
+  height: max(360px, calc(760 * var(--u)));
+}
+
+.resume {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: calc(12 * var(--u)) calc(24 * var(--u));
+  width: fit-content;
+  max-width: 100%;
+  margin: max(8px, calc(18 * var(--u))) auto 0;
+}
+.resumeText {
+  font-family: var(--font-label);
+  font-weight: 800;
+  font-size: max(14px, calc(20 * var(--u)));
+  color: var(--color-halo-gold);
+}
+
+.confirmLine {
+  margin: 0 0 calc(8 * var(--u));
+  font-size: max(16px, calc(24 * var(--u)));
+}
+.confirmLine strong {
+  font-family: var(--font-title);
+  color: var(--color-halo-gold);
+}
+.confirmMuted {
+  margin: calc(4 * var(--u)) 0 0;
+  color: var(--color-text-muted);
+}
+
+@media (max-height: 640px) {
+  .shelf {
+    gap: 16px;
+    padding: 12px 8px 16px;
+  }
+}
