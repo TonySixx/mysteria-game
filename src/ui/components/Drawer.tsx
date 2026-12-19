@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { cx } from '../cx';
 import { playUiSound, UI_SOUNDS } from '../sound';
 import { IconButton } from './IconButton';
+import { openerFor, returnFocus } from './focusReturn';
 import styles from './Drawer.module.css';
 
 export interface DrawerProps {
@@ -80,7 +81,7 @@ export function Drawer({ open, onClose, title, children, side = 'right', width, 
 
   useEffect(() => {
     if (!open) return;
-    const opener = document.activeElement as HTMLElement | null;
+    const opener = openerFor(ref.current);
     playUiSound(UI_SOUNDS.panelOpen);
     const panel = ref.current;
     const raf = requestAnimationFrame(() => (panel?.querySelector<HTMLElement>(FOCUSABLE) ?? panel)?.focus({ preventScroll: true }));
@@ -108,7 +109,7 @@ export function Drawer({ open, onClose, title, children, side = 'right', width, 
       cancelAnimationFrame(raf);
       document.removeEventListener('keydown', onKey, true);
       playUiSound(UI_SOUNDS.panelClose);
-      opener?.focus?.({ preventScroll: true });
+      returnFocus(opener);
     };
   }, [open]);
 

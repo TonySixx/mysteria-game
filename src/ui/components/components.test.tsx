@@ -127,3 +127,32 @@ describe('toasts', () => {
     expect(screen.getAllByRole('alert').map((n) => n.textContent)).toEqual([expect.stringContaining("Can't reach the server."), expect.stringContaining('Fallback text')]);
   });
 });
+
+describe('dialog focus return (review-decks M5)', () => {
+  it('returns focus to the opener after a ConfirmDialog with an autoFocus button closes', async () => {
+    const { ConfirmDialog } = await import('./ConfirmDialog');
+    function Harness() {
+      const [open, setOpen] = useState(false);
+      const [busy, setBusy] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Delete deck
+          </button>
+          <button type="button" onClick={() => setBusy((b) => !b)} data-testid="busy">
+            busy
+          </button>
+          <ConfirmDialog open={open} title="Delete?" message="Gone for good." confirmLabel="Delete" busy={busy} onConfirm={() => setOpen(false)} onCancel={() => setOpen(false)} />
+        </>
+      );
+    }
+    render(<Harness />);
+    const opener = screen.getByRole('button', { name: 'Delete deck' });
+    await userEvent.click(opener);
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+});
