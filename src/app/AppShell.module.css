@@ -1,1 +1,8 @@
-.screens { position: fixed; inset: 0; z-index: var(--z-hud, 10); }
+/*
+ * The screens layer covers the viewport above the canvas but must not swallow pointer events:
+ * on `scene` routes the board listens on the canvas itself. The layer passes events through;
+ * each screen root takes them back (zero specificity, so a screen root such as the HUD can opt
+ * out with its own `pointer-events: none` and enable only its controls).
+ */
+.screens { position: fixed; inset: 0; z-index: var(--z-hud, 10); pointer-events: none; }
+:where(.screens > *) { pointer-events: auto; }
