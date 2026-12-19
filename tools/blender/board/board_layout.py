@@ -45,7 +45,8 @@ HERO = DIM["HERO"]
 BOARD = DIM["BOARD"]
 PROPS = DIM["PROPS"]
 
-SLOT_PITCH = BOARD["slotPitch"]
+#: Own-row slot pitch (older layouts: one `slotPitch` for both rows).
+SLOT_PITCH = BOARD.get("slotPitchSelf", BOARD.get("slotPitch", 1.9))
 #: Unit rows: own (toward the camera, +z) and opponent (-z); the re-fitted layout is asymmetric.
 ROW_Z = BOARD["rowZ"]
 ROW_Z_OPP = BOARD.get("rowZOpponent", ROW_Z)

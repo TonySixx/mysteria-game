@@ -43,7 +43,13 @@ SLATE = [hex_rgb(h) for h in ("#8E8AAD", "#928CAE", "#8888AC", "#968EAC", "#8B8B
 BAND = [hex_rgb(h) for h in ("#817DA1", "#8681A3", "#7E7C9F")]  # border course outside the gold band
 DAIS = [hex_rgb(h) for h in ("#9490B1", "#9993B3")]  # hero daises, a touch lighter
 LILAC_HI = hex_rgb("#C2B8DA")  # painterly light patches
-JOINT_MUL = np.array([0.6, 0.6, 0.7], np.float32)  # joints darken the stone (soft, low contrast)
+JOINT_MUL = np.array([0.42, 0.42, 0.52], np.float32)  # joints darken the stone (reference: clear grout lines)
+#: Stone contrast (reference battlefield.png, floor luminance stddev ≈ 21 on 0..255): per-stone
+#: value spread, a few clearly lighter / darker slabs, lighter worn centres, darker joints.
+STONE_VAL_SD, STONE_VAL_MAX = 0.085, 0.16
+ODD_SLABS, ODD_VAL = 0.14, 0.14
+STONE_GAIN = 1.085
+TILE_SCALE = 0.84  # flagstone size (reference: somewhat smaller, more irregular stones)
 SAND = hex_rgb("#E6D6B4")  # faint warm wear on lit slab lips
 GOLD_DARK = hex_rgb("#8A5A1C")
 GOLD_MID = hex_rgb("#E3B04A")
@@ -270,7 +276,7 @@ def paint_floor(width: int = 2048, detail: np.ndarray | None = None, seed: int =
 
     # ---- large irregular flagstones ----------------------------------------------------------------
     # Random guillotine paving: the floor is split by slightly slanted cuts until every piece is
-    # about one flagstone (≈ 2 × 1.5 units, smaller toward the rim). Every piece is convex, so its
+    # about one flagstone (≈ 1.8 × 1.3 units, smaller toward the rim). Every piece is convex, so its
     # joint distance is simply the nearest of its ancestors' cut lines; T-junctions and partly
     # aligned joints give the laid-flagstone look of the reference. The seam is the first cut.
     frng = random.Random(seed + 21)
@@ -284,11 +290,11 @@ def paint_floor(width: int = 2048, detail: np.ndarray | None = None, seed: int =
         w, h = bx1 - bx0, bz1 - bz0
         cxm, czm = 0.5 * (bx0 + bx1), 0.5 * (bz0 + bz1)
         rim = abs(czm) > 3.1 or abs(cxm) > 5.9
-        tw = frng.uniform(1.7, 2.7) * (0.72 if rim else 1.0)
-        th = frng.uniform(1.25, 1.9) * (0.78 if rim else 1.0)
+        tw = frng.uniform(1.7, 2.7) * (0.72 if rim else 1.0) * TILE_SCALE
+        th = frng.uniform(1.25, 1.9) * (0.78 if rim else 1.0) * TILE_SCALE
         if w <= tw and h <= th:
             # a leaf: now and then clip one corner off (a small wedge stone), away from the rows
-            if frng.random() < 0.3 and (rim or min(abs(czm - rz) for rz in L.ROW_ZS) > 1.2):
+            if frng.random() < 0.4 and (rim or min(abs(czm - rz) for rz in L.ROW_ZS) > 1.2):
                 win = (
                     slice(max(0, int((bz0 - 0.5 - L.TEX_Z0) * ppu)), min(H, int((bz1 + 0.5 - L.TEX_Z0) * ppu) + 1)),
                     slice(max(0, int((bx0 - 0.5 - L.TEX_X0) * ppu)), min(W, int((bx1 + 0.5 - L.TEX_X0) * ppu) + 1)),
@@ -323,13 +329,13 @@ def paint_floor(width: int = 2048, detail: np.ndarray | None = None, seed: int =
                 xc = bx0 + w * frng.uniform(0.36, 0.64)
                 if not any(abs(xc - vx) < 0.4 and (abs(bz0 - vz1) < 0.15 or abs(bz1 - vz0) < 0.15) for vx, vz0, vz1 in vcuts):
                     break
-            sl = frng.uniform(-0.3, 0.3)
+            sl = frng.uniform(-0.38, 0.38)
             d = ((Xw - xc) - sl * (Zw - czm)) / math.sqrt(1 + sl * sl)
             vcuts.append((xc, bz0, bz1))
             kids = [(bx0, xc, bz0, bz1), (xc, bx1, bz0, bz1)]
         else:
             zc = bz0 + h * frng.uniform(0.38, 0.62)
-            sl = frng.uniform(-0.15, 0.15)
+            sl = frng.uniform(-0.2, 0.2)
             d = ((Zw - zc) - sl * (Xw - cxm)) / math.sqrt(1 + sl * sl)
             kids = [(bx0, bx1, bz0, zc), (bx0, bx1, zc, bz1)]
         sub[m] = np.where(d < 0, next_label, next_label + 1)
@@ -421,7 +427,9 @@ def paint_floor(width: int = 2048, detail: np.ndarray | None = None, seed: int =
     band = np.stack(BAND)
     pick = crng.integers(0, len(SLATE), n_ids)
     mixw = crng.random(n_ids).astype(np.float32)[:, None]
-    val = np.clip(crng.normal(0, 0.045, n_ids), -0.08, 0.08).astype(np.float32)
+    val = np.clip(crng.normal(0, STONE_VAL_SD, n_ids), -STONE_VAL_MAX, STONE_VAL_MAX).astype(np.float32)
+    odd = crng.random(n_ids) < ODD_SLABS  # a few clearly lighter or darker slabs
+    val = np.where(odd, val + np.sign(crng.uniform(-1, 1, n_ids)) * ODD_VAL, val).astype(np.float32)
     # per-stone hue: some a little warmer / pinker, some cooler / bluer
     warm_cool = crng.uniform(-1, 1, n_ids).astype(np.float32)[:, None]
     pinkish = crng.uniform(-1, 1, n_ids).astype(np.float32)[:, None]
@@ -451,7 +459,7 @@ def paint_floor(width: int = 2048, detail: np.ndarray | None = None, seed: int =
     mott = fbm(X.shape, max(2, int(9 * sc)), 4, nrng) - 0.5
     strokes = fbm(X.shape, max(2, int(36 * sc)), 3, nrng, aspect=4.0) - 0.5
     paint_amp = 0.65 + 0.35 * (1 - calm)
-    base = base * (1 + (mott * 0.12 + strokes * 0.05) * paint_amp)[..., None]
+    base = base * (1 + (mott * 0.16 + strokes * 0.07) * paint_amp)[..., None]
     patches = smoothstep(0.56, 0.82, fbm(X.shape, max(2, int(14 * sc)), 3, nrng)) * paint_amp
     base = mix(base, LILAC_HI, patches * 0.11)
     hue = fbm(X.shape, max(2, int(5 * sc)), 2, nrng) - 0.5
@@ -463,8 +471,8 @@ def paint_floor(width: int = 2048, detail: np.ndarray | None = None, seed: int =
         rep = 3.0  # world units per tile
         dv = sample_tiled(lum, X / rep, Z / rep)
         base = base * (1 + dv * (0.028 + 0.02 * (1 - calm)))[..., None]
-    pillow = smoothstep(0.0, 0.45, edge_n)  # a touch darker toward the joints
-    col = base * (0.95 + 0.05 * pillow)[..., None]
+    pillow = smoothstep(0.0, 0.45, edge_n)  # worn lighter centres, darker toward the joints
+    col = base * (0.86 + 0.18 * pillow)[..., None]
 
     # ---- hairline cracks: 1-2 on some of the large stones, faint in the calm zones ----------------
     hrng = random.Random(seed + 31)
@@ -504,7 +512,7 @@ def paint_floor(width: int = 2048, detail: np.ndarray | None = None, seed: int =
             dark = line_alpha(dpart, 0.005, px) * strength
             lite = line_alpha(np.abs(dpart - 0.013), 0.004, px) * strength * 0.5
             sub = col[win]
-            sub = sub * (1 - dark[..., None] * 0.4)
+            sub = sub * (1 - dark[..., None] * 0.6)
             col[win] = sub + (lite * 0.05)[..., None]
 
     # ---- soft joints: low-contrast bevel, faint lit lip, light occlusion ---------------------------
@@ -512,23 +520,24 @@ def paint_floor(width: int = 2048, detail: np.ndarray | None = None, seed: int =
     gl = np.sqrt(gx * gx + gy * gy) + 1e-6
     nx, nz = -gx / gl, -gy / gl  # bevel faces outward, toward the joint
     lit = nx * LIGHT_DIR[0] + nz * LIGHT_DIR[1]
-    jw = 0.011
-    contrast = 1.0 - 0.35 * calm
+    jw = 0.015
+    contrast = 1.0 - 0.3 * calm
     brush = 0.55 + 0.9 * fbm(X.shape, max(2, int(40 * sc)), 3, nrng, aspect=3.0)  # painted, broken
     hi_prof = (1 - smoothstep(jw, jw + 0.14, edge_n)) ** 1.5
     sh_prof = 1 - smoothstep(jw, jw + 0.09, edge_n)
     hl = np.clip(lit, 0, 1) * hi_prof * brush * 0.26 * contrast
     col = mix(col, LILAC_HI, np.clip(hl, 0, 1))
-    shade = np.clip(-lit, 0, 1) * sh_prof * 0.11 * contrast
+    shade = np.clip(-lit, 0, 1) * sh_prof * 0.2 * contrast
     col = col * (1 - shade[..., None] * np.array([1.0, 1.0, 0.75], np.float32))
     lip = (1 - smoothstep(jw, jw + 0.03, edge_n)) * smoothstep(jw - px, jw + 1.5 * px, edge_n)
     col = col + (np.clip(lit + 0.2, 0, 1) * lip * 0.06 * contrast)[..., None]
     wear = smoothstep(0.4, 0.8, fbm(X.shape, max(2, int(30 * sc)), 3, nrng))
     col = mix(col, SAND, np.clip(lit, 0, 1) * lip * wear * 0.22 * contrast)
-    ao = (1 - smoothstep(jw, jw + 0.05, edge_n)) * 0.08 * contrast
+    ao = (1 - smoothstep(jw, jw + 0.06, edge_n)) * 0.15 * contrast
     col = col * (1 - ao[..., None])
-    joint_a = (1 - smoothstep(jw - 1.5 * px, jw + 2.0 * px, edge_n)) * (0.58 - 0.12 * calm) * (1 + 0.35 * np.clip(-lit, 0, 1))
+    joint_a = (1 - smoothstep(jw - 1.5 * px, jw + 2.0 * px, edge_n)) * (0.85 - 0.15 * calm) * (1 + 0.3 * np.clip(-lit, 0, 1))
     col = col * (1 - joint_a[..., None] * (1 - JOINT_MUL))
+    col = col * STONE_GAIN  # the darker joints and edges would lower the mean: keep the exposure
 
     # ---- painted light -------------------------------------------------------------------------------
     rx = X / (L.FLOOR_SIDE + 1.0)
