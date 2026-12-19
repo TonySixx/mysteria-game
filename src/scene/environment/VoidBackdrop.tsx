@@ -14,7 +14,9 @@ void main() {
 
 // "Cover" fit of the painted plate (no stretching on any aspect), with a very slow drift, a
 // sparse field of twinkling stars over it (resolution independent, so a small plate stays crisp
-// where it matters) and a vignette toward the corners.
+// where it matters), and toward the corners a saturated violet haze lift with fine star dust
+// (reference battlefield.png: its corners are the brightest, most saturated void), kept from
+// clipping by a light vignette at the very edge.
 const PLATE_FRAGMENT = /* glsl */ `
 uniform sampler2D map;
 uniform float viewAspect;
@@ -45,10 +47,17 @@ void main() {
   uv += vec2(sin(time * 0.021), cos(time * 0.017)) * 0.012;
   vec3 c = texture2D(map, uv + 0.5).rgb * brightness;
   vec2 sp = (uv + 0.5) * vec2(imageAspect, 1.0);
-  c += stars(sp, 90.0, 0.035, 0.1) + stars(sp + 0.37, 46.0, 0.018, 0.065) * 1.4;
   vec2 q = (vUv - 0.5) * 2.0;
   float r = length(q * vec2(1.0, 0.9));
-  c *= 1.0 - vignette * smoothstep(0.75, 1.45, r);
+  float corner = smoothstep(0.45, 1.3, r);
+  // corner haze: lift, lean blue-violet (less green), more saturation
+  c = c * (1.0 + 0.8 * corner) + vec3(0.03, 0.014, 0.12) * corner;
+  c.g *= 1.0 - 0.15 * corner;
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c = max(mix(vec3(l), c, 1.0 + 0.35 * corner), 0.0);
+  c += stars(sp, 90.0, 0.035, 0.1) + stars(sp + 0.37, 46.0, 0.018, 0.065) * 1.4;
+  c += stars(sp + 0.71, 170.0, 0.1, 0.16) * (0.3 + 0.55 * corner); // fine star dust
+  c *= 1.0 - vignette * smoothstep(1.05, 1.5, r);
   gl_FragColor = vec4(c, 1.0);
   #include <colorspace_fragment>
 }`;
@@ -78,7 +87,7 @@ export function VoidBackdrop({ animate, wisps, hi = false }: { animate: boolean;
           imageAspect: { value: VOID_PLATE_ASPECT },
           time: { value: 0 },
           brightness: { value: 1 },
-          vignette: { value: 0.55 },
+          vignette: { value: 0.2 },
         },
         vertexShader: PLATE_VERTEX,
         fragmentShader: PLATE_FRAGMENT,

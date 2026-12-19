@@ -19,7 +19,10 @@ function OwnConnection() {
   const { actions } = useHud();
   const connection = useMatchState((s) => s.connection);
   const over = useMatchState((s) => s.presented.result !== null);
-  const gone = useMatchState((s) => s.notices.some((n) => n.text === NET_TEXT.gameGone));
+  // Latched: later notices may push the server's line out of the store (it keeps the last few).
+  const goneNotice = useMatchState((s) => s.notices.some((n) => n.text === NET_TEXT.gameGone));
+  const [gone, setGone] = useState(false);
+  if (goneNotice && !gone) setGone(true);
   if ((connection !== 'lost' && connection !== 'reconnectFailed') || over) return null;
   return (
     <div className={styles.scrim} data-hud-capture>
