@@ -13,8 +13,9 @@ export type Placement = Tracked | null;
 
 /** Codes (server) and block reasons (client) share the same places. */
 const BY_CODE: Readonly<Record<string, Placement>> = {
-  NOT_YOUR_TURN: { key: 'prop:endTurn', dx: -230, dy: 0 },
-  notYourTurn: { key: 'prop:endTurn', dx: -230, dy: 0 },
+  // The pill ends just left of the crystal (right-aligned to this point: TableToasts.module.css).
+  NOT_YOUR_TURN: { key: 'prop:endTurn', dx: -150, dy: 0 },
+  notYourTurn: { key: 'prop:endTurn', dx: -150, dy: 0 },
   NOT_ENOUGH_MANA: { key: 'hero:self', lift: 0.3, dx: 360, dy: -150 },
   notEnoughMana: { key: 'hero:self', lift: 0.3, dx: 360, dy: -150 },
   BOARD_FULL: { key: 'hero:self', lift: 0.3, dx: 0, dy: -190 },
