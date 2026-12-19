@@ -33,11 +33,11 @@ import pieces_lib as L  # noqa: E402
 # Designed at the nominal size; `L.fit` scales the result to TOKEN in dimensions.ts.
 R = 0.8
 H = 0.22
-ART_R = 0.705  # thin gilded ring like battlefield.png (art ≈ 88 % of the seal)
+ART_R = 0.667  # gilded rim 0.133 wide (1.4 × the first thin ring; art ≈ 83 % of the seal)
 ART_Z = 0.17
 GEM_RADIUS = 0.69  # distance of the gem centres from the token centre
 GEM_ANGLE = math.radians(44)  # from straight down (towards the player)
-GEM_SIZE = 0.155  # stat gems ≈ 23 % of the seal diameter with the bezel (battlefield.png)
+GEM_SIZE = 0.148  # stat gems ≈ 23 % of the seal diameter with their gold setting (battlefield.png)
 GEM_TOP = 0.29
 
 RARITIES = ["common", "uncommon", "rare", "epic", "legendary"]
@@ -52,14 +52,15 @@ def gem_centers():
     return (-x, y), (x, y)
 
 
-# Attack gem: pointy-top hexagon. Health gem: seven-sided shield with a point at the bottom.
+# Octagonal stat gems (battlefield.png). Attack: octagon with points at top and bottom. Health:
+# flat-topped octagon whose lower edge narrows to a shield point.
 def attack_outline(s=GEM_SIZE):
-    return L.polygon_regular(6, s, 0.0, sx=0.95, sy=1.06)
+    return L.polygon_regular(8, s, 0.0, sx=0.96, sy=1.06)
 
 
 def health_outline(s=GEM_SIZE):
-    # clockwise seen from +Z, starting top-left
-    pts = [(-0.62, 0.8), (0.62, 0.8), (1.0, 0.22), (0.82, -0.48), (0.0, -1.06), (-0.82, -0.48), (-1.0, 0.22)]
+    pts = L.polygon_regular(8, 1.0, math.pi / 8)  # clockwise from the top-right corner
+    pts = [(x * 0.5, y * 1.16) if y < -0.9 else (x, y) for x, y in pts]
     return [(x * s, y * s) for x, y in pts]
 
 
@@ -67,28 +68,31 @@ def health_outline(s=GEM_SIZE):
 # Frame
 # --------------------------------------------------------------------------------------------
 
-# (r, z) from the back centre outward, up the outer wall, over the crest, down to the art.
+# (r, z) from the back centre outward, up the outer wall, over the rim, down to the art. Two-step
+# rim (reference): outer bevel, a flat top band (bright edge under the toon key), then a dark inner
+# step down and a second drop into the art (the dark inner ring).
 PROFILE = [
     (0.0, 0.02),
     (0.6, 0.02),
     (0.77, 0.0),
     (0.793, 0.014),
     (0.80, 0.05),
-    (0.80, 0.11),
-    (0.792, 0.16),
-    (0.778, 0.198),
-    (0.758, 0.22),
-    (0.738, 0.214),
-    (0.728, 0.196),
-    (0.72, 0.207),
-    (0.712, 0.196),
+    (0.80, 0.12),
+    (0.792, 0.168),  # outer bevel
+    (0.776, 0.205),
+    (0.764, 0.218),  # flat top band
+    (0.716, 0.218),
+    (0.706, 0.21),
+    (0.702, 0.19),  # inner step down
+    (0.686, 0.188),  # tread
+    (0.682, 0.176),  # second drop
     (ART_R, ART_Z),
 ]
-# slot per band (len(PROFILE) - 1): the band is M_Frame (rarity metal), the inner bead is gold
-PROFILE_MATS = [FRAME] * 10 + [GOLD] * 3
+# slot per band (len(PROFILE) - 1): base, wall, bevel and top band M_Frame; the inner steps gold
+PROFILE_MATS = [FRAME] * 10 + [GOLD] * 4
 # painted light (COLOR_0 greyscale multiplier) per profile point: dark base and outer wall,
-# bright crest, dark engraved groove, bright bead, shadowed drop into the art
-PROFILE_SHADE = [0.28, 0.3, 0.32, 0.4, 0.5, 0.58, 0.78, 0.96, 1.0, 0.9, 0.42, 1.0, 0.62, 0.3]
+# bright bevel and top band, dark inner step and drop into the art
+PROFILE_SHADE = [0.28, 0.3, 0.32, 0.4, 0.5, 0.6, 0.82, 0.95, 1.0, 1.0, 0.85, 0.32, 0.26, 0.3, 0.22]
 SEGMENTS = 56
 
 
@@ -120,12 +124,13 @@ def build_art(name="token__art", radius=ART_R, z=ART_Z, n=64):
     return mb.to_object(sharp_angle=math.radians(80))
 
 
-def gem_with_bezel(mb_gem, mb_frame, outline, center, gem_slot, *, z_gem=0.17, top=GEM_TOP, bezel_w=0.02, bezel_top=0.212):
+def gem_with_bezel(mb_gem, mb_frame, outline, center, gem_slot, *, z_gem=0.17, top=GEM_TOP, bezel_w=0.032, bezel_top=0.236):
     L.slot(gem_slot)
-    # girdle ends level with the bezel crest so the whole faceted crown shows (jewel setting)
+    # seated in a raised octagonal gold setting: the girdle ends below the setting's crest, so
+    # only the faceted crown rises out of the gold (reference)
     # cut stone: a flat table for the number, a steep crown with two facet rings (split normals)
-    L.faceted_gem(mb_gem, outline, z0=z_gem, girdle=bezel_top - z_gem + 0.004, height=top - z_gem, mat=gem_slot, center=center, table=0.48, star=0.78)
-    L.bezel(mb_frame, outline, width=bezel_w, z0=0.03, z1=bezel_top, mat=GOLD, center=center, lip=0.25, foot=1.3)
+    L.faceted_gem(mb_gem, outline, z0=z_gem, girdle=bezel_top - z_gem - 0.012, height=top - z_gem, mat=gem_slot, center=center, table=0.48, star=0.78)
+    L.bezel(mb_frame, outline, width=bezel_w, z0=0.03, z1=bezel_top, mat=GOLD, center=center, lip=0.2, foot=1.25)
 
 
 # --------------------------------------------------------------------------------------------
