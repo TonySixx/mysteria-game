@@ -19,7 +19,8 @@
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
-  padding: 0 max(8px, calc(16 * var(--u))) max(10px, calc(20 * var(--u)));
+  /* top: room for the hover lift of the first row (crest included), so it is not cut */
+  padding: max(10px, calc(18 * var(--u))) max(8px, calc(16 * var(--u))) max(10px, calc(20 * var(--u)));
   scrollbar-width: thin;
   scrollbar-color: var(--color-old-bronze) transparent;
   border-radius: max(8px, calc(14 * var(--u)));

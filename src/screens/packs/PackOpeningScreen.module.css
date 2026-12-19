@@ -1,7 +1,10 @@
+/* The root must not take pointer events: the pack and the cards are clicked on the canvas under
+   it (the overlay and the 2D reveal switch their own controls back on). */
 .screen {
   position: fixed;
   inset: 0;
   overflow: hidden;
+  pointer-events: none;
 }
 
 /* the reference camera's frame (rune disc at 50 % / 81 %): keep the disc under the 2D pack */

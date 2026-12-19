@@ -275,7 +275,7 @@ export const HandCard = memo(function HandCard(props: HandCardProps) {
     a.glow = damp(a.glow, p.playable ? (p.held !== 'rest' || p.open ? 1.2 : 0.5) : 0, 10, real);
     a.dim = damp(a.dim, p.dimmed ? 0.42 : 0, 10, real);
     g.updateMatrixWorld(true);
-    glow.write(a.slot, b, a.glow, a.dim);
+    glow.write(a.slot, b, a.glow, a.dim, p.card.type !== 'unit');
     ui.batcher.write(batchOwner, g);
   });
 

@@ -43,11 +43,21 @@
   right: calc(var(--k) * 30);
   z-index: 3 !important;
 }
+/*
+ * The body scrolls only when its content is really taller than the dialog. Painted controls reach
+ * past their boxes (button sparkles, card frames, hover lifts); a scroll container counts that as
+ * content to scroll to, so the body keeps a band of padding around the content for it, taken back
+ * with negative margins (the layout stays the same), and never scrolls sideways.
+ */
 .body {
+  --pad-y: max(10px, calc(18 * var(--u)));
+  --pad-x: max(14px, calc(34 * var(--u)));
   flex: 1 1 auto;
   min-height: 0;
-  overflow: auto;
-  padding: 0 max(4px, calc(10 * var(--u)));
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: var(--pad-y) var(--pad-x);
+  margin: calc(-1 * var(--pad-y)) calc(max(4px, calc(10 * var(--u))) - var(--pad-x));
   font-size: max(15px, calc(22 * var(--u)));
   line-height: 1.5;
   color: var(--color-text-body);

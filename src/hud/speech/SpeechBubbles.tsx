@@ -17,12 +17,14 @@ interface Said {
 }
 
 /**
- * Self: up and to the right of the own hero (clear of the own row and the plate on the left);
- * opponent: left of their hero, level with it (clear of their row below).
+ * Both bubbles sit beside their hero, on its left, with the tail touching the tip of the
+ * medallion's wing: level with the hero for the opponent (clear of their row below and of the hero
+ * power and secrets on the right), a little above centre for the own hero (clear of the name plate
+ * below it, of the own row above and of the hero power on the right).
  */
 const PLACE = {
-  self: { key: 'hero:self', lift: 0.3, dx: 250, dy: -150 },
-  opponent: { key: 'hero:opponent', lift: 0.3, dx: -250, dy: 10 },
+  self: { key: 'hero:self', lift: 0.3, dx: -205, dy: -8 },
+  opponent: { key: 'hero:opponent', lift: 0.3, dx: -205, dy: 10 },
 } as const;
 
 function Bubble({ side, said }: { side: Side; said: Said | null }) {

@@ -5,11 +5,14 @@
   background: var(--color-void-indigo);
 }
 
+/* Like the shell's `.screens` layer: the wrapper lets clicks through to the canvas (pack opening). */
 .screen {
   position: absolute;
   inset: 0;
   overflow: auto;
+  pointer-events: none;
 }
+:where(.screen > *) { pointer-events: auto; }
 
 /* Dev-only strip at the very bottom-left; hide with ui=0 for screenshots. */
 .bar {

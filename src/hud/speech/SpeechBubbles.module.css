@@ -47,24 +47,13 @@
   rotate: 45deg;
 }
 
-/* Own hero is to the left of the bubble; the opponent's to the right. */
-.bubble[data-side='self'] {
-  left: 0;
-  transform-origin: left center;
-}
-
-.bubble[data-side='self']::after {
-  left: calc(max(10px, calc(18 * var(--u))) / -2 - 1px);
-  border-top: none;
-  border-right: none;
-}
-
-.bubble[data-side='opponent'] {
+/* The hero is to the right of the bubble (both sides): the tail points at it. */
+.bubble {
   right: 0;
   transform-origin: right center;
 }
 
-.bubble[data-side='opponent']::after {
+.bubble::after {
   right: calc(max(10px, calc(18 * var(--u))) / -2 - 1px);
   border-bottom: none;
   border-left: none;

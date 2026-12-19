@@ -55,7 +55,7 @@ export function InspectDialog({ card, onClose, owned, inDeck, actions, note, onP
     <Modal open onClose={onClose} title={card.name} size="lg" actions={actions}>
       <div className={styles.layout}>
         <div className={styles.cardCol}>
-          <CardTile key={card.id} size="inspect" card={card} artUrl={cardArtUrl(card.image, 'large')} videoUrl={video} playVideo={Boolean(video)} notOwned={owned === 0} hoverFx />
+          <CardTile key={card.id} size="inspect" className={styles.card} card={card} artUrl={cardArtUrl(card.image, 'large')} videoUrl={video} playVideo={Boolean(video)} notOwned={owned === 0} hoverFx />
           {(onPrev || onNext) && (
             <div className={styles.nav}>
               <button type="button" className={styles.navBtn} onClick={onPrev} disabled={!onPrev} aria-label="Previous card">

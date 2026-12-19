@@ -21,6 +21,13 @@ function nameScale(name: string, size: CardTileSize): number {
   return Math.max(0.62, Math.min(1, room / Math.max(1, name.length)));
 }
 
+/** Long rules texts shrink so the whole text fits the plate of the big card (it never scrolls). */
+function effectScale(effect: string | null | undefined): number {
+  const length = effect?.length ?? 0;
+  if (length <= 96) return 1;
+  return Math.max(0.78, 96 / length);
+}
+
 function reducedMotion(): boolean {
   return typeof document !== 'undefined' && document.documentElement.dataset.motion === 'reduce';
 }
@@ -73,7 +80,7 @@ const CardTileImpl = forwardRef<HTMLElement, CardTileProps>(function CardTile(
   const label = ariaLabel ?? cardTileLabel(card, { owned, inDeck, notOwned, atLimit, isNew });
   const rarity = card.rarity ?? 'none';
   const showVideo = Boolean(playVideo && videoUrl);
-  const vars = { '--name-scale': nameScale(card.name, size), ...style } as CSSProperties;
+  const vars = { '--name-scale': nameScale(card.name, size), '--effect-scale': size === 'inspect' ? effectScale(card.effect) : 1, ...style } as CSSProperties;
 
   const root = cx(
     styles.tile,

@@ -115,8 +115,8 @@ html[data-motion='reduce'] .video { display: none; }
   max-height: calc(3 * 1.22em);
   overflow: hidden;
 }
-.inspect .effect { font-size: 4.8cqw; }
-.inspect .effectText { overflow-y: auto; }
+/* The big card shows the whole text: long texts shrink (--effect-scale), nothing scrolls. */
+.inspect .effect { font-size: calc(4.8cqw * var(--effect-scale, 1)); }
 
 /* sockets: gem fills under the frame's bezels */
 .socket { pointer-events: none; }
@@ -331,7 +331,8 @@ html[data-motion='reduce'] .video { display: none; }
 @media (hover: hover) {
   .hoverFx:hover:not(.disabled) {
     z-index: 2;
-    transform: perspective(900px) translateY(-3%) scale(1.04) rotateX(calc(var(--tilt-y, 0) * -7deg)) rotateY(calc(var(--tilt-x, 0) * 9deg));
+    /* a host may calm the lift where the card has little room around it (--hover-*: the card detail) */
+    transform: perspective(var(--hover-depth, 900px)) translateY(var(--hover-lift, -3%)) scale(var(--hover-scale, 1.04)) rotateX(calc(var(--tilt-y, 0) * -1 * var(--hover-tilt, 7deg))) rotateY(calc(var(--tilt-x, 0) * var(--hover-turn, 9deg)));
   }
 }
 html[data-motion='reduce'] .hoverFx:hover { transform: none; }
