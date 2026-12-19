@@ -1,44 +1,40 @@
 import { useFrame } from '@react-three/fiber';
-import { useEffect, useMemo, useRef } from 'react';
-import { AdditiveBlending, BoxGeometry, Color, CylinderGeometry, MeshBasicMaterial, type BufferGeometry, type Group, type Mesh, type MeshToonMaterial } from 'three';
+import { Suspense, useEffect, useMemo, useRef } from 'react';
+import { AdditiveBlending, BoxGeometry, CylinderGeometry, MeshBasicMaterial, type BufferGeometry, type Group, type Material, type Mesh } from 'three';
 import { useMatch, useMatchState } from '../../../match/react/matchContext';
 import { selectHasPlayableAction, selectInputLocked, selectIsMyTurn } from '../../../match/selectors';
 import { useAnchor } from '../../anchors/anchors';
+import { useModel } from '../../assets/useModel';
 import { endTurnPosition } from '../../layout/boardLayout';
-import { PROPS } from '../../layout/dimensions';
-import { createToonMaterial } from '../../materials/toon';
+import { materialForSlot } from '../../materials/slotMaterials';
 import { GameText } from '../../text/GameText';
 import { useBoardUiState, useLayoutProfile, useProxies } from '../hooks';
 import { useProxyRef } from '../input/proxies';
-import { flatQuadGeometry, hexCrystalGeometry, hexFrameGeometry } from '../shared/geometry';
-import { goldMaterial, outlineMaterial, shadowMaterial } from '../shared/materials';
+import { flatQuadGeometry } from '../shared/geometry';
+import { goldMaterial, shadowMaterial } from '../shared/materials';
 import { damp, spring, stepSpring } from '../shared/springs';
 import { glowTexture } from '../shared/textures';
 
-/** Hexagon footprint from the layout contract (pointy left/right). */
-const RADIUS = PROPS.endTurnWidth / 2;
-const SQUASH = PROPS.endTurnDepth / PROPS.endTurnWidth;
-const frameGeometry = hexFrameGeometry(RADIUS, 0.2, SQUASH, 0.16);
-const crystalGeometry = hexCrystalGeometry(RADIUS - 0.17, SQUASH, 0.16);
+/** `pieces.endTurn` lies flat (pointy hexagon left/right, ≈1.7 × 1.45 with the studs). */
+const HALF_W = 0.85;
+const SQUASH = 0.85;
+/** Stood up toward the camera, like the reference's leaning crystal. */
+const FACE_TILT = 0.8;
+/** Face centre above the footprint (PROPS.endTurnX/Z solved against the reference). */
+const FACE_Y = 0.45;
 const plinthGeometry = new BoxGeometry(1.2, 0.18, 0.5);
-/** Collider = the hexagonal face itself (review H3), pointy left/right like the frame. */
-const proxyGeometry = new CylinderGeometry(RADIUS, RADIUS, 0.4, 6, 1, false, Math.PI / 2);
-proxyGeometry.rotateX(Math.PI / 2);
-proxyGeometry.scale(1, SQUASH, 1);
-/** Faces the camera (upright crystal leaning back with the view). */
-const FACE_TILT = -0.78;
-/** The standing crystal's face centre: over the footprint (PROPS.endTurnX/Z solved against the reference). */
-const FACE_OFFSET: [number, number, number] = [0, RADIUS * SQUASH * 0.72, 0];
+/** Collider = the hexagonal face itself (review H3). */
+const proxyGeometry = new CylinderGeometry(HALF_W, HALF_W, 0.4, 6, 1, false, Math.PI / 2);
+proxyGeometry.scale(1, 1, SQUASH);
+proxyGeometry.translate(0, 0.12, 0);
 
-const TEAL = new Color('#2EE6D6');
-const TEAL_CORE = new Color('#0E8C99');
-const VIOLET = new Color('#7B54D6');
-const VIOLET_CORE = new Color('#2B1A6A');
+const TEAL = '#2EE6D6';
+const VIOLET = '#7B54D6';
 
 /**
- * Hexagonal End Turn crystal in a gold bezel on the right edge (reference). Teal when it is my
- * turn (pulsing brightly when nothing is left to do), violet "ENEMY TURN" otherwise; sinks when
- * pressed. Click/tap is handled by BoardInput through its proxy; Space/E also end the turn.
+ * Faceted End Turn crystal in its gold frame on the right edge (`pieces.endTurn`). Teal when it
+ * is my turn (pulsing brightly when nothing is left to do), violet "ENEMY TURN" otherwise; sinks
+ * when pressed. Click/tap is handled by BoardInput through its proxy; Space/E also end the turn.
  */
 export function EndTurnCrystal() {
   const controller = useMatch();
@@ -52,11 +48,9 @@ export function EndTurnCrystal() {
   const pressed = useBoardUiState((s) => s.endTurnPressed);
   const profile = useLayoutProfile();
   const hovered = useBoardUiState((s) => s.hoveredKey === 'endTurn');
-  const crystal = useMemo(() => createToonMaterial({ color: '#2EE6D6', emissive: '#0E8C99', emissiveIntensity: 0.9, rim: '#E6FFFC', rimStrength: 0.9 }), []);
-  const glow = useMemo(() => new MeshBasicMaterial({ map: glowTexture(), color: '#2EE6D6', transparent: true, opacity: 0.6, blending: AdditiveBlending, depthWrite: false, toneMapped: false }), []);
+  const glow = useMemo(() => new MeshBasicMaterial({ map: glowTexture(), color: TEAL, transparent: true, opacity: 0.6, blending: AdditiveBlending, depthWrite: false, toneMapped: false }), []);
   const body = useRef<Group>(null);
   const halo = useRef<Mesh<BufferGeometry, MeshBasicMaterial>>(null);
-  const core = useRef<Mesh<BufferGeometry, MeshToonMaterial>>(null);
   const props = useRef({ ready: false, nothingLeft: false, pressed: false, hovered: false });
   const anim = useRef({ press: spring(0), hover: spring(0), mix: 0, sparkle: 0 });
   const ready = myTurn && !locked && !pending;
@@ -65,34 +59,23 @@ export function EndTurnCrystal() {
     if (ready && !props.current.ready) anim.current.sparkle = 1;
     props.current = { ready, nothingLeft, pressed, hovered };
   }, [ready, nothingLeft, pressed, hovered]);
-  useEffect(
-    () => () => {
-      crystal.dispose();
-      glow.dispose();
-    },
-    [crystal, glow],
-  );
+  useEffect(() => () => glow.dispose(), [glow]);
 
   useFrame((state) => {
     const b = body.current;
     const h = halo.current;
-    const c = core.current;
-    if (!b || !h || !c) return;
+    if (!b || !h) return;
     const real = controller.clock.realDelta;
     const a = anim.current;
     const p = props.current;
     const press = stepSpring(a.press, p.pressed && p.ready ? 1 : 0, 22, real);
     const hover = stepSpring(a.hover, p.hovered && p.ready ? 1 : 0, 16, real);
-    b.position.set(0, -press * 0.06, -press * 0.05);
+    b.position.set(0, -press * 0.05, 0);
     b.scale.setScalar(1 + hover * 0.04 - press * 0.03);
     a.mix = damp(a.mix, p.ready ? 1 : 0, 5, real);
     a.sparkle = Math.max(0, a.sparkle - real * 1.4);
-    const m = c.material;
-    m.color.copy(VIOLET).lerp(TEAL, a.mix);
-    m.emissive.copy(VIOLET_CORE).lerp(TEAL_CORE, a.mix);
     const pulse = p.nothingLeft && p.ready ? 0.5 + 0.5 * Math.sin(state.clock.elapsedTime * 4) : 0;
-    m.emissiveIntensity = 0.7 + a.mix * 0.5 + pulse * 0.9 + a.sparkle * 1.2;
-    h.material.color.copy(VIOLET).lerp(TEAL, a.mix);
+    h.material.color.set(p.ready ? TEAL : VIOLET);
     h.material.opacity = 0.18 + a.mix * 0.35 + pulse * 0.45 + a.sparkle * 0.5;
     h.scale.setScalar(1 + pulse * 0.12 + a.sparkle * 0.25);
   });
@@ -101,21 +84,38 @@ export function EndTurnCrystal() {
   return (
     <group position={[x, 0, z]}>
       <mesh geometry={flatQuadGeometry(2.6)} material={shadowMaterial()} position-y={0.01} renderOrder={19} />
-      <mesh geometry={plinthGeometry} material={goldMaterial(null)} position={[FACE_OFFSET[0], 0.09, FACE_OFFSET[2] + 0.1]} />
-      <group position={FACE_OFFSET} rotation-x={FACE_TILT}>
+      <mesh geometry={plinthGeometry} material={goldMaterial(null)} position={[0, 0.09, 0.1]} />
+      <group position-y={FACE_Y} rotation-x={FACE_TILT}>
         <mesh ref={proxyRef} geometry={proxyGeometry} visible={false} />
-        <mesh ref={halo} geometry={flatQuadGeometry(4.2)} material={glow} rotation-x={Math.PI / 2} position-z={-0.12} renderOrder={22} />
+        <mesh ref={halo} geometry={flatQuadGeometry(4.2)} material={glow} position-y={-0.08} renderOrder={22} />
         <group ref={body}>
           <group ref={anchorRef}>
-            <mesh geometry={frameGeometry} material={goldMaterial(null)} />
-            <mesh geometry={frameGeometry} material={outlineMaterial('gold', 0.03)} />
-            <mesh ref={core} geometry={crystalGeometry} material={crystal} position-z={-0.02} />
-            <GameText position={[0, 0.02, 0.24]} fontSize={0.36} lineHeight={0.95} textAlign="center" color="#FFFFFF" outlineWidth="9%" outlineColor="#0B3A46">
-              {myTurn ? 'END\nTURN' : 'ENEMY\nTURN'}
-            </GameText>
+            <Suspense fallback={null}>
+              <EndTurnModel live={ready} myTurn={myTurn} />
+            </Suspense>
           </group>
         </group>
       </group>
     </group>
   );
+}
+
+function EndTurnModel({ live, myTurn }: { live: boolean; myTurn: boolean }) {
+  const model = useModel('pieces.endTurn');
+  const crystal = model.nodes['end-turn__crystal'] as Mesh | undefined;
+  // Teal while it is my turn and I can act, violet otherwise (shared slot materials: swapped, never mutated).
+  useEffect(() => swapMaterial(crystal, materialForSlot(live ? 'M_Crystal_Teal' : 'M_Crystal_Violet')), [crystal, live]);
+  const label = model.anchors.label?.position;
+  return (
+    <>
+      <primitive object={model.scene} />
+      <GameText position={[0, Math.max(label?.y ?? 0.18, 0.18) + 0.12, label?.z ?? 0]} rotation={[-Math.PI / 2, 0, 0]} fontSize={0.3} lineHeight={0.95} textAlign="center" color="#FFFFFF" outlineWidth="9%" outlineColor="#0B3A46">
+        {myTurn ? 'END\nTURN' : 'ENEMY\nTURN'}
+      </GameText>
+    </>
+  );
+}
+
+function swapMaterial(mesh: Mesh | undefined, material: Material): void {
+  if (mesh) mesh.material = material;
 }

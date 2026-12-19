@@ -13,6 +13,7 @@ import { TargetRing, type TargetMark } from '../aim/TargetRing';
 import { useBoardUi, useLayoutProfile, useProxies } from '../hooks';
 import { useProxyRef } from '../input/proxies';
 import { tintArt } from '../shared/art';
+import { idPhase } from '../shared/hash';
 import { TokenSeal } from '../pieces/TokenSeal';
 import { flatQuadGeometry } from '../shared/geometry';
 import { ringGlowMaterial, shadowMaterial, sideColor } from '../shared/materials';
@@ -74,7 +75,7 @@ export const Token = memo(function Token({ unit, side, x, z, mark, dimmed, canAt
   const proxyRef = useProxyRef(registry, { kind: 'unit', side, id });
   const artRef = useRef<ArtMaterial | null>(null);
   const { angle: tiltAngle, lift: tiltLift } = pieceTilt('token', side, useLayoutProfile());
-  const ring = useMemo(() => createRuneRingMaterial(sideColor(side, colorBlind), (id.charCodeAt(0) % 17) / 17), [side, colorBlind, id]);
+  const ring = useMemo(() => createRuneRingMaterial(sideColor(side, colorBlind), idPhase(id)), [side, colorBlind, id]);
   const props = useRef({ x, z, dimmed, canAttack, selected, hovered, mark, tiltAngle, tiltLift });
 
   const anim = useRef({

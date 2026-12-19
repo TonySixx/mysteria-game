@@ -22,8 +22,10 @@ const STACK_H = 0.29;
 const FULL_DECK = 30;
 /** A deck of one card still reads as a card, not a sheet of paper. */
 const MIN_SCALE = 0.1;
-/** Decks lean toward the camera a little, like the reference stacks. */
+/** Decks lean toward the camera a little, like the reference stacks… */
 const DECK_TILT = 0.32;
+/** …raised so the front edge stays on the table instead of sinking into it. */
+const DECK_LIFT = Math.sin(DECK_TILT) * 0.95;
 /** Collider = the stack itself in its tilted frame (review H3). */
 const proxyGeometry = new BoxGeometry(DECK_W, STACK_H + 0.1, DECK_D);
 proxyGeometry.translate(-0.08, (STACK_H + 0.1) / 2, 0.04);
@@ -43,7 +45,7 @@ export const DeckPile = memo(function DeckPile({ side, count, cardBack }: { side
   return (
     <group position={[x, 0, z]}>
       <mesh geometry={flatQuadGeometry(DECK_D * 1.15)} material={shadowMaterial()} position-y={0.01} renderOrder={19} />
-      <group rotation-x={DECK_TILT}>
+      <group position-y={DECK_LIFT} rotation-x={DECK_TILT}>
         <mesh ref={proxyRef} geometry={proxyGeometry} visible={false} />
         <Suspense fallback={null}>
           <DeckModel side={side} count={count} cardBack={cardBack} outer={x >= 0 ? 1 : -1} />

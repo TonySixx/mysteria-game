@@ -18,8 +18,6 @@ import { secretPosition } from './secretLayout';
 /** Collider = the sigil disc in its tilted frame. */
 const proxyGeometry = new CylinderGeometry(0.4, 0.4, 0.3, 12);
 proxyGeometry.translate(0, 0.08, 0);
-/** Secrets lean toward the camera a little more than their hero, so the eye reads. */
-const EXTRA_TILT = 0.3;
 
 /**
  * Secrets as gilded violet sigils (`pieces.secret`) hovering beside their hero. Own secrets show
@@ -45,7 +43,8 @@ function Secret({ side, index, id, known, hovered, colorBlind }: { side: Side; i
   const anim = useRef({ t: 0, lift: spring(0) });
   const hoveredRef = useRef(hovered);
   const seed = useMemo(() => index * 1.7 + (side === 'self' ? 0 : 0.6), [index, side]);
-  const tilt = pieceTilt('hero', side, useLayoutProfile()).angle + EXTRA_TILT;
+  // Stood up toward the camera with the tokens' tilt rule (pieces artist decision).
+  const { angle: tilt, lift } = pieceTilt('token', side, useLayoutProfile());
   useEffect(() => {
     hoveredRef.current = hovered;
   }, [hovered]);
@@ -71,11 +70,11 @@ function Secret({ side, index, id, known, hovered, colorBlind }: { side: Side; i
   return (
     <group position={[x, y, z]}>
       <mesh geometry={flatQuadGeometry(1.2)} material={glowMaterial(sideColor(side, colorBlind), 0.5)} position-y={-y + 0.02} renderOrder={22} />
-      <group rotation-x={tilt}>
+      <group position-y={lift} rotation-x={tilt}>
         <mesh ref={proxyRef} geometry={proxyGeometry} visible={false} />
       </group>
       <group ref={group}>
-        <group ref={anchorRef} rotation-x={tilt}>
+        <group ref={anchorRef} position-y={lift} rotation-x={tilt}>
           <Suspense fallback={null}>
             <SecretSigil side={side} known={known} />
           </Suspense>
