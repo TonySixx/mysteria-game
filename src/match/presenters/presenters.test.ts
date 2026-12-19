@@ -498,6 +498,71 @@ describe('presenters: turn flow and game over', () => {
   });
 });
 
+describe('presenters: spell kills and the legendary slam (accents)', () => {
+  const spell = (targets: Array<ReturnType<typeof unitRef>>, hits: Array<{ target: ReturnType<typeof unitRef>; amount: number; health: number; card: ReturnType<typeof devUnit> }>) => {
+    const src = cardRef('self', flamestrike.instanceId);
+    return [
+      ev('cardPlayed', { side: 'self', card: flamestrike, handIndex: 2, cost: 7, extraCost: 0 }),
+      ev('manaChanged', { side: 'self', mana: 3, maxMana: 10, delta: -7, pendingOverload: 0, reason: 'cardPlayed', source: src }),
+      ev('spellCast', { side: 'self', card: flamestrike, targets, ...(targets.length === 1 ? { target: targets[0], targetMode: 'chosen' as const } : {}) }),
+      ...hits.map((h) => ev('damage', { target: h.target, amount: h.amount, health: h.health, lethal: h.health <= 0, source: src })),
+      ...hits.filter((h) => h.health <= 0).map((h) => ev('unitDied', { unit: h.target, card: h.card, cause: 'damage' })),
+    ];
+  };
+  const hitStops = (r: Run) => cuesOf(r, 'time.hitStop').map((c) => c.params.ms);
+
+  it("a spell's killing hit on a unit gets a 60 ms hit-stop and a light shake at the hit", () => {
+    const r = play(spell([I], [{ target: I, amount: 2, health: -1, card: imp }]));
+    expect(hitStops(r)).toEqual([TIMINGS.accents.spellKillHitStopMs]);
+    const stop = r.cues.find((c) => c.cue.name === 'time.hitStop')!;
+    const hit = r.cues.find((c) => c.cue.name === 'entity.hit')!;
+    expect(stop.t).toBeCloseTo(hit.t, 1);
+    expect(r.cues.filter((c) => c.cue.name === 'camera.shake' && Math.abs(c.t - stop.t) < 0.02).map((c) => c.cue.params)).toEqual([{ level: 'light' }]);
+    expect(r.desyncs).toEqual([]);
+  });
+
+  it('a hit that does not kill, or a kill by an attack, gets no spell accent', () => {
+    expect(hitStops(play(spell([O], [{ target: O, amount: 2, health: 2, card: ogre }])))).toEqual([]);
+    const attack = play([
+      ev('attackDeclared', { attacker: K, target: I }),
+      ev('damage', { target: I, amount: 3, health: -2, lethal: true, source: K }),
+      ev('damage', { target: K, amount: 1, health: 2, lethal: false, source: I }),
+      ev('unitDied', { unit: I, card: imp, cause: 'damage' }),
+    ]);
+    expect(hitStops(attack)).not.toContain(TIMINGS.accents.spellKillHitStopMs);
+  });
+
+  it('an area spell killing several units gets ONE hit-stop', () => {
+    const two = play(spell([I, W], [{ target: I, amount: 2, health: -1, card: imp }, { target: W, amount: 2, health: 0, card: wisp }]));
+    expect(hitStops(two)).toEqual([TIMINGS.accents.spellKillHitStopMs]);
+    const three = play(spell([I, O, W], [{ target: I, amount: 4, health: -3, card: imp }, { target: O, amount: 4, health: 0, card: ogre }, { target: W, amount: 4, health: -2, card: wisp }]));
+    expect(hitStops(three)).toEqual([TIMINGS.accents.aoeHitStopMs]);
+  });
+
+  it('reduced motion drops the spell-kill accent', () => {
+    const r = play(spell([I], [{ target: I, amount: 2, health: -1, card: imp }]), base(), { reducedMotion: true });
+    expect(names(r).some((n) => n.startsWith('camera.') || n.startsWith('time.'))).toBe(false);
+    expect(names(r)).toContain('entity.hit');
+  });
+
+  it('the legendary summon shakes the camera at its slam', () => {
+    const src = cardRef('self', archon.instanceId);
+    const r = play([
+      ev('cardPlayed', { side: 'self', card: archon, handIndex: 3, cost: 8, extraCost: 0 }),
+      ev('manaChanged', { side: 'self', mana: 2, maxMana: 10, delta: -8, pendingOverload: 0, reason: 'cardPlayed', source: src }),
+      ev('unitSummoned', { side: 'self', unit: archon, position: 1, reason: 'played', source: null }),
+    ]);
+    const summon = r.cues.find((c) => c.cue.name === 'unit.summon')!;
+    const shakes = r.cues.filter((c) => c.cue.name === 'camera.shake');
+    expect(shakes).toHaveLength(1);
+    expect(shakes[0].t - summon.t).toBeCloseTo(TIMINGS.summon.legendary.slamAt, 1);
+    expect(play([
+      ev('cardPlayed', { side: 'self', card: archon, handIndex: 3, cost: 8, extraCost: 0 }),
+      ev('unitSummoned', { side: 'self', unit: archon, position: 1, reason: 'played', source: null }),
+    ], base(), { reducedMotion: true }).cues.some((c) => c.cue.name === 'camera.shake')).toBe(false);
+  });
+});
+
 describe('presenters: policy and safety', () => {
   it('reduced motion drops camera and time cues but keeps everything else', () => {
     const r = play(sample('gameOver'), base(), { reducedMotion: true });
