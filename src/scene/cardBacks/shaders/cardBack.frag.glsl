@@ -10,6 +10,7 @@ uniform sampler2D uAlbedo;
 uniform float uTime;
 uniform vec3 uGlow;
 uniform float uGlowLevel;
+uniform float uCap;            // brightest channel of the final colour rolls off toward this
 uniform vec2 uCenter;
 
 #ifdef HAS_MASK
@@ -100,7 +101,7 @@ float moteLayer(vec2 p, float t, float seed) {
 #endif
 
 #ifdef FIELD
-// Living deep layer: a smooth density field (domain-warped clouds for nebula / frost, rising
+// Living deep layer: a smooth density field (domain-warped clouds for nebula, rising
 // tongues for flame). It never replaces the painting: it drifts light and shadow over it, tints
 // the dark pockets with the design's deep colours and lets its densest wisps glow.
 float fieldDensity(vec2 p, float t) {
@@ -229,9 +230,14 @@ void main() {
     float r = length(d);
     float a = atan(d.y, d.x);
     float behind = mod(t * uSweep.z - a, TAU);
-    float trail = exp(-behind * 1.8) + 0.6 * exp(-(TAU - behind) * 25.0);
+    float trail = exp(-behind * 1.3) + 0.6 * exp(-(TAU - behind) * 25.0);
     float inBand = smoothstep(uSweep.x - 0.012, uSweep.x + 0.012, r) * (1.0 - smoothstep(uSweep.y - 0.012, uSweep.y + 0.012, r));
     emissive += uSweepColor * trail * inBand * (m.a * 0.85 + m.r * 0.8 + 0.06) * uSweep.w;
+    // The comet head: a soft spot of light riding the band, big enough to read on a ~120 px card.
+    float ha = t * uSweep.z;
+    vec2 head = vec2(cos(ha), sin(ha)) * (uSweep.x + uSweep.y) * 0.5;
+    float hd = length(d - head);
+    emissive += uSweepColor * (exp(-hd * hd / 0.0016) * 1.3 + exp(-hd * hd / 0.012) * 0.25) * uSweep.w;
   }
 #endif
 
@@ -275,9 +281,17 @@ void main() {
     float sweep = 0.5 + 0.5 * cos(TAU * (uv.x * 0.55 - uv.y * 0.75 + parallax.x * 0.9 + parallax.y * 0.6 + t * 0.045));
     sweep = pow(sweep, 8.0);
     float fm = (m.a + uFoil.y * (1.0 - m.a)) * uFoil.x;
-    // A travelling holographic band; outside it only a faint tint, so the gold stays gold.
-    col = mix(col, col * (0.85 + 0.4 * rainbow), fm * (0.06 + 0.45 * sweep));
-    emissive += rainbow * fm * 0.85 * sweep + vec3(1.0, 0.95, 0.8) * fm * sweep * sweep * 0.45;
+    // A travelling holographic band. Gilding and saturated paint (gems) keep their own hue: the
+    // band brightens them in their colour with only a faint iridescent shift; the rainbow itself
+    // shows on dark, unsaturated paint (the spill), so the gold never turns pink or cream.
+    float mx = max(base.r, max(base.g, base.b));
+    float sat = (mx - min(base.r, min(base.g, base.b))) / max(mx, 1e-3);
+    float keep = max(m.a, smoothstep(0.35, 0.75, sat));
+    vec3 own = base / max(mx, 0.05);
+    vec3 band = rainbow * 0.85 * sweep + vec3(1.0, 0.95, 0.8) * sweep * sweep * 0.45;
+    vec3 onHue = own * dot(band, vec3(0.3333)) * 1.4 + (rainbow - 0.5) * 0.1 * sweep * own;
+    col = mix(col, col * (0.85 + 0.4 * rainbow), fm * (0.06 + 0.45 * sweep) * (1.0 - keep));
+    emissive += mix(band, onHue, keep) * fm;
   }
 #endif
 
@@ -290,7 +304,17 @@ void main() {
   }
 #endif
 
-  gl_FragColor = vec4(col + min(emissive, vec3(4.0)), 1.0);
+  // Hue-preserving soft cap: above 1 the brightest channel rolls off toward uCap with the
+  // channel ratios kept, so a saturated glow (teal sigil, gold flash) stays its colour through the
+  // tone curve instead of clipping channel by channel toward white.
+  vec3 outCol = col + emissive;
+  float peak = max(outCol.r, max(outCol.g, outCol.b));
+  if (peak > 1.0) {
+    float over = peak - 1.0;
+    float span = max(uCap - 1.0, 1e-3);
+    outCol *= (1.0 + over / (1.0 + over / span)) / peak;
+  }
+  gl_FragColor = vec4(outCol, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
