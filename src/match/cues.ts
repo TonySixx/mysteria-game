@@ -1,69 +1,359 @@
 import { Emitter, type Unsubscribe } from '../core/emitter';
 import type { CardFace, HandCard } from '../domain/cards';
-import type { EntityRef, TargetRef, UnitRef } from '../domain/entities';
+import type { EntityRef, HeroRef, TargetRef, UnitRef } from '../domain/entities';
 import type { GameResult } from '../domain/snapshot';
-import type { Element, InstanceId, Keyword, Side } from '../domain/types';
+import type { EmoteId } from '../domain/intents';
+import type { Element, GameOverReason, InstanceId, Keyword, Rarity, Side } from '../domain/types';
 import type { EffectId } from '../vfx/types';
 
 /**
  * Cues are TRANSIENT presentation instructions the director emits while it plays a beat
  * ("lunge this unit at that hero now", "pop a -6 here", "play effect spell.fireball").
+ * Full reference with timing rules and examples: `src/match/CUES.md`.
  *
- * Rule: persistent state (which units exist, their stats, the hand) is NEVER carried by cues.
- * The scene renders that declaratively from the presented snapshot. Cues only decorate the
- * transition, so a dropped cue (skip, catch-up, tab in background) can never desync the board.
- *
- * Consumers (board objects, VFX runtime, audio, HUD) subscribe by name on the CueBus.
- * Unknown/unhandled cues are harmless. New cue names are added here by WP-MATCH (owner).
+ * Rules:
+ * 1. Persistent state (which units exist, their stats, the hand, mana, secrets) is NEVER carried
+ *    by cues. The scene renders it declaratively from the PRESENTED snapshot (store). Cues only
+ *    decorate the transition, so a dropped cue (skip, catch-up, reconnect, hidden tab) can never
+ *    desync the board. Values in cues (`health`, `attack`…) are for labels and previews only.
+ * 2. A cue is emitted at the moment it should START. Every duration inside a cue (`impactAt`,
+ *    `duration`, `holdFor`…) is in seconds at 1× and relative to the emission; consumers divide
+ *    by `meta.rate` (playback speed at emission) and advance with `controller.clock.delta` (which
+ *    already includes hit-stop and slow motion).
+ * 3. State changes the cue talks about are committed to the presented snapshot no later than the
+ *    cue's impact time; a cue never arrives before the entity it references exists in the
+ *    presented snapshot, EXCEPT removal cues (`unit.die`, `unit.remove`, `unit.toHand`,
+ *    `unit.transform` for the old unit), which arrive right after the unit left the snapshot:
+ *    the board keeps a ghost of the token for the cue's animation (anchors keep the last known
+ *    position for 10 s).
+ * 4. Unknown or unhandled cues are harmless. New cue names are added here by WP-MATCH (owner) on
+ *    request from WP-BOARD / WP-VFX-* / WP-AUDIO / WP-MATCH-HUD.
+ * 5. With reduced motion the director does not emit `camera.*` moves, `time.hitStop` or
+ *    `time.slowMotion`; everything else still arrives (information is never removed) and
+ *    `meta.reducedMotion` tells consumers to calm particles and flashes.
  */
 export interface CueMap {
-  /** Game intro: heroes say their lines, the active player's first. */
-  'game.start': { firstSide: Side };
-  'turn.start': { side: Side; turn: number };
+  // ── game flow ──────────────────────────────────────────────────────────────────────────────
+  /**
+   * Game intro (once, from the join snapshot's intro events): heroes rise onto their medallions,
+   * the first player's hero speaks first (`voice.line` cues follow). `duration` = whole intro.
+   */
+  'game.start': { firstSide: Side; duration: number };
+  /** Turn change: "YOUR TURN" / "OPPONENT'S TURN" banner for `bannerFor`, ley-lines flow to `side`. */
+  'turn.start': { side: Side; turn: number; bannerFor: number };
   'turn.end': { side: Side };
+  /**
+   * Game result. Arrives after the final blow has played out. `finalBlow` names what dealt the
+   * lethal damage (B15) — null for surrender, disconnect or when unknown. The HUD shows the
+   * result screen after `revealAt` (the hero-defeat animation plays first).
+   */
+  'game.over': { result: GameResult; finalBlow: FinalBlow | null; revealAt: number };
+  /** A hero is defeated: medallion cracks and shatters (heroDefeated), dims (surrender, disconnect). */
+  'hero.defeat': { side: Side; reason: GameOverReason; duration: number };
 
-  'card.draw': { side: Side; cardId: InstanceId | null; handIndex: number; fromDeck: boolean };
-  'card.burn': { side: Side; card: HandCard };
-  'card.play': { side: Side; card: HandCard; handIndex: number };
-  'card.toHand': { side: Side; cardId: InstanceId | null; reason: string; source: EntityRef | null };
-  'card.discard': { side: Side; card: HandCard };
-  'card.shuffleIntoDeck': { side: Side; count: number };
+  // ── cards (hand, deck) ─────────────────────────────────────────────────────────────────────
+  /**
+   * Card flies from the deck to `handIndex` (`flight` s). `card` is the face when the viewer may
+   * see it (own draws), else hidden. `fromDeck` false = conjured in place (Fate Token draw).
+   */
+  'card.draw': { side: Side; cardId: InstanceId | null; card: HandCard; handIndex: number; fromDeck: boolean; flight: number };
+  /** Drawn with a full hand: the card flies out, shows its face for ~0.5 s, burns to ash. */
+  'card.burn': { side: Side; card: HandCard; duration: number };
+  /** Empty deck: dust puff from the deck, a skull rises; the fatigue `damage` follows at `impactAt`. */
+  'card.fatigue': { side: Side; amount: number; impactAt: number };
+  /**
+   * A card leaves the hand to be played. Own card that the player released (`fromPending`):
+   * continue from where it was dropped. Otherwise it flies from `handIndex` to the reveal spot
+   * above the board, faces the camera for `revealFor` (opponent cards: readable), then:
+   * `as: 'unit'` → it will land at `position` (`unit.summon` follows), `'spell'` → it dissolves
+   * into its cast, `'secret'` → it flies face down to the secret zone. `target`: the player's
+   * chosen target (draw an `aim.show` arrow — the director emits that cue too).
+   */
+  'card.play': {
+    side: Side;
+    card: HandCard;
+    handIndex: number;
+    as: 'unit' | 'spell' | 'secret';
+    fromPending: boolean;
+    revealFor: number;
+    position: number | null;
+    target: TargetRef | null;
+  };
+  /** A card appears in a hand without a draw (generated, copied, returned by an effect). */
+  'card.toHand': { side: Side; cardId: InstanceId | null; card: HandCard; handIndex: number; reason: string; source: EntityRef | null };
+  /** Chaos Imp / Chaos Lord: the card rises out of the hand and burns. */
+  'card.discard': { side: Side; card: HandCard; source: EntityRef | null };
+  /** Fate Token used up at the turn start: it dissolves into light (a draw follows). */
+  'card.expire': { side: Side; card: HandCard };
+  /** A card in hand morphs into another (Hand of Fate → Fate Token). */
+  'card.transform': { side: Side; from: HandCard; to: HandCard; handIndex: number };
+  /** Mind Theft: the card flies from `from`'s hand to `to`'s hand (or burns when `burned`). */
+  'card.steal': { from: Side; to: Side; card: HandCard; handIndex: number | null; burned: boolean };
+  /** Cards fly into a deck and the deck shuffles. */
+  'card.shuffleIntoDeck': { side: Side; count: number; cards: HandCard[]; source: EntityRef | null };
+  /** Hand of Fate: `returned` fly into the deck, it shuffles, `drawn` come back one by one. */
+  'hand.redraw': { side: Side; returned: Array<InstanceId | null>; kept: InstanceId[]; drawn: HandCard[]; duration: number };
+  /** Counterspell: the cast card shatters with a counter rune. */
+  'card.countered': { side: Side; cardId: InstanceId | null; by: EntityRef | null };
 
-  'unit.summon': { unit: UnitRef; position: number; legendary: boolean; reason: string };
-  /** Attack animation: wind up, travel, impact at `impactAt`, back by `duration` (seconds at 1×). */
-  'unit.attack': { attacker: UnitRef; target: TargetRef; impactAt: number; duration: number };
-  'unit.die': { unit: UnitRef; card: CardFace; cause: string };
-  'unit.remove': { unit: UnitRef; card: CardFace; reason: string };
-  'unit.transform': { unit: UnitRef; into: InstanceId };
-  'unit.toHand': { unit: UnitRef; side: Side };
-  'unit.controlChange': { unit: UnitRef; from: Side; to: Side };
-  'unit.keyword': { unit: UnitRef; keyword: Keyword; gained: boolean };
-  'unit.shieldPop': { unit: UnitRef };
-  'unit.stats': { unit: UnitRef; attackDelta: number; healthDelta: number };
-  'unit.trigger': { unit: UnitRef; trigger: string };
-  'unit.miss': { attacker: UnitRef; target: EntityRef };
+  // ── units ──────────────────────────────────────────────────────────────────────────────────
+  /**
+   * A unit lands at `position`. `reason: 'played'` from hand (rune circle, column of light, slam
+   * at `slamAt`, dust ring, light shake), anything else is conjured by an effect (`source`).
+   * `tier` picks the extra layers (style bible §1.6): rare sparkle, epic rune ring, legendary
+   * god-rays + video + camera push (the director adds `camera.focus` / `time.slowMotion`).
+   */
+  'unit.summon': {
+    unit: UnitRef;
+    position: number;
+    legendary: boolean;
+    tier: SummonTier;
+    rarity: Rarity | null;
+    reason: string;
+    source: EntityRef | null;
+    fromPending: boolean;
+    slamAt: number;
+    duration: number;
+  };
+  /**
+   * Attack animation, whole: wind up (tilt back) until `windup`, lunge, contact at `impactAt`
+   * (state commits there), return by `duration`. `heavy` (≥ 5 damage) / `lethal` scale the
+   * impact. `resume` = the attacker was already holding a wind-up (`unit.attackWindup`).
+   */
+  'unit.attack': {
+    attacker: UnitRef;
+    target: TargetRef;
+    windup: number;
+    impactAt: number;
+    duration: number;
+    heavy: boolean;
+    lethal: boolean;
+    resume: boolean;
+  };
+  /** The attack is interrupted by a secret: wind up and HOLD the pose until `unit.attack` (resume) or `unit.attackCancel`. */
+  'unit.attackWindup': { attacker: UnitRef; target: TargetRef | null; windup: number };
+  /** The interrupted attack does not happen (attacker died, got frozen…): settle back. */
+  'unit.attackCancel': { attacker: UnitRef | null; reason: string };
+  /** Blind Assassin: the swing whiffs past the target; "MISS" label. */
+  'unit.miss': { attacker: UnitRef; target: EntityRef; counterAttack: boolean };
+  /**
+   * The unit died. It already left the presented board: keep a ghost of the token where it
+   * was, let it crack for `crackFor` (violet light leaking), then shatter; close the board gap
+   * after `reflowAfter`.
+   */
+  'unit.die': { unit: UnitRef; card: CardFace; cause: string; crackFor: number; reflowAfter: number };
+  /** Gone without dying (Phantom Mirage could not return): fade/banish the ghost. */
+  'unit.remove': { unit: UnitRef; card: CardFace; reason: string; reflowAfter: number };
+  /** Polymorph: the old token (ghost) poofs, the new unit `into` grows in its slot. */
+  'unit.transform': { unit: UnitRef; into: InstanceId; intoCard: CardFace; position: number; duration: number };
+  /** Soothing Return: the token lifts, turns into its card and flies to `side`'s hand at `handIndex`. */
+  'unit.toHand': { unit: UnitRef; side: Side; card: HandCard; handIndex: number; duration: number };
+  /** Mind Control / Phantom Mirage: a chain/tether pulls the unit across to `to`'s board at `position`. */
+  'unit.controlChange': { unit: UnitRef; from: Side; to: Side; position: number; temporary: boolean; reason: string; duration: number };
+  /** Keyword appears/disappears with its transition (taunt wall rises/crumbles, ice shell grows/melts, bubble forms). */
+  'unit.keyword': { unit: UnitRef; keyword: Keyword; gained: boolean; refreshed: boolean };
+  /** Divine Shield absorbed a hit: the bubble cracks along hex edges and shatters into gold shards. */
+  'unit.shieldPop': { unit: UnitRef; source: EntityRef | null };
+  /** Stats changed: gems flash and tick with a bounce; buff ribbon up / debuff drip down. */
+  'unit.stats': { unit: UnitRef; attackDelta: number; healthDelta: number; attack: number; health: number; maxHealth: number; reason: string };
+  /** An ability fires (battlecry, deathrattle, end of turn…): rune pulse on the unit (or its ghost). */
+  'unit.trigger': { unit: UnitRef; trigger: string; name: string };
 
-  'hero.ability': { side: Side; heroId: number };
-  'hero.healthSwap': Record<string, never>;
+  // ── any character (unit or hero) ───────────────────────────────────────────────────────────
+  /** Something got hit: white flash + recoil away from `source`; `lethal` adds the crack start. */
+  'entity.hit': { target: UnitRef | HeroRef; amount: number; health: number; lethal: boolean; heavy: boolean; source: EntityRef | null; element: Element | null };
+  /** Healed: green-gold motes spiral up, health gem pulses. */
+  'entity.heal': { target: UnitRef | HeroRef; amount: number; health: number; source: EntityRef | null };
+  /**
+   * Floating combat text (Lilita One). `kind` picks colour and motion: damage red, heal green,
+   * buff gold, debuff violet, mana cyan, miss white "MISS", fatigue red with skull.
+   */
+  'number.float': { target: EntityRef; value: number; kind: 'damage' | 'heal' | 'buff' | 'debuff' | 'mana' | 'miss' | 'fatigue'; element?: Element | null };
 
-  /** Floating combat text. `kind` picks colour and motion. */
-  'number.float': { target: EntityRef; value: number; kind: 'damage' | 'heal' | 'buff' | 'mana' };
-  /** Play a VFX effect. `targets` may be several (AOE); `element` recolours generic effects. */
-  'fx.effect': { effectId: EffectId; source: EntityRef | null; targets: EntityRef[]; element?: Element };
+  // ── heroes ─────────────────────────────────────────────────────────────────────────────────
+  /** Hero power used: the power button flips/glows, the hero gestures. Its effect cues follow. */
+  'hero.ability': { side: Side; heroId: number; abilityName: string | null; target: TargetRef | null };
+  /** Soul Exchange: a beam links both heroes and their health values swap at `swapAt`. */
+  'hero.healthSwap': { heroes: Array<{ side: Side; health: number; previousHealth: number }>; swapAt: number };
+  /** Hero voice line (audio + speech bubble). `line: 'intro'` = the PARITY §2.16 intro line. */
+  'voice.line': { side: Side; heroImage: string; line: 'intro' };
 
-  'secret.set': { side: Side };
-  'secret.reveal': { side: Side; card: CardFace };
-  'mana.change': { side: Side; delta: number; reason: string };
+  // ── secrets ────────────────────────────────────────────────────────────────────────────────
+  /** A secret goes into `side`'s secret zone (face down for the opponent). */
+  'secret.set': { side: Side; secretId: InstanceId | null; card: CardFace | null };
+  /**
+   * Secret revealed: the secret prop bursts open, the card rises large and faces the camera for
+   * `holdFor`, then dissolves (its effects follow). `triggeredBy` = the card/unit that sprang it.
+   */
+  'secret.reveal': { side: Side; secretId: InstanceId | null; card: CardFace; trigger: string; triggeredBy: EntityRef | null; holdFor: number };
 
+  // ── mana ───────────────────────────────────────────────────────────────────────────────────
+  /** Crystals fill / drain / appear (`delta` may be 0 at a turn start). */
+  'mana.change': { side: Side; delta: number; reason: string; mana: number; maxMana: number };
+  /** Overload scheduled: `total` crystals get a lock rune for next turn. */
+  'mana.overload': { side: Side; amount: number; total: number };
+  /** Mana Benefactor: `total` bonus crystals promised for next turn. */
+  'mana.bonus': { side: Side; amount: number; total: number };
+
+  // ── targeting display ──────────────────────────────────────────────────────────────────────
+  /**
+   * Show where an effect goes BEFORE it lands (TARGETING-PROPOSAL §6.3): an arrow from `from`
+   * to `to` for `duration`, ring on the target. `style: 'chosen'` = player-picked (curved arrow
+   * in the element colour); `'random'` = picked by chance (sparkling "dice" start).
+   */
+  'aim.show': { from: EntityRef; to: TargetRef; duration: number; style: 'chosen' | 'random'; element: Element | null };
+
+  // ── VFX ────────────────────────────────────────────────────────────────────────────────────
+  /**
+   * Play a VFX effect (registry id, `src/vfx`). Layers anchored at `target` are instanced per
+   * target at the same times; `allTargets` covers all once. `outcomes` (same order as
+   * `targets` when given) lets an effect vary per target (e.g. Holy Nova: damage on enemies,
+   * heal on friends). The director aligns the effect's `impactAt` with the state commit.
+   */
+  'fx.effect': { effectId: EffectId; source: EntityRef | null; targets: EntityRef[]; element?: Element; outcomes?: FxOutcome[] };
+
+  // ── camera, time, audio ────────────────────────────────────────────────────────────────────
   'camera.shake': { level: 'light' | 'medium' | 'heavy' };
+  /** Push the camera toward `on` (`strength` subtle ≈ 4 %, strong ≈ 10 % closer) for `duration`, then ease back. */
+  'camera.focus': { on: EntityRef | 'board'; strength: 'subtle' | 'strong'; duration: number };
+  /** Freeze-frame (game clock ~0) for `ms` real milliseconds. Applied by MatchController to the clock. */
   'time.hitStop': { ms: number };
-  'time.slowMotion': { ms: number };
-  'sfx.play': { id: string };
+  /** Slow motion (`scale`, default 0.35) for `ms` real milliseconds. Applied by MatchController. */
+  'time.slowMotion': { ms: number; scale?: number };
+  /** One-shot sound by id (catalogue: `SOUNDS` below). `at` lets the audio pan/position it. */
+  'sfx.play': { id: SoundId; at?: EntityRef | null };
 
+  // ── social ─────────────────────────────────────────────────────────────────────────────────
+  /**
+   * A player sent an emote (relayed by the server, outside the event stream; arrives at once,
+   * not paced by beats): speech bubble at the hero + voice line. Muted opponents are filtered
+   * by MatchController before the cue is emitted.
+   */
+  'emote.show': { side: Side; emote: EmoteId; heroImage: string };
+
+  // ── system ─────────────────────────────────────────────────────────────────────────────────
   /** The presented board jumped (skip, reconnect, desync): drop transient animations, snap to layout. */
   'board.resync': { reason: string };
-  'game.over': { result: GameResult };
 }
+
+export type SummonTier = 'token' | 'common' | 'rare' | 'epic' | 'legendary';
+
+/** What happened to one target of an effect (VFX may pick a sub-effect per outcome). */
+export type FxOutcome = 'damage' | 'lethal' | 'shieldPop' | 'heal' | 'buff' | 'debuff' | 'freeze' | 'keyword' | 'summon' | 'transform' | 'control' | 'bounce' | 'draw' | 'mana' | 'swap' | 'counter' | 'none';
+
+/** What dealt the lethal blow (game-over screen, B15). */
+export interface FinalBlow {
+  /** The hero that fell. */
+  target: Side;
+  source: EntityRef | null;
+  /** Face of the source when it is a card or unit (name, art), or null (hero power, fatigue…). */
+  card: CardFace | null;
+  /** Hero power name when the source is a hero. */
+  abilityName: string | null;
+  amount: number;
+  cause: string | null;
+}
+
+/**
+ * Sound ids the director emits with `sfx.play` — the contract with WP-AUDIO (`audio/packs/*`
+ * register `SoundDef`s with these ids). VFX descriptors may name more sounds of their own.
+ */
+export const SOUNDS = {
+  'card.draw': 'A card slides off the deck into a hand.',
+  'card.burn': 'A drawn card catches fire (hand full).',
+  'card.play.unit': 'A unit card leaves the hand.',
+  'card.play.spell': 'A spell card leaves the hand.',
+  'card.play.secret': 'A secret is played face down.',
+  'card.reveal': "Whoosh of the opponent's card flying to the reveal spot.",
+  'card.discard': 'A card is destroyed in the hand.',
+  'card.toHand': 'A card materialises in a hand.',
+  'card.shuffle': 'Cards go into a deck and it shuffles.',
+  'card.steal': 'Mind Theft: a card is pulled across.',
+  'card.transform': 'A card morphs in the hand.',
+  'card.countered': 'A spell is countered.',
+  'deck.fatigue': 'Empty deck: hollow thud.',
+  'unit.summon.common': 'Token slam, plain.',
+  'unit.summon.rare': 'Token slam with a sapphire sparkle.',
+  'unit.summon.epic': 'Token slam with an amethyst rune ring.',
+  'unit.summon.legendary': 'Legendary arrival: choir hit, god-rays.',
+  'unit.summon.token': 'A unit conjured by an effect.',
+  'unit.attack.windup': 'Attacker tilts back.',
+  'unit.attack.impact': 'Melee contact.',
+  'unit.attack.impact.heavy': 'Heavy melee contact (≥ 5 damage).',
+  'unit.attack.miss': 'Swing that whiffs.',
+  'unit.death': 'A token cracks and shatters.',
+  'unit.shieldPop': 'Divine Shield shatters.',
+  'unit.shield.gain': 'Divine Shield forms.',
+  'unit.freeze': 'Ice encases a unit.',
+  'unit.thaw': 'Ice melts.',
+  'unit.taunt.gain': 'Stone shield-wall rises.',
+  'unit.taunt.lose': 'Shield-wall crumbles.',
+  'unit.buff': 'Stats go up.',
+  'unit.debuff': 'Stats go down.',
+  'unit.trigger': 'An ability fires (rune pulse).',
+  'unit.transform': 'Polymorph poof.',
+  'unit.bounce': 'A unit returns to the hand.',
+  'unit.control': 'Mind control chain pull.',
+  'unit.banish': 'A unit fades away without dying.',
+  'hero.damage': 'A hero takes damage.',
+  'hero.ability': 'Hero power activates.',
+  'hero.swap': 'Soul Exchange swap.',
+  'hero.defeat': 'A hero medallion shatters.',
+  heal: 'Healing chime.',
+  'secret.set': 'Secret placed.',
+  'secret.reveal': 'Secret springs (stinger).',
+  'mana.gain': 'Crystals fill.',
+  'mana.overload': 'Crystals lock.',
+  'turn.start.self': 'Your turn (PARITY 32).',
+  'turn.start.opponent': "Opponent's turn.",
+  'turn.end': 'Turn passes.',
+  'game.victory': 'Victory sting.',
+  'game.defeat': 'Defeat sting.',
+  'game.draw': 'Draw sting.',
+  emote: 'Emote bubble pops (the voice line itself is per hero, WP-AUDIO).',
+} as const satisfies Record<string, string>;
+
+export type SoundId = keyof typeof SOUNDS;
+
+/**
+ * Effect ids the director itself asks for (besides the per-card ids from
+ * `vfx/catalog/cardEffects`). WP-VFX-CONTENT provides one descriptor per id; until it exists the
+ * registry falls back to a default timing and the runtime skips it.
+ */
+export const DIRECTOR_EFFECTS = {
+  'impact.melee': 'Unit attack contact.',
+  'impact.heavy': 'Unit attack contact, ≥ 5 damage.',
+  'impact.<element>': 'Small per-target impact of an element (continuation hits after an interruption).',
+  'projectile.<element>': 'Generic projectile of an element (fallback cast for any card / ability).',
+  'cast.<element>': 'Cast flourish at the caster for an effect without a board target (draw, summon, mana).',
+  'unit.summon': 'Common landing: rune circle + column + dust ring.',
+  'unit.summon.rare': 'Rare landing layers.',
+  'unit.summon.epic': 'Epic landing layers.',
+  'unit.summon.legendary': 'Legendary landing: god-rays, shock ring.',
+  'unit.summon.token': 'Conjured unit (effect summon).',
+  'unit.death': 'Crack + shatter into star motes.',
+  'unit.transform': 'Polymorph poof.',
+  'unit.control': 'Mind-control tether.',
+  'unit.bounce': 'Lift and fly to hand.',
+  'unit.banish': 'Fade-out of a removed unit.',
+  'trigger.pulse': 'Rune pulse on a unit whose ability fires.',
+  'keyword.freeze': 'Ice shell grows.',
+  'keyword.thaw': 'Ice shell melts.',
+  'keyword.divineShield.pop': 'Shield bubble shatters.',
+  'keyword.divineShield.gain': 'Shield bubble forms.',
+  'keyword.taunt.gain': 'Shield-wall ring rises.',
+  'keyword.taunt.lose': 'Shield-wall crumbles.',
+  'stat.buff': 'Upward ribbon.',
+  'stat.debuff': 'Downward drip.',
+  'heal.generic': 'Healing motes.',
+  'mana.gain': 'Crystal sparkle at the mana bar.',
+  'mana.overload': 'Lock runes on crystals.',
+  'secret.reveal': 'Secret prop bursts open.',
+  'hero.swap': 'Soul Exchange beam.',
+  'hero.defeat': 'Hero medallion shatter.',
+  'deck.fatigue': 'Dust puff + skull from the empty deck.',
+  'card.burn': 'Card burns to ash.',
+} as const;
 
 export type CueName = keyof CueMap;
 
@@ -73,10 +363,16 @@ export function cue<K extends CueName>(name: K, params: CueMap[K]): { name: K; p
   return { name, params };
 }
 
-/** Delivery context: playback rate at emission (handlers shorten their animations by it). */
+/** Delivery context of a cue. */
 export interface CueMeta {
+  /** Beat that emitted the cue (0 = outside a beat: resync, intro). */
   beatId: number;
+  /** Playback rate at emission (1 = normal; 2.5 = hurry). Divide cue durations by it. */
   rate: number;
+  /** Reduced motion is on: fewer particles, fades instead of flashes (ARCHITECTURE §6.12). */
+  reducedMotion: boolean;
+  /** The director is racing through a backlog (rate ≥ 2): keep tails short. */
+  catchUp: boolean;
 }
 
 type CuePayloads = { [K in CueName]: { params: CueMap[K]; meta: CueMeta } };
@@ -97,3 +393,6 @@ export class CueBus {
     return this.emitter.onAny((name, payload) => handler(name, payload.params, payload.meta));
   }
 }
+
+/** Default meta for cues emitted outside the director (tests, dev tools). */
+export const NEUTRAL_META: CueMeta = { beatId: 0, rate: 1, reducedMotion: false, catchUp: false };

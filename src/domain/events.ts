@@ -37,13 +37,16 @@ export interface GameEventMap {
   /** Hand of Fate: `returned` went back into the deck, `kept` stayed (The Coin), `drawn` are the new cards. */
   handRedrawn: { side: Side; returned: HandCard[]; kept: InstanceId[]; drawn: HandCard[]; deckSize: number };
 
-  /** A card leaves the hand to be played (before its effect). `extraCost` = Spell Breaker tax. */
-  cardPlayed: { side: Side; card: HandCard; handIndex: number; cost: number; extraCost: number };
+  /**
+   * A card leaves the hand to be played (before its effect). `extraCost` = Spell Breaker tax.
+   * `target`: the player-chosen target (TARGETING-PROPOSAL §6.3/§7.2), absent for random/fixed effects.
+   */
+  cardPlayed: { side: Side; card: HandCard; handIndex: number; cost: number; extraCost: number; target?: TargetRef | null };
   /**
    * The spell's effect starts (after secrets had their chance). `targets`: every unit/hero its
    * effects landed on, in order (filled by the server even when the engine picked them at random).
    */
-  spellCast: { side: Side; card: CardFace; targets?: EntityRef[] };
+  spellCast: { side: Side; card: CardFace; targets?: EntityRef[]; target?: TargetRef | null };
   spellCountered: { side: Side; cardId: InstanceId | null; by: EntityRef | null };
   secretSet: { side: Side; secret: HandCard };
   secretTriggered: { side: Side; secret: CardFace; trigger: string; triggeredBy: EntityRef | null; targets?: EntityRef[] };
@@ -91,9 +94,9 @@ export interface GameEventMap {
   keywordGained: { unit: UnitRef; keyword: Keyword; refreshed: boolean; source: EntityRef | null };
   keywordLost: { unit: UnitRef; keyword: Keyword; source: EntityRef | null };
   /** A unit's ability fires; its effects follow as separate events. */
-  triggered: { source: UnitRef; name: string; trigger: string; targets?: EntityRef[] };
+  triggered: { source: UnitRef; name: string; trigger: string; targets?: EntityRef[]; target?: TargetRef | null };
 
-  heroAbilityUsed: { side: Side; heroId: number; abilityName: string | null; cost: number; targets?: EntityRef[] };
+  heroAbilityUsed: { side: Side; heroId: number; abilityName: string | null; cost: number; targets?: EntityRef[]; target?: TargetRef | null };
   heroHealthSwapped: { heroes: Array<{ side: Side; health: number; previousHealth: number }>; source: EntityRef | null };
 
   gameOver: { winner: Side | 'draw'; reason: GameOverReason; surrenderedBy: Side | null };
@@ -143,4 +146,87 @@ export function primaryTarget(event: GameEvent): EntityRef | null {
 /** `source` of an event when it has one. */
 export function eventSource(event: GameEvent): EntityRef | null {
   return 'source' in event ? event.source : null;
+}
+
+/** Every event type, in PROTOCOL.md §8 order (plus `unknown`). Tests use it to prove coverage. */
+export const GAME_EVENT_TYPES: readonly GameEventType[] = [
+  'gameStarted',
+  'turnStarted',
+  'turnEnded',
+  'gameOver',
+  'manaChanged',
+  'overloadScheduled',
+  'bonusManaScheduled',
+  'cardDrawn',
+  'cardBurned',
+  'fatigue',
+  'cardAddedToHand',
+  'cardDiscarded',
+  'cardRemovedFromHand',
+  'cardTransformed',
+  'cardStolen',
+  'cardsShuffledIntoDeck',
+  'handRedrawn',
+  'cardPlayed',
+  'unitSummoned',
+  'spellCast',
+  'spellCountered',
+  'secretSet',
+  'secretTriggered',
+  'heroAbilityUsed',
+  'triggered',
+  'attackDeclared',
+  'attackMissed',
+  'attackCancelled',
+  'damage',
+  'heal',
+  'heroHealthSwapped',
+  'statsChanged',
+  'keywordGained',
+  'keywordLost',
+  'divineShieldBroken',
+  'unitDied',
+  'unitRemoved',
+  'controlChanged',
+  'unitTransformed',
+  'unitReturnedToHand',
+  'unknown',
+];
+
+/**
+ * Events that start a player action (PROTOCOL.md §5.3 / §10.5): everything up to the next root
+ * belongs to the same action.
+ */
+export function isRootEvent(event: GameEvent): boolean {
+  switch (event.type) {
+    case 'cardPlayed':
+    case 'attackDeclared':
+    case 'heroAbilityUsed':
+    case 'turnEnded':
+    case 'turnStarted':
+    case 'gameStarted':
+    case 'gameOver':
+      return true;
+    default:
+      return false;
+  }
+}
+
+/**
+ * The entity whose effects follow a "cause" event (PROTOCOL.md §5.7): the spell card, the secret,
+ * the hero (power) or the unit (ability). Later effect events carry it as `source`.
+ */
+export function causeEntity(event: GameEvent): EntityRef | null {
+  switch (event.type) {
+    case 'spellCast':
+      return event.card.instanceId === null ? null : { kind: 'card', side: event.side, id: event.card.instanceId };
+    case 'secretTriggered':
+      return event.secret.instanceId === null ? null : { kind: 'card', side: event.side, id: event.secret.instanceId };
+    case 'heroAbilityUsed':
+      return { kind: 'hero', side: event.side };
+    case 'triggered':
+      return event.source;
+    default:
+      return null;
+  }
 }

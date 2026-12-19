@@ -3,17 +3,20 @@ import type { GameSnapshot, PlayerState } from './snapshot';
 
 /**
  * Differences in exactly the fields the server's replay guarantee covers (PROTOCOL.md §5.5):
- * hero health, mana/maxMana, hand order + instanceIds, deck sizes, boards (order, id, attack,
- * health, maxHealth, taunt, divine shield, frozen), secret ids, plus active side and result.
+ * hero health and ability used, mana/maxMana, pending overload and bonus mana, hand order +
+ * instanceIds (+ names of visible cards), deck sizes, boards (order, id, attack, health,
+ * maxHealth, taunt, divine shield, frozen), secret ids, plus active side and result.
+ * (`isCursed`/`isBlind` never change on the board and are adopted, not compared.)
  * After the event queue drains the director adopts the authoritative snapshot anyway; a
  * non-empty diff here means the client model and the stream disagree (reported as a desync).
- * Fields without events (hand costs, ability used, attack readiness, overload) are adopted
- * silently and are NOT compared.
+ * Snapshot-only fields (hand costs, attack readiness) are adopted silently and NOT compared.
  */
 export function diffSnapshots(a: GameSnapshot, b: GameSnapshot): string[] {
   const diffs: string[] = [];
   if (a.activeSide !== b.activeSide) diffs.push(`activeSide ${a.activeSide} != ${b.activeSide}`);
-  if ((a.result?.winner ?? null) !== (b.result?.winner ?? null)) diffs.push('result');
+  if ((a.result?.winner ?? null) !== (b.result?.winner ?? null) || (a.result?.reason ?? null) !== (b.result?.reason ?? null)) {
+    diffs.push(`result ${a.result?.winner ?? '-'}/${a.result?.reason ?? '-'} != ${b.result?.winner ?? '-'}/${b.result?.reason ?? '-'}`);
+  }
   for (const side of ['self', 'opponent'] as const) diffPlayer(side, a.players[side], b.players[side], diffs);
   return diffs;
 }
@@ -23,6 +26,9 @@ function diffPlayer(side: string, a: PlayerState, b: PlayerState, out: string[])
   if (a.hero.health !== b.hero.health) out.push(`${p('hero.health')} ${a.hero.health} != ${b.hero.health}`);
   if (a.mana !== b.mana || a.maxMana !== b.maxMana) out.push(`${p('mana')} ${a.mana}/${a.maxMana} != ${b.mana}/${b.maxMana}`);
   if (a.deckSize !== b.deckSize) out.push(`${p('deckSize')} ${a.deckSize} != ${b.deckSize}`);
+  if (a.hero.ability.usedThisTurn !== b.hero.ability.usedThisTurn) out.push(`${p('hero.abilityUsed')} ${a.hero.ability.usedThisTurn} != ${b.hero.ability.usedThisTurn}`);
+  if (a.pendingOverload !== b.pendingOverload) out.push(`${p('pendingOverload')} ${a.pendingOverload} != ${b.pendingOverload}`);
+  if (a.pendingBonusMana !== b.pendingBonusMana) out.push(`${p('pendingBonusMana')} ${a.pendingBonusMana} != ${b.pendingBonusMana}`);
   const secretIds = (x: PlayerState) => x.secrets.map((s) => s.instanceId ?? '?').join(',');
   if (secretIds(a) !== secretIds(b)) out.push(`${p('secrets')} [${secretIds(a)}] != [${secretIds(b)}]`);
 
