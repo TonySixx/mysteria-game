@@ -46,11 +46,17 @@ BOARD = DIM["BOARD"]
 PROPS = DIM["PROPS"]
 
 SLOT_PITCH = BOARD["slotPitch"]
+#: Unit rows: own (toward the camera, +z) and opponent (-z); the re-fitted layout is asymmetric.
 ROW_Z = BOARD["rowZ"]
+ROW_Z_OPP = BOARD.get("rowZOpponent", ROW_Z)
+ROW_ZS = (-ROW_Z_OPP, ROW_Z)
 MAX_UNITS = int(BOARD["maxUnits"])
 HALF_W = BOARD["halfWidth"]
 HALF_D = BOARD["halfDepth"]
+#: Hero medallion centres: own (+z) and opponent (-z).
 HERO_Z = HERO["z"]
+HERO_Z_OPP = HERO.get("zOpponent", HERO_Z)
+HERO_ZS = (-HERO_Z_OPP, HERO_Z)
 HERO_R = HERO["diameter"] / 2
 POWER_X = HERO["powerOffsetX"]
 POWER_R = HERO["powerDiameter"] / 2
@@ -82,24 +88,29 @@ SLOTS_X = [slot_x(i, MAX_UNITS) for i in range(MAX_UNITS)]
 
 CARD = DIM.get("CARD", {"width": 1.5, "height": 2.1})
 DECK_HALF = (CARD["width"] / 2 * DECK_SCALE, CARD["height"] / 2 * DECK_SCALE)
-#: Right edge of a full row of 7 including its rune rings.
-ROW_EXTENT_X = SLOTS_X[-1] + RING_R
+#: Right edge of a full row of 7 including its rune rings: the layout's row reach (outermost token
+#: frame edge, crowded rows shrink to fit it) plus the ring's overhang; older layouts: slot pitch.
+if "rowReachSelf" in BOARD:
+    ROW_EXTENT_X = max(BOARD["rowReachSelf"], BOARD.get("rowReachOpponent", 0.0)) + RING_R - TOKEN_R
+else:
+    ROW_EXTENT_X = SLOTS_X[-1] + RING_R
 
 #: Gold inlay = the play border, a double line (outer + inner at GOLD_GAP) just outside the
 #: play field: a full row of 7 and both heroes fit inside.
 GOLD_X = max(HALF_W, ROW_EXTENT_X) + 0.12
 #: Back/front lines run just past the hero medallions' centres; the outer line bulges around the
 #: hero daises and the inner one steps around them (reference: heroes sit on the border).
-GOLD_BACK = -(HERO_Z + 0.55)
+GOLD_BACK = -(HERO_Z_OPP + 0.55)
 GOLD_FRONT = HERO_Z + 0.55
 #: Big back chamfers like the reference's octagonal platform, kept clear of a full row of 7.
-GOLD_CHAMFER_BACK = min(2.0, GOLD_X - ROW_EXTENT_X + (-GOLD_BACK - ROW_Z - RING_R) - 0.15)
+GOLD_CHAMFER_BACK = min(2.0, GOLD_X - ROW_EXTENT_X + (-GOLD_BACK - ROW_Z_OPP - RING_R) - 0.15)
 GOLD_CHAMFER_FRONT = min(1.6, GOLD_X - ROW_EXTENT_X + (GOLD_FRONT - ROW_Z - RING_R) - 0.15)
 GOLD_ROUND = 0.22  # fillet radius where segments meet
 GOLD_WIDTH = 0.06
 GOLD_GAP = 0.15
 #: Dais under the hero medallions (heroes never move).
-HERO_RING_R = HERO_R + 0.22
+#: (narrow enough that the own dais stays clear of a full-size centre token's rune ring)
+HERO_RING_R = min(HERO_R + 0.12, HERO_Z - ROW_Z - RING_R - 0.02)
 
 #: Floor outline (edge of the walkable stone, inside the rim blocks).
 FLOOR_SIDE = GOLD_X + 0.5
@@ -107,10 +118,11 @@ FLOOR_LEFT = -FLOOR_SIDE
 #: The right side bulges into a ledge that carries the landscape props.
 PROPS_RIGHT = max(DECK_OPP_X + DECK_HALF[0], DECK_X + DECK_HALF[0], END_X + END_W / 2) + 0.35
 FLOOR_RIGHT = max(FLOOR_SIDE, PROPS_RIGHT)
-FLOOR_BACK = -(HERO_Z + HERO_RING_R + 0.25)
+FLOOR_BACK = -(HERO_Z_OPP + HERO_RING_R + 0.25)
 FLOOR_FRONT = HERO_Z + HERO_RING_R + 0.25
 FLOOR_CHAMFER_BACK = 2.4
-FLOOR_CHAMFER_FRONT = 1.8
+#: (the front-right chamfer stays clear of the own deck that lies beside it)
+FLOOR_CHAMFER_FRONT = max(0.8, min(1.8, (HERO_Z + HERO_RING_R + 0.25) - (DECK_Z + DECK_HALF[1]) - (DECK_X + DECK_HALF[0] + 0.4 - (GOLD_X + 0.5))))
 # the front-left corner falls away further so the void shows in the bottom-left of the frame
 # (reference); the front-right one carries the player's deck
 FLOOR_CHAMFER_FRONT_LEFT = 2.5
@@ -365,11 +377,11 @@ CRYSTAL_SPIRES = [
 ]
 
 ARCHES = [
-    # (x, z, width, height, yaw, broken_side): small ruined archways on the back border band,
-    # framing the opponent's side (reference: top-left and top-right behind the crystals). Placed
-    # and sized on the 16:9 camera (proj2.py) so each reads whole just under the top of the frame.
-    (-5.0, GOLD_BACK - 0.35, 0.95, 0.9, 0.05, "right"),
-    (5.0, GOLD_BACK - 0.35, 0.92, 0.88, -0.05, "left"),
+    # (x, z, width, height, yaw, broken_side): ruined archways on pillars on the back border band,
+    # framing the opponent's side (reference: top-left and top-right behind the crystals). Like the
+    # reference, the pillars read whole and the top of the 16:9 frame crops the arch (proj2.py).
+    (-5.0, GOLD_BACK - 0.35, 1.5, 1.45, 0.05, "right"),
+    (5.05, GOLD_BACK - 0.35, 1.45, 1.4, -0.05, "left"),
 ]
 
 PILLARS = [

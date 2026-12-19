@@ -5,6 +5,7 @@ import type { GameClock } from '../../core/clock';
 import type { CueBus, CueMap, FxOutcome } from '../../match/cues';
 import { useQuality } from '../../quality/qualityStore';
 import { vfxTextures } from './textures/vfxTextures';
+import type { LayoutProfile } from '../../scene/layout/boardLayout';
 import type { ArtProvider } from './shatter/ShatterSystem';
 import type { VfxOutcome, VfxTargetMode } from '../types';
 import { VfxRuntime, type VfxHost } from './VfxRuntime';
@@ -41,6 +42,8 @@ export interface VfxStageProps {
   shatterTemplate?: Object3D | null;
   /** Card art for shattered tokens: `(key) => cardArtCache().acquire(key, 512)`. */
   art?: ArtProvider | null;
+  /** Screen profile (`useLayoutProfile()`): shattered tokens burst from the board's tilt. Default landscape. */
+  layoutProfile?: LayoutProfile;
 }
 
 const META = { beatId: -1, rate: 1 };
@@ -51,7 +54,7 @@ const META = { beatId: -1, rate: 1 };
  * (CameraRig and audio listen there). Effect sounds are emitted only here, never by audio from
  * the descriptor (one path, no doubles). Works for matches, menus (pack opening) and the gallery.
  */
-export function VfxStage({ cues, clock, reducedMotion, colorBlind, crackFor, host, onRuntime, manual = false, shatterTemplate = null, art = null }: VfxStageProps) {
+export function VfxStage({ cues, clock, reducedMotion, colorBlind, crackFor, host, onRuntime, manual = false, shatterTemplate = null, art = null, layoutProfile = 'landscape' }: VfxStageProps) {
   const tier = useQuality((s) => s.tier);
   const particleBudget = useQuality((s) => s.settings.particleBudget);
   const maxEffects = useQuality((s) => s.settings.maxEffects);
@@ -103,6 +106,10 @@ export function VfxStage({ cues, clock, reducedMotion, colorBlind, crackFor, hos
   }, [runtime, art]);
 
   useEffect(() => {
+    runtime.setLayoutProfile(layoutProfile);
+  }, [runtime, layoutProfile]);
+
+  useEffect(() => {
     onRuntime?.(runtime);
     return () => onRuntime?.(null);
   }, [runtime, onRuntime]);
@@ -116,6 +123,7 @@ export function VfxStage({ cues, clock, reducedMotion, colorBlind, crackFor, hos
       // `unit.shieldPop` needs nothing here: the director sends `fx.effect keyword.divineShield.pop` with it.
       cues.on('unit.die', (p, meta) => runtime.onUnitDie(p.unit, crackFor ?? p.crackFor, meta.rate, p.card.image)),
       cues.on('number.float', (p, meta) => runtime.number(p.target, p.value, p.kind, meta.rate, p.variant, meta.ghosts)),
+      cues.on('aim.show', (p, meta) => runtime.aim(p.from, p.to, p.duration, p.style, meta.rate)),
       cues.on('unit.attackCancel', (p) => {
         if (p.attacker) runtime.cancelFrom(p.attacker);
       }),

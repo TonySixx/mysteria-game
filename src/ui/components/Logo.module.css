@@ -6,7 +6,8 @@
   top: -40%;
   width: 160%;
   height: 180%;
-  mix-blend-mode: screen;
+  /* real alpha (logo-glow.webp: alpha = max(r,g,b), colour un-premultiplied), no blend mode: the
+     shell's screen layer is its own stacking context, so `screen` would show the art's black */
   opacity: 0.75;
   pointer-events: none;
   animation: breathe 4200ms ease-in-out infinite;

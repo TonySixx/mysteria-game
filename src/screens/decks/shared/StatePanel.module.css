@@ -1,0 +1,4 @@
+.panel {
+  width: min(100%, max(300px, calc(760 * var(--u))));
+  margin: auto;
+}

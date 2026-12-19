@@ -179,7 +179,7 @@ export function attachBoardInput({ el, controller, ui, registry, camera, win = w
 
   const slotNow = (s: InteractionState): number | null => {
     if (!placingUnit(s) || !overTable()) return null;
-    return insertionIndex(pointer.board.x, state().presented.players.self.board.length);
+    return insertionIndex(pointer.board.x, state().presented.players.self.board.length, 'self');
   };
 
   /** Feeds `move` to the machine when what is under the pointer changed. */

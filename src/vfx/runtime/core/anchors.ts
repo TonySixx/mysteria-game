@@ -3,7 +3,8 @@ import type { EntityRef } from '../../../domain/entities';
 import { entityKey } from '../../../domain/entities';
 import type { Side } from '../../../domain/types';
 import { anchorPosition } from '../../../scene/anchors/anchors';
-import { BOARD, HERO, TOKEN, sideSign } from '../../../scene/layout/dimensions';
+import { rowZ } from '../../../scene/layout/boardLayout';
+import { HERO, TOKEN } from '../../../scene/layout/dimensions';
 
 /** Height above an entity's anchor origin where effects hit (token / medallion top). */
 export const ENTITY_HIT_HEIGHT = { unit: TOKEN.height + 0.12, hero: HERO.height + 0.18, card: 0 } as const;
@@ -35,9 +36,9 @@ export class AnchorResolver {
     return true;
   }
 
-  /** Centre of one side's unit row. */
+  /** Centre of one side's unit row (rows are not symmetric: `rowZ(side)`). */
   side(side: Side, out: Vector3): Vector3 {
-    return out.set(0, ENTITY_HIT_HEIGHT.unit, BOARD.rowZ * sideSign(side));
+    return out.set(0, ENTITY_HIT_HEIGHT.unit, rowZ(side));
   }
 
   /** A point `depth` world units in front of the camera at normalised screen coords (−1…1). */
