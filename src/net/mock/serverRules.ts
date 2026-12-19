@@ -12,7 +12,7 @@ import { isHiddenCard, type CardFace } from '../../domain/cards';
 import { BOARD_LIMIT } from '../../domain/constants';
 import { heroRef, unitRef, type TargetRef } from '../../domain/entities';
 import type { Intent } from '../../domain/intents';
-import type { GameSnapshot, PlayerState, Targeting, UnitState, ViewerHints } from '../../domain/snapshot';
+import type { GameSnapshot, PlayerState, TargetClass as DomainTargetClass, Targeting, UnitState, ViewerHints } from '../../domain/snapshot';
 import type { Side } from '../../domain/types';
 import type { RejectionReason } from '../rejections';
 
@@ -105,10 +105,18 @@ export function legalTargets(s: GameSnapshot, rule: TargetRule, side: Side = 'se
  */
 export function targetingOf(s: GameSnapshot, name: string, spellOrAbility: boolean, table: TargetTable = DEFAULT_TARGET_TABLE): Targeting | undefined {
   const rule = table[name];
-  if (!rule) return RANDOM_TARGET_CARDS.has(name) ? { mode: 'random', required: false, validTargets: [] } : undefined;
+  if (!rule) return RANDOM_TARGET_CARDS.has(name) ? { mode: 'random', required: false, targetClass: null, validTargets: [] } : undefined;
   const validTargets = legalTargets(s, rule);
-  return { mode: 'chosen', required: spellOrAbility || validTargets.length > 0, validTargets };
+  return { mode: 'chosen', required: spellOrAbility || validTargets.length > 0, targetClass: DOMAIN_CLASS[rule.class] ?? null, validTargets };
 }
+
+/** The server sends only the four directed classes (§9); ANY_* have no domain value. */
+const DOMAIN_CLASS: Partial<Record<TargetClass, DomainTargetClass>> = {
+  ENEMY_MINION: 'enemyMinion',
+  ENEMY_CHARACTER: 'enemyCharacter',
+  FRIENDLY_MINION: 'friendlyMinion',
+  FRIENDLY_CHARACTER: 'friendlyCharacter',
+};
 
 const sameTarget = (a: TargetRef, b: TargetRef) => a.kind === b.kind && a.side === b.side && (a.kind === 'hero' || (b.kind === 'unit' && a.id === b.id));
 
