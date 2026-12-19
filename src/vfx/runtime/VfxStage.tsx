@@ -3,7 +3,6 @@ import { useEffect, useMemo } from 'react';
 import type { GameClock } from '../../core/clock';
 import type { CueBus } from '../../match/cues';
 import { useQuality } from '../../quality/qualityStore';
-import { prefersReducedMotion, useSettings } from '../../settings/settingsStore';
 import { vfxTextures } from './textures/vfxTextures';
 import { VfxRuntime, type VfxHost } from './VfxRuntime';
 
@@ -15,8 +14,10 @@ export interface VfxStageProps {
   cues: CueBus;
   /** Game clock: VFX advance with `clock.delta` and freeze with its hit-stop. */
   clock: GameClock;
-  /** Overrides the settings' reduced-motion preference. */
+  /** Reduced motion (resolved settings + OS preference, from the screen). */
   reducedMotion?: boolean;
+  /** Colour-blind palette for ownership colours (settings). */
+  colorBlind?: boolean;
   /** Ghost-token crack time before the shatter (WP-BOARD death contract). */
   crackFor?: number;
   /** Host hooks beyond the defaults (overlay changes for the board). */
@@ -34,13 +35,11 @@ const META = { beatId: -1, rate: 1 };
  * straight to the clock; shake and sounds go back out on the bus as `camera.shake` / `sfx.play`
  * (CameraRig and audio listen there). Works for matches, menus (pack opening) and the gallery.
  */
-export function VfxStage({ cues, clock, reducedMotion, crackFor = DEFAULT_CRACK_FOR, host, onRuntime, manual = false }: VfxStageProps) {
+export function VfxStage({ cues, clock, reducedMotion = false, colorBlind = false, crackFor = DEFAULT_CRACK_FOR, host, onRuntime, manual = false }: VfxStageProps) {
   const tier = useQuality((s) => s.tier);
   const particleBudget = useQuality((s) => s.settings.particleBudget);
   const maxEffects = useQuality((s) => s.settings.maxEffects);
-  const reducedSetting = useSettings((s) => s.reducedMotion);
-  const colorBlind = useSettings((s) => s.colorBlind);
-  const calm = reducedMotion ?? prefersReducedMotion(reducedSetting);
+  const calm = reducedMotion;
   const camera = useThree((s) => s.camera);
 
   // Pools are sized per tier: a tier change rebuilds the runtime (rare, between screens).
