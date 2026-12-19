@@ -277,6 +277,8 @@ export const WIRE_EVENT_TYPES = Object.keys({
 export interface WireTargeting {
   mode: 'none' | 'random' | 'chosen';
   required: boolean;
+  /** Who may be aimed at (`ENEMY_MINION`, `ENEMY_CHARACTER`, `FRIENDLY_MINION`, `FRIENDLY_CHARACTER`); null unless chosen. */
+  targetClass?: string | null;
   validTargets: WireTargetRef[];
 }
 
@@ -584,7 +586,11 @@ export interface WireRewards {
   result?: 'win' | 'loss' | 'draw';
   goldBalance?: number;
   countsForRewards?: boolean;
-  rewardBlockedReason?: 'short_game' | 'same_opponent_cap' | null;
+  /** This player's code (§3.3); anything else is read as null. */
+  rewardBlockedReason?: 'left_early' | 'opponent_left_early' | 'same_opponent_cap' | 'ai_daily_cap' | null;
+  countsForStats?: boolean;
+  /** The game these rewards belong to (always on a late, `delayed` one). */
+  gameId?: string;
   rankBefore?: number;
   rankAfter?: number;
   rankDelta?: number;

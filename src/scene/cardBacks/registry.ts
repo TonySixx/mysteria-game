@@ -1,5 +1,5 @@
 import { log } from '../../core/log';
-import { CARD_BACK_CATALOGUE, DEFAULT_CARD_BACK, resolveCardBackSlug, type CardBackRef } from './catalog';
+import { CARD_BACK_CATALOGUE, DEFAULT_CARD_BACK, lookupCardBackSlug, type CardBackRef } from './catalog';
 import type { CardBackDef, CardBackSlug } from './types';
 
 /**
@@ -27,10 +27,13 @@ for (const [path, mod] of Object.entries(modules)) {
  * references fall back to the default back (Sanctum Seal), with one warning per reference.
  */
 export function getCardBack(ref: CardBackRef): CardBackDef {
-  const slug = resolveCardBackSlug(ref);
-  const def = backs.get(slug) ?? backs.get(DEFAULT_CARD_BACK);
+  const known = lookupCardBackSlug(ref);
+  const def = (known && backs.get(known)) || backs.get(DEFAULT_CARD_BACK);
   if (!def) throw new Error('card back registry is empty');
-  if (ref !== null && ref !== undefined && def.slug !== slug) log.warnOnce('cardBacks', String(slug), `no design registered for "${slug}"`);
+  if (ref !== null && ref !== undefined && def.slug !== known) {
+    const key = JSON.stringify(ref);
+    log.warnOnce('cardBacks', key, known ? `no design registered for "${known}", using ${def.slug}` : `unknown card back ${key}, using ${def.slug}`);
+  }
   return def;
 }
 

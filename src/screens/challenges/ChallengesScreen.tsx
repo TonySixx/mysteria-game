@@ -1,14 +1,14 @@
 import { useEffect, useState, type MouseEvent } from 'react';
 import { back } from '../../app/router';
 import { useAudioScene } from '../../audio/react';
-import { getServices, isClaimable, type CardBackRef, type Challenge, type PlayerChallenge } from '../../data';
+import { getServices, isClaimable, type CardBackCollection, type CardBackRef, type Challenge, type PlayerChallenge } from '../../data';
 import { useChallengeBoard, useMyCardBacks } from '../../data/react/hooks';
 import { CardBackPreview } from '../../scene/cardBacks/preview/CardBackPreview';
 import coinUrl from '../../ui/art/coin.webp';
 import { Button, cx, EmptyState, Icon, Panel, ProgressBar, RarityChip, ScreenFrame, Skeleton, toastError } from '../../ui';
 import { UnlockDialog } from '../cosmetics/UnlockDialog';
 import { unlockText } from '../cosmetics/unlockText';
-import { cardBackFeatures, type CardBackCollectionView, type ChallengeBoardView } from '../profile/shared/dataExtras';
+import { cardBackFeatures } from '../profile/shared/dataExtras';
 import { formatCountdown, formatNumber } from '../profile/shared/format';
 import { HeaderGold } from '../profile/shared/HeaderGold';
 import { playSound } from '../profile/shared/sound';
@@ -141,7 +141,7 @@ function AvailableCard({ challenge, pending, onAccept }: { challenge: Challenge;
   );
 }
 
-function BackRewards({ collection }: { collection: CardBackCollectionView }) {
+function BackRewards({ collection }: { collection: CardBackCollection }) {
   const backs = collection.backs.filter((b) => b.unlockType === 'challenge');
   if (backs.length === 0) return null;
   return (
@@ -222,10 +222,10 @@ export default function ChallengesScreen() {
   const [unlocked, setUnlocked] = useState<CardBackRef[]>([]);
   const [announcement, setAnnouncement] = useState('');
 
-  const collection = cardBacks.data as CardBackCollectionView | undefined;
+  const collection = cardBacks.data;
   const features = cardBackFeatures(collection);
-  const data = board.data as ChallengeBoardView | undefined;
-  const canClaim = data?.canClaim ?? true;
+  const data = board.data;
+  const canClaim = data?.canClaim === true;
 
   // A daily/weekly period ended: the server resets progress on the next read.
   const expired = data?.active.some((e) => e.resetsAt !== null && Date.parse(e.resetsAt) <= now) ?? false;

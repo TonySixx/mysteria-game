@@ -13,4 +13,6 @@
   color: #aeb6d6;
   background: rgb(18 15 46 / 0.85);
   font: 600 1.1rem system-ui, sans-serif;
+  /* informational only: never blocks input, even if a restore is missed */
+  pointer-events: none;
 }

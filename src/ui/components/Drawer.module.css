@@ -12,10 +12,13 @@
   box-shadow: 0 0 40px rgb(0 0 0 / 0.6), inset 0 0 0 1px rgb(46 230 214 / 0.4);
   color: var(--color-text-body);
 }
-.right, .left { top: 0; bottom: 0; width: min(92vw, max(320px, calc(560 * var(--u)))); padding: calc(14px + var(--safe-top, 0px)) 16px calc(14px + var(--safe-bottom, 0px)); }
+.right, .left { top: 0; bottom: 0; width: var(--drawer-w, min(92vw, max(320px, calc(560 * var(--u))))); touch-action: pan-y; padding: calc(14px + var(--safe-top, 0px)) 16px calc(14px + var(--safe-bottom, 0px)); }
 .right { right: 0; border-radius: 16px 0 0 16px; border-right: 0; animation: inRight calc(280ms * var(--motion-scale)) var(--motion-out, ease-out) both; padding-right: calc(16px + var(--safe-right, 0px)); }
 .left { left: 0; border-radius: 0 16px 16px 0; border-left: 0; animation: inLeft calc(280ms * var(--motion-scale)) var(--motion-out, ease-out) both; padding-left: calc(16px + var(--safe-left, 0px)); }
 .bottom { left: 0; right: 0; bottom: 0; max-height: 85dvh; border-radius: 18px 18px 0 0; border-bottom: 0; padding: 12px calc(16px + var(--safe-right, 0px)) calc(14px + var(--safe-bottom, 0px)) calc(16px + var(--safe-left, 0px)); animation: inBottom calc(300ms * var(--motion-scale)) var(--motion-out, ease-out) both; }
+.bottom .head { touch-action: none; }
+.grip { display: block; width: 44px; height: 5px; margin: -4px auto 8px; border-radius: 3px; background: rgb(242 193 78 / 0.55); }
+.drawer { transition: transform calc(220ms * var(--motion-scale)) var(--motion-out, ease-out); }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .title { margin: 0; font: 800 max(18px, calc(30 * var(--u))) / 1.2 var(--font-title); color: var(--color-halo-gold); letter-spacing: 0.04em; text-transform: uppercase; }
 .body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }

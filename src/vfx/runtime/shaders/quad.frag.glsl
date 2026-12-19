@@ -135,12 +135,43 @@ vec4 crossFlare(vec2 p) {
 vec4 ringFlash(vec2 p) {
   float r = length(p);
   float rad = mix(0.15, 0.95, easeOut(uP));
-  float w = mix(0.16, 0.025, uP);
+  float w = mix(0.09, 0.02, uP);
   float band = 1.0 - aaStep(w, abs(r - rad));
-  float inner = smoothstep(rad - w * 3.0, rad, r) * (1.0 - step(rad, r)) * 0.35;
+  // A thin bright ring with a faint trailing edge (no filled disc).
+  float inner = smoothstep(rad - w * 3.0, rad, r) * (1.0 - step(rad, r)) * 0.2;
   vec3 col = rampColor(uRamps, uRampRow, 0.85) * uColor;
   float k = 1.0 - uP;
-  return bounded(col, (band * 0.75 + inner * 0.4) * k, band * k * 0.25 * hotEnv());
+  return bounded(col, (band * 0.75 + inner * 0.15) * k, band * k * 0.3 * hotEnv());
+}
+
+// Comic ray fan / speed lines: N tapered rays with a dark ink edge shoot out from the centre, the
+// tails retract after them. uParams.y = ray count (default 14). Painted (alpha-blended) like the
+// starburst, with only a small hot root for a few frames.
+vec4 rayFan(vec2 p) {
+  float n = uParams.y > 0.5 ? uParams.y : 14.0;
+  float r = length(p);
+  float a = atan(p.y, p.x) + uP * 0.22;
+  float sector = a / VFX_TAU * n;
+  float id = floor(sector + 0.5);
+  float local = sector - id;
+  float rnd = vfxHash(vec2(mod(id, n), uSeed * 7.0 + 1.3));
+  float len = mix(0.6, 1.0, rnd);
+  float shoot = easeOut(clamp(uP / 0.3, 0.0, 1.0));
+  float rout = len * mix(0.3, 0.98, shoot);
+  float rin = mix(0.14, len * 0.9, smoothstep(0.3, 1.0, uP));
+  float along = clamp((r - rin) / max(rout - rin, 1e-3), 0.0, 1.0);
+  float halfW = mix(0.3, 0.02, along) * mix(0.65, 1.0, rnd);
+  float d = abs(local) - halfW;
+  float aa = fwidth(local) * 1.2 + 1e-4;
+  float inside = step(rin, r) * (1.0 - smoothstep(rout - 0.02, rout, r));
+  float body = (1.0 - smoothstep(-aa, aa, d)) * inside;
+  float edge = smoothstep(-0.07 - aa, -0.03, d) * body;
+  vec3 col = rampColor(uRamps, uRampRow, mix(0.95, 0.55, along)) * uColor;
+  vec3 ink = rampColor(uRamps, uRampRow, 0.18) * 0.5;
+  vec3 c = mix(paint(col), ink, edge * 0.85);
+  float hot = body * (1.0 - along) * 0.35 * hotEnv();
+  float fade = 1.0 - smoothstep(0.65, 1.0, uP);
+  return vec4((c * body + col * hot) * fade, body * fade);
 }
 
 // ---------------------------------------------------------------- ground rings and decals
@@ -458,9 +489,10 @@ void main() {
   else if (uMode < 11.5) c = godRays(p);
   else if (uMode < 12.5) c = orb(p);
   else if (uMode < 13.5) c = spriteHead(p);
-  else c = column(p);
+  else if (uMode < 14.5) c = column(p);
+  else c = rayFan(p);
   // M3: radial modes fade out before the quad's square edge.
-  if (uMode < 11.5) c *= 1.0 - smoothstep(0.9, 1.0, length(p));
+  if (uMode < 11.5 || uMode > 14.5) c *= 1.0 - smoothstep(0.9, 1.0, length(p));
   c *= uOpacity;
   if (c.a <= 0.0 && dot(c.rgb, vec3(1.0)) < 0.002) discard;
   gl_FragColor = c;

@@ -1,14 +1,15 @@
 import {
   ClampToEdgeWrapping,
   DataTexture,
+  ImageBitmapLoader,
   LinearFilter,
   LinearMipmapLinearFilter,
   NoColorSpace,
   RepeatWrapping,
   RGBAFormat,
   SRGBColorSpace,
+  Texture,
   TextureLoader,
-  type Texture,
 } from 'three';
 import { log } from '../../core/log';
 import noiseUrl from '../../assets/images/card-backs/shared/noise-256.webp';
@@ -32,6 +33,7 @@ interface Entry {
 const DISPOSE_DELAY_MS = 4000;
 const entries = new Map<string, Entry>();
 let loader: TextureLoader | null = null;
+let bitmapLoader: ImageBitmapLoader | null = null;
 let anisotropy = 4;
 
 /** Called by the material layer with the renderer's limit (capped at 8). */
@@ -61,6 +63,39 @@ function configure(texture: Texture, kind: TextureKind): void {
   }
 }
 
+function loadImage(url: string, done: (t: Texture) => void, fail: (err: unknown) => void): Texture {
+  loader ??= new TextureLoader();
+  return loader.load(url, done, undefined, fail);
+}
+
+function canDecodeUnpremultiplied(): boolean {
+  return typeof createImageBitmap === 'function';
+}
+
+/**
+ * Masks keep data in RGB under a near-zero A (gilding). An HTMLImageElement may be decoded
+ * premultiplied (WebKit), which would wipe that RGB; an ImageBitmap with premultiplyAlpha
+ * 'none' keeps it. The bitmap is flipped at decode time (same orientation as the albedo with
+ * three's default flipY) because WebGL cannot flip ImageBitmaps on upload.
+ */
+function loadMaskBitmap(url: string, done: (t: Texture) => void, fail: (err: unknown) => void): Texture {
+  bitmapLoader ??= new ImageBitmapLoader().setOptions({ imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  const texture = new Texture();
+  texture.flipY = false;
+  texture.premultiplyAlpha = false;
+  bitmapLoader.load(
+    url,
+    (bitmap) => {
+      texture.image = bitmap;
+      texture.needsUpdate = true;
+      done(texture);
+    },
+    undefined,
+    fail,
+  );
+  return texture;
+}
+
 export interface TextureHandle {
   readonly texture: Texture;
   readonly loaded: boolean;
@@ -73,18 +108,14 @@ export function acquireTexture(url: string, kind: TextureKind): TextureHandle {
   const key = `${kind}|${url}`;
   let entry = entries.get(key);
   if (!entry) {
-    loader ??= new TextureLoader();
     const created: Entry = { texture: null as unknown as Texture, refs: 0, loaded: false, listeners: new Set(), disposeTimer: null };
-    created.texture = loader.load(
-      url,
-      (t) => {
-        created.loaded = true;
-        for (const cb of [...created.listeners]) cb(t);
-        created.listeners.clear();
-      },
-      undefined,
-      (err) => log.warnOnce('cardBacks', url, `failed to load card-back texture ${url}`, err),
-    );
+    const done = (t: Texture) => {
+      created.loaded = true;
+      for (const cb of [...created.listeners]) cb(t);
+      created.listeners.clear();
+    };
+    const fail = (err: unknown) => log.warnOnce('cardBacks', url, `failed to load card-back texture ${url}`, err);
+    created.texture = kind === 'mask' && canDecodeUnpremultiplied() ? loadMaskBitmap(url, done, fail) : loadImage(url, done, fail);
     configure(created.texture, kind);
     entry = created;
     entries.set(key, entry);
@@ -115,6 +146,8 @@ export function acquireTexture(url: string, kind: TextureKind): TextureHandle {
       e.disposeTimer = setTimeout(() => {
         if (e.refs > 0 || entries.get(key) !== e) return;
         e.texture.dispose();
+        const img: unknown = e.texture.image;
+        if (typeof ImageBitmap !== 'undefined' && img instanceof ImageBitmap) img.close();
         entries.delete(key);
       }, DISPOSE_DELAY_MS);
     },

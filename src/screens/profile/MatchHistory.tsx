@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import coinUrl from '../../ui/art/coin.webp';
 import { useMatchHistory } from '../../data/react/hooks';
-import type { HeroDef } from '../../data';
+import type { HeroDef, MatchRecord } from '../../data';
 import { Button, cx, EmptyState, Icon, Panel, Skeleton, type IconName } from '../../ui';
-import type { MatchRecordView } from './shared/dataExtras';
 import { formatDelta, formatDuration, formatNumber, formatWhen, plural } from './shared/format';
 import { HeroPortrait } from './shared/HeroPortrait';
 import { endReasonText, notCountedText, RESULT_LABELS } from './shared/matchText';
@@ -14,10 +13,10 @@ import styles from './MatchHistory.module.css';
 /** 1.x showed 10 games per page (PARITY §4.2). */
 export const HISTORY_PAGE_SIZE = 10;
 
-const RESULT_ICONS: Readonly<Record<MatchRecordView['result'], IconName>> = { win: 'trophy', loss: 'sword', draw: 'minus' };
+const RESULT_ICONS: Readonly<Record<MatchRecord['result'], IconName>> = { win: 'trophy', loss: 'sword', draw: 'minus' };
 const AI_LABELS: Readonly<Record<string, string>> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 
-function MatchRow({ match, heroes, now }: { match: MatchRecordView; heroes: readonly HeroDef[]; now: number }) {
+function MatchRow({ match, heroes, now }: { match: MatchRecord; heroes: readonly HeroDef[]; now: number }) {
   const opponentHero = match.opponentHeroId == null ? null : (heroes.find((h) => h.id === match.opponentHeroId) ?? null);
   const ai = match.mode === 'ai';
   const ending = endReasonText(match.endReason, match.result);
@@ -148,7 +147,7 @@ export function MatchHistory({ heroes }: { heroes: readonly HeroDef[] }) {
   else
     body = (
       <ol className={styles.list} aria-label={`Matches, page ${page + 1} of ${pages}`}>
-        {(data.items as MatchRecordView[]).map((match) => (
+        {data.items.map((match) => (
           <MatchRow key={match.id} match={match} heroes={heroes} now={now} />
         ))}
       </ol>
