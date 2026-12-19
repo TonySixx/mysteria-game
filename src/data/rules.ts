@@ -111,11 +111,11 @@ export function copiesAddable(cardId: number, cardRarity: Rarity | null, cards: 
 // ---------------------------------------------------------------------------------------------
 // Usernames (BACKEND-DESIGN §8, SQL `username_problem`)
 
-/** Compared after removing digits, `_` and `-` (Admin1, Mod_2, Nyx-the-Seer), as the server's `username_problem()`. */
+/** (a) The WHOLE name, lower-cased without digits, `_` and `-`, is a reserved word (Admin1, Mod_2, A_I, Nyx-the-Seer). */
 const RESERVED_EXACT =
   /^(admin|administrator|mod|moderator|mysteria|system|support|operator|staff|server|official|root|null|undefined|deleted|unknown|ai|bot|computer|ignis|maren|sistermaren|nyx|nyxtheseer|borin|borinstonewall|ragna|ragnaironfist|eira|eirafrost)$/;
-const RESERVED_PREFIX = /^(admin|moderator|mysteria)[_-]/;
-const RESERVED_AI = /(^ai[_-])|([_-]ai$)/;
+/** (b) The name without digits, lower-cased, starts with a staff word and `_` / `-` (Admin1-Bob, Official-News). */
+const RESERVED_PREFIX = /^(admin|administrator|moderator|mysteria|official)[_-]/;
 
 /** `null` = allowed by the rules (availability is checked separately). Same codes as the server. */
 export function usernameProblem(username: string): Exclude<UsernameProblem, 'taken' | 'rename_too_soon'> | null {
@@ -124,8 +124,9 @@ export function usernameProblem(username: string): Exclude<UsernameProblem, 'tak
   if (length < USERNAME_MIN) return 'too_short';
   if (length > USERNAME_MAX) return 'too_long';
   if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(username)) return 'invalid_characters';
+  // A short word inside a longer name never counts (Ai-Lin, Kaiser, Bob_Admin are allowed).
   const lower = username.toLowerCase();
-  if (RESERVED_EXACT.test(lower.replace(/[0-9_-]/g, '')) || RESERVED_PREFIX.test(lower) || RESERVED_AI.test(lower)) return 'reserved';
+  if (RESERVED_EXACT.test(lower.replace(/[0-9_-]/g, '')) || RESERVED_PREFIX.test(lower.replace(/[0-9]/g, ''))) return 'reserved';
   return null;
 }
 

@@ -220,8 +220,9 @@ describe('rules', () => {
       'reserved',
       'reserved',
       'reserved',
-      'reserved',
-      'reserved',
+      // §8 (df4a9c9): only the whole stripped name counts; "aibot" / "botai" are not reserved words.
+      null,
+      null,
     ]);
     expect(['Merlin', 'sir-merlin_2', 'Aiden', 'mainframe'].map(usernameProblem)).toEqual([null, null, null, null]);
   });

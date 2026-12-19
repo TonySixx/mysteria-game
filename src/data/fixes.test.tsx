@@ -368,9 +368,13 @@ describe('2.0 backend shapes (BACKEND-DESIGN §7.2)', () => {
     expect(fake.callsTo('rpc:get_my_match_history')).toHaveLength(1);
   });
 
-  it('reserved names are compared without digits, "_" and "-", like username_problem()', () => {
-    for (const name of ['Admin1', 'Mod_2', 'Nyx-the-Seer', 'Sister_Maren', 'ai_bot', 'mysteria-x', 'x-ai']) expect(usernameProblem(name), name).toBe('reserved');
-    for (const name of ['Badminton', 'Nyxie', 'Merlin_77', 'Aiden']) expect(usernameProblem(name), name).toBeNull();
+  it('reserved names follow username_problem() exactly (BACKEND-DESIGN §8 test cases)', () => {
+    const reserved = ['admin', 'Admin1', 'Moderator1', 'Mod_2', 'Mysteria1', 'A_I', 'AI1', 'Bot99', 'Nyx-the-Seer', 'Sister_Maren', 'Ragna_Ironfist', 'Admin_Bob', 'Admin1-Bob', 'Mysteria_Team', 'Official-News', 'administrator_x'];
+    const allowed = ['Badminton', 'Nyxie', 'Robot_Wars', '12345', 'Ai-Lin', 'cool-ai', 'AI_Player', 'Kaiser', 'Bob_Admin', 'Supporter', 'Modest', 'Botanist'];
+    for (const name of reserved) expect(usernameProblem(name), name).toBe('reserved');
+    for (const name of allowed) expect(usernameProblem(name), name).toBeNull();
+    // The character rule comes first (rule order 1-4).
+    expect(usernameProblem('_moderator_')).toBe('invalid_characters');
   });
 
   it('maps the new store errors', async () => {

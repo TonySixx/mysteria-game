@@ -378,8 +378,8 @@ describe('rules mirror vs username_problem / save_deck', () => {
       ['sistermaren', 'reserved'],
       ['Sister_Maren', 'reserved'],
       ['sister-maren', 'reserved'], // a10 username_problem(): compared without digits, "_" and "-"
-      ['ai-x', 'reserved'],
-      ['x_AI', 'reserved'],
+      ['ai-x', null], // §8 (df4a9c9): no ai- / -ai affix rule any more (Ai-Lin)
+      ['x_AI', null],
       ['aix', null],
       ['xai', null],
       ['a\u0301bc', 'invalid_characters'], // combining mark
