@@ -32,7 +32,26 @@ def game_matrix(loc=(0.0, 0.0, 0.0), rot=(0.0, 0.0, 0.0), scale=(1.0, 1.0, 1.0))
     return Matrix.Translation(Vector(L.to_blender(gx, gy, gz))) @ basis @ r @ s @ basis.inverted()
 
 
+def _rounded(co, nd=5):
+    return (round(co.x, nd), round(co.y, nd), round(co.z, nd))
+
+
+def canonical_order(bm: bmesh.types.BMesh):
+    """Sorts vertices and faces by geometry. bisect_plane, holes_fill and remove_doubles hand back
+    faces in an order that depends on memory addresses, so the exported index buffers differed
+    from run to run (same triangles, permuted); a geometric order makes the build byte-identical."""
+    def sort_seq(seq, key):  # BMesh sequences sort by a number: rank by the tuple key first
+        seq.index_update()
+        rank = {e.index: r for r, e in enumerate(sorted(seq, key=key))}
+        seq.sort(key=lambda e: rank[e.index])
+        seq.index_update()
+
+    sort_seq(bm.verts, lambda v: (_rounded(v.co), _rounded(v.normal, 3)))
+    sort_seq(bm.faces, lambda f: (f.material_index, _rounded(f.calc_center_median()), len(f.verts), tuple(sorted(v.index for v in f.verts))))
+
+
 def obj_from_bm(name: str, bm: bmesh.types.BMesh, collection=None) -> bpy.types.Object:
+    canonical_order(bm)
     me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
     bm.free()
