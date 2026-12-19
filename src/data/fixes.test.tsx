@@ -190,33 +190,37 @@ describe('capabilities after the lock-down (M1)', () => {
 });
 
 describe('features and card-back flags (L6)', () => {
-  it('probes buy / equip with card back 0: refused = closed, unknown_card_back = open', async () => {
+  it('never probes buy / equip with a failing call; a 2.0 card-back schema means open (QA D2)', async () => {
     const fake = new FakeSupabase({
-      'rpc:buy_card_back': permissionDenied('buy_card_back'),
-      'rpc:equip_card_back': raise('unknown_card_back', 'P0001'),
+      'rpc:get_my_card_backs': { data: { equippedId: 1, backs: [{ id: 1, slug: 'sanctum-seal', owned: true }] } },
       'rpc:check_username': { data: { username: 'probe', available: true, problem: null } },
     });
     const s = createSupabaseServices(fake.client, new Capabilities());
-    expect(await s.features.getFeatures()).toEqual({ buyPacks: true, claimChallenges: true, buyCardBacks: false, equipCardBacks: true, changeUsername: true });
-    expect(fake.callsTo('rpc:buy_card_back')[0].args).toEqual({ p_card_back_id: 0 });
+    expect(await s.features.getFeatures()).toEqual({ buyPacks: true, claimChallenges: true, buyCardBacks: true, equipCardBacks: true, changeUsername: true });
+    expect(await s.cosmetics.getMyCardBacks()).toMatchObject<Partial<CardBackCollection>>({ available: true, canBuy: true, canEquip: true });
+    expect(fake.callsTo('rpc:buy_card_back')).toHaveLength(0);
+    expect(fake.callsTo('rpc:equip_card_back')).toHaveLength(0);
   });
 
   it('a network failure is not taken for "closed"', async () => {
-    const fake = new FakeSupabase({ 'rpc:buy_card_back': { error: { code: '', message: 'TypeError: Failed to fetch' }, status: 0 } });
+    const fake = new FakeSupabase({ 'rpc:get_my_card_backs': { error: { code: '', message: 'TypeError: Failed to fetch' }, status: 0 } });
     const s = createSupabaseServices(fake.client, new Capabilities());
     expect((await s.features.getFeatures().catch((e: DataError) => e)) as DataError).toMatchObject({ code: 'network' });
   });
 
-  it('the collection says whether buying and equipping are open', async () => {
+  it('a real call refused before the lock-down closes the action; a 1.x backend has none', async () => {
     const fake = new FakeSupabase({
       'rpc:get_my_card_backs': { data: { equippedId: 1, backs: [{ id: 1, slug: 'sanctum-seal', owned: true }] } },
       'rpc:buy_card_back': permissionDenied('buy_card_back'),
-      'rpc:equip_card_back': permissionDenied('equip_card_back'),
+      'rpc:check_username': { data: { username: 'probe', available: true, problem: null } },
     });
     const s = createSupabaseServices(fake.client, new Capabilities());
-    expect(await s.cosmetics.getMyCardBacks()).toMatchObject<Partial<CardBackCollection>>({ available: true, canBuy: false, canEquip: false });
+    await expect(s.cosmetics.buyCardBack(2)).rejects.toMatchObject({ code: 'unavailable' });
+    expect(await s.cosmetics.getMyCardBacks()).toMatchObject<Partial<CardBackCollection>>({ available: true, canBuy: false, canEquip: true });
+    expect(await s.features.getFeatures()).toMatchObject({ buyCardBacks: false, equipCardBacks: true });
     const old = createSupabaseServices(new FakeSupabase().client, new Capabilities());
     expect(await old.cosmetics.getMyCardBacks()).toMatchObject({ available: false, canBuy: false, canEquip: false });
+    expect(await old.features.getFeatures()).toMatchObject({ buyCardBacks: false, equipCardBacks: false });
   });
 
   it('legalRecord follows ensure_my_profile', async () => {
