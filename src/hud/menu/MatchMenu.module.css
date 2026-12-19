@@ -1,0 +1,41 @@
+/* The flag: battlefield.png puts it at the top-left corner of the void (gallery HudMock). */
+.corner {
+  position: absolute;
+  top: calc(var(--safe-top) + calc(21 * var(--u)));
+  left: calc(var(--safe-left) + calc(32 * var(--u)));
+  display: flex;
+  align-items: center;
+  gap: max(8px, calc(14 * var(--u)));
+  pointer-events: none;
+}
+
+.flag {
+  --s: max(48px, calc(83 * var(--u)));
+  pointer-events: auto;
+}
+
+.chip {
+  padding: max(4px, calc(6 * var(--u))) max(10px, calc(16 * var(--u)));
+  border: max(1px, calc(1.5 * var(--u))) solid color-mix(in srgb, var(--color-heart-ruby) 70%, transparent);
+  border-radius: var(--radius-pill);
+  background: var(--color-panel-fill);
+  font: 700 max(12px, calc(18 * var(--u))) / 1.2 var(--font-label);
+  color: var(--color-text-body);
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: max(10px, calc(16 * var(--u)));
+  min-width: min(80vw, max(240px, calc(360 * var(--u))));
+}
+
+.toggleRow {
+  padding: max(4px, calc(6 * var(--u))) max(4px, calc(8 * var(--u)));
+}
+
+.note {
+  margin: 0;
+  text-align: center;
+  color: var(--color-text-muted);
+}

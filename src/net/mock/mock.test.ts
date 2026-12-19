@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TargetRef } from '../../domain/entities';
 import type { Intent } from '../../domain/intents';
-import type { GameSnapshot } from '../../domain/snapshot';
+import { createSnapshot, type GameSnapshot } from '../../domain/snapshot';
 import type { MatchMessage } from '../GameConnection';
 import { MockGameConnection, type MatchScript } from '../MockGameConnection';
 import { snapshotFromWire } from '../protocol/toDomain';
@@ -9,7 +9,7 @@ import { REJECTION_REASONS } from '../rejections';
 import { FakeClock } from '../testing/fakes';
 import { wireHandCard, wireHero, wireState, wireUnit } from '../testing/wire';
 import { MockGameSession } from './MockGameSession';
-import { validateIntent, withServerHints } from './serverRules';
+import { targetingOf, validateIntent, withServerHints } from './serverRules';
 
 const ids = { fireball: 'fireball0001', golem: 'golem0000001', secret: 'secret000001', mine: 'mine00000001', taunt: 'taunt0000001', plain: 'plain0000001', frozen: 'frozen000001' };
 
@@ -67,6 +67,18 @@ describe('mock server rules', () => {
     expect(validateIntent({ type: 'heroPower', intentId: 'h' }, board({ abilityName: 'Frost Nova' }))).toBe('targetRequired');
     expect(validateIntent({ type: 'heroPower', intentId: 'h', target: { kind: 'unit', side: 'opponent', id: ids.frozen } }, board({ abilityName: 'Frost Nova' }))).toBe('invalidTarget');
     expect(validateIntent({ type: 'chat', intentId: 'c', text: ' ' }, board())).toBe('invalid');
+  });
+
+  it('mirrors the server table: castable spells, battlecries that need a target only when there is one, random aims', () => {
+    const empty = createSnapshot();
+    expect(targetingOf(empty, 'Unity Strike', true)).toEqual({ mode: 'chosen', required: true, validTargets: [] });
+    expect(targetingOf(board(), 'Unity Strike', true)?.validTargets.length).toBeGreaterThan(0);
+    expect(targetingOf(empty, 'Source Healing', true)?.validTargets).toEqual([]);
+    expect(targetingOf(empty, 'Fire Elemental', false)).toMatchObject({ mode: 'chosen', required: true }); // the enemy hero
+    expect(targetingOf(empty, 'Water Elemental', false)).toEqual({ mode: 'chosen', required: false, validTargets: [] }); // skipped
+    expect(targetingOf(board(), 'Water Elemental', false)?.required).toBe(true);
+    expect(targetingOf(board(), 'Magic Arrows', true)).toEqual({ mode: 'random', required: false, validTargets: [] });
+    expect(targetingOf(board(), 'Earth Golem', false)).toBeUndefined();
   });
 
   it('adds server-style hints', () => {
@@ -147,19 +159,26 @@ describe('MockGameSession', () => {
     });
     const starts: string[] = [];
     session.onGameStart((_c, _s, info) => starts.push(info.reason));
+    const self = () => session.onlinePlayers$.get().find((p) => p.isSelf)?.status;
     const search = session.findGame();
     expect(session.status$.get().activity.kind).toBe('searching');
+    expect(self()).toBe('searching');
+    // PROTOCOL §3.1: an AI start while searching is refused (cancel the search first).
+    expect(await session.startAIGame('easy')).toMatchObject({ ok: false, error: { code: 'busy' } });
     session.cancelSearch();
+    expect(self()).toBe('online');
     expect(await search).toMatchObject({ ok: false, error: { code: 'cancelled' } });
     const ai = session.startAIGame('hard');
     clock.advance(300);
     const result = await ai;
     expect(result).toMatchObject({ ok: true, start: { info: { isAIGame: true, reason: 'ai', difficulty: 'hard' } } });
+    expect(self()).toBe('inGame');
     expect(await session.findGame()).toMatchObject({ ok: false, error: { code: 'alreadyInGame' } });
     expect(session.resumeGame()?.info.reason).toBe('resume');
     session.surrender();
     expect(session.surrenders).toBe(1);
     session.endGame();
+    expect(self()).toBe('online');
     session.failWith = 'legalAcceptanceRequired';
     expect(await session.findGame()).toMatchObject({ ok: false, error: { code: 'legalAcceptanceRequired' } });
     expect(starts).toEqual(['ai', 'resume']);
