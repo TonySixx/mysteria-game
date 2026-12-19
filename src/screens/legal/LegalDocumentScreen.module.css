@@ -1,0 +1,41 @@
+.screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: clamp(12px, 3vw, 32px);
+  min-height: 100%;
+}
+
+.panel {
+  width: min(100%, 940px);
+  background: linear-gradient(180deg, rgb(32 26 82 / 92%), rgb(18 14 48 / 94%));
+  border: 2px solid rgb(232 196 106 / 45%);
+  border-radius: 14px;
+  box-shadow:
+    inset 0 0 0 1px rgb(95 225 210 / 18%),
+    0 20px 60px rgb(0 0 0 / 45%);
+  padding: clamp(16px, 4vw, 40px);
+}
+
+.printable {
+  margin: 2em 0 0;
+  text-align: center;
+}
+
+.printable a {
+  color: #5fe1d2;
+}
+
+.links {
+  justify-content: center;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
