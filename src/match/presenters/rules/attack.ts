@@ -2,7 +2,7 @@ import { entityKey, sameEntity, type EntityRef, type TargetRef, type UnitRef } f
 import { primaryTarget, type GameEvent, type GameEventOf } from '../../../domain/events';
 import { cue } from '../../cues';
 import type { BeatRule, BeatSpec, CauseInfo, PlanContext, TimedCue } from '../../director/planner';
-import { at, chainLength, composeChain, fx, lethalAccent } from '../compose';
+import { at, chainLength, composeChain, elementOfCard, fx, lethalAccent, outcomesFor } from '../compose';
 import { HEAVY_HIT, TIMINGS } from '../timings';
 
 /**
@@ -54,6 +54,9 @@ function strikeBeat(attacker: UnitRef, target: TargetRef, chain: readonly GameEv
   const heavy = damages.some((e) => e.amount >= HEAVY_HIT);
   const lethal = damages.some((e) => e.lethal);
   const struck = dedupe(fight.filter((e) => e.type !== 'attackMissed').map((e) => primaryTarget(e) as EntityRef));
+  // The attacker's catalogue element tints its swing and impact (physical when it has none).
+  const attackerFace = ctx.card(attacker.id);
+  const element = elementOfCard(ctx.effects, attackerFace?.name, 'physical');
 
   const segment = composeChain(
     chain,
@@ -62,7 +65,7 @@ function strikeBeat(attacker: UnitRef, target: TargetRef, chain: readonly GameEv
       origin: windup,
       outer: [attacker, target],
       spacing: 'together',
-      element: 'physical',
+      element,
       accents: false,
       covered: new Set(struck.map(entityKey)),
       impactEffectId: 'impact.melee',
@@ -73,13 +76,12 @@ function strikeBeat(attacker: UnitRef, target: TargetRef, chain: readonly GameEv
   const firstFight = chain.findIndex((e) => isFightHit(e, attacker, target));
   const contact = firstFight >= 0 ? segment.commitAt[firstFight] : impactAt;
 
-  const attackerFace = ctx.card(attacker.id);
   const impactId = (attackerFace && ctx.effects.card(attackerFace.name)?.attackImpact) ?? (heavy ? 'impact.heavy' : 'impact.melee');
   const cues: TimedCue[] = [
     at(0, cue('unit.attack', { attacker, target, windup, impactAt: contact, duration: contact + TIMINGS.attack.recover, heavy, lethal, resume })),
     ...segment.cues,
   ];
-  if (struck.length > 0) cues.push(fx(contact, impactId, attacker, struck, 'physical'));
+  if (struck.length > 0) cues.push(fx(contact, impactId, attacker, struck, element, outcomesFor(struck, fight, null)));
 
   const accents: string[] = [];
   if (segment.lethalHero) {

@@ -200,6 +200,44 @@ describe('MatchController: input against the authoritative state', () => {
     expect(seen).toContain('emote.show');
   });
 
+  it('a muted opponent produces no chat lines, emotes or cues', () => {
+    const { connection, controller } = setup();
+    const seen: string[] = [];
+    controller.cues.onAny((name) => seen.push(name));
+    controller.setOpponentMuted(true);
+    connection.emit({ type: 'emote', side: 'opponent', emote: 'wow' } as MatchMessage);
+    connection.emit({ type: 'chat', sender: 'Opp', text: 'hi', own: false, timestamp: 1 });
+    connection.emit({ type: 'chat', sender: 'Me', text: 'gl', own: true, timestamp: 2 });
+    const state = controller.store.getState();
+    expect(state.emote).toBeNull();
+    expect(state.chat.map((c) => c.text)).toEqual(['gl']);
+    expect(seen).not.toContain('emote.show');
+    expect(state.opponentMuted).toBe(true);
+  });
+
+  it('chat and emotes are sent as intents; a refusal becomes social feedback with its code', () => {
+    const { connection, controller } = setup();
+    expect(controller.sendChat('   ')).toBeNull();
+    const chatId = controller.sendChat('  good game  ');
+    const emoteId = controller.sendEmote('wellPlayed');
+    expect(connection.sent.map((i) => i.type)).toEqual(['chat', 'emote']);
+    expect(connection.sent[0]).toMatchObject({ text: 'good game', intentId: chatId });
+    connection.emit({ type: 'rejected', message: 'Slow down', intentId: emoteId, code: 'RATE_LIMITED' } as MatchMessage);
+    const state = controller.store.getState();
+    expect(state.socialFeedback).toMatchObject({ intent: 'emote', intentId: emoteId, code: 'RATE_LIMITED' });
+    expect(state.notices.at(-1)).toMatchObject({ kind: 'rejected', code: 'RATE_LIMITED' });
+    expect(state.interaction.mode).toBe('idle');
+  });
+
+  it('animation speed scales the clock base, clamped', () => {
+    const { controller } = setup();
+    controller.setAnimationSpeed(5);
+    expect(controller.store.getState().animationSpeed).toBe(2);
+    expect(controller.clock.realSecondsUntil(1)).toBeCloseTo(0.5);
+    controller.setAnimationSpeed(0.1);
+    expect(controller.store.getState().animationSpeed).toBe(0.5);
+  });
+
   it('hurry and inspect go to the director and the store', () => {
     const { controller } = setup();
     controller.input({ type: 'inspect', target: { kind: 'hand', id: recruit.instanceId } });
