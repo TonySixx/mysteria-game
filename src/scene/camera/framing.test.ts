@@ -1,7 +1,7 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { BOARD, HERO, PROPS, PROPS_PORTRAIT, TOKEN } from '../layout/dimensions';
-import { deckPosition, endTurnPosition, slotX } from '../layout/boardLayout';
+import { deckPosition, endTurnPosition, pieceTilt, slotX } from '../layout/boardLayout';
 import { computeFraming, DESIGN_ASPECT } from './framing';
 
 function camera(aspect: number) {
@@ -84,6 +84,30 @@ describe('camera framing', () => {
       const [heroBottom] = project(aspect, [[0, 0.15, HERO.z + HERO.diameter / 2]]);
       expect(fromTop(heroBottom)).toBeLessThan(0.86);
     }
+  });
+
+  it.each([
+    ['token', 'self', BOARD.rowZ, TOKEN.diameter / 2],
+    ['token', 'opponent', -BOARD.rowZ, TOKEN.diameter / 2],
+    ['hero', 'self', HERO.z, HERO.diameter / 2],
+    ['hero', 'opponent', -HERO.z, HERO.diameter / 2],
+  ] as const)('tilted %s faces (%s) read almost round like the reference', (piece, side, z, r) => {
+    const { angle, lift } = pieceTilt(piece, side);
+    // top-face circle of a piece tilted about +X around its base centre, lifted by `lift`
+    const ring = Array.from({ length: 64 }, (_, i) => {
+      const a = (i / 64) * Math.PI * 2;
+      const lx = Math.cos(a) * r;
+      const lz = Math.sin(a) * r;
+      const y = 0.22;
+      return [lx, lift + y * Math.cos(angle) - lz * Math.sin(angle), z + y * Math.sin(angle) + lz * Math.cos(angle)] as const;
+    });
+    const pts = project(DESIGN_ASPECT, ring);
+    const w = Math.max(...pts.map((p) => p.x)) - Math.min(...pts.map((p) => p.x));
+    const h = (Math.max(...pts.map((p) => p.y)) - Math.min(...pts.map((p) => p.y))) / DESIGN_ASPECT;
+    expect(h / w).toBeGreaterThan(0.85);
+    expect(h / w).toBeLessThan(0.97);
+    // the lifted, tilted front edge stays on (not in) the table
+    expect(lift - r * Math.sin(angle)).toBeGreaterThanOrEqual(-1e-9);
   });
 
   it.each([9 / 19.5, 9 / 16, 3 / 4])('portrait %f: steeper profile, full row of 7, props moved inward', (aspect) => {
