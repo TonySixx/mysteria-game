@@ -93,7 +93,7 @@ export interface FlowLook {
 
 /** Animated deep layer seen through the B window, drawn with parallax depth. */
 export interface FieldLook {
-  mode: 'nebula' | 'flame' | 'frost';
+  mode: 'nebula' | 'flame';
   /** Dark, mid and bright colour of the ramp. */
   colors: readonly [Hex, Hex, Hex];
   /** Parallax depth in card widths (how far "behind" the ornament the field lies). */
@@ -146,6 +146,11 @@ export interface CardBackLook {
   glow: Hex;
   /** Glow level shown when the design is static (low tier, reduced motion, previews). */
   glowLevel: number;
+  /**
+   * Brightest channel of the finished colour rolls off toward this (default 4). Lower it for a
+   * saturated glow that must keep its hue at the pulse peak (≈ 1.5–2).
+   */
+  cap?: number;
   /** Centre of the main sigil in UV (0..1, v up); radial effects use it. */
   center: Vec2;
   /** Specular glint strength on the gilding (A mask) driven by the view angle (0 = none). */

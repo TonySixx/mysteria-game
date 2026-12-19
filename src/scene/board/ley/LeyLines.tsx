@@ -7,7 +7,6 @@ import { useMatch } from '../../../match/react/matchContext';
 import { anchorPosition } from '../../anchors/anchors';
 import { heroPosition } from '../../layout/boardLayout';
 import { BOARD, HERO, TOKEN, sideSign } from '../../layout/dimensions';
-import { RING_FORWARD, TOKEN_FORWARD } from '../tokens/tokenPose';
 import { sideColor } from '../shared/materials';
 import { damp } from '../shared/springs';
 
@@ -176,7 +175,7 @@ function SideLines({ side, ids, active, colorBlind }: { side: Side; ids: string;
       // into the front arc of the unit's rune circle. Units right above the hero get a short stem.
       const hr = HERO.diameter / 2;
       const ux = tmp.unit.x;
-      const endZ = tmp.unit.z - TOKEN_FORWARD + RING_FORWARD + sign * (TOKEN.ringDiameter / 2) * 0.9;
+      const endZ = tmp.unit.z + sign * (TOKEN.ringDiameter / 2) * 0.9;
       const dx = ux - hx;
       if (Math.abs(dx) < 0.45) {
         const startZ = hz - sign * hr * 0.92;

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <!-- Missing card art (PARITY 110): rune circle with a "?" on Arcane violet. Paths only, no fonts. -->
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="70%">
+      <stop offset="0" stop-color="#4A2F8F"/>
+      <stop offset="0.55" stop-color="#24184F"/>
+      <stop offset="1" stop-color="#120F2E"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <g fill="none" stroke="#2EE6D6" stroke-opacity="0.55">
+    <circle cx="256" cy="256" r="178" stroke-width="6"/>
+    <circle cx="256" cy="256" r="150" stroke-width="2" stroke-dasharray="14 10"/>
+  </g>
+  <g fill="#2EE6D6" fill-opacity="0.7">
+    <path d="M256 66l10 18h-20zM256 446l-10-18h20zM66 256l18-10v20zM446 256l-18 10v-20z"/>
+  </g>
+  <path d="M200 205c0-36 25-60 58-60 34 0 58 22 58 52 0 24-12 37-32 50-15 10-20 17-20 33v10" fill="none" stroke="#E8B64A" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="264" cy="358" r="19" fill="#E8B64A"/>
+</svg>
