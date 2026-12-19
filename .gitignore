@@ -24,3 +24,10 @@ yarn-debug.log*
 yarn-error.log*
 
 .vercel
+
+# Python bytecode (Blender asset scripts under tools/blender)
+__pycache__/
+
+# Playwright output (npm run e2e)
+/test-results
+/playwright-report

@@ -40,7 +40,9 @@ export default defineConfig(({ command, mode }) => {
     test: {
       environment: 'jsdom',
       setupFiles: ['./src/test/setup.ts'],
-      include: ['src/**/*.{test,spec}.{js,jsx,ts,tsx}'],
+      // tools/**: Node-side tooling tests (ESLint boundaries, vercel.json); they opt into the
+      // node environment with a `// @vitest-environment node` first line.
+      include: ['src/**/*.{test,spec}.{js,jsx,ts,tsx}', 'tools/**/*.test.mjs'],
       css: false,
     },
   };
