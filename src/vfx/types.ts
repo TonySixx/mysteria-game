@@ -26,7 +26,8 @@ export type Vec3 = readonly [number, number, number];
  * - `{ screen }` is a point in normalised screen coordinates (−1…1, y up) at `depth` world
  *   units in front of the camera (default 6) — for camera-facing flourishes.
  */
-export type EntityAnchor = 'source' | 'target' | 'allTargets' | 'sourceSide' | 'targetSide' | 'boardCenter';
+/** `opposingHero`: the hero of the side opposite the source (a play with no target, e.g. Mind Theft). */
+export type EntityAnchor = 'source' | 'target' | 'allTargets' | 'sourceSide' | 'targetSide' | 'boardCenter' | 'opposingHero';
 export type Anchor = EntityAnchor | { world: Vec3 } | { screen: readonly [number, number]; depth?: number };
 
 /**

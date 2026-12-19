@@ -1,5 +1,5 @@
 import type { EffectDescriptor } from '../types';
-import { aimSignature, AREA_STAGGER, bless, bolt, charge, dice, fateMark, fx, gift, HARMED, HELPED, hit, INK, n, only, spellSound } from './kit';
+import { aimSignature, AREA_STAGGER, bless, bolt, boltWithCore, charge, dice, fateMark, fx, gift, HARMED, HELPED, hit, INK, launchFan, n, only, spellSound } from './kit';
 
 /**
  * Signature spells (catalogue `cast` ids). The director plays a spell's cast effect at `castAt`
@@ -23,10 +23,9 @@ const FIREBALL = fx({
     ...charge('fire', { duration: 0.75, scale: 1.1 }),
     { kind: 'burst', at: 0, on: 'source', particles: 'embers', count: 16, shape: 'ring', radius: 0.9, direction: 'up', orbit: 5, speed: 1.2, life: 0.4, emitFor: 0.16 },
     { kind: 'flash', at: 0.16, on: 'source', offset: [0, 0.6, 0], style: 'glow', size: 0.55, duration: 0.14, color: 'accent' },
-    bolt('fire', { at: 0.18, travel: 0.46, scale: 0.72, arc: 1.9, curve: 0.9 }),
+    ...launchFan('fire', 0.17),
+    ...boltWithCore('fire', { at: 0.18, travel: 0.46, scale: 1.0, arc: 1.9, curve: 0.9 }),
     ...hit('fire', { at: 0.64, scale: 1.25 }),
-    // The reference hit radiates: a short burst of thin golden rays behind the starburst.
-    { kind: 'godRays', at: 0.64, on: 'allTargets', duration: 0.32, size: 1.45, rays: 18, color: '#FFB347', ...st, when: ['damage', 'lethal'] },
     { kind: 'burst', at: 0.66, on: 'allTargets', particles: 'flames', count: 8, shape: 'ring', radius: 0.6, direction: 'up', speed: 1.8, life: 0.45, size: 0.4, ...st, minTier: 'medium' },
   ],
   sound: { start: spellSound('fire', 'cast'), impact: spellSound('fire', 'impact') },
@@ -93,7 +92,8 @@ const FROSTBOLT = fx({
   layers: [
     ...charge('frost', { duration: 0.55, scale: 1.05 }),
     { kind: 'burst', at: 0, on: 'source', particles: 'snow', count: 14, shape: 'ring', radius: 1.0, direction: 'up', orbit: 3, speed: 0.6, life: 0.4, emitFor: 0.14 },
-    bolt('frost', { at: 0.16, travel: 0.32, scale: 1.35 }),
+    ...launchFan('frost', 0.15),
+    ...boltWithCore('frost', { at: 0.16, travel: 0.32, scale: 1.1 }),
     bolt('frost', { at: 0.19, travel: 0.31, scale: 0.7, curve: 0.6, minTier: 'medium' }),
     ...hit('frost', { at: 0.48, scale: 1.2 }),
   ],
@@ -342,8 +342,8 @@ const DIVINE_FORMATION = fx({
 
 /**
  * Mind Theft (no aimed target; the board's `card.steal` flies the card between hands): a violet eye
- * sigil opens under the thief, a shadow tendril reaches over the board, a stolen thought — an orb
- * with a skull wisp — is torn out at the centre and reeled back into the caster. Random by design:
+ * sigil opens under the thief, a shadow tendril reaches to the victim's hero (`opposingHero`), a
+ * stolen thought — an orb with a skull wisp — is torn out there and reeled back into the caster. Random by design:
  * the fate dice roll at the caster.
  */
 const MIND_THEFT = fx({
@@ -355,11 +355,13 @@ const MIND_THEFT = fx({
     ...charge('shadow', { duration: 0.5, scale: 1.05 }),
     ...aimSignature({ impactAt: 0.62 }),
     { kind: 'castCircle', at: 0, on: 'source', duration: 0.95, scale: 1.15, style: 'star', color: INK.magenta, spin: -1.1 },
-    { kind: 'beam', at: 0.18, from: 'source', offset: [0, 0.5, 0], to: 'boardCenter', duration: 0.26, style: 'shadow', width: 0.34, color: '#B678FF' },
-    { kind: 'burst', at: 0.24, on: 'boardCenter', offset: [0, 0.6, 0], particles: 'glowMotes', count: 16, shape: 'ring', radius: 1.2, direction: 'inward', attract: 0.95, orbit: 4, life: 0.26, color: '#D9B3FF', emitFor: 0.12 },
-    { kind: 'flash', at: 0.36, on: 'boardCenter', offset: [0, 0.6, 0], style: 'rays', rays: 14, size: 1.3, duration: 0.2, color: '#C08AFF' },
-    { kind: 'burst', at: 0.36, on: 'boardCenter', offset: [0, 0.6, 0], particles: 'skulls', count: 1, direction: 'up', speed: 0.6, life: 0.5, size: 0.42 },
-    { kind: 'projectile', at: 0.38, from: 'boardCenter', offset: [0, 0.6, 0], to: 'source', travel: 0.24, arc: 1.0, curve: 0.9, model: 'orb', trail: 'ribbon', trailRamp: 'runeMagenta', ease: 'accelerate', scale: 0.85, color: '#D9B3FF' },
+    // A shadow tendril reaches across the board to the victim's hero (their hand sits behind it)...
+    { kind: 'beam', at: 0.16, from: 'source', offset: [0, 0.5, 0], to: 'opposingHero', duration: 0.3, style: 'shadow', width: 0.34, color: '#B678FF' },
+    { kind: 'burst', at: 0.22, on: 'opposingHero', particles: 'glowMotes', count: 16, shape: 'ring', radius: 1.1, direction: 'inward', attract: 0.95, orbit: 4, life: 0.26, color: '#D9B3FF', emitFor: 0.12 },
+    { kind: 'flash', at: 0.36, on: 'opposingHero', style: 'rays', rays: 14, size: 1.3, duration: 0.2, color: '#C08AFF' },
+    { kind: 'burst', at: 0.36, on: 'opposingHero', particles: 'skulls', count: 1, direction: 'up', speed: 0.6, life: 0.5, size: 0.42 },
+    // ...tears a thought out and reels it back into the thief.
+    { kind: 'projectile', at: 0.38, from: 'opposingHero', offset: [0, 0.4, 0], to: 'source', travel: 0.24, arc: 1.2, curve: 0.9, model: 'orb', trail: 'ribbon', trailRamp: 'runeMagenta', ease: 'accelerate', scale: 0.85, color: '#D9B3FF' },
     { kind: 'flash', at: 0.62, on: 'source', style: 'starburst', size: 0.9, duration: 0.16, color: '#E9D2FF' },
     { kind: 'burst', at: 0.62, on: 'source', particles: 'glowMotes', count: 14, shape: 'token', direction: 'up', speed: 2, orbit: 3, life: 0.6, color: INK.magenta },
   ],

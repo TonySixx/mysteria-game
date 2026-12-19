@@ -45,7 +45,8 @@ export const effects: EffectDescriptor[] = [
 - Colours are theme tokens (`core`, `highlight`, `trail`, `accent`, `dark`, `side`, `white`)
   resolved against the element, or literal `#RRGGBB`.
 - Anchors: `source`, `target` (first target), `allTargets` (once per target, `stagger` apart),
-  `sourceSide` / `targetSide`, `boardCenter`, `{ world: [x, y, z] }`, `{ screen: [x, y] }`.
+  `sourceSide` / `targetSide`, `boardCenter`, `opposingHero` (the hero across from the source —
+  plays with no target, e.g. Mind Theft), `{ world: [x, y, z] }`, `{ screen: [x, y] }`.
   A spell's source is its card; when the card has no anchor the caster's hero is used.
 - Every registered effect is validated against the whole registry at start-up (unknown ids,
   cycles, caps, readability limits); problems are logged as `[vfx]` warnings and fail
@@ -98,11 +99,18 @@ legible through every effect. Enforced by the runtime (`VFX_LIMITS` in `VfxRunti
   lasts a few frames (the hot core decays with a ~70 ms time constant), the shape ≤ 0.45 s;
 - a hit of 0 shows no number (the shield pop is the feedback);
 - god-rays ≤ 2.6, light pools ≤ 1.8, columns ≤ 0.8 radius;
-- a second flash on the same point within 0.12 s is drawn at 45 % (stacked effects on one hit
-  stay bounded);
+- a flash from ANOTHER effect on the same point within 0.12 s is drawn at 45 % (stacked effects
+  on one hit stay bounded); one effect's own layered hit (body, inner body, core, ray fan) keeps
+  full opacity — its inked bodies carry the scale, its additive core stays a 1–2 frame accent;
 - bodies are "painted": each layer covers part of the pixel with its hue at ≤ 1 and adds only a
   small hot core, so overlaps converge to the colour instead of washing to white;
-- numbers are drawn last, never depth-tested, colours ≤ 1 (no bloom).
+- numbers are drawn last, never depth-tested, colours ≤ 1 (no bloom);
+- damage / heal numbers pop 0.09 s (÷ rate) after the cue so the impact peak reads first, offset
+  in camera space up (0.55) and to the side (0.45, above-left; a second number on the same target
+  within 0.35 s takes the other side), flipped / lowered to stay inside the frame at the table
+  edges and for heroes at the top edge; MISS and mana pop at once above the target. Pending
+  numbers are dropped by `clear()`. The comic splash behind a number fades with its digits and
+  settles into the ink colour (it only ever darkens while fading).
 
 Check: the gallery's **Readability** group plays every registered effect from a token onto a
 token with a "-6" at its impact; judge the `peak` frame (`window.__vfxGallery.peaks`).
@@ -114,7 +122,8 @@ All VFX shaders output linear HDR and end with `tonemapping_fragment` + `colorsp
 threshold 1.0 + Arcane grade) and without it (low: CustomToneMapping on screen). Authoring
 rule: hot cores 1.5–4, smoke ≤ 1, large additive areas ≤ 1.5. On low (no bloom,
 `settings.bloom` false) the runtime adds glow cards (`runtime/glow/GlowCards.ts`, one instanced
-draw, additive, alpha kept) behind impact flashes and shatters as the bloom stand-in; other code
+draw, additive, alpha kept) behind impact flashes and shatters as the bloom stand-in (one card per
+hit point — a hit's later flashes add theirs at 45 % — and ≤ 1.2 behind inked shapes, ≤ 1.5 otherwise); other code
 may use the class directly. The shatter's art face stays unlit art (no curve, alpha 0 = the
 grade's art marker).
 

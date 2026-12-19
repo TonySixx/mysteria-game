@@ -1,6 +1,6 @@
 import { ELEMENTS, type Element } from '../../domain/types';
 import type { EffectDescriptor, ParticlePreset, ThemeColor } from '../types';
-import { aimSignature, AREA_STAGGER, bless, bolt, charge, deathCore, fx, gift, hit, INK, n, spellSound, type Layers } from './kit';
+import { aftermath, aimSignature, AREA_STAGGER, bless, bolt, charge, deathCore, fx, gift, hit, INK, n, spellSound, type Layers } from './kit';
 
 /**
  * Card-level effects: hero powers, unit abilities (battlecry / trigger / deathrattle casts),
@@ -447,7 +447,7 @@ const WISP_DEATH = fx({
  * `landAt`; slam at 0.42). Each adds its own theme on top of the shared gold arrival.
  */
 function legend(id: string, el: Element, layers: Layers): EffectDescriptor {
-  return fx({ id, element: el, impactAt: 0.42, duration: 1.8, layers });
+  return fx({ id, element: el, impactAt: 0.42, duration: 1.8, layers: [...layers, ...aftermath(el, 'target', 0.62)] });
 }
 
 const SLAM = 0.42;

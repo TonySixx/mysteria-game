@@ -143,6 +143,27 @@ const NEST_RESERVE = 4;
 const OVERFLOW_FACTOR = 2;
 /** Build-up layers a lean (over-budget) instance skips before its impact. */
 const LEAN_SKIP: ReadonlySet<EffectLayer['kind']> = new Set<EffectLayer['kind']>(['castCircle', 'ribbon', 'godRays', 'column', 'light', 'burst', 'decal']);
+/** Damage / heal numbers pop this long after the impact frame (scaled s): the peak reads first. */
+const NUMBER_DELAY = 0.09;
+/** Camera-space offset of a damage / heal number from the hit point: up and to the side (world units). */
+const NUMBER_SIDE = 0.45;
+const NUMBER_UP = 0.55;
+/** Pending (delayed) numbers held at once; overflow pops immediately. */
+const NUMBER_QUEUE = 32;
+/** Normalised-device limits a number's point is kept inside (table edges, heroes at the top edge). */
+const NUMBER_NDC_X = 0.86;
+const NUMBER_NDC_TOP = 0.74;
+
+interface PendingNumber {
+  active: boolean;
+  at: number;
+  point: Vector3;
+  value: number;
+  kind: NumberKind;
+  rate: number;
+  key: string;
+}
+
 /** Seconds a `unit.die` is remembered so a `shatter` layer of the same death does not burst twice. */
 const DIED_MEMORY = 1.5;
 const MAX_DEPTH = 4;
@@ -336,6 +357,12 @@ export class VfxRuntime {
 
   private settings: VfxSettings;
   private camera: Camera | null = null;
+  /** Damage / heal numbers waiting for their beat (`NUMBER_DELAY`); preallocated. */
+  private readonly pendingNumbers: PendingNumber[] = Array.from({ length: NUMBER_QUEUE }, () => ({ active: false, at: 0, point: new Vector3(), value: 0, kind: 'damage' as NumberKind, rate: 1, key: '' }));
+  /** Last number side per target (second number within 0.35 s takes the other side). */
+  private readonly numberSides = new Map<string, { time: number; side: number }>();
+  private readonly numberUp = new Vector3();
+  private readonly numberBase = new Vector3();
   private viewportW = 1920;
   private viewportH = 1080;
   private readonly instances: Instance[] = [];
@@ -364,6 +391,10 @@ export class VfxRuntime {
   private readonly diedAt = new Map<string, number>();
   /** Recent flashes (x, z, time) for the same-point stacking limit. */
   private readonly flashes = new Float32Array(RECENT_FLASHES * 3).fill(-1e6);
+  /** Effect instance (serial) of each recent flash: one hit's own layers do not dim each other. */
+  private readonly flashSerials = new Float64Array(RECENT_FLASHES).fill(-1);
+  /** Set by `flashStack`: any recent flash (from any effect) on this point — low tier's glow card is drawn once per hit. */
+  private flashHaloStacked = false;
   private flashCursor = 0;
   readonly shards: ShatterSystem;
 
@@ -432,8 +463,76 @@ export class VfxRuntime {
       if (import.meta.env.DEV) log.warnOnce('vfx', `anchor:${key}`, `no anchor for ${key}: number skipped`);
       return;
     }
-    this.tmpA.y += 0.35;
-    this.numbers.spawn(this.tmpA, value, kind, rate, key, variant);
+    if (variant === 'miss' || (kind !== 'damage' && kind !== 'heal')) {
+      this.tmpA.y += 0.35;
+      this.numbers.spawn(this.tmpA, value, kind, rate, key, variant);
+      return;
+    }
+    // Damage / heal: up and to the side of the burst, a beat after the impact frame.
+    this.placeNumber(this.tmpA, key);
+    const slot = this.pendingNumbers.find((p) => !p.active);
+    if (!slot) {
+      this.numbers.spawn(this.tmpA, value, kind, rate, key, variant);
+      return;
+    }
+    slot.active = true;
+    slot.at = this.time + NUMBER_DELAY / Math.max(0.25, rate);
+    slot.point.copy(this.tmpA);
+    slot.value = value;
+    slot.kind = kind;
+    slot.rate = rate;
+    slot.key = key;
+  }
+
+  /**
+   * Offsets a damage / heal number's point up and to the side in camera space (above-left, the
+   * reference "−6"); a second number on the same target within 0.35 s takes the other side.
+   * Flips the side at the table edges and drops the lift for heroes at the top edge so the
+   * number stays inside the frame. Without a camera (tests, headless) the offset is in world x/y.
+   */
+  private placeNumber(point: Vector3, key: string): void {
+    const recent = this.numberSides.get(key);
+    const second = recent !== undefined && this.time - recent.time < 0.35;
+    const side = second ? -recent.side : -1;
+    this.numberSides.set(key, { time: this.time, side });
+    if (this.numberSides.size > 32) {
+      for (const [k, v] of this.numberSides) if (this.time - v.time >= 0.35) this.numberSides.delete(k);
+    }
+    const cam = this.camera;
+    if (!cam) {
+      point.x += side * NUMBER_SIDE;
+      point.y += NUMBER_UP;
+      return;
+    }
+    const right = this.tmpB.setFromMatrixColumn(cam.matrixWorld, 0).normalize();
+    const up = this.numberUp.setFromMatrixColumn(cam.matrixWorld, 1).normalize();
+    this.numberBase.copy(point);
+    let dx = side * NUMBER_SIDE;
+    let dy = NUMBER_UP;
+    for (let pass = 0; pass < 2; pass += 1) {
+      point.copy(this.numberBase).addScaledVector(right, dx).addScaledVector(up, dy);
+      this.tmpC.copy(point).project(cam);
+      let moved = false;
+      if (Math.abs(this.tmpC.x) > NUMBER_NDC_X && Math.sign(this.tmpC.x) === Math.sign(dx)) {
+        dx = -dx;
+        moved = true;
+      }
+      if (this.tmpC.y > NUMBER_NDC_TOP && dy > 0) {
+        dy = 0;
+        moved = true;
+      }
+      if (!moved) return;
+    }
+    point.copy(this.numberBase).addScaledVector(right, dx).addScaledVector(up, dy);
+  }
+
+  /** Pops delayed numbers whose beat has come. */
+  private updateNumbers(): void {
+    for (const p of this.pendingNumbers) {
+      if (!p.active || this.time < p.at) continue;
+      p.active = false;
+      this.numbers.spawn(p.point, p.value, p.kind, p.rate, p.key);
+    }
   }
 
   /** Floating number at a world point. */
@@ -663,10 +762,13 @@ export class VfxRuntime {
     this.strips.releaseAll();
     this.particles.clear();
     this.numbers.clear();
+    for (const p of this.pendingNumbers) p.active = false;
+    this.numberSides.clear();
     this.glow.clear();
     this.shards.clear();
     this.diedAt.clear();
     this.flashes.fill(-1e6);
+    this.flashSerials.fill(-1);
     for (const rec of this.shatters) {
       rec.active = false;
       rec.art?.release();
@@ -693,6 +795,7 @@ export class VfxRuntime {
     this.updateShatters();
     this.shards.update(dt);
     this.particles.update(this.time);
+    this.updateNumbers();
     this.numbers.update(dt, this.viewportW, this.viewportH);
     this.glow.update(dt);
     this.updateAims(dt);
@@ -1002,6 +1105,9 @@ export class VfxRuntime {
       if (anchor === 'boardCenter') {
         out.set(0, ground ? GROUND_Y : ENTITY_HIT_HEIGHT.unit, 0);
         ok = true;
+      } else if (anchor === 'opposingHero') {
+        const side: Side = inst.source.side === 'opponent' ? 'self' : 'opponent';
+        ok = this.anchorPoint(side === 'self' ? 'hero:self' : 'hero:opponent', 'hero', out, ground);
       } else if (anchor === 'sourceSide' || anchor === 'targetSide') {
         const slot = anchor === 'sourceSide' ? inst.source : inst.targets[0];
         const side: Side = slot.side ?? (anchor === 'sourceSide' ? 'self' : 'opponent');
@@ -1292,31 +1398,43 @@ export class VfxRuntime {
     q.u.uParams.value.set(calm ? 1 : 0, mode === 'rays' ? (layer.rays ?? 14) : 0, 0, 0);
     q.u.uSeed.value = inst.rng.next();
     q.u.uColor.value.copy(this.color(inst, layer.color, 'white', GLOW.flash * (calm ? 0.55 : 1)));
-    const opacity = this.flashStack(this.tmpA);
+    const opacity = this.flashStack(this.tmpA, inst.serial);
     q.u.uOpacity.value = opacity;
     let base = Math.min(layer.duration ?? (style === 'starburst' || style === 'rays' ? 0.36 : 0.26), VFX_LIMITS.flashDuration);
     if (size > FLASH_LIMITS.lightRadius) base = Math.min(base, FLASH_LIMITS.bigInkedDuration);
     this.timed.start(q, base * (calm ? 1.8 : 1), inst.rate);
     if (!this.bloom) {
-      // Low tier: the halo bloom would add around the hot core.
-      this.glow.spawn(this.tmpA, Math.min(size * 1.5, 1.8), this.color(inst, layer.color, 'core', 1), (base * 1.6) / inst.rate, 0.55 * opacity);
+      // Low tier: the halo bloom would add around the hot core. One glow card per hit point (a hit's
+      // own layered flashes do not sum into a wash); inked shapes carry the scale, so their card stays tight.
+      const halo = Math.min(size * 1.5, inked ? FLASH_LIMITS.lightRadius : 1.5);
+      this.glow.spawn(this.tmpA, halo, this.color(inst, layer.color, 'core', 1), (base * 1.6) / inst.rate, 0.55 * (this.flashHaloStacked ? VFX_LIMITS.stackOpacity : opacity));
     }
   }
 
 
-  /** Opacity for a flash at `at`: stacked flashes on one point (several effects on one hit) stay bounded. */
-  private flashStack(at: Vector3): number {
+  /**
+   * Opacity for a flash at `at`: stacked flashes on one point from DIFFERENT effects (several
+   * effects on one hit) stay bounded; the layers of one effect's own hit (body, inner body, core,
+   * ray fan) are authored together and keep full opacity.
+   */
+  private flashStack(at: Vector3, serial: number): number {
     const f = this.flashes;
     let stacked = false;
+    let any = false;
     for (let i = 0; i < RECENT_FLASHES; i += 1) {
       const dx = f[i * 3] - at.x;
       const dz = f[i * 3 + 1] - at.z;
-      if (this.time - f[i * 3 + 2] < VFX_LIMITS.stackWindow && dx * dx + dz * dz < VFX_LIMITS.stackDistance * VFX_LIMITS.stackDistance) stacked = true;
+      if (this.time - f[i * 3 + 2] < VFX_LIMITS.stackWindow && dx * dx + dz * dz < VFX_LIMITS.stackDistance * VFX_LIMITS.stackDistance) {
+        any = true;
+        if (this.flashSerials[i] !== serial) stacked = true;
+      }
     }
+    this.flashHaloStacked = any;
     const c = this.flashCursor;
     f[c * 3] = at.x;
     f[c * 3 + 1] = at.z;
     f[c * 3 + 2] = this.time;
+    this.flashSerials[c] = serial;
     this.flashCursor = (c + 1) % RECENT_FLASHES;
     return stacked ? VFX_LIMITS.stackOpacity : 1;
   }

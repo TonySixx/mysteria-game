@@ -96,30 +96,34 @@ const SUMMON_LEGENDARY: EffectDescriptor = fx({
   hold: 1.2,
   layers: [
     // Anticipation: the gold sigil spins up, a rune ribbon climbs, light is sucked in.
-    { kind: 'castCircle', at: 0, on: 'target', duration: 1.6, scale: 1.45, style: 'holy', color: GOLD, spin: 0.5 },
-    { kind: 'castCircle', at: 0.08, on: 'target', duration: 0.9, scale: 0.95, style: 'rune', color: 'core', spin: -1.2, minTier: 'medium' },
+    // The wide gold holy circle is medium+ (on low, without bloom, it fills into a yellow disc); low keeps the rune circle.
+    { kind: 'castCircle', at: 0, on: 'target', duration: 1.6, scale: 1.45, style: 'holy', color: GOLD, spin: 0.5, minTier: 'medium' },
+    { kind: 'castCircle', at: 0.08, on: 'target', duration: 0.9, scale: 0.95, style: 'rune', color: 'core', spin: -1.2 },
     { kind: 'ribbon', at: 0, on: 'target', duration: 0.45, turns: 2.5, height: 2.6, radius: 1.05, width: 0.24, ramp: 'shieldGold', runes: true },
     { kind: 'burst', at: 0, on: 'target', particles: 'glowMotes', count: 26, shape: 'ring', radius: 1.8, direction: 'inward', attract: 0.9, life: 0.42, color: INK.goldPale, emitFor: 0.25 },
     { kind: 'burst', at: 0.05, on: 'target', particles: 'glowMotes', count: 10, shape: 'ring', radius: 1.6, direction: 'inward', attract: 0.9, life: 0.38, color: 'core', emitFor: 0.25, minTier: 'medium' },
-    { kind: 'light', at: 0, on: 'target', duration: 0.5, radius: 1.4, intensity: 0.5, color: GOLD },
+    // Light pools and god rays are large additive areas: medium+ (low keeps the inked slam, column and rings).
+    { kind: 'light', at: 0, on: 'target', duration: 0.5, radius: 1.4, intensity: 0.5, color: GOLD, minTier: 'medium' },
     // Slam.
     { kind: 'flash', at: 0.42, on: 'target', style: 'starburst', size: 1.25, duration: 0.24, color: INK.goldPale },
-    { kind: 'godRays', at: 0.42, on: 'target', duration: 1.5, size: 3.4, rays: 12, color: '#FFE7A3' },
-    { kind: 'column', at: 0.42, on: 'target', duration: 0.8, height: 4.4, radius: 0.72, style: 'light', color: '#FFE7A3' },
+    // The shared gold stays a quiet frame (~30 %) after the slam: the card's own shapes
+    // (`card.<name>.summon`) are the last thing seen.
+    { kind: 'godRays', at: 0.42, on: 'target', duration: 0.6, size: 2.4, rays: 12, color: '#FFE7A3', minTier: 'medium' },
+    { kind: 'column', at: 0.42, on: 'target', duration: 0.32, height: 3.0, radius: 0.42, style: 'light', color: '#FFE7A3' },
     { kind: 'shockwave', at: 0.42, on: 'target', radius: 2.6, duration: 0.55, color: GOLD, thickness: 0.12 },
     { kind: 'shockwave', at: 0.56, on: 'target', radius: 1.8, duration: 0.45, color: 'core', thickness: 0.1, minTier: 'medium' },
     { kind: 'shockwave', at: 0.44, on: 'target', radius: 1.3, duration: 0.4, color: INK.goldPale, style: 'upright', thickness: 0.1, minTier: 'medium' },
     { kind: 'burst', at: 0.42, on: 'target', particles: 'dust', count: 18, shape: 'ring', radius: 0.8, direction: 'radial', speed: 3.4, life: 0.8 },
     { kind: 'burst', at: 0.42, on: 'target', particles: 'rocks', count: 8, shape: 'ring', radius: 0.8, direction: 'up', speed: 3.6, size: 0.16 },
     // Celebration: a fountain of stars and feathers in gold and the card's element colour.
-    { kind: 'burst', at: 0.44, on: 'target', particles: 'starMotes', count: 34, shape: 'token', direction: 'up', speed: 4.6, spread: 38, gravity: 3.2, drag: 1.4, life: 1.3, color: INK.goldPale, colorEnd: GOLD },
+    { kind: 'burst', at: 0.44, on: 'target', particles: 'starMotes', count: 16, shape: 'token', direction: 'up', speed: 4.6, spread: 38, gravity: 3.2, drag: 1.4, life: 1.0, color: INK.goldPale, colorEnd: GOLD },
     { kind: 'burst', at: 0.48, on: 'target', particles: 'starMotes', count: 16, shape: 'token', direction: 'up', speed: 4.2, spread: 44, gravity: 3.2, drag: 1.4, life: 1.2, color: 'core', minTier: 'medium' },
     { kind: 'burst', at: 0.5, on: 'target', particles: 'feathers', count: 10, shape: 'token', direction: 'up', speed: 2.4, life: 1.5, color: '#FFF6DA', minTier: 'medium' },
     { kind: 'burst', at: 0.42, on: 'target', particles: 'crystalShards', count: 14, direction: 'radial', speed: 5, life: 0.8, color: GOLD },
     { kind: 'decal', at: 0.42, on: 'target', decal: 'holyGlyph', size: 1.5, fadeAfter: 1.1, color: GOLD, minTier: 'medium' },
-    { kind: 'light', at: 0.42, on: 'target', duration: 1.2, radius: 1.8, intensity: 0.7, color: GOLD },
+    { kind: 'light', at: 0.42, on: 'target', duration: 0.5, radius: 1.5, intensity: 0.45, color: GOLD, minTier: 'medium' },
     // Settle: a ring of gold sparks orbits once and lifts away.
-    { kind: 'burst', at: 0.7, on: 'target', particles: 'glowMotes', count: 18, shape: 'ring', radius: 1.15, direction: 'up', speed: 0.6, orbit: 3.2, gravity: -1.4, life: 1.0, color: INK.goldPale },
+    { kind: 'burst', at: 0.7, on: 'target', particles: 'glowMotes', count: 8, shape: 'ring', radius: 1.15, direction: 'up', speed: 0.6, orbit: 3.2, gravity: -1.4, life: 0.8, color: INK.goldPale },
   ],
 });
 
