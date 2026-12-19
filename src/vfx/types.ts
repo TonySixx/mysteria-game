@@ -313,6 +313,11 @@ export type EffectLayer =
       on: Anchor;
       overlay: 'divineShield' | 'frostShell' | 'taunt' | 'stealth' | 'silence';
       action: 'gain' | 'hit' | 'pop';
+      /**
+       * Only notify the board (its overlay material animates gain/hit/pop); the runtime draws
+       * nothing itself. Default false: a ring flash plus shards (pop) or motes (gain).
+       */
+      quiet?: boolean;
     })
   | (LayerBase & { kind: 'screenShake'; level: 'light' | 'medium' | 'heavy' })
   /** Freeze-frame (real milliseconds). Skipped with reduced motion. */
@@ -342,8 +347,12 @@ export interface EffectDescriptor {
   /** When the timeline may continue with the next beat. Defaults to `impactAt + 0.25`. */
   hold?: number;
   layers: readonly EffectLayer[];
-  /** Sounds played by the runtime (ids from the SFX manifest). */
-  sound?: { start?: string; impact?: string };
+  /**
+   * Sounds (ids from the SFX manifest). The runtime is their only emitter, as `sfx.play` cues at
+   * the real times: `start` once, `impact` at the impact and again for staggered targets (up to
+   * 4 per play), `loop` while a looping effect runs (start/stop pair). Silent during catch-up.
+   */
+  sound?: { start?: string; impact?: string; loop?: string };
   /**
    * Repeat the layers every `period` seconds until the handle is stopped (auras, channels).
    * Looping effects never block the director: their timing is the first period.

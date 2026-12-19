@@ -8,14 +8,62 @@ import type { EffectDescriptor, EffectId, EffectLayer, EffectTiming } from './ty
  */
 const registry = new Map<EffectId, EffectDescriptor>();
 
-export function registerEffects(effects: readonly EffectDescriptor[]): void {
+/** Most layers one effect may have (the runtime tracks fired layers in a fixed table). */
+export const MAX_LAYERS = 64;
+
+/**
+ * Registers effects and validates them against everything registered so far (all builds: the
+ * checks are cheap and also guard the runtime's safety limits). Problems are logged, never thrown.
+ */
+export function registerEffects(effects: readonly EffectDescriptor[], validate = true): void {
   for (const effect of effects) {
     if (registry.has(effect.id)) log.warn('vfx', `effect "${effect.id}" registered twice; the later one wins`);
     registry.set(effect.id, effect);
-    if (import.meta.env.DEV) {
-      for (const issue of validateEffect(effect)) log.warn('vfx', `${effect.id}: ${issue}`);
-    }
   }
+  if (validate) for (const issue of registryIssues(effects)) log.warn('vfx', issue);
+}
+
+/** Problems of `effects` (default: every registered effect) against the whole registry. */
+export function registryIssues(effects: readonly EffectDescriptor[] = [...registry.values()]): string[] {
+  const known = new Set(registry.keys());
+  const out: string[] = [];
+  for (const effect of effects) {
+    for (const issue of validateEffect(effect, known)) out.push(`${effect.id}: ${issue}`);
+    const cycle = findCycle(effect.id);
+    if (cycle) out.push(`${effect.id}: composition cycle ${cycle.join(' → ')} (the runtime stops it at depth 4)`);
+  }
+  return out;
+}
+
+/** Effects an effect plays by composition (`effect` layers, projectile impacts). */
+function childrenOf(effect: EffectDescriptor): string[] {
+  const out: string[] = [];
+  for (const layer of effect.layers) {
+    if (layer.kind === 'effect') out.push(layer.effect);
+    else if (layer.kind === 'projectile' && layer.impact) out.push(layer.impact);
+  }
+  return out;
+}
+
+/** A composition path that leads back to `id` (A → B → A), or null. */
+export function findCycle(id: EffectId): EffectId[] | null {
+  const path: EffectId[] = [];
+  const visit = (current: EffectId): boolean => {
+    path.push(current);
+    const effect = registry.get(current);
+    if (effect) {
+      for (const child of childrenOf(effect)) {
+        if (child === id) {
+          path.push(child);
+          return true;
+        }
+        if (!path.includes(child) && visit(child)) return true;
+      }
+    }
+    path.pop();
+    return false;
+  };
+  return visit(id) ? path : null;
 }
 
 export function getEffect(id: EffectId): EffectDescriptor | undefined {
@@ -76,6 +124,7 @@ export function validateEffect(effect: EffectDescriptor, known?: ReadonlySet<Eff
   if (effect.hold !== undefined && (effect.hold < 0 || effect.hold > effect.duration)) issues.push(`hold ${effect.hold} must be within 0…duration`);
   if (effect.loop && !(effect.loop.period > 0)) issues.push('loop.period must be > 0');
   if (effect.layers.length === 0) issues.push('has no layers');
+  if (effect.layers.length > MAX_LAYERS) issues.push(`has ${effect.layers.length} layers; the runtime plays the first ${MAX_LAYERS}`);
   effect.layers.forEach((layer, i) => {
     const where = `layer ${i} (${layer.kind})`;
     if (!(layer.at >= 0)) issues.push(`${where}: at must be ≥ 0`);
@@ -85,11 +134,15 @@ export function validateEffect(effect: EffectDescriptor, known?: ReadonlySet<Eff
     switch (layer.kind) {
       case 'projectile':
         if (!(layer.travel > 0)) issues.push(`${where}: travel must be > 0`);
-        if (layer.impact && known && !known.has(layer.impact)) issues.push(`${where}: unknown impact effect "${layer.impact}"`);
+        if (layer.impact === effect.id) issues.push(`${where}: a projectile cannot land as its own effect`);
+        else if (layer.impact && known && !known.has(layer.impact)) issues.push(`${where}: unknown impact effect "${layer.impact}"`);
         break;
       case 'burst':
         if (!(layer.count > 0)) issues.push(`${where}: count must be > 0`);
         if (layer.count > 400) issues.push(`${where}: count ${layer.count} is over the per-layer cap of 400`);
+        break;
+      case 'flash':
+        if (layer.size !== undefined && layer.size > 1.2) issues.push(`${where}: flash size ${layer.size} is over the readability limit 1.2 (clamped)`);
         break;
       case 'shockwave':
         if (!(layer.radius > 0)) issues.push(`${where}: radius must be > 0`);
@@ -114,6 +167,8 @@ export function validateEffect(effect: EffectDescriptor, known?: ReadonlySet<Eff
 // Auto-discovery of effect modules (eager: they are tiny data files).
 const modules = import.meta.glob<{ effects: EffectDescriptor[] }>(['./effects/*.ts', '!./effects/*.test.ts'], { eager: true });
 for (const [path, mod] of Object.entries(modules)) {
-  if (Array.isArray(mod.effects)) registerEffects(mod.effects);
+  if (Array.isArray(mod.effects)) registerEffects(mod.effects, false);
   else log.warn('vfx', `${path} does not export "effects"`);
 }
+// Validated once all files are in (they may reference each other).
+for (const issue of registryIssues()) log.warn('vfx', issue);
