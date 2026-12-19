@@ -206,10 +206,10 @@ def bake_stone_material():
     attr_k.attribute_name = "kind"
     ramp = nodes.new("ShaderNodeValToRGB")
     els = ramp.color_ramp.elements
-    els[0].color = (*hexc("#5A5F94"), 1)
-    els[1].color = (*hexc("#6E6AA0"), 1)
+    els[0].color = (*hexc("#464C98"), 1)
+    els[1].color = (*hexc("#5A56A2"), 1)
     e = els.new(0.5)
-    e.color = (*hexc("#6269A0"), 1)
+    e.color = (*hexc("#4E56A0"), 1)
     links.new(attr_t.outputs["Fac"], ramp.inputs["Fac"])
     base = mix(nodes, links, "MIX", attr_k.outputs["Fac"], ramp.outputs["Color"], hexc("#4F4878"))
     noise = nodes.new("ShaderNodeTexNoise")
@@ -217,8 +217,8 @@ def bake_stone_material():
     noise.inputs["Detail"].default_value = 4.0
     noise.inputs["Roughness"].default_value = 0.55
     mott = nodes.new("ShaderNodeMapRange")
-    mott.inputs["To Min"].default_value = 0.86
-    mott.inputs["To Max"].default_value = 1.12
+    mott.inputs["To Min"].default_value = 0.78
+    mott.inputs["To Max"].default_value = 1.18
     links.new(noise.outputs["Fac"], mott.inputs["Value"])
     comb = nodes.new("ShaderNodeCombineColor")
     for i in range(3):
@@ -230,7 +230,7 @@ def bake_stone_material():
     edge.inputs["From Min"].default_value = 0.53
     edge.inputs["From Max"].default_value = 0.62
     edge.inputs["To Min"].default_value = 0.0
-    edge.inputs["To Max"].default_value = 0.18
+    edge.inputs["To Max"].default_value = 0.24
     links.new(geo.outputs["Pointiness"], edge.inputs["Value"])
     worn = mix(nodes, links, "SCREEN", edge.outputs["Result"], mottled, hexc("#D8DCF4"))
     # thin cracks
@@ -240,7 +240,7 @@ def bake_stone_material():
     crack = nodes.new("ShaderNodeMapRange")
     crack.inputs["From Min"].default_value = 0.0
     crack.inputs["From Max"].default_value = 0.022
-    crack.inputs["To Min"].default_value = 0.6
+    crack.inputs["To Min"].default_value = 0.45
     crack.inputs["To Max"].default_value = 1.0
     links.new(vor.outputs["Distance"], crack.inputs["Value"])
     comb2 = nodes.new("ShaderNodeCombineColor")
@@ -268,7 +268,7 @@ def setup_bake_lights():
         world.use_nodes = True
     bg = next(n for n in world.node_tree.nodes if n.type == "BACKGROUND")
     bg.inputs["Color"].default_value = (*hexc("#3A2E7A"), 1)
-    bg.inputs["Strength"].default_value = 0.5
+    bg.inputs["Strength"].default_value = 0.25
 
     def add_light(name, kind, energy, color, loc_game, target_game=(0, 0, 0), size=None, angle=None):
         ld = bpy.data.lights.new(name, kind)
@@ -286,10 +286,10 @@ def setup_bake_lights():
         return ob
 
     # key: soft warm light from above, a little from behind and the left (tops lit, fronts in half shade)
-    add_light("Key", "SUN", 4.2, hexc("#FFF0DA"), (-4.0, 20.0, -7.0), angle=math.radians(14))
+    add_light("Key", "SUN", 4.0, hexc("#F6F0FF"), (-4.0, 20.0, -7.0), angle=math.radians(14))
     # teal fill from the player's side and magenta rim from the opponent's side (style bible §1.3)
-    add_light("FillTeal", "AREA", 1300.0, hexc("#5FD8E8"), (0.0, 7.0, 18.0), size=14.0)
-    add_light("RimMagenta", "AREA", 1100.0, hexc("#E06CD8"), (0.0, 9.0, -18.0), size=14.0)
+    add_light("FillTeal", "AREA", 450.0, hexc("#5FD8E8"), (0.0, 7.0, 18.0), size=14.0)
+    add_light("RimMagenta", "AREA", 420.0, hexc("#E06CD8"), (0.0, 9.0, -18.0), size=14.0)
 
 
 def cycles_setup(samples, gpu):
@@ -395,7 +395,7 @@ def build_rim(rng: random.Random):
     dst = bmesh.new()
     poly = L.floor_outline()
     spires = [(s[0], s[1]) for s in L.CRYSTAL_SPIRES]
-    for (px, pz), (nx, nz), (tx, tz), seglen in G.outward_samples(poly, 1.08):
+    for (px, pz), (nx, nz), (tx, tz), seglen in G.outward_samples(poly, 1.35):
         if any(math.hypot(px - sx, pz - sz) < 1.55 for sx, sz in spires):
             continue
         back = pz < L.FLOOR_BACK + 0.4
@@ -408,7 +408,7 @@ def build_rim(rng: random.Random):
         if back:
             top = rng.uniform(0.32, 0.66)
         elif front:
-            top = rng.uniform(-0.03, 0.1)
+            top = rng.uniform(0.03, 0.12)
         else:
             top = rng.uniform(0.08, 0.3)
         bottom = -1.4 if front else -0.95
@@ -420,7 +420,7 @@ def build_rim(rng: random.Random):
         cz = pz + nz * (depth / 2 - 0.14)
         yaw = -math.atan2(tz, tx) + rng.uniform(-0.06, 0.06)
         lean = rng.uniform(-0.04, 0.04) + (0.16 if fallen else 0.0)
-        bm = G.chunky_block(rng, (length, height, depth), bevel=0.07, segments=2, chips=rng.randint(0, 2))
+        bm = G.chunky_block(rng, (length, height, depth), bevel=0.045, segments=1, chips=rng.randint(0, 2))
         m = G.game_matrix((cx, bottom + height / 2, cz), (0.0, yaw, 0.0)) @ G.game_matrix((0, 0, 0), (lean, 0.0, 0.0))
         piece(dst, bm, m, rng.random())
         if front and rng.random() < 0.85:
@@ -467,7 +467,7 @@ def build_plinth(dst, rng, x, z):
 
 def build_spire_crystals(rng, x, z, height, lean_x, lean_z, yaw):
     out = bmesh.new()
-    main = G.crystal(rng, height, 0.46, sides=6)
+    main = G.crystal(rng, height, 0.34, sides=6)
     G.transform_bm(main, G.game_matrix((x, 1.0, z), (-lean_z, yaw, lean_x)))
     G.merge_into(out, main)
     for k in range(4):
@@ -559,9 +559,9 @@ def build_underside(dst, rng):
 def build_rubble(dst, rng):
     """Broken chunks on the rim and terrace, big detached slabs at the front corners."""
     samples = G.outward_samples(L.floor_outline(), 0.9)
-    for _ in range(26):
+    for _ in range(18):
         (px, pz), (nx, nz), _t, _l = samples[rng.randrange(len(samples))]
-        if any(math.hypot(px - s[0], pz - s[1]) < 1.6 for s in L.CRYSTAL_SPIRES):
+        if any(math.hypot(px - s[0], pz - s[1]) < 1.6 for s in L.CRYSTAL_SPIRES) or pz > L.FLOOR_FRONT - 0.6:
             continue
         s = rng.uniform(0.16, 0.36)
         bm = G.chunky_block(rng, (s * rng.uniform(1, 1.8), s, s * rng.uniform(0.8, 1.4)), bevel=0.04, segments=1, chips=2)
@@ -722,6 +722,7 @@ def slot_material(name, color="#FFFFFF", image=None, alpha_image=False, extras=N
         materials.set_base_texture(mat, image)
         if alpha_image:
             tex = next(n for n in mat.node_tree.nodes if n.type == "TEX_IMAGE")
+            tex.extension = "EXTEND"  # glTF CLAMP_TO_EDGE: no wrap-around bleed at the strip edges
             mat.node_tree.links.new(tex.outputs["Alpha"], principled(mat).inputs["Alpha"])
             try:
                 mat.surface_render_method = "BLENDED"
@@ -749,15 +750,22 @@ def gpos(x, y, z):
 
 
 def game_camera(aspect=16 / 9):
-    fov, elev = 34.0, 55.0
-    half_w, half_d, reserve, tz = L.END_X + 1.2, L.HERO_Z + L.HERO_R + 0.3, 0.16, 0.45
-    hv = math.radians(fov) / 2
-    hh = math.atan(math.tan(hv) * aspect)
-    e = math.radians(elev)
-    dist_w = half_w / math.tan(hh) + half_d * math.cos(e)
-    dist_d = (half_d * math.sin(e) / math.tan(hv)) * (1 + reserve) + half_d * math.cos(e) * 0.5
-    d = max(dist_w, dist_d)
-    return (0.0, math.sin(e) * d, tz + math.cos(e) * d), (0.0, 0.0, tz), fov
+    """Landscape match camera of src/scene/camera/framing.ts (fov 30, tilt 50, the two unit rows
+    anchored at 29 % / 53.5 % of the screen height); mirrors `solveAnchors`."""
+    fov, elev = 30.0, 50.0
+    t = math.tan(math.radians(fov) / 2)
+    s, c = math.sin(math.radians(elev)), math.cos(math.radians(elev))
+
+    def row(z, h, sy):
+        n = 1 - 2 * sy
+        return n * t, n * t * c - s, h * c - s * z + n * t * h * s + n * t * c * z
+
+    pa, pb, pr = row(-L.ROW_Z, 0.12, 0.29)
+    qa, qb, qr = row(L.ROW_Z, 0.12, 0.535)
+    det = pa * qb - pb * qa
+    d = (pr * qb - pb * qr) / det
+    k = (pa * qr - pr * qa) / det
+    return (0.0, s * d, k + c * d), (0.0, 0.0, k), fov
 
 
 def preview_material_from(mat):
@@ -907,7 +915,7 @@ def main():
     m_crystal = slot_material("M_Crystal_Teal", "#2EE6D6", extras={"intensity": 1.4, "pulse": 0.25})
     m_ley_o = slot_material("M_Ley_Opponent", "#E83FCB", extras={"intensity": 1.6, "speed": 0.6})
     m_ley_s = slot_material("M_Ley_Self", "#2EE6D6", extras={"intensity": 1.6, "speed": 0.6})
-    m_glow = slot_material("M_Glow", "#FFFFFF", image=glow_img, alpha_image=True, extras={"intensity": 0.55, "pulse": 0.3})
+    m_glow = slot_material("M_Glow", "#FFFFFF", image=glow_img, alpha_image=True, extras={"intensity": 0.4, "pulse": 0.3})
 
     def set_mats(obj, mats):
         obj.data.materials.clear()

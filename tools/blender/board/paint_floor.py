@@ -30,13 +30,13 @@ from paint_lib import (
 
 # Palette (sRGB). Mid-value lavender slate like the reference floor (#7878A6 … #8A8AB5) so the
 # warm card art stays the most saturated thing on screen.
-STONE_A = hex_rgb("#8E90BE")  # bluer moonstone
-STONE_B = hex_rgb("#9690C0")  # violet moonstone
-STONE_C = hex_rgb("#8A97C0")  # cool moonstone
-BAND_A = hex_rgb("#7C7FAE")  # border curb stones, a touch darker
-BAND_B = hex_rgb("#8580B0")
-JOINT = hex_rgb("#4A4878")
-CRACK = hex_rgb("#4E4C80")
+STONE_A = hex_rgb("#7A7DAA")  # bluer moonstone
+STONE_B = hex_rgb("#8079AA")  # violet moonstone
+STONE_C = hex_rgb("#7584AA")  # cool moonstone
+BAND_A = hex_rgb("#6E71A0")  # border curb stones, a touch darker
+BAND_B = hex_rgb("#7672A2")
+JOINT = hex_rgb("#3E3C6C")
+CRACK = hex_rgb("#46447A")
 GOLD_DARK = hex_rgb("#8A5A1C")
 GOLD_MID = hex_rgb("#E8B54A")
 GOLD_HI = hex_rgb("#FFE9A8")
@@ -44,7 +44,6 @@ GOLD_EDGE = hex_rgb("#3E2A3A")
 ENAMEL = hex_rgb("#2B2557")
 GEM_VIOLET = hex_rgb("#B57BFF")
 SEAM_GROOVE = hex_rgb("#2C2258")
-SOCKET = hex_rgb("#7476A8")
 TINT_OPP = hex_rgb("#C9A6E8")  # magenta-violet bounce on the opponent half
 TINT_SELF = hex_rgb("#A9D2E8")  # teal-blue bounce on the own half
 GLOW_OPP = hex_rgb("#E83FCB")
@@ -54,29 +53,6 @@ OUTSIDE = hex_rgb("#4A4C80")
 
 LIGHT_DIR = np.array([-0.55, -0.83], np.float32)  # painted light comes from the back-left
 LIGHT_DIR /= np.linalg.norm(LIGHT_DIR)
-
-
-def sd_round_rect(X, Z, cx, cz, hx, hz, r):
-    qx = np.abs(X - cx) - hx + r
-    qz = np.abs(Z - cz) - hz + r
-    return np.sqrt(np.maximum(qx, 0) ** 2 + np.maximum(qz, 0) ** 2) + np.minimum(np.maximum(qx, qz), 0) - r
-
-
-def sd_hex(X, Z, cx, cz, r):
-    """Hexagon with points along x (End Turn crystal socket)."""
-    px = np.abs(X - cx)
-    pz = np.abs(Z - cz)
-    return np.maximum(pz - r * 0.8660254, px * 0.8660254 + pz * 0.5 - r * 0.8660254)
-
-
-def socket_sdfs(X, Z):
-    """Static prop sockets: two deck pads, the End Turn hexagon, the mana channel."""
-    out = []
-    for sz in (-1, 1):
-        out.append(sd_round_rect(X, Z, L.DECK_X, sz * L.DECK_Z, L.DECK_PAD[0], L.DECK_PAD[1], 0.16))
-    out.append(sd_hex(X, Z, L.END_X, L.END_Z, L.END_SOCKET_R))
-    out.append(sd_round_rect(X, Z, L.MANA_X, 0.0, L.MANA_PAD[0], L.MANA_PAD[1], 0.42))
-    return out
 
 
 def poisson_sites(rng: random.Random, inside, bounds, radius, tries=30):
@@ -224,9 +200,8 @@ def paint_floor(width: int = 2048, detail: np.ndarray | None = None, seed: int =
     s_rect = sd_polygon(X, Z, L.gold_outline())
     s_opp = sd_circle(X, Z, 0.0, -L.HERO_Z, L.HERO_RING_R)
     s_self = sd_circle(X, Z, 0.0, L.HERO_Z, L.HERO_RING_R)
-    s_play = np.minimum(np.maximum(s_rect, -s_self), s_opp)
-    s_pow_opp = sd_circle(X, Z, L.POWER_X, -L.HERO_Z, L.POWER_RING_R)
-    s_pow_self = sd_circle(X, Z, L.POWER_X, L.HERO_Z, L.POWER_RING_R)
+    s_play = s_rect
+    s_heroes = np.minimum(s_opp, s_self)
 
     seam = L.seam_path()
     d_seam, seam_arc = d_polyline(X, Z, seam.points)
@@ -429,24 +404,9 @@ def paint_floor(width: int = 2048, detail: np.ndarray | None = None, seed: int =
     col = col * (1 - joint_shadow[..., None])
     col = col * (1 - joint_a[..., None]) + JOINT * joint_a[..., None]
 
-    # ---- prop sockets: smooth recessed slabs with a lit inner wall -----------------------------------
-    sockets = socket_sdfs(X, Z)
-    for sd in sockets:
-        inside = line_alpha(sd, 0.0, px)
-        sgy, sgx = np.gradient(np.clip(sd, -0.3, 0.3))
-        sgl = np.sqrt(sgx * sgx + sgy * sgy) + 1e-6
-        wall = 1 - smoothstep(0.0, 0.09, -sd)
-        lit_w = -(sgx / sgl * LIGHT_DIR[0] + sgy / sgl * LIGHT_DIR[1])
-        fill = SOCKET * (1 + (mott * 0.1 + strokes * 0.05))[..., None]
-        fill = fill * (1 + (wall * lit_w * 0.28)[..., None]) * (1 - (wall * 0.12)[..., None])
-        col = col * (1 - inside[..., None]) + fill * inside[..., None]
-        # outer lip: a little light catch just outside the recess
-        lip = (1 - smoothstep(0.0, 0.05, sd)) * (sd > 0)
-        col = col * (1 + (lip * 0.1)[..., None])
-
     # ---- painted light -------------------------------------------------------------------------------
-    rx = X / 9.5
-    rz = (Z + 0.3) / 6.8
+    rx = X / (L.FLOOR_SIDE + 0.8)
+    rz = (Z + 0.2) / (L.FLOOR_FRONT + 0.6)
     radial = np.sqrt(rx * rx + rz * rz)
     light = 1.06 - 0.16 * smoothstep(0.35, 1.15, radial)
     ao_edge = 1 - 0.38 * (1 - smoothstep(0.0, 1.0, -s_floor))
@@ -457,8 +417,8 @@ def paint_floor(width: int = 2048, detail: np.ndarray | None = None, seed: int =
     col = col * (0.84 + 0.16 * tint)
 
     # ley seam glow (bounce on the stone) and crystal spill
-    seam_glow = np.exp(-((d_seam / 0.42) ** 2)) * 0.42
-    seam_glow += np.exp(-((d_seam / 1.3) ** 2)) * 0.10
+    seam_glow = np.exp(-((d_seam / 0.32) ** 2)) * 0.26
+    seam_glow += np.exp(-((d_seam / 1.1) ** 2)) * 0.07
     br_glow = np.exp(-((d_branch / 0.16) ** 2)) * 0.22
     g = (seam_glow + br_glow)[..., None]
     glow_col = np.where(upper[..., None], GLOW_OPP[None, None, :], GLOW_SELF[None, None, :])
@@ -493,16 +453,12 @@ def paint_floor(width: int = 2048, detail: np.ndarray | None = None, seed: int =
         col = col * (1 - a[..., None]) + g * a[..., None]
 
     inside_clip = (s_floor < -0.05).astype(np.float32)
-    gold_line(s_play, L.GOLD_WIDTH / 2, clip=inside_clip)
-    gold_line(s_opp, L.GOLD_WIDTH / 2 * 0.85, clip=inside_clip)
-    gold_line(s_self, L.GOLD_WIDTH / 2 * 0.85, clip=inside_clip)
-    gold_line(s_opp + 0.2, L.GOLD_WIDTH / 2 * 0.45, clip=inside_clip)
-    gold_line(s_self + 0.2, L.GOLD_WIDTH / 2 * 0.45, clip=inside_clip)
-    gold_line(s_pow_opp, L.GOLD_WIDTH / 2 * 0.7, clip=inside_clip)
-    gold_line(s_pow_self, L.GOLD_WIDTH / 2 * 0.7, clip=inside_clip)
-
-    for sd in sockets:
-        gold_line(sd - 0.06, L.GOLD_WIDTH / 2 * 0.62, clip=inside_clip)
+    # double border (reference): outer line, inner line that steps around the hero daises
+    gold_line(np.minimum(s_play, s_heroes), L.GOLD_WIDTH / 2, clip=inside_clip)
+    inner = np.maximum(s_play + L.GOLD_GAP, -(s_heroes - 0.13))
+    gold_line(inner, L.GOLD_WIDTH / 2 * 0.75, clip=inside_clip)
+    gold_line(s_opp, L.GOLD_WIDTH / 2 * 0.8, clip=inside_clip)
+    gold_line(s_self, L.GOLD_WIDTH / 2 * 0.8, clip=inside_clip)
 
     # zig-zag chevrons from the front corners of the inlay out to the rim (reference bottom corners)
     for sx in (-1, 1):
@@ -532,7 +488,12 @@ def paint_floor(width: int = 2048, detail: np.ndarray | None = None, seed: int =
             col = col * (1 - ga[..., None]) + (GEM_VIOLET * shade[..., None]) * ga[..., None]
 
     for sx in (-1, 1):
-        diamond(sx * L.GOLD_X, 0.0, 0.36)
+        diamond(sx * L.GOLD_X, 0.0, 0.3)
+    # the seam's source: a large inlaid diamond on the left nub (reference left edge)
+    nub_x = L.FLOOR_LEFT - L.LEFT_NUB * 0.35
+    frame = (np.maximum(np.abs(X - nub_x), np.abs(Z)) - 0.36)
+    gold_line(frame, L.GOLD_WIDTH * 0.4, clip=(s_floor < -0.01).astype(np.float32))
+    diamond(nub_x, 0.0, 0.3)
     for sx in (-1, 1):
         diamond(sx * (L.GOLD_X - L.GOLD_CHAMFER_BACK / 2), L.GOLD_BACK + L.GOLD_CHAMFER_BACK / 2, 0.17, gem=False)
         diamond(sx * (L.GOLD_X - L.GOLD_CHAMFER_FRONT / 2), L.GOLD_FRONT - L.GOLD_CHAMFER_FRONT / 2, 0.17, gem=False)

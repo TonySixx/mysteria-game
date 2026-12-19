@@ -5,6 +5,11 @@ import { applyEnvironmentMaterials, createEnvironmentClock, environmentMaterial,
 import { PLATFORM, SHARD_COUNTS, shardPlacements, wispPlacements } from './environmentLayout';
 
 describe('environment layout', () => {
+  it('derives finite extents and placements from the layout constants', () => {
+    for (const v of Object.values(PLATFORM)) expect(Number.isFinite(v)).toBe(true);
+    for (const s of shardPlacements(SHARD_COUNTS.high)) expect(s.position.every(Number.isFinite)).toBe(true);
+  });
+
   it('places shards deterministically', () => {
     expect(shardPlacements(12)).toEqual(shardPlacements(12));
     expect(shardPlacements(SHARD_COUNTS.high)).toHaveLength(SHARD_COUNTS.high);

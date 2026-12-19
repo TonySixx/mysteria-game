@@ -69,8 +69,8 @@ void main() {
   float flow = 0.5 + 0.5 * sin((vUv.x * 18.0 - time * speed * 2.6) * 6.2831853);
   float pulses = smoothstep(0.55, 1.0, flow);
   float core = 1.0 - smoothstep(0.0, 1.0, vUv.y);
-  vec3 c = color * (0.85 + 0.9 * pulses) + vec3(1.0) * core * 0.35;
-  gl_FragColor = vec4(c * intensity, 1.0);
+  vec3 c = color * intensity * (0.7 + 0.45 * pulses) + vec3(1.0) * core * 0.22 * (0.6 + 0.4 * pulses);
+  gl_FragColor = vec4(c, 1.0);
   #include <colorspace_fragment>
 }`;
 
@@ -131,11 +131,11 @@ function crystalMaterial(mat: Material, slot: string): MeshStandardMaterial {
   const base = new Color(hex);
   return new MeshStandardMaterial({
     name: mat.name,
-    color: base.clone().multiplyScalar(0.55),
+    color: base.clone().multiplyScalar(0.75),
     emissive: base,
-    emissiveIntensity: 0.55 * extra(mat, 'intensity', 1.2),
-    roughness: 0.25,
-    metalness: 0.1,
+    emissiveIntensity: 0.28 * extra(mat, 'intensity', 1.2),
+    roughness: 0.18,
+    metalness: 0.25,
     flatShading: true,
   });
 }

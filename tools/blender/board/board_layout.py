@@ -57,9 +57,14 @@ POWER_R = HERO["powerDiameter"] / 2
 TOKEN_R = TOKEN["diameter"] / 2
 DECK_X = PROPS["deckX"]
 DECK_Z = PROPS["deckZ"]
+DECK_OPP_X = PROPS.get("deckOpponentX", DECK_X)
+DECK_OPP_Z = PROPS.get("deckOpponentZ", -DECK_Z)
+DECK_SCALE = PROPS.get("deckScale", 1.0)
 END_X = PROPS["endTurnX"]
 END_Z = PROPS["endTurnZ"]
-MANA_X = PROPS["manaX"]
+END_W = PROPS.get("endTurnWidth", 1.7)
+END_D = PROPS.get("endTurnDepth", 1.45)
+RING_R = TOKEN.get("ringDiameter", TOKEN["diameter"]) / 2
 
 
 def slot_x(index: int, count: int) -> float:
@@ -70,52 +75,59 @@ SLOTS_X = [slot_x(i, MAX_UNITS) for i in range(MAX_UNITS)]
 
 # --------------------------------------------------------------------------------------------
 # Art layout (game units). Derived from the gameplay numbers so it scales with them.
+# Props (decks, End Turn) move between the landscape and portrait profiles, so the floor has
+# NO prop-specific sockets: they stand on the open floor margin / the right-hand ledge, which
+# is wide enough for the landscape positions (reference: decks and End Turn on the right rim).
 # --------------------------------------------------------------------------------------------
 
 CARD = DIM.get("CARD", {"width": 1.5, "height": 2.1})
+DECK_HALF = (CARD["width"] / 2 * DECK_SCALE, CARD["height"] / 2 * DECK_SCALE)
+#: Right edge of a full row of 7 including its rune rings.
+ROW_EXTENT_X = SLOTS_X[-1] + RING_R
 
-#: Prop sockets carved into the floor (static positions from dimensions.ts): deck piles lie
-#: portrait (card height along z), the End Turn crystal sits in a hexagon, the mana column in a
-#: long channel along z.
-DECK_PAD = (CARD["width"] / 2 + 0.2, CARD["height"] / 2 + 0.2)
-END_SOCKET_R = 1.05
-MANA_PAD = (0.55, 2.45)
-
-#: Gold inlay = the play border. Its sides sit just outside the playable half width, but always
-#: inside the prop sockets (decks / End Turn / mana) so the props read as "outside the arena".
-GOLD_X = min(
-    HALF_W + 0.15,
-    DECK_X - DECK_PAD[0] - 0.28,
-    END_X - END_SOCKET_R - 0.25,
-    abs(MANA_X) - MANA_PAD[0] - 0.3,
-)
-GOLD_BACK = -(HERO_Z + HERO_R + 0.2)  # behind the opponent hero
-GOLD_FRONT = HERO_Z + 0.62  # runs past the own hero, which sits in a notch
-GOLD_CHAMFER_BACK = 1.55
-GOLD_CHAMFER_FRONT = 1.25
-GOLD_ROUND = 0.28  # fillet radius where segments meet
-GOLD_WIDTH = 0.075
-#: Rings under the hero medallions and hero powers.
-HERO_RING_R = HERO_R + 0.38
-POWER_RING_R = POWER_R + 0.14
+#: Gold inlay = the play border, a double line (outer + inner at GOLD_GAP) just outside the
+#: play field: a full row of 7 and both heroes fit inside.
+GOLD_X = max(HALF_W, ROW_EXTENT_X) + 0.12
+#: Back/front lines run just past the hero medallions' centres; the outer line bulges around the
+#: hero daises and the inner one steps around them (reference: heroes sit on the border).
+GOLD_BACK = -(HERO_Z + 0.55)
+GOLD_FRONT = HERO_Z + 0.55
+#: Big back chamfers like the reference's octagonal platform, kept clear of a full row of 7.
+GOLD_CHAMFER_BACK = min(2.0, GOLD_X - ROW_EXTENT_X + (-GOLD_BACK - ROW_Z - RING_R) - 0.15)
+GOLD_CHAMFER_FRONT = min(1.6, GOLD_X - ROW_EXTENT_X + (GOLD_FRONT - ROW_Z - RING_R) - 0.15)
+GOLD_ROUND = 0.22  # fillet radius where segments meet
+GOLD_WIDTH = 0.06
+GOLD_GAP = 0.15
+#: Dais under the hero medallions (heroes never move).
+HERO_RING_R = HERO_R + 0.22
 
 #: Floor outline (edge of the walkable stone, inside the rim blocks).
-FLOOR_LEFT = -(abs(MANA_X) + 1.15)
-FLOOR_RIGHT = END_X + 1.15
-FLOOR_BACK = GOLD_BACK - 0.95
-FLOOR_FRONT = HERO_Z + 2.45
-FLOOR_CHAMFER_BACK = 2.1
-FLOOR_CHAMFER_FRONT = 1.5
+FLOOR_SIDE = GOLD_X + 0.5
+FLOOR_LEFT = -FLOOR_SIDE
+#: The right side bulges into a ledge that carries the landscape props.
+PROPS_RIGHT = max(DECK_OPP_X + DECK_HALF[0], DECK_X + DECK_HALF[0], END_X + END_W / 2) + 0.35
+FLOOR_RIGHT = max(FLOOR_SIDE, PROPS_RIGHT)
+FLOOR_BACK = -(HERO_Z + HERO_RING_R + 0.25)
+FLOOR_FRONT = HERO_Z + HERO_RING_R + 0.25
+FLOOR_CHAMFER_BACK = 2.4
+FLOOR_CHAMFER_FRONT = 1.8
+#: The ledge starts behind the opponent deck; the right back chamfer runs from the back edge
+#: straight to the ledge corner so the deck stands on stone.
+LEDGE_Z0 = DECK_OPP_Z - DECK_HALF[1] - 0.25
+LEDGE_Z1 = END_Z + END_D / 2 + 0.45
+#: Little ledge with a gold diamond where the seam starts (left), like the reference.
+LEFT_NUB = 0.4
 
-#: Ley seam (z = 0) from the mana channel to the End Turn socket (it feeds both).
-SEAM_X0 = MANA_X + MANA_PAD[0] - 0.02
-SEAM_X1 = END_X - END_SOCKET_R + 0.02
-SEAM_CORE_W = 0.055
-SEAM_HALO_W = 0.75
+#: Ley seam (z = 0) from the left diamond ledge across the floor and under End Turn (it
+#: "feeds" the crystal in landscape; in portrait it simply ends at the right ledge).
+SEAM_X0 = FLOOR_LEFT - LEFT_NUB * 0.55
+SEAM_X1 = FLOOR_RIGHT - 0.45
+SEAM_CORE_W = 0.05
+SEAM_HALO_W = 0.55
 
-#: Floor texture window (planar UV): covers the floor plus the rim footprint.
-TEX_X0, TEX_X1 = -11.0, 11.0
-TEX_Z0, TEX_Z1 = -7.6, 7.6
+#: Floor texture window (planar UV): covers the floor plus the part tucked under the rim.
+TEX_X0, TEX_X1 = -9.2, 9.2
+TEX_Z0, TEX_Z1 = -6.4, 6.4
 
 
 def to_blender(x: float, y: float, z: float) -> tuple[float, float, float]:
@@ -150,33 +162,30 @@ def chamfer_rect(x0: float, x1: float, z0: float, z1: float, cb: float, cf: floa
 
 
 def floor_outline() -> list[tuple[float, float]]:
-    """Floor edge with ledges for the side props (decks + End Turn right, mana left)."""
-    ledge_r = (DECK_Z + 1.35)
-    ledge_l = 2.9
-    side_r = FLOOR_RIGHT - 0.5
-    side_l = FLOOR_LEFT + 0.45
-    return [
-        (FLOOR_LEFT + FLOOR_CHAMFER_BACK, FLOOR_BACK),
-        (-1.9, FLOOR_BACK),
-        (-1.2, FLOOR_BACK - 0.35),  # apse behind the opponent hero
-        (1.2, FLOOR_BACK - 0.35),
-        (1.9, FLOOR_BACK),
-        (FLOOR_RIGHT - FLOOR_CHAMFER_BACK, FLOOR_BACK),
-        (side_r, FLOOR_BACK + FLOOR_CHAMFER_BACK - 0.5),
-        (side_r, -ledge_r - 0.3),
-        (FLOOR_RIGHT, -ledge_r),
-        (FLOOR_RIGHT, ledge_r),
-        (side_r, ledge_r + 0.3),
-        (side_r, FLOOR_FRONT - FLOOR_CHAMFER_FRONT),
-        (FLOOR_RIGHT - FLOOR_CHAMFER_FRONT - 0.5, FLOOR_FRONT),
-        (FLOOR_LEFT + FLOOR_CHAMFER_FRONT + 0.45, FLOOR_FRONT),
-        (side_l, FLOOR_FRONT - FLOOR_CHAMFER_FRONT),
-        (side_l, ledge_l + 0.3),
-        (FLOOR_LEFT, ledge_l),
-        (FLOOR_LEFT, -ledge_l),
-        (side_l, -ledge_l - 0.3),
-        (side_l, FLOOR_BACK + FLOOR_CHAMFER_BACK - 0.45),
+    """Floor edge: chamfered octagon, right-hand prop ledge, small diamond nub on the left."""
+    cb, cf = FLOOR_CHAMFER_BACK, FLOOR_CHAMFER_FRONT
+    side = FLOOR_SIDE
+    pts = [(FLOOR_LEFT + cb, FLOOR_BACK), (side - cb, FLOOR_BACK)]
+    if FLOOR_RIGHT > side + 0.05:
+        pts += [(FLOOR_RIGHT, min(LEDGE_Z0, FLOOR_BACK + cb)), (FLOOR_RIGHT, LEDGE_Z1), (side, LEDGE_Z1 + 0.3)]
+    else:
+        pts += [(side, FLOOR_BACK + cb)]
+    pts += [
+        (side, FLOOR_FRONT - cf),
+        (side - cf, FLOOR_FRONT),
+        (FLOOR_LEFT + cf, FLOOR_FRONT),
+        (FLOOR_LEFT, FLOOR_FRONT - cf),
+        (FLOOR_LEFT, 0.8),
+        (FLOOR_LEFT - LEFT_NUB, 0.42),
+        (FLOOR_LEFT - LEFT_NUB, -0.42),
+        (FLOOR_LEFT, -0.8),
+        (FLOOR_LEFT, FLOOR_BACK + cb),
     ]
+    out = []  # drop repeated corners (zero-length edges break the distance fields)
+    for p in pts:
+        if not out or math.hypot(p[0] - out[-1][0], p[1] - out[-1][1]) > 1e-3:
+            out.append(p)
+    return out
 
 
 def gold_outline() -> list[tuple[float, float]]:
@@ -230,10 +239,11 @@ def seam_branches(seed: int = 11) -> list[Crack]:
     """Short glowing side cracks leaving the seam (opponent side up, own side down)."""
     rng = random.Random(seed)
     out = []
-    xs = [-6.3, -4.75, -2.1, -0.85, 1.55, 3.4, 4.9, 6.55]
+    span = GOLD_X - 0.6
+    xs = [f * span for f in (-0.88, -0.66, -0.3, -0.12, 0.2, 0.47, 0.69, 0.9)]
     for i, x0 in enumerate(xs):
         side = -1 if i % 2 == 0 else 1
-        length = rng.uniform(0.35, 0.75)
+        length = rng.uniform(0.3, 0.6)
         ang = rng.uniform(0.55, 1.05) * (1 if rng.random() < 0.5 else -1)
         pts = [(x0, 0.0)]
         x, z = x0, 0.0
@@ -252,19 +262,20 @@ def seam_branches(seed: int = 11) -> list[Crack]:
 
 CRYSTAL_SPIRES = [
     # (x, z, height, lean_x, lean_z, yaw) — big teal spires on plinths at the back corners
-    (FLOOR_LEFT + 0.15, FLOOR_BACK - 0.35, 3.9, -0.10, -0.06, 0.35),
-    (FLOOR_RIGHT - 0.05, FLOOR_BACK - 0.25, 3.6, 0.09, -0.05, -0.25),
+    # on the back chamfers of the rim, pushed out past the floor edge
+    (FLOOR_LEFT + FLOOR_CHAMFER_BACK * 0.5 - 0.45, FLOOR_BACK + FLOOR_CHAMFER_BACK * 0.5 - 0.45, 2.1, -0.10, -0.06, 0.35),
+    (FLOOR_RIGHT - 0.95, FLOOR_BACK + 0.45, 1.95, 0.09, -0.05, -0.25),
 ]
 
 ARCHES = [
-    # (x, z, width, height, yaw, broken_side)
-    (-4.6, FLOOR_BACK - 1.35, 2.5, 3.0, 0.06, "right"),
-    (6.4, FLOOR_BACK - 1.55, 2.3, 2.9, -0.10, "left"),
+    # (x, z, width, height, yaw, broken_side) — ruins on the terrace behind the back wall
+    (-3.9, FLOOR_BACK - 1.25, 2.4, 3.0, 0.06, "right"),
+    (4.3, FLOOR_BACK - 1.4, 2.3, 2.9, -0.10, "left"),
 ]
 
 PILLARS = [
-    # (x, z, height, broken)
-    (FLOOR_LEFT - 1.3, -3.1, 2.7, True),
-    (FLOOR_RIGHT + 1.35, -3.6, 2.3, True),
-    (-8.0, FLOOR_BACK - 1.0, 1.6, True),
+    # (x, z, height, broken) — on rocks beside the platform
+    (FLOOR_LEFT - 0.95, -1.9, 2.7, False),
+    (FLOOR_RIGHT + 0.9, -2.6, 2.2, True),
+    (FLOOR_LEFT + 0.2, FLOOR_BACK - 1.0, 1.6, True),
 ]

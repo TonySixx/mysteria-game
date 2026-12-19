@@ -4,15 +4,23 @@
  * (dimensions.ts) moves the dressing with it. Pure: tested in environmentLayout.test.ts.
  */
 import { createRng } from '../../core/rng';
-import { HERO, PROPS } from '../layout/dimensions';
+import { slotX } from '../layout/boardLayout';
+import { BOARD, CARD, HERO, PROPS, TOKEN } from '../layout/dimensions';
 import type { QualityTier } from '../../quality/tiers';
 
-/** Rough extents of the platform incl. the rim (matches tools/blender/board/board_layout.py). */
+// Mirrors tools/blender/board/board_layout.py (gold border → floor edge → rim blocks).
+const goldX = Math.max(BOARD.halfWidth, slotX(BOARD.maxUnits - 1, BOARD.maxUnits) + TOKEN.ringDiameter / 2) + 0.12;
+const floorSide = goldX + 0.5;
+const propsRight = Math.max(PROPS.deckOpponentX, PROPS.deckX) + (CARD.width / 2) * PROPS.deckScale + 0.35;
+const floorDepth = HERO.z + HERO.diameter / 2 + 0.47;
+const RIM = 1.2;
+
+/** Extents of the platform including its rim blocks (game units). */
 export const PLATFORM = {
-  left: PROPS.manaX - 2.4,
-  right: PROPS.endTurnX + 2.4,
-  back: -(HERO.z + HERO.diameter / 2 + 2.6),
-  front: HERO.z + 3.2,
+  left: -floorSide - RIM,
+  right: Math.max(floorSide, propsRight, PROPS.endTurnX + PROPS.endTurnWidth / 2 + 0.35) + RIM,
+  back: -floorDepth - RIM - 0.6,
+  front: floorDepth + RIM,
 } as const;
 
 export type ShardKind = 'rock' | 'crystal';
