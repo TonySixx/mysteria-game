@@ -58,7 +58,8 @@ const LAYERS = [
   {
     name: 'vfx/runtime',
     path: 'src/vfx/runtime',
-    may: ['src/scene/anchors', 'src/scene/materials', 'src/scene/layout', 'src/quality', 'src/match/react', 'src/domain', 'src/core'],
+    // settings: read-only use of reduced motion / animation speed (orchestrator decision).
+    may: ['src/scene/anchors', 'src/scene/materials', 'src/scene/layout', 'src/quality', 'src/settings', 'src/match/react', 'src/domain', 'src/core'],
     types: ['src/match/cues'],
   },
   {
@@ -202,7 +203,7 @@ export default defineConfig([
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',
-      globals: { ...globals.browser, __MYSTERIA_3D_SANDBOX__: 'readonly' },
+      globals: { ...globals.browser, __MYSTERIA_3D_SANDBOX__: 'readonly', __MYSTERIA_V2_OPT_IN__: 'readonly' },
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
     rules: {
