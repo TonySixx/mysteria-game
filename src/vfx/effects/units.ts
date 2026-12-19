@@ -104,22 +104,24 @@ const SUMMON_LEGENDARY: EffectDescriptor = fx({
     { kind: 'light', at: 0, on: 'target', duration: 0.5, radius: 1.4, intensity: 0.5, color: GOLD },
     // Slam.
     { kind: 'flash', at: 0.42, on: 'target', style: 'starburst', size: 1.25, duration: 0.24, color: INK.goldPale },
-    { kind: 'godRays', at: 0.42, on: 'target', duration: 1.5, size: 3.4, rays: 12, color: '#FFE7A3' },
-    { kind: 'column', at: 0.42, on: 'target', duration: 0.8, height: 4.4, radius: 0.72, style: 'light', color: '#FFE7A3' },
+    // The shared gold stays a quiet frame (~30 %) after the slam: the card's own shapes
+    // (`card.<name>.summon`) are the last thing seen.
+    { kind: 'godRays', at: 0.42, on: 'target', duration: 0.6, size: 2.4, rays: 12, color: '#FFE7A3' },
+    { kind: 'column', at: 0.42, on: 'target', duration: 0.32, height: 3.0, radius: 0.42, style: 'light', color: '#FFE7A3' },
     { kind: 'shockwave', at: 0.42, on: 'target', radius: 2.6, duration: 0.55, color: GOLD, thickness: 0.12 },
     { kind: 'shockwave', at: 0.56, on: 'target', radius: 1.8, duration: 0.45, color: 'core', thickness: 0.1, minTier: 'medium' },
     { kind: 'shockwave', at: 0.44, on: 'target', radius: 1.3, duration: 0.4, color: INK.goldPale, style: 'upright', thickness: 0.1, minTier: 'medium' },
     { kind: 'burst', at: 0.42, on: 'target', particles: 'dust', count: 18, shape: 'ring', radius: 0.8, direction: 'radial', speed: 3.4, life: 0.8 },
     { kind: 'burst', at: 0.42, on: 'target', particles: 'rocks', count: 8, shape: 'ring', radius: 0.8, direction: 'up', speed: 3.6, size: 0.16 },
     // Celebration: a fountain of stars and feathers in gold and the card's element colour.
-    { kind: 'burst', at: 0.44, on: 'target', particles: 'starMotes', count: 34, shape: 'token', direction: 'up', speed: 4.6, spread: 38, gravity: 3.2, drag: 1.4, life: 1.3, color: INK.goldPale, colorEnd: GOLD },
+    { kind: 'burst', at: 0.44, on: 'target', particles: 'starMotes', count: 16, shape: 'token', direction: 'up', speed: 4.6, spread: 38, gravity: 3.2, drag: 1.4, life: 1.0, color: INK.goldPale, colorEnd: GOLD },
     { kind: 'burst', at: 0.48, on: 'target', particles: 'starMotes', count: 16, shape: 'token', direction: 'up', speed: 4.2, spread: 44, gravity: 3.2, drag: 1.4, life: 1.2, color: 'core', minTier: 'medium' },
     { kind: 'burst', at: 0.5, on: 'target', particles: 'feathers', count: 10, shape: 'token', direction: 'up', speed: 2.4, life: 1.5, color: '#FFF6DA', minTier: 'medium' },
     { kind: 'burst', at: 0.42, on: 'target', particles: 'crystalShards', count: 14, direction: 'radial', speed: 5, life: 0.8, color: GOLD },
     { kind: 'decal', at: 0.42, on: 'target', decal: 'holyGlyph', size: 1.5, fadeAfter: 1.1, color: GOLD, minTier: 'medium' },
-    { kind: 'light', at: 0.42, on: 'target', duration: 1.2, radius: 1.8, intensity: 0.7, color: GOLD },
+    { kind: 'light', at: 0.42, on: 'target', duration: 0.5, radius: 1.5, intensity: 0.45, color: GOLD },
     // Settle: a ring of gold sparks orbits once and lifts away.
-    { kind: 'burst', at: 0.7, on: 'target', particles: 'glowMotes', count: 18, shape: 'ring', radius: 1.15, direction: 'up', speed: 0.6, orbit: 3.2, gravity: -1.4, life: 1.0, color: INK.goldPale },
+    { kind: 'burst', at: 0.7, on: 'target', particles: 'glowMotes', count: 8, shape: 'ring', radius: 1.15, direction: 'up', speed: 0.6, orbit: 3.2, gravity: -1.4, life: 0.8, color: INK.goldPale },
   ],
 });
 
