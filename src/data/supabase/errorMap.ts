@@ -144,8 +144,8 @@ function fromAuth(raw: RawError): Mapped | null {
   if (name === 'AuthRetryableFetchError') return raw.status && raw.status >= 500 ? ['server'] : ['network'];
   if (name === 'AuthSessionMissingError' || SESSION_GONE.has(code)) return ['unauthenticated'];
   // GoTrue names the project's actual policy ("Password should be at least 8 characters.").
-  if (name === 'AuthWeakPasswordError' || code === 'weak_password') return ['weakPassword', /password/i.test(message) ? message : undefined];
-  if (code === 'same_password') return ['validation', 'Choose a password that is different from your current one.'];
+  if (name === 'AuthWeakPasswordError' || code === 'weak_password') return ['weakPassword', /password/i.test(message) ? message : undefined, { field: 'password' }];
+  if (code === 'same_password') return ['validation', 'Choose a password that is different from your current one.', { field: 'password' }];
   if (code === 'invalid_credentials' || /invalid login credentials/i.test(message)) return ['invalidCredentials'];
   if (code === 'user_already_exists' || code === 'email_exists' || /already registered/i.test(message)) return ['emailTaken'];
   if (code === 'email_not_confirmed' || /email not confirmed/i.test(message)) return ['emailNotConfirmed'];

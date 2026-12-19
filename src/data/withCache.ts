@@ -139,10 +139,10 @@ export function withCache(base: Services, cache: ResourceCache): CachedServices 
     store: {
       buyPack: (packId) =>
         once(`buyPack:${packId}`, () =>
-          cache.mutation(['gold', 'cards', 'profile'], async (token) => {
+          // A pack can drop a card back: the collection is re-read after every purchase.
+          cache.mutation(['gold', 'cards', 'profile', 'cardBacks'], async (token) => {
             const purchase = await base.store.buyPack(packId);
             setGold(purchase.goldBalance, token);
-            if (purchase.cardBack) cache.invalidate(['cardBacks']);
             return purchase;
           }),
         ),
@@ -152,10 +152,10 @@ export function withCache(base: Services, cache: ResourceCache): CachedServices 
       accept: (challengeId) => once(`accept:${challengeId}`, () => cache.mutation(['challenges'], () => base.challenges.accept(challengeId))),
       claim: (challengeId) =>
         once(`claim:${challengeId}`, () =>
-          cache.mutation(['challenges', 'gold', 'profile'], async (token) => {
+          // A claim can unlock a card back or move an unlock's progress: re-read the collection too.
+          cache.mutation(['challenges', 'gold', 'profile', 'cardBacks'], async (token) => {
             const claim = await base.challenges.claim(challengeId);
             setGold(claim.goldBalance, token);
-            if (claim.unlockedCardBacks.length) cache.invalidate(['cardBacks']);
             return claim;
           }),
         ),

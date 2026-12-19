@@ -5,6 +5,7 @@ import { playUiSound, UI_SOUNDS } from '../sound';
 import { IconButton } from './IconButton';
 import { Panel } from './Panel';
 import { TitleBanner } from './TitleBanner';
+import { guardActivation } from './activationGuard';
 import { openerFor, returnFocus } from './focusReturn';
 import styles from './Modal.module.css';
 
@@ -54,6 +55,7 @@ export function Modal({ open, onClose, title, children, actions, size = 'md', di
     document.documentElement.classList.add('v2-modal-open');
     playUiSound(UI_SOUNDS.panelOpen);
     const dialog = dialogRef.current;
+    const unguard = guardActivation(dialog?.parentElement ?? null);
     const focusFirst = () => {
       const preferred = initialFocus.current?.current;
       if (dialog && dialog.contains(document.activeElement) && !preferred) return; // autoFocus inside wins
@@ -88,6 +90,7 @@ export function Modal({ open, onClose, title, children, actions, size = 'md', di
     };
     document.addEventListener('keydown', onKey, true);
     return () => {
+      unguard();
       cancelAnimationFrame(raf);
       document.removeEventListener('keydown', onKey, true);
       openCount -= 1;
