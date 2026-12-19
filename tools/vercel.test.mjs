@@ -80,9 +80,7 @@ describe('vercel.json security headers', () => {
         .filter((url) => url && url.startsWith('https://'))
         .map((url) => new URL(url).host),
     );
-    // Google Fonts stay allowed until the legacy index.html <link> is removed (ARCHITECTURE §10.3).
-    expected.add('fonts.googleapis.com');
-    expected.add('fonts.gstatic.com');
+    // Nothing else: fonts are self-hosted (1.x in public/fonts/legacy, 2.0 in src/ui/fonts.css).
     expect([...hosts].sort()).toEqual([...expected].sort());
   });
 });

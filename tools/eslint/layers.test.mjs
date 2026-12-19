@@ -161,9 +161,11 @@ const cases = [
 ];
 
 describe('eslint.config.js module boundaries and raw-HTML ban', () => {
+  // Generous per-case timeout: a lint takes milliseconds, but seconds on a machine busy with
+  // other worktrees' dev servers and test runs.
   it.each(cases)('%s: %s', async (file, code, expected) => {
     expect(await problems(file, code)).toEqual(expected);
-  });
+  }, 30_000);
 });
 
 // The real baseline is empty; the mechanism is checked with a minimal config of its own.

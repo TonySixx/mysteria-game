@@ -269,7 +269,7 @@ response:
 
 | Header | Value / purpose |
 |---|---|
-| `Content-Security-Policy` | `default-src 'self'`; `script-src 'self' blob:` (troika's text worker loads its code with `importScripts(blob:)`); `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com`; `font-src 'self' data: https://fonts.gstatic.com`; `img-src` / `media-src 'self' data: blob:`; `connect-src 'self' data: blob:` + the Supabase project and the game server (https and wss); `worker-src` / `child-src 'self' blob:`; `object-src 'none'`; `base-uri 'self'`; `form-action 'self'`; `frame-ancestors 'none'` |
+| `Content-Security-Policy` | `default-src 'self'`; `script-src 'self' blob:` (troika's text worker loads its code with `importScripts(blob:)`); `style-src 'self' 'unsafe-inline'`; `font-src 'self' data:`; `img-src` / `media-src 'self' data: blob:`; `connect-src 'self' data: blob:` + the Supabase project and the game server (https and wss); `worker-src` / `child-src 'self' blob:`; `object-src 'none'`; `base-uri 'self'`; `form-action 'self'`; `frame-ancestors 'none'` |
 | `X-Content-Type-Options` | `nosniff` |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` |
 | `X-Frame-Options` | `DENY` (older browsers; CSP `frame-ancestors` is the real rule) |
@@ -277,9 +277,9 @@ response:
 
 Notes:
 
-- **Google Fonts** stay allowed (`fonts.googleapis.com` / `fonts.gstatic.com`) only because the
-  legacy `index.html` still loads MedievalSharp/Cinzel/Crimson Pro from them. When the fonts are
-  self-hosted and the `<link>` is removed (ARCHITECTURE §10.3, §14.5), remove both hosts here.
+- **Fonts are self-hosted** (1.x: `public/fonts/legacy/fonts.css`; 2.0: `src/ui/fonts.css`), so
+  `style-src` / `font-src` allow no third-party host. A font from a CDN is blocked in production;
+  `tools/vercel.test.mjs` fails if any host other than the backends appears in the CSP.
 - **New backend host** (game server moves off onrender, another Supabase project, an analytics
   or error-reporting service): the request is blocked in production until `connect-src` lists
   it. `tools/vercel.test.mjs` fails when the origins in `.env` / `.env.production` are missing.
