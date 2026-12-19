@@ -51,28 +51,28 @@ void main() {
       col = mix(col, vec3(1.0, 0.92, 1.0) * max(1.0, dot(uColor, vec3(0.333))), g.r * 0.9 * edge);
     }
     float a = edge * tailFade * uOpacity;
-    c = vec4(col * a, 0.0);
+    c = vec4(col * a, a * 0.85);
   } else if (uMode < 1.5) {
     // Lightning: white core, coloured glow, flicker.
     float core = 1.0 - aaStep(0.18, across);
     float glowv = exp(-across * across * 5.0);
     float flick = 0.75 + 0.25 * step(0.5, fract(uAge * 23.0 + uSeed));
     vec3 col = vec3(1.0) * core + rampColor(uRamps, uRampRow, 0.6) * uColor * glowv * 0.9;
-    c = vec4(col * flick * uOpacity * tailFade, 0.0);
+    c = vec4(col * flick * uOpacity * tailFade, (core * 0.8 + glowv * 0.25) * uOpacity * tailFade);
   } else if (uMode < 2.5) {
     // Holy beam: soft gold with streaks moving along.
     float streak = texture2D(uNoise, vec2(vUv.x * 0.25 - uAge * 2.5, v * 0.8 + uSeed)).r;
     float body = pow(1.0 - across, 1.5);
     float core = toonBand(pow(1.0 - across, 3.0), 3.0);
     vec3 col = rampColor(uRamps, uRampRow, 0.5 + 0.5 * core) * uColor * (body * (0.7 + 0.5 * streak) + core);
-    c = vec4(col * uOpacity * tailFade, 0.0);
+    c = vec4(col * uOpacity * tailFade, (body * 0.35 + core * 0.4) * uOpacity * tailFade);
   } else if (uMode < 3.5) {
     // Arcane beam: twisting bands and runes.
     float twist = sin(vUv.x * 4.0 - uAge * 12.0 + v * 6.0) * 0.5 + 0.5;
     float body = (1.0 - aaStep(0.85, across)) * (0.5 + 0.5 * twist);
     float core = 1.0 - aaStep(0.2, across);
     vec3 col = rampColor(uRamps, uRampRow, 0.4 + 0.5 * twist) * uColor * body + vec3(1.0) * core * 0.8;
-    c = vec4(col * uOpacity * tailFade, 0.0);
+    c = vec4(col * uOpacity * tailFade, (body * 0.6 + core * 0.3) * uOpacity * tailFade);
   } else {
     // Shadow tendril: dark smoky body (covers) with a magenta rim.
     float n = texture2D(uNoise, vec2(vUv.x * 0.5 - uAge * 1.5, v + uSeed)).r;

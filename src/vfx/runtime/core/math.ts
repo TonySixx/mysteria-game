@@ -21,7 +21,7 @@ export type Ease = 'linear' | 'accelerate' | 'decelerate';
 /** Path progress for a projectile: `accelerate` launches slow and hits fast (impact feel). */
 export function ease(kind: Ease, t: number): number {
   const k = clamp01(t);
-  if (kind === 'accelerate') return k * k * (0.35 + 0.65 * k) + k * 0.0; // ≈ ease-in, still moving at t=0
+  if (kind === 'accelerate') return k * (0.35 + 0.65 * k * k); // ease-in that is already moving at t=0
   if (kind === 'decelerate') return 1 - (1 - k) * (1 - k);
   return k;
 }

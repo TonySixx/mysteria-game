@@ -22,5 +22,6 @@ void main() {
   float additive = vParams.z;
   // Alpha-blended sprites (smoke, shards, rocks, leaves) get a two-tone toon shade from B.
   col *= mix(mix(0.6, 1.12, smoothstep(0.55, 0.6, tex.b)), 1.0, additive);
-  gl_FragColor = vec4(col * a, a * (1.0 - additive));
+  // Glowing sprites still cover a little so they stay saturated on the pale stone.
+  gl_FragColor = vec4(col * a, a * (1.0 - additive * 0.62));
 }

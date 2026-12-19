@@ -3,6 +3,7 @@ import {
   BufferGeometry,
   Color,
   CustomBlending,
+  DoubleSide,
   DynamicDrawUsage,
   Group,
   Mesh,
@@ -11,7 +12,7 @@ import {
   ShaderMaterial,
   Vector2,
 } from 'three';
-import { glsl } from '../shaders';
+import { glsl, glslVert } from '../shaders';
 import vert from '../shaders/strip.vert.glsl?raw';
 import frag from '../shaders/strip.frag.glsl?raw';
 import type { VfxTextures } from '../textures/vfxTextures';
@@ -143,7 +144,7 @@ export class StripPool {
       side[i * 2 + 1] = 1;
     }
     const base = new ShaderMaterial({
-      vertexShader: glsl(vert),
+      vertexShader: glslVert(vert),
       fragmentShader: glsl(frag),
       transparent: true,
       depthWrite: false,
@@ -154,6 +155,8 @@ export class StripPool {
       blendSrcAlpha: OneFactor,
       blendDstAlpha: OneMinusSrcAlphaFactor,
       toneMapped: false,
+      // Winding flips with the strip's direction on screen.
+      side: DoubleSide,
     });
     for (let i = 0; i < size; i += 1) {
       const g = new BufferGeometry();

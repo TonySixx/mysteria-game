@@ -3,7 +3,7 @@
 uniform vec3 uCenter;
 uniform vec2 uSize;       // half extents in world units
 uniform float uRot;
-uniform float uOrient;    // 0 ground, 1 billboard, 2 billboard aligned to uDir
+uniform float uOrient;    // 0 ground, 1 billboard, 2 billboard aligned to uDir, 3 upright (y locked)
 uniform vec3 uDir;
 uniform float uCameraBias;
 
@@ -18,7 +18,14 @@ void main() {
   vec3 dirView = (viewMatrix * vec4(uDir, 0.0)).xyz;
   vScreenDir = length(dirView.xy) > 1e-5 ? normalize(dirView.xy) : vec2(1.0, 0.0);
   vec4 mv;
-  if (uOrient < 0.5) {
+  if (uOrient > 2.5) {
+    // Upright cylindrical billboard: stands on uCenter, turns around world Y to face the camera.
+    vec3 toCam = cameraPosition - uCenter;
+    vec3 right = normalize(vec3(toCam.z, 0.0, -toCam.x) + vec3(1e-5, 0.0, 0.0));
+    vec3 world = uCenter + right * position.x * 2.0 * uSize.x + vec3(0.0, (position.y + 0.5) * 2.0 * uSize.y, 0.0);
+    mv = viewMatrix * vec4(world, 1.0);
+    mv.xyz += normalize(-mv.xyz) * uCameraBias;
+  } else if (uOrient < 0.5) {
     mv = viewMatrix * vec4(uCenter + vec3(q.x, 0.0, -q.y), 1.0);
   } else {
     mv = viewMatrix * vec4(uCenter, 1.0);

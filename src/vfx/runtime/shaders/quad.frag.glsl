@@ -14,6 +14,7 @@
 #define MODE_GODRAYS 11.0
 #define MODE_ORB 12.0
 #define MODE_SPRITE 13.0
+#define MODE_COLUMN 14.0
 
 uniform float uMode;
 uniform float uP;         // progress 0…1
@@ -44,14 +45,18 @@ vec4 atlasCell(float cell, vec2 local) {
 
 float easeOut(float x) { return 1.0 - (1.0 - x) * (1.0 - x); }
 
+// Effects sit on PALE stone: pure additive light washes out to white there. Bodies are painted
+// (premultiplied colour with alpha, hue kept, <= 1) and only hot cores add light on top.
+vec3 paint(vec3 c) { return c / max(max(max(c.r, c.g), c.b), 1.0); }
+
 // ---------------------------------------------------------------- flashes
 vec4 glow(vec2 p) {
   float r = length(p);
-  float fall = exp(-r * r * 3.2) * (1.0 - smoothstep(0.85, 1.0, r));
-  float band = toonBand(fall, 4.0);
-  vec3 col = rampColor(uRamps, uRampRow, band * 0.9 + 0.1) * uColor;
+  float fall = exp(-r * r * 4.2) * (1.0 - smoothstep(0.7, 1.0, r));
   float k = uParams.x > 0.5 ? (1.0 - uP) : (1.0 - uP) * (1.0 - uP);
-  return vec4(col * band * k, 0.0);
+  // Two fixed ramp samples blended smoothly (the ramp itself is stepped: no rings in soft glows).
+  vec3 col = mix(rampColor(uRamps, uRampRow, 0.55), rampColor(uRamps, uRampRow, 0.97), smoothstep(0.35, 1.0, fall)) * uColor;
+  return vec4(col * fall * k, fall * k * 0.22);
 }
 
 vec4 starburst(vec2 p) {
@@ -89,11 +94,16 @@ vec4 starburst(vec2 p) {
   float ray = (1.0 - aaStep(rayW, rf)) * step(0.32 * scale, r) * (1.0 - aaStep(rayLen, r)) * step(0.35, rh);
   float fade = 1.0 - smoothstep(0.55, 1.0, uP);
   vec3 rayCol = rampColor(uRamps, uRampRow, 0.82) * uColor;
-  vec3 outCol = col * fill + rayCol * ray * (1.0 - fill) * 0.9;
+  // Comic ink rim just inside the star edge.
+  float rim = smoothstep(edge - 0.09, edge - 0.03, rr) * fill;
+  vec3 ink = rampColor(uRamps, uRampRow, 0.18) * 0.55;
+  vec3 body = mix(col, ink, rim * 0.8);
+  vec3 outCol = body * fill + rayCol * ray * (1.0 - fill);
+  float alpha = (fill * 0.92 + ray * (1.0 - fill) * 0.55) * fade;
   // A soft halo so it still reads without bloom (low tier).
   float halo = exp(-r * r * 2.5) * 0.25 * (1.0 - uP);
-  outCol += rampColor(uRamps, uRampRow, 0.55) * uColor * halo;
-  return vec4(outCol * fade, 0.0);
+  outCol += rampColor(uRamps, uRampRow, 0.55) * uColor * halo * (1.0 - fill);
+  return vec4(outCol * fade, alpha);
 }
 
 vec4 crossFlare(vec2 p) {
@@ -116,7 +126,7 @@ vec4 ringFlash(vec2 p) {
   float inner = smoothstep(rad - w * 3.0, rad, r) * (1.0 - step(rad, r)) * 0.35;
   vec3 col = rampColor(uRamps, uRampRow, 0.85) * uColor;
   float k = 1.0 - uP;
-  return vec4(col * (band + inner) * k, 0.0);
+  return vec4(col * (band + inner) * k, band * k * 0.6);
 }
 
 // ---------------------------------------------------------------- ground rings and decals
@@ -132,7 +142,8 @@ vec4 shockwave(vec2 p) {
   vec3 col = rampColor(uRamps, uRampRow, 0.25 + heat * 0.75) * uColor;
   float k = pow(1.0 - uP, 1.3);
   float glowDisc = (1.0 - smoothstep(0.0, rad, r)) * 0.18 * (1.0 - smoothstep(0.0, 0.35, uP));
-  return vec4(col * (front * breakup + glowDisc) * k, 0.0);
+  float body = front * breakup;
+  return vec4(col * (body + glowDisc) * k, body * k * 0.55);
 }
 
 vec4 runeBand(vec2 p, float r, float r0, float r1, float count, float spin) {
@@ -168,8 +179,8 @@ vec4 sigil(vec2 p) {
   lines += (1.0 - aaStep(w * 0.7, abs(r - 0.58)));
   // Ticks between the outer rings.
   float ta = atan(p.y, p.x) - spin * 0.5;
-  float ticks = step(0.86, r) * step(r, 0.94) * (1.0 - aaStep(0.05, abs(fract(ta / VFX_TAU * 48.0) - 0.5) * 2.0 - 0.0) );
-  lines += ticks * 0.0;
+  float tick = abs(fract(ta / VFX_TAU * 48.0) - 0.5) * 2.0;
+  lines += step(0.865, r) * step(r, 0.935) * (1.0 - aaStep(0.18, tick)) * 0.8;
   vec4 runes = runeBand(p, r, 0.62, 0.84, 11.0, -spin);
   float glyphs = runes.r;
   float style = uParams.y;
@@ -214,12 +225,16 @@ vec4 sigil(vec2 p) {
   float alive = aaStep(dis, n * 0.95 + 0.05);
   float edgeHot = (1.0 - smoothstep(0.0, 0.12, n - dis)) * step(0.001, dis);
   float flicker = 0.9 + 0.1 * sin(age * 31.0 + uSeed * 10.0);
-  vec3 col = mix(uColor, vec3(1.0), 0.35 * runes.g + 0.25 * edgeHot) * flicker;
+  vec3 pc = paint(uColor);
+  vec3 col = mix(pc, vec3(1.0), 0.3 * runes.g + 0.35 * edgeHot) * flicker;
   float k = ign * (1.0 - step(1.0, r));
-  vec3 outCol = col * (shape * alive + edgeHot * shape * 1.5) + uColor * core * (1.0 - uP);
-  // Faint filled disc so the sigil reads on the pale stone.
-  outCol += uColor * 0.12 * (1.0 - smoothstep(0.6, 0.98, r)) * ign * (1.0 - dis);
-  return vec4(outCol * k * uOpacity, 0.0);
+  float ink = shape * alive;
+  // Painted lines and glyphs, a light bloom of the raw (HDR) colour on top.
+  vec3 outCol = col * ink + uColor * ink * 0.35 + uColor * edgeHot * shape + uColor * core * (1.0 - uP);
+  // Tinted disc so the sigil reads on the pale stone.
+  float disc = 0.16 * (1.0 - smoothstep(0.6, 0.98, r)) * ign * (1.0 - dis);
+  outCol += pc * disc;
+  return vec4(outCol * k, (ink * 0.9 + disc) * k);
 }
 
 vec4 scorch(vec2 p) {
@@ -246,12 +261,12 @@ vec4 frostDecal(vec2 p) {
   float spikes = abs(fract((a / VFX_TAU) * 14.0 + uSeed) - 0.5) * 2.0;
   float spikeLen = 0.55 + 0.4 * vfxHash(vec2(floor((a / VFX_TAU) * 14.0 + uSeed), uSeed));
   float spike = (1.0 - aaStep(0.18 * (1.0 - r / spikeLen), spikes)) * (1.0 - aaStep(spikeLen, r));
-  float patch = 1.0 - aaStep(0.45 + n * 0.25, r);
+  float patchMask = 1.0 - aaStep(0.45 + n * 0.25, r);
   float grow = easeOut(clamp(uP / 0.12, 0.0, 1.0));
   float reach = grow * 1.0;
   float dis = smoothstep(uParams.x, 1.0, uP);
   float alive = aaStep(dis, noiseAt(p + uSeed * 1.7).b * 0.9 + 0.05) * (1.0 - aaStep(reach, r));
-  float shape = max(spike, patch * 0.85) * alive;
+  float shape = max(spike, patchMask * 0.85) * alive;
   float sparkle = step(0.93, vfxHash(floor(p * 18.0) + floor(uAge * 6.0))) * shape;
   vec3 col = mix(vec3(0.75, 0.93, 1.0), vec3(1.0), toonBand(1.0 - r, 3.0) * 0.5);
   float alpha = shape * 0.55;
@@ -295,7 +310,8 @@ vec4 holyGlyph(vec2 p) {
   float dis = smoothstep(uParams.x, 1.0, uP);
   float alive = aaStep(dis, noiseAt(p * 0.8 + uSeed).r);
   vec3 col = rampColor(uRamps, uRampRow, 0.7 + 0.3 * shape) * uColor;
-  return vec4(col * shape * ign * alive * 1.1, 0.0);
+  float ink = shape * ign * alive;
+  return vec4(col * ink * 1.1, ink * 0.7);
 }
 
 vec4 lightPool(vec2 p) {
@@ -303,7 +319,7 @@ vec4 lightPool(vec2 p) {
   float fall = exp(-r * r * 2.4) * (1.0 - smoothstep(0.75, 1.0, r));
   float b = toonBand(fall, 3.0) * 0.8 + fall * 0.2;
   float env = smoothstep(0.0, 0.12, uP) * (1.0 - smoothstep(0.35, 1.0, uP));
-  return vec4(uColor * b * env * uOpacity, 0.0);
+  return vec4(uColor * b * env, 0.0);
 }
 
 vec4 godRays(vec2 p) {
@@ -320,45 +336,92 @@ vec4 godRays(vec2 p) {
   float env = smoothstep(0.0, 0.2, uP) * (1.0 - smoothstep(0.7, 1.0, uP));
   vec3 col = rampColor(uRamps, uRampRow, 0.6 + 0.4 * core) * uColor;
   float v = (ray * fall * 0.9 + core * 0.8) * env;
-  return vec4(col * v, 0.0);
+  return vec4(col * v, v * 0.25);
+}
+
+// ---------------------------------------------------------------- columns of light / fire / frost / shadow
+// Cylindrical billboard (y locked): vP.x across −1…1, vP.y bottom −1 … top 1.
+// uParams: x = style (0 light, 1 fire, 2 frost, 3 shadow).
+vec4 column(vec2 p) {
+  float h = p.y * 0.5 + 0.5;
+  float across = abs(p.x);
+  float style = uParams.x;
+  float rise = easeOut(clamp(uP / 0.18, 0.0, 1.0));
+  float top = rise;
+  float fadeOut = 1.0 - smoothstep(0.6, 1.0, uP);
+  // Width: narrow toward the top, flared base.
+  float width = mix(0.55, 0.32, h) + 0.35 * exp(-h * 9.0);
+  float scroll = uAge * (style > 0.5 && style < 1.5 ? 2.4 : 1.2);
+  vec4 n = noiseAt(vec2(p.x * 0.35 + uSeed, h * 0.55 - scroll));
+  float edgeN = (n.r - 0.5) * 0.35;
+  float body = 1.0 - aaStep(width + edgeN * width, across);
+  float core = 1.0 - aaStep(width * 0.38 + edgeN * 0.1, across);
+  float topMask = 1.0 - smoothstep(top - 0.25, top, h);
+  float heat = clamp(1.0 - across / max(width, 0.01), 0.0, 1.0) * (1.0 - h * 0.5);
+  heat = toonBand(clamp(heat + n.g * 0.25 - 0.1, 0.0, 1.0), 4.0);
+  vec3 col = rampColor(uRamps, uRampRow, heat * 0.9 + 0.1) * uColor;
+  // Streaks moving up the shaft.
+  float streak = smoothstep(0.62, 0.9, noiseAt(vec2(p.x * 1.4 + uSeed * 3.0, h * 0.18 - uAge * 1.6)).b) * body;
+  float base = exp(-h * 14.0) * (1.0 - smoothstep(0.0, 1.0, across)) * 0.6;
+  float v = (body * 0.65 + core * 0.55 + streak * 0.5) * topMask + base;
+  float alpha = 0.0;
+  if (style > 2.5) {
+    // Shadow: dark covering smoke with a violet rim.
+    alpha = body * topMask * 0.55 * fadeOut;
+    vec3 dark = vec3(0.05, 0.02, 0.08) * alpha;
+    vec3 rim = col * (body - core) * topMask * 0.6;
+    return vec4((dark + rim) * fadeOut, alpha);
+  }
+  alpha = (body * 0.3 + core * 0.3) * topMask * fadeOut;
+  return vec4(col * v * fadeOut, alpha);
 }
 
 // ---------------------------------------------------------------- projectile heads
 vec4 orb(vec2 p) {
-  // Licks stream backwards (opposite of the screen-space flight direction).
+  // Comet: round hot core + a teardrop of flame licks streaming back along the screen-space
+  // flight direction. uParams.x = core radius, uParams.y = tail length (local units).
   vec2 back = -vScreenDir;
   float along = dot(p, back);
   vec2 side = vec2(-back.y, back.x);
   float across = dot(p, side);
   float r = length(p);
-  vec2 nuv = vec2(along * 0.6 - uAge * 2.2, across * 0.6) + uSeed;
+  float R = uParams.x;
+  float L = uParams.y * 0.55;
+  vec2 nuv = vec2(along * 0.8 - uAge * 2.6, across * 0.8) + uSeed;
   float n = noiseAt(nuv).r;
-  float n2 = noiseAt(nuv * 2.1 + 0.3).b;
-  float tail = max(along, 0.0);
-  float radius = uParams.x + tail * 0.55 * (n * 0.9 + 0.2) * uParams.y;
-  float dist = length(vec2(max(along, 0.0) * 0.72 + min(along, 0.0), across));
-  float edge = radius + (n2 - 0.5) * 0.16;
-  float body = 1.0 - aaStep(edge, dist);
-  float heat = clamp(1.0 - dist / max(edge, 0.001), 0.0, 1.0);
-  heat = clamp(heat * 1.25 - tail * 0.35, 0.0, 1.0);
+  float n2 = noiseAt(nuv * 2.3 + 0.37).b;
+  float a = max(along, 0.0);
+  // Allowed half width: the core circle, narrowing to a point at the end of the tail.
+  float halfW = R * mix(1.0, 0.0, clamp(a / max(L, 0.001), 0.0, 1.0)) + (n - 0.5) * 0.08 * (a / max(L, 0.001));
+  float wob = (n2 - 0.5) * 0.05;
+  float body = along < 0.0 ? 1.0 - aaStep(R + wob, r) : 1.0 - aaStep(halfW + wob, abs(across));
+  body = max(body, 1.0 - aaStep(R + wob, r));
+  float heat = along < 0.0 ? 1.0 - r / max(R, 0.001) : 1.0 - abs(across) / max(halfW, 0.02);
+  heat = clamp(heat * 1.2 - a / max(L, 0.001) * 0.55 + 0.1, 0.0, 1.0);
   float hb = toonBand(heat, 4.0);
-  vec3 col = rampColor(uRamps, uRampRow, hb * 0.92 + 0.08) * uColor;
-  float halo = exp(-r * r * 2.2) * 0.35;
-  vec3 haloCol = rampColor(uRamps, uRampRow, 0.45) * uColor;
-  float additive = uParams.w;
+  vec3 col = rampColor(uRamps, uRampRow, hb * 0.66 + 0.34) * uColor;
+  // Thin ink rim (comic outline) around the core.
+  float rim = smoothstep(R - 0.05, R - 0.015, r) * step(along, 0.02) * body;
+  col = mix(col, rampColor(uRamps, uRampRow, 0.2) * 0.7, rim * 0.6);
+  // Soft halo, faded out well inside the quad.
+  float edgeFade = 1.0 - smoothstep(0.6, 0.98, r);
+  float halo = exp(-r * r / max(R * R * 4.5, 0.001)) * 0.5 * edgeFade;
+  vec3 haloCol = rampColor(uRamps, uRampRow, 0.7) * uColor;
   vec3 outCol = col * body + haloCol * halo * (1.0 - body);
-  float alpha = body * (1.0 - additive) * 0.9;
-  return vec4(outCol * uOpacity, alpha * uOpacity);
+  float alpha = body * 0.95 + halo * (1.0 - body) * 0.25;
+  return vec4(outCol * edgeFade, alpha * edgeFade);
 }
 
 vec4 spriteHead(vec2 p) {
-  vec4 t = atlasCell(uCell, p * 0.5 + 0.5);
+  // Aligned heads point along +x; atlas sprites point up (+y): rotate the lookup.
+  vec2 lp = uParams.z > 0.5 ? vec2(-p.y, p.x) : p;
+  vec4 t = atlasCell(uCell, lp * 0.5 + 0.5);
   float cov = t.r;
   float hb = toonBand(t.g, 3.0);
   vec3 col = rampColor(uRamps, uRampRow, clamp(hb * 0.85 + 0.15, 0.0, 1.0)) * uColor;
   col *= mix(0.65, 1.1, smoothstep(0.55, 0.6, t.b));
   float additive = uParams.w;
-  return vec4(col * cov * uOpacity, cov * (1.0 - additive) * uOpacity);
+  return vec4(col * cov, cov * (1.0 - additive * 0.6));
 }
 
 void main() {
@@ -377,7 +440,9 @@ void main() {
   else if (uMode < 10.5) c = lightPool(p);
   else if (uMode < 11.5) c = godRays(p);
   else if (uMode < 12.5) c = orb(p);
-  else c = spriteHead(p);
+  else if (uMode < 13.5) c = spriteHead(p);
+  else c = column(p);
+  c *= uOpacity;
   if (c.a <= 0.0 && dot(c.rgb, vec3(1.0)) < 0.002) discard;
   gl_FragColor = c;
 }

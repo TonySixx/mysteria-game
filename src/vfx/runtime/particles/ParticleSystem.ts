@@ -11,7 +11,7 @@ import {
   StaticDrawUsage,
   DynamicDrawUsage,
 } from 'three';
-import { glsl } from '../shaders';
+import { glsl, glslVert } from '../shaders';
 import vert from '../shaders/particles.vert.glsl?raw';
 import frag from '../shaders/particles.frag.glsl?raw';
 import type { VfxTextures } from '../textures/vfxTextures';
@@ -133,7 +133,7 @@ export class ParticleSystem {
     this.bindAttributes(geometry);
     geometry.instanceCount = this.capacity;
     const material = new ShaderMaterial({
-      vertexShader: glsl(vert),
+      vertexShader: glslVert(vert),
       fragmentShader: glsl(frag),
       uniforms: {
         uTime: { value: 0 },
@@ -154,7 +154,8 @@ export class ParticleSystem {
     });
     this.mesh = new Mesh(geometry, material);
     this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 50;
+    // Above flashes (52): sparks fly in front of the comic starburst.
+    this.mesh.renderOrder = 53;
     this.mesh.visible = false;
     this.mesh.name = 'vfx.particles';
   }

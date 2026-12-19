@@ -1,6 +1,7 @@
 import {
   Color,
   CustomBlending,
+  DoubleSide,
   Group,
   Mesh,
   OneFactor,
@@ -11,7 +12,7 @@ import {
   Vector3,
   Vector4,
 } from 'three';
-import { glsl } from '../shaders';
+import { glsl, glslVert } from '../shaders';
 import vert from '../shaders/quad.vert.glsl?raw';
 import frag from '../shaders/quad.frag.glsl?raw';
 import type { VfxTextures } from '../textures/vfxTextures';
@@ -33,11 +34,12 @@ export const QUAD_MODE = {
   godRays: 11,
   orb: 12,
   sprite: 13,
+  column: 14,
 } as const;
 
 export type QuadMode = keyof typeof QUAD_MODE;
 
-export const QUAD_ORIENT = { ground: 0, billboard: 1, aligned: 2 } as const;
+export const QUAD_ORIENT = { ground: 0, billboard: 1, aligned: 2, upright: 3 } as const;
 
 export interface QuadUniforms {
   uCenter: { value: Vector3 };
@@ -77,7 +79,7 @@ export class QuadPool {
   constructor(size: number, textures: VfxTextures) {
     this.group.name = 'vfx.quads';
     const base = new ShaderMaterial({
-      vertexShader: glsl(vert),
+      vertexShader: glslVert(vert),
       fragmentShader: glsl(frag),
       transparent: true,
       depthWrite: false,
@@ -91,6 +93,7 @@ export class QuadPool {
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -4,
+      side: DoubleSide,
     });
     for (let i = 0; i < size; i += 1) {
       const uniforms = {
@@ -141,7 +144,9 @@ export class QuadPool {
       u.uAge.value = 0;
       u.uOpacity.value = 1;
       u.uParams.value.set(0, 0, 0, 1);
-      u.uCameraBias.value = orient === 'ground' ? 0 : 0.7;
+      u.uCameraBias.value = orient === 'ground' ? 0 : orient === 'upright' ? 0.3 : 0.7;
+      u.uSeed.value = 0;
+      u.uCell.value = 0;
       u.uDir.value.set(1, 0, 0);
       u.uColor.value.setRGB(1, 1, 1);
       u.uColor2.value.setRGB(1, 1, 1);

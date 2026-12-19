@@ -6,6 +6,7 @@
 #define VFX_TAU 6.2831853
 #define VFX_RAMP_ROWS 16.0
 
+#ifndef VFX_VERTEX
 // Hard toon steps with a thin anti-aliased edge: `bands` levels between 0 and 1.
 float toonBand(float x, float bands) {
   float s = x * bands;
@@ -13,6 +14,8 @@ float toonBand(float x, float bands) {
   float w = max(fwidth(s), 0.0001) * 0.75;
   return (floor(s) + smoothstep(0.5 - w, 0.5 + w, f)) / bands;
 }
+
+#endif
 
 // Colour from a toon ramp row (0…15) of ramps.png at position x (0 edge … 1 hot core).
 vec3 rampColor(sampler2D ramps, float row, float x) {
@@ -25,10 +28,12 @@ float vfxHash(vec2 p) {
   return fract(p.x * p.y);
 }
 
+#ifndef VFX_VERTEX
 // Screen-space-stable anti-aliased step for SDF edges.
 float aaStep(float edge, float x) {
   float w = max(fwidth(x), 0.0001);
   return smoothstep(edge - w, edge + w, x);
 }
+#endif
 
 #endif
