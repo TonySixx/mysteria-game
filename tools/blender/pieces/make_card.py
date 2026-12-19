@@ -16,8 +16,10 @@ Contract (ARCHITECTURE §6.1/§6.3, card-back agreement with WP-ASSET-CARDBACKS)
   overlaps the top-left corner, stat gems the bottom corners, a pendant under the rarity gem the
   bottom edge; higher rarities add a top ornament (legendary dragon crest ~0.3 above the top).
   Ornaments are balanced so the bounding-box centre stays on the slab centre (pivot rule).
-* Nodes (prefix `card` in every file): card__body (+ outline), card__panel, card__back,
-  card__art, card__banner (+ outline), card__gemMana, card__gemAttack, card__gemHealth,
+* Nodes (prefix `card` in every file): card__body (+ outline: slab and frame only, a clean
+  rounded rectangle), card__trim (gem settings, pendant, crest, spikes: everything that sticks
+  out; front-facing, open at the back, no hull, so the back reads as a plain rounded rectangle),
+  card__panel, card__back, card__art, card__banner, card__gemMana, card__gemAttack, card__gemHealth,
   card__gemRarity; anchors manaGem, attackGem, healthGem (units), rarityGem, name, art, text, fx.
 
 Look (references/C/pack-opening.png): rarity frame (M_Frame, recoloured at runtime: stone-silver
@@ -230,7 +232,34 @@ def build_banner():
     for i in range(cols):
         mb.face([under[i], under[i + 1], grid[0][i + 1], grid[0][i]], "M_Parchment", cols=[(0.3, 0.28, 0.26)] * 4, smooth=False)
         mb.face([grid[-1][i], grid[-1][i + 1], over[i + 1], over[i]], "M_Parchment", cols=[(0.5, 0.47, 0.42)] * 4, smooth=False)
+    face_front(mb)
     return mb.to_object(sharp_angle=math.radians(40))
+
+
+def flip_back_faces(obj, axis: int) -> None:
+    """Standing card (after stand_up the front faces Blender -Y): flip triangles whose normal
+    points to the back (+Y), so nothing outside the body shows from the back hemisphere."""
+    import bmesh
+
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bm.normal_update()
+    back = [f for f in bm.faces if f.normal[axis] > 0.05]
+    if back:
+        bmesh.ops.reverse_faces(bm, faces=back)
+        bm.to_mesh(obj.data)
+        obj.data.update()
+    bm.free()
+
+
+def face_front(mb: L.MeshBuilder) -> None:
+    """Flip any face that points to the back of the card (normal toward -Z while modelling)."""
+    import bmesh
+
+    mb.bm.normal_update()
+    back = [f for f in mb.bm.faces if f.normal.z < -0.05]
+    if back:
+        bmesh.ops.reverse_faces(mb.bm, faces=back)
 
 
 # --------------------------------------------------------------------------------------------
@@ -246,7 +275,8 @@ def gem(mb_gem, mb_frame, outline, center, slot, *, z0, top, bezel_w=0.03, bezel
     L.slot(slot)
     bezel_top = z0 + (top - z0) * 0.45
     L.faceted_gem(mb_gem, outline, z0=z0, girdle=bezel_top - z0 + 0.003, height=top - z0, mat=slot, center=center, table=0.4, star=0.9)
-    L.bezel(mb_frame, outline, width=bezel_w, z0=HT - 0.012, z1=bezel_top, mat=bezel_mat, center=center, lip=0.25, foot=1.6)
+    # open at the back (close_bottom=False): from behind the card nothing of the setting shows
+    L.bezel(mb_frame, outline, width=bezel_w, z0=HT - 0.012, z1=bezel_top, mat=bezel_mat, center=center, lip=0.25, foot=1.6, close_bottom=False)
     return (center[0], center[1], top)
 
 
@@ -391,22 +421,28 @@ def build_card(rarity: str, ctype: str):
     if ctype == "secret":
         eye_sigil(panel)
     gems = {k: L.MeshBuilder(f"card__gem{k}") for k in ("Mana", "Attack", "Health", "Rarity")}
+    # Everything that may stick out of the 1.5 × 2.1 body (gem settings, pendant, crest, spikes)
+    # goes into card__trim: front-facing, open at the back and without an outline hull, so the
+    # card seen from behind is a clean rounded rectangle (card-back contract).
+    trim = L.MeshBuilder("card__trim")
+    L.slot(FRAME)
     anchors = {}
-    anchors["manaGem"] = gem(gems["Mana"], body, L.polygon_regular(6, 0.2, 0.0), (-HW + 0.11, HH - 0.12), "M_Gem_Mana", z0=HT, top=HT + 0.06)
+    anchors["manaGem"] = gem(gems["Mana"], trim, L.polygon_regular(6, 0.2, 0.0), (-HW + 0.11, HH - 0.12), "M_Gem_Mana", z0=HT, top=HT + 0.06)
     if ctype == "unit":
-        anchors["attackGem"] = gem(gems["Attack"], body, octagon(0.19), (-HW + 0.15, -HH + 0.13), "M_Gem_Attack", z0=HT, top=HT + 0.058)
-        anchors["healthGem"] = gem(gems["Health"], body, octagon(0.19), (HW - 0.15, -HH + 0.13), "M_Gem_Health", z0=HT, top=HT + 0.058)
+        anchors["attackGem"] = gem(gems["Attack"], trim, octagon(0.19), (-HW + 0.15, -HH + 0.13), "M_Gem_Attack", z0=HT, top=HT + 0.058)
+        anchors["healthGem"] = gem(gems["Health"], trim, octagon(0.19), (HW - 0.15, -HH + 0.13), "M_Gem_Health", z0=HT, top=HT + 0.058)
     rg_y = -HH + 0.1
     if rarity != "legendary":
         # pendant plate under the rarity gem, over the bottom edge (legendary has its flare)
         drop = 0.14 if rarity == "epic" else 0.1
         pend = [(0.0, -HH - drop), (0.15, -HH + 0.03), (0.0, -HH + 0.2), (-0.15, -HH + 0.03)]
-        L.relief(body, L.ensure_cw(pend), z0=HT - 0.012, z1=HT + 0.01, ridge=0.0, inset=0.0, mat=FRAME, bevel=0.008)
-    anchors["rarityGem"] = gem(gems["Rarity"], body, L.polygon_regular(4, 0.09, 0.0, sx=0.85, sy=1.15), (0.0, rg_y), "M_Gem_Rarity", z0=HT, top=HT + 0.04, bezel_w=0.022)
-    accent = build_ornaments(rarity, body, gems["Rarity"])
+        L.relief(trim, L.ensure_cw(pend), z0=HT - 0.012, z1=HT + 0.01, ridge=0.0, inset=0.0, mat=FRAME, bevel=0.008)
+    anchors["rarityGem"] = gem(gems["Rarity"], trim, L.polygon_regular(4, 0.09, 0.0, sx=0.85, sy=1.15), (0.0, rg_y), "M_Gem_Rarity", z0=HT, top=HT + 0.04, bezel_w=0.022)
+    accent = build_ornaments(rarity, trim, gems["Rarity"])
     if accent is not None:
         L.faceted_gem(gems["Rarity"], L.polygon_regular(4, 0.055, 0.0, sx=0.8, sy=1.2), z0=accent[2] - 0.03, girdle=0.012, height=0.04, mat="M_Gem_Rarity", center=accent[:2], table=0.4, star=0.85)
-    objs = [body.to_object(), panel.to_object(), build_back(), build_art("unit" if ctype == "unit" else "arch"), build_banner()]
+    face_front(trim)
+    objs = [body.to_object(), trim.to_object(), panel.to_object(), build_back(), build_art("unit" if ctype == "unit" else "arch"), build_banner()]
     for k, mb in gems.items():
         if mb.bm.faces:
             objs.append(mb.to_object(sharp_angle=math.radians(10)))
@@ -433,8 +469,12 @@ def main():
         L.reset_scene()
         objs = build_card(rarity, ctype)
         L.triangulate_all(objs)
+        # after triangulation: concave crest caps can leave a sliver facing the back
+        for o in objs:
+            if o.type == "MESH" and o.name.split(".")[0] in ("card__trim", "card__banner"):
+                flip_back_faces(o, axis=1)
         anchors = ["manaGem", "rarityGem", "name", "art", "text", "fx"] + (["attackGem", "healthGem"] if ctype == "unit" else [])
-        L.export_asset(args, name, "card", objs, node_prefix="card", outline=("body", "banner"), anchors=anchors)
+        L.export_asset(args, name, "card", objs, node_prefix="card", outline=("body",), anchors=anchors)
 
 
 if __name__ == "__main__":

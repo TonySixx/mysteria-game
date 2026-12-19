@@ -15,7 +15,7 @@
  *      loudness and encodes ogg + mp3 copies into src/assets/sounds/v2/voice/ (needs ffmpeg
  *      with libvorbis and libmp3lame on PATH).
  *   3. Generates the typed packs src/audio/packs/{ui,menu,match,store}.ts (one SoundDef per
- *      variant group, URLs imported with ?url so Vite fingerprints them) and
+ *      variant group, URLs as literal `new URL(…, import.meta.url)` so Vite fingerprints them) and
  *      src/audio/soundIds.ts (SoundId union, id → pack index, pack download sizes).
  *   4. Copies the library LICENSES.md (plus the provenance of the kept 1.x voice and music
  *      files) to src/assets/sounds/v2/LICENSES.md.
@@ -280,7 +280,9 @@ function packSource(pack, defs, manifest) {
     if (!name) {
       name = `u${urlVar.size}`;
       urlVar.set(file, name);
-      imports.push(`import ${name} from '../../assets/sounds/v2/${file}?url';`);
+      // A literal `new URL(…, import.meta.url)`: Vite fingerprints and emits the file in the build
+      // and serves it in dev, and nothing imports the audio file as a module (tests stay fast).
+      imports.push(`const ${name} = new URL('../../assets/sounds/v2/${file}', import.meta.url).href;`);
     }
     return name;
   };
@@ -370,7 +372,7 @@ function licenceSource(manifest) {
 
 function put(path, bytes) {
   const rel = relative(ROOT, path).replaceAll('\\', '/');
-  const same = existsSync(path) && hash(readFileSync(path)) === hash(bytes);
+  const same = existsSync(path) && hash(normalise(path, readFileSync(path))) === hash(normalise(path, bytes));
   if (same) {
     unchanged.push(rel);
     return;
@@ -392,6 +394,15 @@ function remove(path) {
   }
   rmSync(path);
   written.push(`${rel} (removed)`);
+}
+
+/**
+ * Text output compares without line endings: a checkout with core.autocrlf writes CRLF, which
+ * is the same content. Audio files compare byte for byte.
+ */
+function normalise(path, bytes) {
+  if (!/\.(ts|md)$/.test(path)) return bytes;
+  return Buffer.from(bytes.toString('utf8').replace(/\r\n/g, '\n'), 'utf8');
 }
 
 function hash(bytes) {
