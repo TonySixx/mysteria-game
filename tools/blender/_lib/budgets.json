@@ -1,0 +1,121 @@
+{
+  "$comment": "Asset categories for the Blender -> GLB pipeline (docs/ASSETS.md). Read by tools/blender/_lib (pre-export validation) and tools/build-assets.mjs (assets:check). 'source' says where a number comes from: 'architecture' = ARCHITECTURE.md section 9 (binding), 'pipeline' = pipeline default for kinds section 9 does not list; tighten per model with `triangles` in src/scene/assets/sets/<set>.ts. Triangles exclude baked outline hulls (<asset>__<part>__outline), which are reported separately and may not exceed the render triangles. pivot: 'base' = stands on y=0 centred on x/z, 'center' = bounding-box centre at the origin, 'any' = not checked. maxBytes is a warning threshold, not a failure.",
+  "defaults": {
+    "maxTexture": 1024,
+    "maxBytes": 1048576
+  },
+  "categories": {
+    "token": {
+      "triangles": 3000,
+      "pivot": "base",
+      "anchors": [
+        "attackGem",
+        "healthGem",
+        "art",
+        "fx"
+      ],
+      "source": "architecture"
+    },
+    "token-shatter": {
+      "triangles": 4000,
+      "pivot": "base",
+      "minChunks": 12,
+      "maxChunks": 20,
+      "source": "architecture"
+    },
+    "hero": {
+      "triangles": 8000,
+      "pivot": "base",
+      "source": "architecture"
+    },
+    "card": {
+      "triangles": 1500,
+      "pivot": "center",
+      "source": "architecture"
+    },
+    "cardback": {
+      "triangles": 1000,
+      "pivot": "center",
+      "source": "architecture"
+    },
+    "board": {
+      "triangles": 60000,
+      "pivot": "any",
+      "maxTexture": 2048,
+      "maxBytes": 8388608,
+      "source": "architecture"
+    },
+    "board-lod1": {
+      "triangles": 25000,
+      "pivot": "any",
+      "maxTexture": 1024,
+      "maxBytes": 4194304,
+      "source": "architecture"
+    },
+    "menu": {
+      "triangles": 120000,
+      "pivot": "any",
+      "maxTexture": 2048,
+      "maxBytes": 8388608,
+      "source": "architecture"
+    },
+    "pack": {
+      "triangles": 5000,
+      "pivot": "any",
+      "source": "architecture"
+    },
+    "end-turn": {
+      "triangles": 2000,
+      "pivot": "base",
+      "source": "architecture"
+    },
+    "mana-crystal": {
+      "triangles": 300,
+      "pivot": "base",
+      "source": "architecture"
+    },
+    "hero-power": {
+      "triangles": 3000,
+      "pivot": "base",
+      "source": "pipeline"
+    },
+    "prop": {
+      "triangles": 3000,
+      "pivot": "base",
+      "source": "pipeline"
+    },
+    "overlay": {
+      "triangles": 2000,
+      "pivot": "base",
+      "source": "pipeline"
+    },
+    "env-piece": {
+      "triangles": 20000,
+      "pivot": "any",
+      "maxTexture": 2048,
+      "maxBytes": 4194304,
+      "source": "pipeline"
+    },
+    "vfx": {
+      "triangles": 1500,
+      "pivot": "any",
+      "source": "pipeline"
+    },
+    "sandbox": {
+      "triangles": 200,
+      "pivot": "base",
+      "source": "pipeline"
+    }
+  },
+  "allowedExtensions": [
+    "EXT_texture_webp",
+    "KHR_materials_emissive_strength",
+    "KHR_texture_transform",
+    "KHR_materials_transmission",
+    "KHR_materials_ior",
+    "KHR_materials_specular",
+    "KHR_materials_clearcoat",
+    "KHR_materials_volume",
+    "KHR_materials_unlit"
+  ]
+}

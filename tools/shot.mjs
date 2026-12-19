@@ -5,6 +5,8 @@
 // float render targets and textures render exactly like a normal Chrome window. `--gl swiftshader`
 // switches to the CPU rasterizer (slower, but the same pixels on every machine).
 
+/* global document -- used inside page.evaluate() callbacks, which run in the browser */
+
 import { mkdir } from 'node:fs/promises';
 import { dirname, extname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
