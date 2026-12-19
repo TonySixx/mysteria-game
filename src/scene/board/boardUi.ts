@@ -10,6 +10,7 @@ import { Vector2, Vector3 } from 'three';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { TargetRef } from '../../domain/entities';
 import type { InstanceId, Side } from '../../domain/types';
+import type { InspectTarget as MatchInspectTarget } from '../../match/interaction/machine';
 import type { MatchController } from '../../match/MatchController';
 
 /** Anything on the board the player can inspect (hover 350 ms / long-press / right-click pin). */
@@ -115,5 +116,20 @@ export function inspectKey(t: InspectTarget): string {
       return `heroPower:${t.side}`;
     case 'secret':
       return `secret:${t.side}:${t.index}`;
+  }
+}
+
+/** The match store's inspect target (the HUD draws the large card); a hero power shows its hero. */
+export function toMatchInspect(t: InspectTarget): MatchInspectTarget {
+  switch (t.kind) {
+    case 'hand':
+      return { kind: 'hand', id: t.id };
+    case 'unit':
+      return { kind: 'unit', id: t.id };
+    case 'hero':
+    case 'heroPower':
+      return { kind: 'hero', side: t.side };
+    case 'secret':
+      return { kind: 'secret', side: t.side, index: t.index };
   }
 }
