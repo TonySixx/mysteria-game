@@ -118,9 +118,21 @@ export const BLOCK_TEXT: Readonly<Partial<Record<BlockReason, string>>> = {
   unavailable: 'Your hero power cannot be used now.',
 };
 
+/**
+ * Texts the connection sends that the HUD reacts to, not only shows (pinned to src/net by a test):
+ * the game is gone (the scrim says so instead of a failed connection) and a move in flight when the
+ * link dropped (the calm reconnect state, not a refusal).
+ */
+export const NET_TEXT = {
+  gameGone: 'The game ended while you were away.',
+  unconfirmed: 'Connection lost \u2014 checking your last action.',
+} as const;
+
 export const CONNECTION_TEXT = {
   failed: 'Could not get back into the game.',
   failedHint: 'The connection did not come back in time.',
+  gameGone: 'The game ended while you were away.',
+  gameGoneHint: 'You can start a new one from the menu.',
   rejoining: 'Rejoining your game\u2026',
   opponentDisconnected: (name: string) => `${name} disconnected.`,
   opponentWaiting: 'Waiting for them to come back',

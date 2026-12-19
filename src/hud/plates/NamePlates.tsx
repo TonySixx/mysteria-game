@@ -11,6 +11,8 @@ function Plate({ side }: { side: Side }) {
   const { info } = useHud();
   const username = useMatchState((s) => s.presented.players[side].username);
   const over = useMatchState((s) => s.presented.result !== null);
+  // The server relays no emotes once the game has ended (even while the board still plays the end).
+  const ended = useMatchState((s) => s.authoritative.result !== null);
   const active = useMatchState((s) => s.presented.activeSide === side && s.presented.result === null && s.presented.gameId !== 'pending');
   const ref = useAnchored<HTMLDivElement>({ key: `hero:${side}`, lift: 0.3, ...PLATE_OFFSET[side] });
 
@@ -34,7 +36,7 @@ function Plate({ side }: { side: Side }) {
             <Icon name="soundOff" size="100%" title="Muted" />
           </span>
         )}
-        {side === 'self' && !over && <PlateEmotes />}
+        {side === 'self' && !ended && <PlateEmotes />}
       </div>
     </div>
   );

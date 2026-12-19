@@ -3,7 +3,7 @@ import { useMatchState } from '../../match/react/matchContext';
 import { Button, Icon, Panel } from '../../ui';
 import { useAnchored, useHud } from '../hudContext';
 import { PLATE_OFFSET } from '../plates/layout';
-import { CONNECTION_TEXT } from '../text';
+import { CONNECTION_TEXT, NET_TEXT } from '../text';
 import styles from './ConnectionStatus.module.css';
 
 /** How long "X is back" stays. */
@@ -13,19 +13,21 @@ export const OPPONENT_BACK_MS = 2500;
  * Own connection: while the session restores the socket the shell shows its "Reconnecting…"
  * banner and the table stays as it is (PARITY 81). Only when this game cannot be restored
  * (the session gave up, or the game is gone) does the HUD say so and offer the menu (PARITY 82).
+ * When the server says the game ended meanwhile, the scrim says that, not a failed connection.
  */
 function OwnConnection() {
   const { actions } = useHud();
   const connection = useMatchState((s) => s.connection);
   const over = useMatchState((s) => s.presented.result !== null);
+  const gone = useMatchState((s) => s.notices.some((n) => n.text === NET_TEXT.gameGone));
   if ((connection !== 'lost' && connection !== 'reconnectFailed') || over) return null;
   return (
     <div className={styles.scrim} data-hud-capture>
       <Panel variant="plain" padding="md" className={styles.card} role="alert">
         <Icon name="alert" size="1.6em" tone="gold" />
         <div className={styles.copy}>
-          <p className={styles.title}>{CONNECTION_TEXT.failed}</p>
-          <p className={styles.hint}>{CONNECTION_TEXT.failedHint}</p>
+          <p className={styles.title}>{gone ? CONNECTION_TEXT.gameGone : CONNECTION_TEXT.failed}</p>
+          <p className={styles.hint}>{gone ? CONNECTION_TEXT.gameGoneHint : CONNECTION_TEXT.failedHint}</p>
         </div>
         <Button variant="cta" size="sm" autoFocus onClick={actions.leave}>
           Back to menu
