@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { VOICE_LINE_SECONDS } from '../../audio/match/sounds';
 import { cardEffects, heroPowerEffects } from '../../vfx/catalog/cardEffects';
 import { effectTiming } from '../../vfx/registry';
 import type { EffectLookup } from '../director/effectLookup';
@@ -13,9 +14,8 @@ export const APP_EFFECTS: EffectLookup = {
   timing: effectTiming,
   card: cardEffects,
   heroPower: heroPowerEffects,
-  // Intro voice lengths (audio/match VOICE_LINE_SECONDS) once match/react may import that data
-  // file; until then the intro keeps its fixed spacing.
-  voiceSeconds: () => undefined,
+  // Intro voice lengths: the second hero speaks after the first line ends.
+  voiceSeconds: (heroImage) => VOICE_LINE_SECONDS[heroImage],
 };
 
 /** The document's visibility (hidden tab → the match skips ahead when it comes back, review L7). */

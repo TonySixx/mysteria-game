@@ -350,9 +350,11 @@ export interface EffectDescriptor {
   /**
    * Sounds (ids from the SFX manifest). The runtime is their only emitter, as `sfx.play` cues at
    * the real times: `start` once, `impact` at the impact and again for staggered targets (up to
-   * 4 per play), `loop` while a looping effect runs (start/stop pair). Silent during catch-up.
+   * 4 per play), `travel` as a loop per projectile in flight (pan glides source → target, max 3
+   * per play), `loop` while a looping effect runs. Loops are start/stop pairs. Silent during
+   * catch-up.
    */
-  sound?: { start?: string; impact?: string; loop?: string };
+  sound?: { start?: string; impact?: string; travel?: string; loop?: string };
   /**
    * Repeat the layers every `period` seconds until the handle is stopped (auras, channels).
    * Looping effects never block the director: their timing is the first period.

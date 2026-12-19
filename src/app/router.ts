@@ -1,3 +1,4 @@
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { create } from 'zustand';
 import { log } from '../core/log';
 import type { RouteDef } from './routeTypes';
@@ -151,14 +152,104 @@ function readLocation(): LocationState {
 
 export const useLocation = create<LocationState>()(() => readLocation());
 
+// ---- navigation guards (unsaved changes) -------------------------------------------------------
+
+interface Guard {
+  when(): boolean;
+  onAttempt(proceed: () => void): void;
+}
+
+const guards = new Set<Guard>();
+/** Browser history moves we started ourselves after a guard said yes. */
+let allowedPops = 0;
+
+/** The most recently registered guard that is on, if any. */
+function activeGuard(): Guard | null {
+  let active: Guard | null = null;
+  for (const guard of guards) if (guard.when()) active = guard;
+  return active;
+}
+
+/** Runs `go` now, or asks the active guard first (`go` runs once the screen calls `proceed`). */
+function guarded(go: () => void, force = false): void {
+  const guard = force ? null : activeGuard();
+  if (!guard) {
+    go();
+    return;
+  }
+  let done = false;
+  guard.onAttempt(() => {
+    if (done) return;
+    done = true;
+    go();
+  });
+}
+
+function onPopState() {
+  if (allowedPops > 0) {
+    allowedPops--;
+    useLocation.setState(readLocation());
+    return;
+  }
+  const guard = activeGuard();
+  if (!guard) {
+    useLocation.setState(readLocation());
+    return;
+  }
+  // The browser already moved: put the screen's entry back, then ask.
+  const here = useLocation.getState();
+  window.history.pushState({ mysteriaDepth: here.depth }, '', `${here.pathname}${here.search}`);
+  let done = false;
+  guard.onAttempt(() => {
+    if (done) return;
+    done = true;
+    allowedPops++;
+    window.history.back();
+  });
+}
+
+function onBeforeUnload(event: BeforeUnloadEvent) {
+  if (!activeGuard()) return;
+  event.preventDefault();
+  // older browsers need a return value to show the "leave site?" prompt
+  event.returnValue = '';
+}
+
 if (typeof window !== 'undefined') {
-  window.addEventListener('popstate', () => useLocation.setState(readLocation()));
+  window.addEventListener('popstate', onPopState);
+  window.addEventListener('beforeunload', onBeforeUnload);
+}
+
+/**
+ * Unsaved-changes guard. While `when` is true, `navigate()`, `back()`, the browser's back/forward
+ * buttons (the entry is pushed back, then you are asked) and closing or reloading the tab (the
+ * browser's own prompt) are held: `onAttempt(proceed)` runs instead, and calling `proceed()`
+ * completes the navigation (e.g. after a ConfirmDialog). To leave on purpose while dirty (after
+ * saving), pass `{ force: true }` to `navigate`.
+ */
+export function useNavigationGuard(when: boolean, onAttempt: (proceed: () => void) => void): void {
+  const latest = useRef({ when, onAttempt });
+  useLayoutEffect(() => {
+    latest.current = { when, onAttempt };
+  });
+  useEffect(() => {
+    const guard: Guard = {
+      when: () => latest.current.when,
+      onAttempt: (proceed) => latest.current.onAttempt(proceed),
+    };
+    guards.add(guard);
+    return () => {
+      guards.delete(guard);
+    };
+  }, []);
 }
 
 export interface NavigateOptions {
   replace?: boolean;
   /** Query string to put on the URL (without '?'), e.g. 'tab=heroes'. */
   query?: string | URLSearchParams;
+  /** Skip navigation guards (leaving on purpose, e.g. right after saving). */
+  force?: boolean;
 }
 
 /** Keeps preview/dev switches when moving between screens. */
@@ -184,21 +275,26 @@ export function navigate(to: string, params?: Record<string, string | number>, o
   const query = keptQuery();
   if (options.query) new URLSearchParams(options.query).forEach((v, k) => query.set(k, v));
   const search = query.toString() ? `?${query.toString()}` : '';
-  const { depth } = useLocation.getState();
-  const nextDepth = options.replace ? depth : depth + 1;
-  const url = `${pathname}${search}`;
-  if (options.replace) window.history.replaceState({ mysteriaDepth: nextDepth }, '', url);
-  else window.history.pushState({ mysteriaDepth: nextDepth }, '', url);
-  useLocation.setState({ pathname, search, depth: nextDepth });
+  guarded(() => {
+    const { depth } = useLocation.getState();
+    const nextDepth = options.replace ? depth : depth + 1;
+    const url = `${pathname}${search}`;
+    if (options.replace) window.history.replaceState({ mysteriaDepth: nextDepth }, '', url);
+    else window.history.pushState({ mysteriaDepth: nextDepth }, '', url);
+    useLocation.setState({ pathname, search, depth: nextDepth });
+  }, options.force);
 }
 
 /** Previous screen when the player came from inside the app, else `fallback` (replace). */
-export function back(fallback = 'menu.home'): void {
-  if (useLocation.getState().depth > 0) {
-    window.history.back();
-    return;
-  }
-  navigate(routeTable().has(fallback) ? fallback : '/', undefined, { replace: true });
+export function back(fallback = 'menu.home', options: { force?: boolean } = {}): void {
+  guarded(() => {
+    if (useLocation.getState().depth > 0) {
+      allowedPops++;
+      window.history.back();
+      return;
+    }
+    navigate(routeTable().has(fallback) ? fallback : '/', undefined, { replace: true, force: true });
+  }, options.force);
 }
 
 /** href for links (`RouteLink` handles the click without a reload). */

@@ -1,29 +1,33 @@
 /**
  * Card backs (BACKEND-DESIGN §5, migration a30). There is no 1.x equivalent: until the RPCs are
  * deployed (and granted to clients) every player has exactly the default back, equipping it
- * is a no-op, and buying reports "not available yet".
+ * is a no-op, and buying reports "not available yet". `getMyCardBacks` says which actions are
+ * open (`canBuy` / `canEquip`) so the screen can disable them up front.
  */
 import { DataError } from '../errors';
 import type { CosmeticsService } from '../services';
 import type { CardBackCollection } from '../types';
 import type { DataContext } from './context';
 import { cardBackFromJson, cardBackRefFromJson, DEFAULT_CARD_BACK, DEFAULT_CARD_BACK_ID } from './mappers';
+import { canBuyCardBacks, canEquipCardBacks } from './features';
 import { num, numOrNull, obj, rows } from './raw';
 
-const ONLY_DEFAULT: CardBackCollection = { equippedId: DEFAULT_CARD_BACK_ID, backs: [DEFAULT_CARD_BACK] };
+const ONLY_DEFAULT = { equippedId: DEFAULT_CARD_BACK_ID, backs: [DEFAULT_CARD_BACK] } as const;
 
 export function createCosmeticsService(ctx: DataContext): CosmeticsService {
   return {
-    async getMyCardBacks() {
+    async getMyCardBacks(): Promise<CardBackCollection> {
       return ctx.caps.prefer(
         'rpc.get_my_card_backs',
         'function',
-        async () => {
+        async (): Promise<CardBackCollection> => {
           const r = obj(await ctx.rpc('get_my_card_backs'));
           const backs = rows(r.backs).map(cardBackFromJson);
-          return { equippedId: num(r.equippedId, DEFAULT_CARD_BACK_ID), backs: backs.length ? backs : [DEFAULT_CARD_BACK] };
+          // Listed but closed until the lock-down grants buy / equip (review L6).
+          const [canBuy, canEquip] = await Promise.all([canBuyCardBacks(ctx).catch(() => false), canEquipCardBacks(ctx).catch(() => false)]);
+          return { equippedId: num(r.equippedId, DEFAULT_CARD_BACK_ID), backs: backs.length ? backs : [DEFAULT_CARD_BACK], available: true, canBuy, canEquip };
         },
-        async () => ({ equippedId: ONLY_DEFAULT.equippedId, backs: [...ONLY_DEFAULT.backs] }),
+        async (): Promise<CardBackCollection> => ({ equippedId: ONLY_DEFAULT.equippedId, backs: [...ONLY_DEFAULT.backs], available: false, canBuy: false, canEquip: false }),
       );
     },
 
@@ -33,8 +37,10 @@ export function createCosmeticsService(ctx: DataContext): CosmeticsService {
         'function',
         () => ctx.rpc('equip_card_back', { p_card_back_id: id }),
         async () => {
-          if (id !== DEFAULT_CARD_BACK_ID) throw new DataError('validation', { message: "You haven't unlocked this card back yet." });
+          if (id !== DEFAULT_CARD_BACK_ID) throw new DataError('unavailable', { message: 'Card backs cannot be changed yet.' });
         },
+        // The 1.x stand-in is a no-op that cannot notice the lock-down: always ask the server first.
+        { recheck: true },
       );
     },
 
@@ -49,6 +55,7 @@ export function createCosmeticsService(ctx: DataContext): CosmeticsService {
         async () => {
           throw new DataError('unavailable', { message: 'Card backs cannot be bought yet.' });
         },
+        { recheck: true },
       );
     },
   };
