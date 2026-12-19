@@ -28,16 +28,26 @@ const THREE = ['three', '@react-three/', 'postprocessing', 'troika-three-text'];
 const FRAMEWORKS = [...REACT, ...THREE];
 
 /**
- * ARCHITECTURE §2.1 "who may import whom" as data. Prefixes are repo-relative; a prefix covers
- * the file with any extension and everything below it. Same-module imports (src/match/** inside
- * src/match/**) are always allowed unless `mayNot` says otherwise; src/assets is open to all.
+ * ARCHITECTURE §2.1 "who may import whom" (amendment 1) as data. Prefixes are repo-relative; a
+ * prefix covers the file with any extension and everything below it. Same-module imports
+ * (src/match/** inside src/match/**) are always allowed unless `mayNot` says otherwise;
+ * src/assets is open to all. `types` = `import type` only; `lazy` = dynamic import() only.
  * Tests, fixtures and src/test/ are exempt (integration tests cross layers on purpose).
- * Changing a line here means changing ARCHITECTURE §2.1 in the same commit.
+ * Changing a line here means changing ARCHITECTURE §2.1 in the same commit (and vice versa).
+ * Where the table leaves a gap, `domain` and `core` (the shared base) are allowed.
  */
 const LAYERS = [
   { name: 'core', path: 'src/core', may: [], packages: FRAMEWORKS },
   { name: 'domain', path: 'src/domain', may: ['src/core'], packages: FRAMEWORKS },
   { name: 'net', path: 'src/net', may: ['src/domain', 'src/core'], packages: FRAMEWORKS },
+  {
+    // Rule 2: net/session receives the access token through AuthService — the interface only.
+    name: 'net/session',
+    path: 'src/net/session',
+    may: ['src/domain', 'src/core'],
+    types: ['src/data/services', 'src/data/types'],
+    packages: FRAMEWORKS,
+  },
   {
     name: 'vfx (data)',
     path: 'src/vfx',
@@ -48,23 +58,27 @@ const LAYERS = [
   {
     name: 'vfx/runtime',
     path: 'src/vfx/runtime',
-    // Table: vfx, scene (anchors, materials), quality; of match only the cues. domain and core
-    // are the shared base every layer builds on.
-    may: ['src/scene/anchors', 'src/scene/materials', 'src/quality', 'src/match/cues', 'src/domain', 'src/core'],
+    // settings: read-only use of reduced motion / animation speed (orchestrator decision).
+    may: ['src/scene/anchors', 'src/scene/materials', 'src/scene/layout', 'src/quality', 'src/settings', 'src/match/react', 'src/domain', 'src/core'],
+    types: ['src/match/cues'],
   },
   {
-    // "vfx (timings only)": effect types and the pure card → effect catalog. Not vfx/registry:
-    // its import.meta.glob ties match code to Vite (timings must be injected or looked up).
+    // vfx/types as types only; never vfx/registry or another import.meta.glob module (rule 3:
+    // effect timings are injected).
     name: 'match',
     path: 'src/match',
-    may: ['src/domain', 'src/net', 'src/vfx/types', 'src/vfx/catalog', 'src/core'],
+    may: ['src/domain', 'src/net', 'src/core'],
+    types: ['src/vfx/types'],
     mayNot: ['src/net/protocol', 'src/match/react'],
     packages: FRAMEWORKS,
   },
   {
+    // Rule 3 exempts match/react from the plain-Node requirement, so this is where the app-side
+    // wiring may fill the director's effectTiming option from vfx/registry.
     name: 'match/react',
     path: 'src/match/react',
-    may: ['src/domain', 'src/net', 'src/vfx/types', 'src/vfx/catalog', 'src/core'],
+    may: ['src/domain', 'src/net', 'src/vfx/registry', 'src/core'],
+    types: ['src/vfx/types'],
     mayNot: ['src/net/protocol'],
     packages: THREE,
   },
@@ -75,9 +89,10 @@ const LAYERS = [
     mayNot: ['src/net/protocol'],
   },
   {
+    // Not audio: match sounds are audio/match's (rule 6); UI clicks go through ui/sound.
     name: 'hud',
     path: 'src/hud',
-    may: ['src/match', 'src/domain', 'src/ui', 'src/scene/anchors', 'src/audio', 'src/settings', 'src/core'],
+    may: ['src/match', 'src/domain', 'src/ui', 'src/scene/anchors', 'src/settings', 'src/core'],
     packages: THREE,
     typePackages: true, // reading anchors may need three's types, never three objects
   },
@@ -107,24 +122,20 @@ const LAYERS = [
     // Cue → sound binding: cue and store types, pure vfx data, board dimensions for panning.
     name: 'audio/match',
     path: 'src/audio/match',
-    may: [
-      'src/settings',
-      'src/core',
-      'src/match/cues',
-      'src/match/store',
-      'src/domain',
-      'src/vfx/registry',
-      'src/vfx/catalog',
-      'src/vfx/types',
-      'src/scene/layout/dimensions',
-    ],
+    may: ['src/settings', 'src/core', 'src/domain', 'src/vfx/registry', 'src/vfx/catalog', 'src/vfx/types', 'src/scene/layout/dimensions'],
+    types: ['src/match/cues', 'src/match/store'],
     mayNot: ['src/audio/react', 'src/audio/dev'],
     packages: FRAMEWORKS,
   },
-  // quality/ and settings/ may import core only (no cycle between them).
-  { name: 'quality', path: 'src/quality', may: ['src/core'], packages: THREE },
   { name: 'settings', path: 'src/settings', may: ['src/core'], packages: THREE },
-  { name: 'legal', path: 'src/legal', may: ['src/ui', 'src/core'], packages: THREE },
+  { name: 'quality', path: 'src/quality', may: ['src/settings', 'src/core'], packages: THREE },
+  {
+    name: 'legal',
+    path: 'src/legal',
+    may: ['src/ui', 'src/data', 'src/core'],
+    mayNot: ['src/data/supabase', 'src/net'],
+    packages: THREE,
+  },
   { name: 'lib', path: 'src/lib', may: [] },
   { name: 'app', path: 'src/app', may: ['*'] },
   { name: 'dev', path: 'src/dev', may: ['*'] },
@@ -147,11 +158,10 @@ const LAYER_OPTIONS = {
   // stays green until the owner fixes them; delete the entry in the same commit as the fix.
   // Never add an entry for new code — fix the import instead.
   baseline: [
-    { file: 'src/quality/qualityStore.ts', target: 'src/settings/settingsStore', owner: 'WP-RENDER (quality ↔ settings cycle, review L1)' },
-    { file: 'src/settings/settingsStore.ts', target: 'src/quality/tiers', owner: 'WP-UI (quality ↔ settings cycle, review L1)' },
-    { file: 'src/match/director/Director.ts', target: 'src/vfx/registry', owner: 'WP-MATCH (inject effect timings, review L1)' },
-    { file: 'src/match/MatchController.ts', target: 'src/vfx/registry', owner: 'WP-MATCH (inject effect timings, review L1)' },
-    { file: 'src/vfx/runtime/VfxLayer.tsx', target: 'src/match/react/matchContext', owner: 'WP-VFX-CORE (receive cues from scene, review L1)' },
+    { file: 'src/settings/settingsStore.ts', target: 'src/quality/tiers', owner: 'WP-UI (settings ↔ quality cycle, §2.1 rule 5)' },
+    { file: 'src/match/director/Director.ts', target: 'src/vfx/registry', owner: 'WP-MATCH (inject effect timings, §2.1 rule 3)' },
+    { file: 'src/match/MatchController.ts', target: 'src/vfx/registry', owner: 'WP-MATCH (inject effect timings, §2.1 rule 3)' },
+    { file: 'src/match/presenters/rules.ts', target: 'src/vfx/catalog/cardEffects', owner: 'WP-MATCH (inject the card-effect lookup, §2.2)' },
   ],
 };
 
@@ -193,7 +203,7 @@ export default defineConfig([
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',
-      globals: { ...globals.browser, __MYSTERIA_3D_SANDBOX__: 'readonly' },
+      globals: { ...globals.browser, __MYSTERIA_3D_SANDBOX__: 'readonly', __MYSTERIA_V2_OPT_IN__: 'readonly' },
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
     rules: {
