@@ -14,6 +14,8 @@
 .sm { --h: max(16px, calc(24 * var(--u))); }
 .gold { --fill-a: #9c6a24; --fill-b: #ffd76a; --glow: rgb(242 193 78 / 0.55); }
 .violet { --fill-a: #4a2f8f; --fill-b: #b36bff; --glow: rgb(166 77 255 / 0.5); }
+/* the frame art's glass interior is transparent (artgen/ui/cut_bar_interior.py): the track and
+   fill below show through it, the gold rims and caps stay on top */
 .art { position: absolute; inset: 0; display: flex; z-index: 2; pointer-events: none; }
 .art > span { height: 100%; flex: none; background-repeat: no-repeat; background-position: center; background-size: 100% 100%; }
 .l { aspect-ratio: 34 / 64; background-image: url('../art/bar-l.webp'); }
@@ -22,7 +24,8 @@
 .track {
   position: absolute;
   z-index: 1;
-  inset: 22% calc(var(--h) * 0.3);
+  /* the art's hole: rows 8..51 of 64; the caps open 0.33 h from the ends */
+  inset: 14% calc(var(--h) * 0.3) 19%;
   border-radius: var(--h);
   overflow: hidden;
   background: #0a0820;
