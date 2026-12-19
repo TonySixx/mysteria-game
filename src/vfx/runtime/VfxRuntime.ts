@@ -4,6 +4,7 @@ import type { EntityRef } from '../../domain/entities';
 import { entityKey } from '../../domain/entities';
 import type { Element, Side } from '../../domain/types';
 import { customLayers } from '../custom';
+import { unitPosition } from '../../scene/layout/boardLayout';
 import { getEffect, MAX_LAYERS } from '../registry';
 import { ELEMENT_THEMES, SIDE_COLORS, SIDE_COLORS_COLOR_BLIND, resolveThemeColor, type ElementTheme } from '../themes';
 import type { Anchor, EffectDescriptor, EffectId, EffectLayer, ThemeColor, VfxOutcome, VfxTargetMode } from '../types';
@@ -81,6 +82,18 @@ export interface PlayRequest {
   outcomes?: readonly VfxOutcome[] | null;
   /** How the targets were picked: drives `mode` layers. */
   targetMode?: VfxTargetMode | null;
+  /**
+   * Last board slots of named units that already left the board (`meta.ghosts`): an entity
+   * without an anchor is placed there before falling back to its hero.
+   */
+  ghosts?: Readonly<Record<string, GhostSlot>> | null;
+}
+
+/** Where a unit stood when it left the board (`CueMeta.ghosts`). */
+export interface GhostSlot {
+  side: Side;
+  index: number;
+  count: number;
 }
 
 type Layer<K extends EffectLayer['kind']> = Extract<EffectLayer, { kind: K }>;
@@ -159,6 +172,8 @@ interface Slot {
   useKind: EntityRef['kind'];
   /** Outcome of this target (`fx.effect.outcomes`), null when unknown. */
   outcome: VfxOutcome | null;
+  /** Its last board slot when it already left the board (`meta.ghosts`). */
+  ghost: GhostSlot | null;
 }
 
 interface Instance {
@@ -238,10 +253,10 @@ function newInstance(): Instance {
   };
 }
 
-const newSlot = (): Slot => ({ ref: null, key: null, kind: 'unit', side: null, point: new Vector3(), hasPoint: false, heroKey: null, useKey: null, useKind: 'unit', outcome: null });
+const newSlot = (): Slot => ({ ref: null, key: null, kind: 'unit', side: null, point: new Vector3(), hasPoint: false, heroKey: null, useKey: null, useKind: 'unit', outcome: null, ghost: null });
 const HERO_KEYS: Record<Side, string> = { self: 'hero:self', opponent: 'hero:opponent' };
 
-function setSlot(slot: Slot, ref: EntityRef | null, point: Vector3 | null | undefined, outcome: VfxOutcome | null = null): void {
+function setSlot(slot: Slot, ref: EntityRef | null, point: Vector3 | null | undefined, outcome: VfxOutcome | null = null, ghosts: PlayRequest['ghosts'] = null): void {
   slot.ref = ref;
   slot.key = ref ? entityKey(ref) : null;
   slot.kind = ref ? ref.kind : 'unit';
@@ -252,6 +267,7 @@ function setSlot(slot: Slot, ref: EntityRef | null, point: Vector3 | null | unde
   slot.useKey = slot.key;
   slot.useKind = slot.kind;
   slot.outcome = outcome;
+  slot.ghost = ref && 'id' in ref && ghosts ? (ghosts[ref.id] ?? null) : null;
 }
 
 /**
@@ -357,9 +373,14 @@ export class VfxRuntime {
   }
 
   /** Floating combat number over an entity (`number.float`). */
-  number(target: EntityRef, value: number, kind: NumberKind, rate = 1, variant?: NumberVariant): void {
+  number(target: EntityRef, value: number, kind: NumberKind, rate = 1, variant?: NumberVariant, ghosts?: PlayRequest['ghosts']): void {
     const key = entityKey(target);
-    if (!this.anchors.hit(key, target.kind, this.tmpA)) {
+    const ghost = 'id' in target && ghosts ? ghosts[target.id] : undefined;
+    if (ghost && !this.anchors.hit(key, target.kind, this.tmpA)) {
+      // The unit already left the board (killed by this hit): its last slot.
+      const [x, , z] = unitPosition(ghost.side, ghost.index, ghost.count);
+      this.tmpA.set(x, ENTITY_HIT_HEIGHT.unit, z);
+    } else if (!this.anchors.hit(key, target.kind, this.tmpA)) {
       if (import.meta.env.DEV) log.warnOnce('vfx', `anchor:${key}`, `no anchor for ${key}: number skipped`);
       return;
     }
@@ -417,14 +438,14 @@ export class VfxRuntime {
     inst.loopKey = null;
     inst.travelSounds = 0;
     inst.fired.fill(0);
-    setSlot(inst.source, request.source ?? null, request.sourcePoint);
+    setSlot(inst.source, request.source ?? null, request.sourcePoint, null, request.ghosts);
     const targets = request.targets ?? [];
     const outcomes = request.outcomes ?? null;
     inst.hasOutcomes = Boolean(outcomes && outcomes.length > 0);
     inst.targetMode = request.targetMode ?? null;
     inst.targetCount = 0;
     for (let i = 0; i < targets.length && i < MAX_TARGETS; i += 1) {
-      setSlot(inst.targets[i], targets[i], i === 0 ? request.targetPoint : null, outcomes?.[i] ?? null);
+      setSlot(inst.targets[i], targets[i], i === 0 ? request.targetPoint : null, outcomes?.[i] ?? null, request.ghosts);
       inst.targetCount += 1;
     }
     if (inst.targetCount === 0 && request.targetPoint) {
@@ -449,6 +470,17 @@ export class VfxRuntime {
   }
 
   /** Stops an instance (looping auras); what it already spawned fades out naturally. */
+  /**
+   * An attack wind-up was dropped (`unit.attackCancel`): effects the attacker started that have
+   * not reached their impact yet end now.
+   */
+  cancelFrom(attacker: EntityRef): void {
+    const key = entityKey(attacker);
+    for (const inst of this.instances) {
+      if (inst.active && inst.effect && inst.source.key === key && inst.age < inst.effect.impactAt) this.retire(inst);
+    }
+  }
+
   stop(id: number): void {
     for (const inst of this.instances) if (inst.active && inst.id === id) this.retire(inst);
   }
@@ -755,6 +787,14 @@ export class VfxRuntime {
       if (this.anchorPoint(slot.key, slot.kind, out, ground)) {
         slot.useKey = slot.key;
         slot.useKind = slot.kind;
+        return true;
+      }
+      // A unit (or its card) that already left the board: its last slot (`meta.ghosts`).
+      if (slot.ghost) {
+        const [x, , z] = unitPosition(slot.ghost.side, slot.ghost.index, slot.ghost.count);
+        out.set(x, ground ? GROUND_Y : ENTITY_HIT_HEIGHT.unit, z);
+        slot.useKey = null;
+        slot.useKind = 'unit';
         return true;
       }
       // Spells: the caster is a card with no anchor of its own → the caster's hero.

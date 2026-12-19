@@ -2,6 +2,7 @@
 import { DataTexture, Object3D, Vector3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { registerAnchor } from '../../scene/anchors/anchors';
+import { unitPosition } from '../../scene/layout/boardLayout';
 import { registerEffects } from '../registry';
 import type { EffectDescriptor } from '../types';
 import { VfxRuntime, type VfxSettings } from './VfxRuntime';
@@ -183,6 +184,20 @@ describe('VfxRuntime', () => {
     };
     runtime.play({ effect: drain, source: { kind: 'hero', side: 'self' }, targets: ['a', 'b', 'c'].map((id) => ({ kind: 'unit', side: 'opponent', id }) as const) });
     expect(runtime.projectiles.active).toBe(3);
+    runtime.dispose();
+  });
+
+  it('anchors a unit that already left the board at its last slot (meta.ghosts) before its hero', () => {
+    const runtime = new VfxRuntime(textures, settings, {});
+    offs.push(anchorAt('hero:opponent', 0, -3.6));
+    const ghostFx: EffectDescriptor = { id: 'test.ghost', element: 'fire', impactAt: 0, duration: 0.5, layers: [{ kind: 'flash', at: 0, on: 'target' }] };
+    runtime.play({ effect: ghostFx, targets: [{ kind: 'unit', side: 'opponent', id: 'gone' }], ghosts: { gone: { side: 'opponent', index: 0, count: 3 } } });
+    runtime.update(1 / 60);
+    const [x, , z] = unitPosition('opponent', 0, 3);
+    const quads = (runtime as unknown as { quads: { items: { active: boolean; u: { uCenter: { value: Vector3 } } }[] } }).quads.items.filter((q) => q.active);
+    expect(quads).toHaveLength(1);
+    expect(quads[0].u.uCenter.value.x).toBeCloseTo(x);
+    expect(quads[0].u.uCenter.value.z).toBeCloseTo(z);
     runtime.dispose();
   });
 

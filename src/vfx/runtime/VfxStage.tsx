@@ -111,11 +111,14 @@ export function VfxStage({ cues, clock, reducedMotion, colorBlind, crackFor, hos
     const offs = [
       cues.on('fx.effect', (params, meta) => {
         const p = params as FxEffectParams;
-        runtime.play({ effect: p.effectId, source: p.source, targets: p.targets, element: p.element, rate: meta.rate, outcomes: p.outcomes, targetMode: p.targetMode, silent: meta.catchUp === true });
+        runtime.play({ effect: p.effectId, source: p.source, targets: p.targets, element: p.element, rate: meta.rate, outcomes: p.outcomes, targetMode: p.targetMode, silent: meta.catchUp === true, ghosts: meta.ghosts });
       }),
       // `unit.shieldPop` needs nothing here: the director sends `fx.effect keyword.divineShield.pop` with it.
       cues.on('unit.die', (p, meta) => runtime.onUnitDie(p.unit, crackFor ?? p.crackFor, meta.rate, p.card.image)),
-      cues.on('number.float', (p, meta) => runtime.number(p.target, p.value, p.kind, meta.rate, p.variant)),
+      cues.on('number.float', (p, meta) => runtime.number(p.target, p.value, p.kind, meta.rate, p.variant, meta.ghosts)),
+      cues.on('unit.attackCancel', (p) => {
+        if (p.attacker) runtime.cancelFrom(p.attacker);
+      }),
       cues.on('board.resync', () => runtime.clear()),
     ];
     return () => offs.forEach((off) => off());
