@@ -32,7 +32,14 @@ const { HEROES } = req('game/ai/heroes');
 const SUPABASE_URL = 'http://127.0.0.1:54321'; // never contacted: the providers below answer
 const NAMES = new Map(); // userId -> username (first 8 characters of the id unless told)
 
-const deckRows = Object.entries(TUNED_DECKS.warrior.cards).map(([name, quantity]) => ({ ...snapshotCatalog.byName.get(name), quantity }));
+// Hero and tuned deck per user: an id starting with "0000000<k>" plays hero k of HEROES (see
+// itHelpers.heroUser), any other id the Warrior.
+const HERO_KEYS = Object.keys(HEROES);
+const heroOf = (userId) => {
+  const m = /^0000000(\d)/.exec(userId);
+  return m ? HERO_KEYS[Number(m[1]) % HERO_KEYS.length] : 'warrior';
+};
+const deckRows = (key) => Object.entries(TUNED_DECKS[key].cards).map(([name, quantity]) => ({ ...snapshotCatalog.byName.get(name), quantity }));
 const sideOf = (result, key) => ({
   playerId: result[key],
   result: result.outcome === 'draw' ? 'draw' : result.outcome === key ? 'win' : 'loss',
@@ -54,9 +61,9 @@ const memory = {
         userId,
         username: NAMES.get(userId) || `it_${userId.slice(0, 8)}`,
         rank: 1000,
-        hero: HEROES.warrior,
+        hero: HEROES[heroOf(userId)],
         cardBack: { id: 1, slug: 'sanctum-seal', name: 'Sanctum Seal', rarity: 'common' },
-        deck: { id: 1, name: 'Deck', source: 'active', problem: null, total: 30, cards: deckRows },
+        deck: { id: 1, name: 'Deck', source: 'active', problem: null, total: 30, cards: deckRows(heroOf(userId)) },
       };
     },
   },

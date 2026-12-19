@@ -20,7 +20,7 @@ import type { RejectionReason } from '../rejections';
 export type TargetClass = 'ENEMY_MINION' | 'ENEMY_CHARACTER' | 'FRIENDLY_MINION' | 'FRIENDLY_CHARACTER' | 'ANY_MINION' | 'ANY_CHARACTER';
 
 /** "An effect without effect is not a valid target" filters (§1.1). */
-export type TargetFilter = 'notFrozen' | 'noTaunt' | 'damaged';
+export type TargetFilter = 'notFrozen' | 'noTaunt' | 'damaged' | 'changesStats';
 
 export interface TargetRule {
   class: TargetClass;
@@ -57,15 +57,23 @@ export const DEFAULT_TARGET_TABLE: TargetTable = {
   'Lava Golem': { class: 'ENEMY_CHARACTER' },
   'Water Elemental': { class: 'ENEMY_MINION', filter: 'notFrozen' },
   'Frost Warden': { class: 'ENEMY_MINION', filter: 'notFrozen' },
-  'Mirror Entity': { class: 'ENEMY_MINION' },
+  'Mirror Entity': { class: 'ENEMY_MINION', filter: 'changesStats' },
 };
 
 const other = (side: Side): Side => (side === 'self' ? 'opponent' : 'self');
 
-function passes(unit: UnitState, filter: TargetFilter | undefined): boolean {
+/** The unit card whose battlecry aims (for `changesStats`). */
+interface TargetSource {
+  attack: number;
+  health: number;
+}
+
+function passes(unit: UnitState, filter: TargetFilter | undefined, source?: TargetSource): boolean {
   if (filter === 'notFrozen') return !unit.frozen;
   if (filter === 'noTaunt') return !unit.taunt;
   if (filter === 'damaged') return unit.health < unit.maxHealth;
+  // Mirror Entity: copying the same Attack and Health would change nothing.
+  if (filter === 'changesStats') return !source || unit.attack !== source.attack || unit.health !== source.health;
   return true;
 }
 
@@ -73,11 +81,11 @@ function passes(unit: UnitState, filter: TargetFilter | undefined): boolean {
 export const RANDOM_TARGET_CARDS: ReadonlySet<string> = new Set(['Magic Arrows', 'Mind Copy', 'Mind Theft', 'Chaos Imp', 'Chaos Lord', 'Mind Mimic', 'Spell Seeker', 'Arcane Scholar']);
 
 /** Legal targets of a rule for `side` (the caster). */
-export function legalTargets(s: GameSnapshot, rule: TargetRule, side: Side = 'self'): TargetRef[] {
+export function legalTargets(s: GameSnapshot, rule: TargetRule, side: Side = 'self', source?: TargetSource): TargetRef[] {
   if (rule.castable === 'ownUnits' && s.players[side].board.length === 0) return [];
   if (rule.castable === 'anyUnits' && s.players.self.board.length + s.players.opponent.board.length === 0) return [];
   const units = (owner: Side) =>
-    s.players[owner].board.filter((u) => passes(u, rule.filter)).map((u) => unitRef(owner, u.instanceId));
+    s.players[owner].board.filter((u) => passes(u, rule.filter, source)).map((u) => unitRef(owner, u.instanceId));
   const hero = (owner: Side): TargetRef[] => {
     const h = s.players[owner].hero;
     return rule.filter === 'damaged' && h.health >= h.maxHealth ? [] : [heroRef(owner)];
@@ -106,7 +114,9 @@ export function legalTargets(s: GameSnapshot, rule: TargetRule, side: Side = 'se
 export function targetingOf(s: GameSnapshot, name: string, spellOrAbility: boolean, table: TargetTable = DEFAULT_TARGET_TABLE): Targeting | undefined {
   const rule = table[name];
   if (!rule) return RANDOM_TARGET_CARDS.has(name) ? { mode: 'random', required: false, targetClass: null, validTargets: [] } : undefined;
-  const validTargets = legalTargets(s, rule);
+  const card = rule.filter === 'changesStats' ? s.players.self.hand.find((c) => !isHiddenCard(c) && c.name === name) : undefined;
+  const source = card && !isHiddenCard(card) && card.type === 'unit' ? { attack: card.attack ?? 0, health: card.health ?? 0 } : undefined;
+  const validTargets = legalTargets(s, rule, 'self', source);
   return { mode: 'chosen', required: spellOrAbility || validTargets.length > 0, targetClass: DOMAIN_CLASS[rule.class] ?? null, validTargets };
 }
 
@@ -120,18 +130,18 @@ const DOMAIN_CLASS: Partial<Record<TargetClass, DomainTargetClass>> = {
 
 const sameTarget = (a: TargetRef, b: TargetRef) => a.kind === b.kind && a.side === b.side && (a.kind === 'hero' || (b.kind === 'unit' && a.id === b.id));
 
-/** Spell Breaker tax on spells (engine `getSpellBreakerTax`). */
+/** Spell Breaker tax on spells, not secrets (engine `getSpellTax`). */
 function spellCost(card: CardFace, enemy: PlayerState): number {
-  if (card.type === 'unit') return card.manaCost;
+  if (card.type !== 'spell') return card.manaCost;
   return card.manaCost + enemy.board.filter((u) => u.card.name === 'Spell Breaker').length;
 }
 
+/** Engine `checkTarget` (game/targeting.js): no targets first, then a missing one, then a wrong one. */
 function checkTarget(targeting: Targeting | undefined, target: TargetRef | undefined): RejectionReason | null {
   if (!targeting || targeting.mode !== 'chosen') return null; // untargeted: the server ignores `target`
-  if (!target) {
-    if (!targeting.required) return null;
-    return targeting.validTargets.length === 0 ? 'noValidTarget' : 'targetRequired';
-  }
+  // Nothing to aim at: a spell or ability cannot be cast; a battlecry plays without (target ignored).
+  if (targeting.validTargets.length === 0) return targeting.required ? 'noValidTarget' : null;
+  if (!target) return targeting.required ? 'targetRequired' : null;
   return targeting.validTargets.some((t) => sameTarget(t, target)) ? null : 'invalidTarget';
 }
 
@@ -143,29 +153,37 @@ export function validateIntent(intent: Intent, s: GameSnapshot, table: TargetTab
   const me = s.players.self;
   const enemy = s.players.opponent;
   if (intent.type === 'chat') return intent.text.trim() ? null : 'invalid';
+  if (s.result) return 'gameOver'; // emotes too: not relayed after the end (PROTOCOL §2.4)
   if (intent.type === 'emote') return null;
-  if (s.result) return 'gameOver';
   if (intent.type === 'surrender') return null;
   if (s.activeSide !== 'self') return 'notYourTurn';
   switch (intent.type) {
     case 'endTurn':
       return null;
     case 'playCard': {
+      // Engine `getPlayError` (game/gameLogic.js), in its order.
       const card = me.hand.find((c) => c.instanceId !== null && c.instanceId === intent.cardId);
       if (!card || isHiddenCard(card)) return 'stale';
-      if (card.manaCost >= 99) return 'unplayable';
+      if (card.name === 'Hand of Fate') return null; // always playable in your turn
+      if (card.manaCost > me.mana) return 'notEnoughMana'; // also the Fate Token (cost 99)
+      if (card.type === 'secret') return me.secrets.some((x) => x.card?.name === card.name) ? 'secretActive' : null;
+      const targeting = targetingOf(s, card.name, card.type !== 'unit', table);
+      if (card.type === 'unit') return me.board.length >= BOARD_LIMIT ? 'boardFull' : checkTarget(targeting, intent.target);
+      if (card.name === 'Mind Control' && me.board.length >= BOARD_LIMIT) return 'boardFull';
+      if (card.name === 'Mind Control' && enemy.board.length === 0) return 'noValidTarget';
+      if (card.name === 'Mirror Image' && me.board.length >= BOARD_LIMIT) return 'boardFull';
       if (spellCost(card, enemy) > me.mana) return 'notEnoughMana';
-      if (card.type === 'unit' && me.board.length >= BOARD_LIMIT) return 'boardFull';
-      if (card.type === 'secret' && me.secrets.some((x) => x.card?.name === card.name)) return 'secretActive';
-      return checkTarget(targetingOf(s, card.name, card.type !== 'unit', table), intent.target);
+      return checkTarget(targeting, intent.target);
     }
     case 'attack': {
+      // Engine `getAttackerError` (game/combatLogic.js): a unit that never attacks, frozen, then
+      // "has attacked" (which also covers a unit played this turn); an attack of 0 is allowed.
       const attacker = me.board.find((u) => u.instanceId === intent.attackerId);
       if (!attacker) return 'stale';
+      if (attacker.flags.cannotAttack) return 'cannotAttack';
       if (attacker.frozen) return 'frozen';
       const allowed = attacker.flags.attackTwice ? 2 : 1;
-      if (attacker.attacksMade >= allowed) return 'alreadyAttacked';
-      if (attacker.sleeping || attacker.flags.cannotAttack || attacker.attack <= 0) return 'cannotAttack';
+      if (attacker.attacksMade >= allowed || attacker.sleeping) return 'cannotAttack';
       const target = intent.target;
       if (target.side !== 'opponent') return 'invalidTarget';
       if (target.kind === 'unit' && !enemy.board.some((u) => u.instanceId === target.id)) return 'stale';
