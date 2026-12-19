@@ -74,7 +74,8 @@ function DeckModel({ side, count, cardBack, outer }: { side: Side; count: number
   const countAt = model.anchors.count?.position;
   const cx = (countAt?.x ?? 0.6) * outer;
   const cy = countAt?.y ?? STACK_H;
-  const cz = countAt?.z ?? 0.84;
+  // The opponent's deck sits just above End Turn: its count goes on the far corner, clear of the crystal.
+  const cz = (countAt?.z ?? 0.84) * (side === 'opponent' ? -1 : 1);
 
   useFrame(() => {
     // Stack and badge follow the animated height (review L4).
