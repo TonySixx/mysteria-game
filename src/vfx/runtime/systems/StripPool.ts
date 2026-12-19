@@ -154,7 +154,7 @@ export class StripPool {
       blendDst: OneMinusSrcAlphaFactor,
       blendSrcAlpha: OneFactor,
       blendDstAlpha: OneMinusSrcAlphaFactor,
-      toneMapped: false,
+      toneMapped: true,
       // Winding flips with the strip's direction on screen.
       side: DoubleSide,
     });

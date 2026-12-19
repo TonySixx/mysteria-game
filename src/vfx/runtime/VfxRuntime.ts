@@ -4,6 +4,7 @@ import type { EntityRef } from '../../domain/entities';
 import { entityKey } from '../../domain/entities';
 import type { Element, Side } from '../../domain/types';
 import { customLayers } from '../custom';
+import { unitPosition } from '../../scene/layout/boardLayout';
 import { getEffect, MAX_LAYERS } from '../registry';
 import { ELEMENT_THEMES, SIDE_COLORS, SIDE_COLORS_COLOR_BLIND, resolveThemeColor, type ElementTheme } from '../themes';
 import type { Anchor, EffectDescriptor, EffectId, EffectLayer, ThemeColor, VfxOutcome, VfxTargetMode } from '../types';
@@ -15,6 +16,7 @@ import { Beams } from './controllers/Beams';
 import { Projectiles, type ProjectileLanding } from './controllers/Projectiles';
 import { Ribbons } from './controllers/Ribbons';
 import { TimedQuads } from './controllers/TimedQuads';
+import { GlowCards } from './glow/GlowCards';
 import { NumberSystem, type NumberKind, type NumberVariant } from './numbers/NumberSystem';
 import { emitParticles, type EmitContext, type EmitRequest } from './particles/emit';
 import { ParticleSystem } from './particles/ParticleSystem';
@@ -35,9 +37,12 @@ export interface VfxHost {
   slowMotion?(ms: number): void;
   /** One-shot sound (WP-AUDIO ids, e.g. `spell.fire.impact`); `at` positions / pans it. */
   sound?(id: string, at: EntityRef | null): void;
-  /** A looping effect's sound bed starts (`key` pairs it with `loopStop`). */
-  loopStart?(key: string, id: string, at: EntityRef | null): void;
-  loopStop?(key: string): void;
+  /**
+   * A looping sound starts (`key` pairs it with `loopStop`): its pan glides `from` → `to` over
+   * `travel` game seconds (projectile flights), or stays at `from` (looping effects).
+   */
+  loopStart?(key: string, id: string, from: EntityRef | null, to: EntityRef | null, travel: number): void;
+  loopStop?(key: string, fadeMs: number): void;
   /** A persistent overlay owned by the board changes (shield bubble pops, frost shell grows…). */
   overlay?(target: EntityRef, overlay: OverlayKind, action: OverlayAction): void;
 }
@@ -77,11 +82,32 @@ export interface PlayRequest {
   outcomes?: readonly VfxOutcome[] | null;
   /** How the targets were picked: drives `mode` layers. */
   targetMode?: VfxTargetMode | null;
+  /**
+   * Last board slots of named units that already left the board (`meta.ghosts`): an entity
+   * without an anchor is placed there before falling back to its hero.
+   */
+  ghosts?: Readonly<Record<string, GhostSlot>> | null;
+}
+
+/** Where a unit stood when it left the board (`CueMeta.ghosts`). */
+export interface GhostSlot {
+  side: Side;
+  index: number;
+  count: number;
 }
 
 type Layer<K extends EffectLayer['kind']> = Extract<EffectLayer, { kind: K }>;
 
 const MAX_TARGETS = 16;
+/** Travel loops one play may run at once, and the runtime-wide number of running travel loops. */
+const MAX_TRAVEL_SOUNDS = 3;
+/** Longest step `update` takes (s): longer gaps are not fast-forwarded. */
+const MAX_STEP = 0.1;
+const TRAVEL_LOOPS = 8;
+interface TravelLoop {
+  key: string | null;
+  until: number;
+}
 /** Impact sounds one play may emit for staggered targets, and their minimum spacing (s). */
 const MAX_IMPACT_SOUNDS = 4;
 const IMPACT_SOUND_SPACING = 0.08;
@@ -100,12 +126,37 @@ const TIER_RANK: Record<VfxTier, number> = { low: 0, medium: 1, high: 2 };
 const TIER_COUNT: Record<VfxTier, number> = { low: 0.55, medium: 0.8, high: 1 };
 const POOLS: Record<VfxTier, { quads: number; strips: number; projectiles: number; beams: number; ribbons: number; instances: number }> = {
   low: { quads: 64, strips: 24, projectiles: 16, beams: 8, ribbons: 8, instances: 24 },
-  medium: { quads: 112, strips: 40, projectiles: 24, beams: 12, ribbons: 12, instances: 40 },
+  medium: { quads: 144, strips: 40, projectiles: 24, beams: 12, ribbons: 12, instances: 40 },
   high: { quads: 176, strips: 64, projectiles: 40, beams: 20, ribbons: 16, instances: 64 },
 };
 
-/** Emissive multipliers (A10: bloom threshold ≥ 1, effects live at 1.5–4). */
-const GLOW = { flash: 2.4, ring: 2.0, sigil: 2.2, decal: 1.6, column: 1.9, godRays: 1.6, light: 1.3, beam: 2.1, ribbon: 1.7 } as const;
+/**
+ * Emissive multipliers (A10: bloom threshold ≥ 1). Bodies are painted at ≤ 1 by the shaders
+ * (`bounded()`), so these only drive the small hot cores that bloom.
+ */
+const GLOW = { flash: 1.8, ring: 1.8, sigil: 2.0, decal: 1.5, column: 1.6, godRays: 1.3, light: 1.0, beam: 2.1, ribbon: 1.7 } as const;
+
+/**
+ * Readability limits (owner review: a hit must read as a SHAPE around the hit point; tokens and
+ * numbers stay legible through any effect). Enforced here whatever a descriptor asks for.
+ */
+export const VFX_LIMITS = {
+  /** Flash radius in world units (≈ 1.5 token diameters across). */
+  flashRadius: 1.2,
+  /** Longest flash; its hot (additive) part fades within ~0.1 s in the shaders. */
+  flashDuration: 0.45,
+  /** God-ray radius (legendary summons, big reveals). */
+  godRaysRadius: 2.6,
+  /** Light-pool radius on the stone. */
+  lightRadius: 1.8,
+  /** Column radius (heals, summons). */
+  columnRadius: 0.8,
+  /** A second flash within this distance and time of another one is drawn at `stackOpacity`. */
+  stackDistance: 0.7,
+  stackWindow: 0.12,
+  stackOpacity: 0.45,
+} as const;
+const RECENT_FLASHES = 16;
 
 interface Slot {
   ref: EntityRef | null;
@@ -121,6 +172,8 @@ interface Slot {
   useKind: EntityRef['kind'];
   /** Outcome of this target (`fx.effect.outcomes`), null when unknown. */
   outcome: VfxOutcome | null;
+  /** Its last board slot when it already left the board (`meta.ghosts`). */
+  ghost: GhostSlot | null;
 }
 
 interface Instance {
@@ -153,6 +206,8 @@ interface Instance {
   lastImpactSound: number;
   /** Key of the running loop sound, null when none. */
   loopKey: string | null;
+  /** Travel loops started by this play. */
+  travelSounds: number;
 }
 
 /** A token burst waiting for its time (`unit.die` + crack, or the `shatter` layer's fallback). */
@@ -194,13 +249,14 @@ function newInstance(): Instance {
     impactSounds: 0,
     lastImpactSound: 0,
     loopKey: null,
+    travelSounds: 0,
   };
 }
 
-const newSlot = (): Slot => ({ ref: null, key: null, kind: 'unit', side: null, point: new Vector3(), hasPoint: false, heroKey: null, useKey: null, useKind: 'unit', outcome: null });
+const newSlot = (): Slot => ({ ref: null, key: null, kind: 'unit', side: null, point: new Vector3(), hasPoint: false, heroKey: null, useKey: null, useKind: 'unit', outcome: null, ghost: null });
 const HERO_KEYS: Record<Side, string> = { self: 'hero:self', opponent: 'hero:opponent' };
 
-function setSlot(slot: Slot, ref: EntityRef | null, point: Vector3 | null | undefined, outcome: VfxOutcome | null = null): void {
+function setSlot(slot: Slot, ref: EntityRef | null, point: Vector3 | null | undefined, outcome: VfxOutcome | null = null, ghosts: PlayRequest['ghosts'] = null): void {
   slot.ref = ref;
   slot.key = ref ? entityKey(ref) : null;
   slot.kind = ref ? ref.kind : 'unit';
@@ -211,6 +267,7 @@ function setSlot(slot: Slot, ref: EntityRef | null, point: Vector3 | null | unde
   slot.useKey = slot.key;
   slot.useKind = slot.kind;
   slot.outcome = outcome;
+  slot.ghost = ref && 'id' in ref && ghosts ? (ghosts[ref.id] ?? null) : null;
 }
 
 /**
@@ -233,6 +290,9 @@ export class VfxRuntime {
   readonly beams: Beams;
   readonly ribbons: Ribbons;
   readonly numbers: NumberSystem;
+  /** Bloom stand-in halos (used while `setBloom(false)`). */
+  readonly glow: GlowCards;
+  private bloom = true;
 
   private settings: VfxSettings;
   private camera: Camera | null = null;
@@ -245,6 +305,7 @@ export class VfxRuntime {
   /** Set by `allocate()`: the new instance is over the effect budget. */
   private allocLean = false;
   private time = 0;
+  private readonly travelLoops: TravelLoop[] = Array.from({ length: TRAVEL_LOOPS }, () => ({ key: null, until: 0 }));
   private serial = 0;
   private seedSeq = 1;
   private readonly tmpA = new Vector3();
@@ -261,6 +322,9 @@ export class VfxRuntime {
   private overlayHandler: VfxHost['overlay'] | null = null;
   /** Units whose real `unit.die` burst is done or scheduled (key → runtime time): the `shatter` layer's fallback skips them. */
   private readonly diedAt = new Map<string, number>();
+  /** Recent flashes (x, z, time) for the same-point stacking limit. */
+  private readonly flashes = new Float32Array(RECENT_FLASHES * 3).fill(-1e6);
+  private flashCursor = 0;
   readonly shards: ShatterSystem;
 
   constructor(
@@ -281,12 +345,21 @@ export class VfxRuntime {
     this.beams = new Beams(this.strips, pools.beams);
     this.ribbons = new Ribbons(this.strips, this.particles, this.anchors, pools.ribbons);
     this.numbers = new NumberSystem();
-    this.group.add(this.quads.group, this.strips.group, this.particles.mesh, this.numbers.mesh);
+    this.glow = new GlowCards(TIER_RANK[settings.tier] === 0 ? 24 : 32);
+    this.group.add(this.quads.group, this.strips.group, this.particles.mesh, this.numbers.mesh, this.glow.mesh);
     for (let i = 0; i < SHATTER_RECORDS; i += 1) this.shatters.push({ active: false, key: null, at: 0, point: new Vector3(), rate: 1, fallback: false, art: null });
     this.shards = new ShatterSystem(TIER_RANK[settings.tier] === 0 ? 4 : 6);
     this.group.add(this.shards.group);
     this.poolSize = pools.instances;
     for (let i = 0; i < pools.instances; i += 1) this.instances.push(newInstance());
+  }
+
+  /**
+   * Is screen-space bloom running? Without it (low tier) impacts and shatters get glow cards, the
+   * cheap stand-in for the bloom halo (review M5).
+   */
+  setBloom(active: boolean): void {
+    this.bloom = active;
   }
 
   setCamera(camera: Camera | null): void {
@@ -300,9 +373,14 @@ export class VfxRuntime {
   }
 
   /** Floating combat number over an entity (`number.float`). */
-  number(target: EntityRef, value: number, kind: NumberKind, rate = 1, variant?: NumberVariant): void {
+  number(target: EntityRef, value: number, kind: NumberKind, rate = 1, variant?: NumberVariant, ghosts?: PlayRequest['ghosts']): void {
     const key = entityKey(target);
-    if (!this.anchors.hit(key, target.kind, this.tmpA)) {
+    const ghost = 'id' in target && ghosts ? ghosts[target.id] : undefined;
+    if (ghost && !this.anchors.hit(key, target.kind, this.tmpA)) {
+      // The unit already left the board (killed by this hit): its last slot.
+      const [x, , z] = unitPosition(ghost.side, ghost.index, ghost.count);
+      this.tmpA.set(x, ENTITY_HIT_HEIGHT.unit, z);
+    } else if (!this.anchors.hit(key, target.kind, this.tmpA)) {
       if (import.meta.env.DEV) log.warnOnce('vfx', `anchor:${key}`, `no anchor for ${key}: number skipped`);
       return;
     }
@@ -358,15 +436,16 @@ export class VfxRuntime {
     inst.impactSounds = 0;
     inst.lastImpactSound = -1;
     inst.loopKey = null;
+    inst.travelSounds = 0;
     inst.fired.fill(0);
-    setSlot(inst.source, request.source ?? null, request.sourcePoint);
+    setSlot(inst.source, request.source ?? null, request.sourcePoint, null, request.ghosts);
     const targets = request.targets ?? [];
     const outcomes = request.outcomes ?? null;
     inst.hasOutcomes = Boolean(outcomes && outcomes.length > 0);
     inst.targetMode = request.targetMode ?? null;
     inst.targetCount = 0;
     for (let i = 0; i < targets.length && i < MAX_TARGETS; i += 1) {
-      setSlot(inst.targets[i], targets[i], i === 0 ? request.targetPoint : null, outcomes?.[i] ?? null);
+      setSlot(inst.targets[i], targets[i], i === 0 ? request.targetPoint : null, outcomes?.[i] ?? null, request.ghosts);
       inst.targetCount += 1;
     }
     if (inst.targetCount === 0 && request.targetPoint) {
@@ -391,6 +470,17 @@ export class VfxRuntime {
   }
 
   /** Stops an instance (looping auras); what it already spawned fades out naturally. */
+  /**
+   * An attack wind-up was dropped (`unit.attackCancel`): effects the attacker started that have
+   * not reached their impact yet end now.
+   */
+  cancelFrom(attacker: EntityRef): void {
+    const key = entityKey(attacker);
+    for (const inst of this.instances) {
+      if (inst.active && inst.effect && inst.source.key === key && inst.age < inst.effect.impactAt) this.retire(inst);
+    }
+  }
+
   stop(id: number): void {
     for (const inst of this.instances) if (inst.active && inst.id === id) this.retire(inst);
   }
@@ -403,6 +493,7 @@ export class VfxRuntime {
   /** Drops everything (board resync, scene change, gallery seek). */
   clear(): void {
     for (const inst of this.instances) if (inst.active) this.retire(inst);
+    this.stopTravelSounds(true);
     this.timed.clear();
     this.projectiles.clear();
     this.beams.clear();
@@ -411,8 +502,10 @@ export class VfxRuntime {
     this.strips.releaseAll();
     this.particles.clear();
     this.numbers.clear();
+    this.glow.clear();
     this.shards.clear();
     this.diedAt.clear();
+    this.flashes.fill(-1e6);
     for (const rec of this.shatters) {
       rec.active = false;
       rec.art?.release();
@@ -427,7 +520,10 @@ export class VfxRuntime {
 
   /** Advances by `dt` scaled game seconds. */
   update(dt: number): void {
+    // The clock already clamps; a stalled tab or a bad caller must not fast-forward effects either.
+    dt = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), MAX_STEP) : 0;
     this.time += dt;
+    this.stopTravelSounds(false);
     for (const inst of this.instances) if (inst.active) this.step(inst, dt);
     this.timed.update(dt);
     this.projectiles.update(dt);
@@ -437,6 +533,7 @@ export class VfxRuntime {
     this.shards.update(dt);
     this.particles.update(this.time);
     this.numbers.update(dt, this.viewportW, this.viewportH);
+    this.glow.update(dt);
   }
 
   /**
@@ -460,6 +557,7 @@ export class VfxRuntime {
     this.quads.dispose();
     this.strips.dispose();
     this.numbers.dispose();
+    this.glow.dispose();
     this.shards.dispose();
   }
 
@@ -553,8 +651,9 @@ export class VfxRuntime {
       inst.startSound = true;
       if (effect.sound?.start) this.emitSound(inst, effect.sound.start, inst.source.ref ?? inst.targets[0].ref);
       if (effect.loop && effect.sound?.loop && !inst.silent && this.host.loopStart) {
-        inst.loopKey = `vfx:${inst.serial}`;
-        this.host.loopStart(inst.loopKey, effect.sound.loop, inst.targets[0].ref ?? inst.source.ref);
+        inst.loopKey = `${inst.serial}:loop:0`;
+        const at = inst.targetCount > 0 ? inst.targets[0].ref : inst.source.ref;
+        this.host.loopStart(inst.loopKey, effect.sound.loop, at, at, 0);
       }
     }
     if (!inst.impactSound && age >= effect.impactAt) {
@@ -612,7 +711,7 @@ export class VfxRuntime {
   private retire(inst: Instance): void {
     inst.active = false;
     if (inst.loopKey) {
-      this.host.loopStop?.(inst.loopKey);
+      this.host.loopStop?.(inst.loopKey, 250);
       inst.loopKey = null;
     }
   }
@@ -688,6 +787,14 @@ export class VfxRuntime {
       if (this.anchorPoint(slot.key, slot.kind, out, ground)) {
         slot.useKey = slot.key;
         slot.useKind = slot.kind;
+        return true;
+      }
+      // A unit (or its card) that already left the board: its last slot (`meta.ghosts`).
+      if (slot.ghost) {
+        const [x, , z] = unitPosition(slot.ghost.side, slot.ghost.index, slot.ghost.count);
+        out.set(x, ground ? GROUND_Y : ENTITY_HIT_HEIGHT.unit, z);
+        slot.useKey = null;
+        slot.useKind = 'unit';
         return true;
       }
       // Spells: the caster is a card with no anchor of its own → the caster's hero.
@@ -903,6 +1010,30 @@ export class VfxRuntime {
     this.refs.source = source?.ref ?? null;
     this.refs.target = target?.ref ?? null;
     this.projectiles.launch(layer, from, to, inst.ctx, inst.element, Math.floor(inst.rng.next() * 0xffffffff), this.refs, inst.depth);
+    this.travelSound(inst, layer, k);
+  }
+
+  /** `sound.travel`: a loop per projectile in flight (max 3 per play), stopped when it lands. */
+  private travelSound(inst: Instance, layer: Layer<'projectile'>, k: number): void {
+    const id = inst.effect?.sound?.travel;
+    if (!id || inst.silent || !this.host.loopStart || inst.travelSounds >= MAX_TRAVEL_SOUNDS) return;
+    let slot: TravelLoop | null = null;
+    for (const t of this.travelLoops) if (!t.key) slot = t;
+    if (!slot) return;
+    inst.travelSounds += 1;
+    const travel = layer.travel / inst.rate;
+    slot.key = `${inst.serial}:${inst.travelSounds}:${k}`;
+    slot.until = this.time + travel;
+    this.host.loopStart(slot.key, id, this.refs.source, this.refs.target, travel);
+  }
+
+  /** Stops travel loops whose projectile has landed (or all of them). */
+  private stopTravelSounds(all: boolean): void {
+    for (const t of this.travelLoops) {
+      if (!t.key || (!all && this.time < t.until)) continue;
+      this.host.loopStop?.(t.key, 90);
+      t.key = null;
+    }
   }
 
   private beam(inst: Instance, layer: Layer<'beam'>, k: number): void {
@@ -987,14 +1118,37 @@ export class VfxRuntime {
     const style = calm ? 'glow' : (layer.style ?? inst.theme.flash);
     const q = this.quad(style === 'starburst' ? 'starburst' : style === 'cross' ? 'cross' : style === 'ring' ? 'ring' : 'glow', 'billboard', 52, inst);
     if (!q) return;
-    const size = layer.size ?? 1.2;
+    const size = Math.min(layer.size ?? 1.0, VFX_LIMITS.flashRadius);
     q.u.uCenter.value.copy(this.tmpA);
     q.u.uSize.value.set(size, size);
     q.u.uRot.value = inst.rng.range(-0.3, 0.3);
     q.u.uParams.value.set(calm ? 1 : 0, 0, 0, 0);
     q.u.uColor.value.copy(this.color(inst, layer.color, 'white', GLOW.flash * (calm ? 0.55 : 1)));
-    const base = layer.duration ?? (style === 'starburst' ? 0.42 : 0.3);
+    const opacity = this.flashStack(this.tmpA);
+    q.u.uOpacity.value = opacity;
+    const base = Math.min(layer.duration ?? (style === 'starburst' ? 0.36 : 0.26), VFX_LIMITS.flashDuration);
     this.timed.start(q, base * (calm ? 1.8 : 1), inst.rate);
+    if (!this.bloom) {
+      // Low tier: the halo bloom would add around the hot core.
+      this.glow.spawn(this.tmpA, size * 1.5, this.color(inst, layer.color, 'core', 1), (base * 1.6) / inst.rate, 0.55 * opacity);
+    }
+  }
+
+  /** Opacity for a flash at `at`: stacked flashes on one point (several effects on one hit) stay bounded. */
+  private flashStack(at: Vector3): number {
+    const f = this.flashes;
+    let stacked = false;
+    for (let i = 0; i < RECENT_FLASHES; i += 1) {
+      const dx = f[i * 3] - at.x;
+      const dz = f[i * 3 + 1] - at.z;
+      if (this.time - f[i * 3 + 2] < VFX_LIMITS.stackWindow && dx * dx + dz * dz < VFX_LIMITS.stackDistance * VFX_LIMITS.stackDistance) stacked = true;
+    }
+    const c = this.flashCursor;
+    f[c * 3] = at.x;
+    f[c * 3 + 1] = at.z;
+    f[c * 3 + 2] = this.time;
+    this.flashCursor = (c + 1) % RECENT_FLASHES;
+    return stacked ? VFX_LIMITS.stackOpacity : 1;
   }
 
   private column(inst: Instance, layer: Layer<'column'>, k: number): void {
@@ -1002,7 +1156,7 @@ export class VfxRuntime {
     const style = layer.style ?? inst.theme.column;
     const q = this.quad('column', 'upright', 50, inst);
     if (!q) return;
-    const radius = layer.radius ?? 0.7;
+    const radius = Math.min(layer.radius ?? 0.6, VFX_LIMITS.columnRadius);
     const height = layer.height ?? 3.2;
     q.u.uCenter.value.copy(this.tmpA);
     q.u.uSize.value.set(radius, height / 2);
@@ -1015,7 +1169,8 @@ export class VfxRuntime {
     const pool = this.quad('lightPool', 'ground', 10, inst);
     if (pool) {
       pool.u.uCenter.value.copy(this.tmpA);
-      pool.u.uSize.value.set(radius * 2.4, radius * 2.4);
+      const pr = Math.min(radius * 2.2, VFX_LIMITS.lightRadius);
+      pool.u.uSize.value.set(pr, pr);
       pool.u.uColor.value.copy(this.color(inst, layer.color, 'core', style === 'shadow' ? 0.9 : GLOW.light));
       this.timed.start(pool, layer.duration, inst.rate, { followKey: follow?.useKey, followKind: follow?.useKind, ground: true });
     }
@@ -1025,7 +1180,7 @@ export class VfxRuntime {
     if (!this.resolve(inst, layer.on, k, this.tmpA, false, layer.offset)) return;
     const q = this.quad('godRays', 'billboard', 48, inst);
     if (!q) return;
-    const size = layer.size ?? 3.2;
+    const size = Math.min(layer.size ?? 2.4, VFX_LIMITS.godRaysRadius);
     q.u.uCenter.value.copy(this.tmpA);
     q.u.uSize.value.set(size, size);
     q.u.uCameraBias.value = -0.6;
@@ -1064,10 +1219,10 @@ export class VfxRuntime {
     if (!this.resolve(inst, layer.on, k, this.tmpA, true, layer.offset)) return;
     const q = this.quad('lightPool', 'ground', 10, inst);
     if (!q) return;
-    const r = layer.radius ?? 1.6;
+    const r = Math.min(layer.radius ?? 1.4, VFX_LIMITS.lightRadius);
     q.u.uCenter.value.copy(this.tmpA);
     q.u.uSize.value.set(r, r);
-    q.u.uColor.value.copy(this.color(inst, layer.color, 'core', GLOW.light * (layer.intensity ?? 1)));
+    q.u.uColor.value.copy(this.color(inst, layer.color, 'core', GLOW.light * Math.min(layer.intensity ?? 1, 1.5)));
     const follow = this.followOf(inst, layer, k, true);
     this.timed.start(q, layer.duration, inst.rate, { followKey: follow?.useKey, followKind: follow?.useKind, ground: true });
   }
@@ -1198,12 +1353,13 @@ export class VfxRuntime {
     const flash = this.quads.acquire('glow', 'billboard', 52);
     if (flash) {
       flash.u.uCenter.value.copy(origin);
-      flash.u.uSize.value.set(1.5, 1.5);
+      flash.u.uSize.value.set(VFX_LIMITS.flashRadius, VFX_LIMITS.flashRadius);
       flash.u.uRampRow.value = RAMP.runeMagenta;
-      flash.u.uColor.value.copy(linearColor(color)).multiplyScalar(2.2);
+      flash.u.uColor.value.copy(linearColor(color)).multiplyScalar(GLOW.flash);
       flash.u.uParams.value.set(0, 0, 0, 0);
-      this.timed.start(flash, 0.45, rate);
+      this.timed.start(flash, 0.4, rate);
     }
+    if (!this.bloom) this.glow.spawn(origin, 1.6, linearColor(color), 0.6 / rate, 0.5);
     const ring = this.quads.acquire('shockwave', 'ground', 20);
     if (ring) {
       ring.u.uCenter.value.set(at.x, GROUND_Y, at.z);
@@ -1227,7 +1383,7 @@ export class VfxRuntime {
     const ring = this.quad('ring', 'billboard', 52, inst);
     if (ring) {
       ring.u.uCenter.value.copy(this.tmpA);
-      const s = layer.action === 'pop' ? 1.5 : 1.15;
+      const s = layer.action === 'pop' ? VFX_LIMITS.flashRadius : 1.0;
       ring.u.uSize.value.set(s, s);
       ring.u.uRampRow.value = ramp;
       ring.u.uColor.value.copy(linearColor(tint)).multiplyScalar(layer.action === 'hit' ? 1.6 : 2.2);
