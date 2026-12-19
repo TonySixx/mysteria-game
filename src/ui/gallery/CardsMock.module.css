@@ -40,3 +40,4 @@
 }
 .rows { display: grid; gap: 6px; width: 340px; }
 .inspect { padding-top: 40px; }
+.many { display: grid; grid-template-columns: repeat(15, 1fr); gap: 28px 12px; padding: 24px 12px; }

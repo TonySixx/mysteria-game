@@ -33,8 +33,32 @@ const COUNTER = card({ name: 'Counterspell', manaCost: 3, type: 'secret', rarity
 const COLOSSUS = card({ name: 'Ancient Colossus', manaCost: 9, attack: 10, health: 10, rarity: 'legendary', effect: 'Battlecry: destroy all other minions. Overload: lose your next turn and all of your mana crystals.' });
 
 /** `?v2=1&dev=ui&view=cards`: CardTile look-compare against pack-opening.png, states, rows, inspect. */
+const MANY = typeof location !== 'undefined' && new URLSearchParams(location.search).get('many') === '1';
+const POOL = [
+  [FIREBALL, fireball],
+  [GUARDIAN, guardian],
+  [EXPLOSION, explosion],
+  [COUNTER, counterspell],
+  [COLOSSUS, colossus],
+  [WISP, wisp],
+  [GIANT, giant],
+] as const;
+
 export function CardsMock() {
   const [video, setVideo] = useState(false);
+  if (MANY) {
+    // perf check: 150 tiles at collection size (`&many=1`)
+    return (
+      <div className={styles.page}>
+        <section className={styles.many} aria-label="150 tiles">
+          {Array.from({ length: 150 }, (_, i) => {
+            const [c, art] = POOL[i % POOL.length];
+            return <CardTile key={i} size="grid" card={c} artUrl={art} owned={(i % 3) + 1} as="button" hoverFx />;
+          })}
+        </section>
+      </div>
+    );
+  }
   return (
     <div className={styles.page}>
       <section className={styles.pack} aria-label="Pack reference layout">

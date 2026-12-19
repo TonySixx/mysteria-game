@@ -17,7 +17,7 @@ const FRAME: Record<Rarity | 'none', string> = {
 
 /** Long names shrink so they stay on the ribbon (one line). */
 function nameScale(name: string, size: CardTileSize): number {
-  const room = size === 'row' ? 22 : 14;
+  const room = size === 'row' ? 22 : 12.5;
   return Math.max(0.62, Math.min(1, room / Math.max(1, name.length)));
 }
 
@@ -150,7 +150,9 @@ const CardTileImpl = forwardRef<HTMLElement, CardTileProps>(function CardTile(
             {notOwned && <span className={styles.notOwnedBand}>Not owned</span>}
           </span>
           <span className={styles.plate}>
-            <span className={styles.effect}>{card.effect}</span>
+            <span className={styles.effect}>
+              <span className={styles.effectText}>{card.effect}</span>
+            </span>
           </span>
           <span className={cx(styles.socket, styles.mana)} />
           <span className={cx(styles.socket, styles.crest)} />
@@ -158,9 +160,9 @@ const CardTileImpl = forwardRef<HTMLElement, CardTileProps>(function CardTile(
           <span className={cx(styles.socket, styles.atk)} />
           <span className={cx(styles.socket, styles.hp)} />
           <span className={styles.frame} />
-          <span className={cx(styles.num, styles.manaNum)}>{card.manaCost}</span>
-          {unit && card.attack !== null && <span className={cx(styles.num, styles.atkNum)}>{card.attack}</span>}
-          {unit && card.health !== null && <span className={cx(styles.num, styles.hpNum)}>{card.health}</span>}
+          <span className={cx(styles.num, styles.manaNum, card.manaCost > 9 && styles.wide)}>{card.manaCost}</span>
+          {unit && card.attack !== null && <span className={cx(styles.num, styles.atkNum, card.attack > 9 && styles.wide)}>{card.attack}</span>}
+          {unit && card.health !== null && <span className={cx(styles.num, styles.hpNum, card.health > 9 && styles.wide)}>{card.health}</span>}
           <span className={styles.name}>{card.name}</span>
           {owned !== undefined && owned > 0 && <span className={styles.owned}>×{owned}</span>}
           {inDeck ? <span className={styles.inDeck}>{inDeck} in deck</span> : null}
