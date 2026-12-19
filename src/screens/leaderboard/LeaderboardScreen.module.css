@@ -353,11 +353,17 @@
 @media (max-width: 1100px), (max-height: 600px) {
   .layout { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
   .hall { grid-template-rows: auto auto; min-height: auto; }
-  .step1 .plinth { height: 56px; }
-  .step2 .plinth { height: 40px; }
-  .step3 .plinth { height: 28px; }
+  .step1 .plinth { height: max(44px, calc(110 * var(--u))); }
+  .step2 .plinth { height: max(32px, calc(80 * var(--u))); }
+  .step3 .plinth { height: max(24px, calc(56 * var(--u))); }
   .boardPanel { min-height: auto; }
   .rows { overflow: visible; }
+}
+
+/* Short windows (phones in landscape): the ranking itself first, the podium after it. The hall
+   has no controls, so the focus order does not change. */
+@media (max-height: 600px) {
+  .boardPanel { order: -1; }
 }
 
 @media (max-width: 760px) {

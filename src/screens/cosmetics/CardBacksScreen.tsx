@@ -218,7 +218,7 @@ export default function CardBacksScreen() {
           <div className={styles.stage}>
             <span className={styles.halo} aria-hidden="true" />
             <button type="button" className={styles.inspectButton} onClick={() => setInspect(true)} aria-label={`Inspect ${selected.name}`}>
-              <CardBackPreview key={selected.id} slug={selected.slug} large interactive width="min(max(170px, calc(360 * var(--u))), 38vh)" locked={!selected.owned} className={styles.showcaseCard} />
+              <CardBackPreview key={selected.id} slug={selected.slug} large interactive width="min(max(170px, calc(340 * var(--u))), 33vh)" locked={!selected.owned} className={styles.showcaseCard} />
             </button>
           </div>
           <div className={styles.details}>
@@ -259,7 +259,15 @@ export default function CardBacksScreen() {
           </div>
         </Panel>
 
-        <div className={styles.gridArea}>
+        <Panel variant="plain" padding="md" className={styles.gridArea} aria-labelledby="collection-title">
+          <div className={styles.gridHead}>
+            <h2 id="collection-title" className={styles.gridTitle}>
+              Collection
+            </h2>
+            <p className={styles.count}>
+              {items.filter((i) => i.owned).length} of {items.length} collected
+            </p>
+          </div>
           {!features.available && (
             <p className={styles.coming}>
               <Icon name="sparkle" /> Collecting card backs starts with Mysteria 2.0. Until then everyone plays with the Sanctum Seal — have a look at what is coming.
@@ -270,10 +278,7 @@ export default function CardBacksScreen() {
               <Tile key={item.id} item={item} selected={item.id === selected.id} available={features.available} onSelect={() => setSelectedId(item.id)} />
             ))}
           </div>
-          <p className={styles.count}>
-            {items.filter((i) => i.owned).length} of {items.length} collected
-          </p>
-        </div>
+        </Panel>
 
         <Modal open={inspect} onClose={() => setInspect(false)} title={selected.name} size="lg">
           <div className={styles.inspect} data-rarity={selected.rarity}>

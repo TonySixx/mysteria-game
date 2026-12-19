@@ -38,7 +38,7 @@ function Spotlight({
       <div className={styles.stage}>
         <span className={styles.rays} aria-hidden="true" />
         {celebrate > 0 && <span key={celebrate} className={styles.burst} aria-hidden="true" />}
-        <HeroPortrait key={hero.id} image={hero.image} artSize={1024} size="min(max(150px, calc(500 * var(--u))), 42vh)" aura className={styles.bigPortrait} />
+        <HeroPortrait key={hero.id} image={hero.image} artSize={1024} size="var(--hero-size)" aura className={styles.bigPortrait} />
       </div>
 
       <div key={hero.id} className={styles.info}>
@@ -63,7 +63,7 @@ function Spotlight({
             <span className={styles.powerName}>{hero.abilityName}</span>
             <span className={styles.powerDesc}>{hero.abilityDescription}</span>
           </div>
-          <StatGem kind="mana" value={hero.abilityCost} size="max(40px, calc(76 * var(--u)))" className={styles.cost} />
+          <StatGem kind="mana" value={hero.abilityCost} size="var(--cost-size)" className={styles.cost} />
         </Panel>
 
         <div className={styles.actions}>
@@ -92,7 +92,7 @@ function HeroesSkeleton() {
     <div className={styles.layout} aria-busy="true" aria-label="Loading heroes">
       <div className={styles.spotlight}>
         <div className={styles.stage}>
-          <Skeleton shape="round" width="min(max(150px, calc(500 * var(--u))), 42vh)" height="min(max(150px, calc(500 * var(--u))), 42vh)" />
+          <Skeleton shape="round" width="var(--hero-size)" height="var(--hero-size)" />
         </div>
         <div className={styles.info}>
           <Skeleton shape="text" width="40%" height="max(28px, calc(64 * var(--u)))" />
@@ -102,7 +102,7 @@ function HeroesSkeleton() {
       </div>
       <div className={styles.row}>
         {Array.from({ length: 6 }, (_, i) => (
-          <Skeleton key={i} shape="round" width="max(52px, calc(150 * var(--u)))" height="max(52px, calc(150 * var(--u)))" />
+          <Skeleton key={i} shape="round" width="var(--medal-size)" height="var(--medal-size)" />
         ))}
       </div>
     </div>
@@ -223,7 +223,7 @@ export default function HeroesScreen() {
                 onClick={() => preview(hero.id)}
                 onDoubleClick={() => void choose(hero)}
               >
-                <HeroPortrait image={hero.image} size="max(52px, calc(150 * var(--u)))" className={styles.medalPortrait}>
+                <HeroPortrait image={hero.image} size="var(--medal-size)" className={styles.medalPortrait}>
                   {isCurrent && (
                     <span className={styles.badge} aria-hidden="true">
                       <Icon name="check" />
