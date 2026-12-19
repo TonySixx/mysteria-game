@@ -189,7 +189,9 @@ function ComponentsView() {
         </div>
       </Section>
       <Section title="Progress & loading">
-        <ProgressBar value={3} max={10} label="Challenge" text="3 / 10" />
+        <ProgressBar value={0} max={10} label="Empty" text="0 / 10" />
+        <ProgressBar value={3.5} max={10} label="Challenge" text="35 %" />
+        <ProgressBar value={10} max={10} label="Full" text="10 / 10" />
         <ProgressBar value={0.72} label="XP" tone="gold" />
         <ProgressBar value={0.4} label="Pack" tone="violet" size="sm" />
         <ProgressBar label="Loading" />
