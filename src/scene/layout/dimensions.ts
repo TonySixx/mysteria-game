@@ -104,10 +104,10 @@ export const BOARD = {
 export const PROPS = {
   /** Own deck (pile of card backs, card laid portrait, scaled by `deckScale`). */
   deckX: 6.01,
-  deckZ: 2.94,
+  deckZ: 2.86,
   /** Opponent deck. */
   deckOpponentX: 6.96,
-  deckOpponentZ: -1.45,
+  deckOpponentZ: -1.57,
   deckScale: 0.8,
   /**
    * End Turn slab lying on the table and its footprint with the studs (hexagon, pointy
@@ -115,7 +115,7 @@ export const PROPS = {
    * allows). The GLB is scaled to it.
    */
   endTurnX: 6.5,
-  endTurnZ: 0.5,
+  endTurnZ: 0.62,
   endTurnWidth: 1.95,
   endTurnDepth: 1.85,
 } as const;
@@ -125,11 +125,11 @@ export const PROPS = {
  * End Turn moves beside the own hero power and the decks beside the heroes on the left.
  */
 export const PROPS_PORTRAIT = {
-  deckX: -3.35,
+  deckX: -4.98,
   deckZ: 3.6,
-  deckOpponentX: -3.35,
-  deckOpponentZ: -3.6,
-  endTurnX: 3.45,
+  deckOpponentX: -4.98,
+  deckOpponentZ: -3.39,
+  endTurnX: 4.9,
   endTurnZ: 3.6,
 } as const;
 

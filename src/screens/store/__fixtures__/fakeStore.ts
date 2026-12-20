@@ -27,6 +27,9 @@ export const PACK_ROWS = [
 
 /** Real cards of the game (art keys exist in src/assets/images). */
 export const CARDS: Record<string, FakeCardRow> = {
+  mercifulProtector: { id: 136, name: 'Merciful Protector', mana_cost: 3, attack: 3, health: 4, effect: 'Divine Shield. When played, restore 5 health to enemy hero', image: 'mercifulProtector', rarity: 'epic', type: 'unit' },
+  holyNova: { id: 19, name: 'Holy Nova', mana_cost: 5, attack: null, health: null, effect: 'Deal 2 damage to all enemies and restore 2 health to all friendly characters', image: 'holyNova', rarity: 'rare', type: 'spell' },
+  spiritHealer: { id: 24, name: 'Spirit Healer', mana_cost: 5, attack: 4, health: 4, effect: 'When you cast a spell, restore 2 health to your hero', image: 'spiritHealer', rarity: 'rare', type: 'unit' },
   sacredDragon: { id: 100, name: 'Sacred Dragon', mana_cost: 7, attack: 7, health: 7, effect: 'Taunt. Divine Shield', image: 'sacredDragon', rarity: 'legendary', type: 'unit' },
   frostGiant: { id: 40, name: 'Frost Giant', mana_cost: 5, attack: 4, health: 6, effect: 'Freeze a random enemy when played', image: 'frostGiant', rarity: 'rare', type: 'unit' },
   arcaneWisp: { id: 41, name: 'Arcane Wisp', mana_cost: 1, attack: 1, health: 2, effect: '', image: 'arcaneWisp', rarity: 'common', type: 'unit' },
@@ -40,6 +43,7 @@ export const CARDS: Record<string, FakeCardRow> = {
 
 /** Pack contents by scenario name (server order: guaranteed card first). */
 export const SCENARIOS: Record<string, string[]> = {
+  longName: ['mercifulProtector', 'spiritHealer', 'holyNova'],
   commons: ['shieldBearer', 'nimbleSprite', 'arcaneWisp'],
   rare: ['frostGiant', 'arcaneWisp', 'shieldBearer'],
   epic: ['runicWarden', 'frostGiant', 'arcaneWisp'],

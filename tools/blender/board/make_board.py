@@ -401,23 +401,30 @@ def build_island_edge(rng: random.Random):
         yaw = -math.atan2(tz, tx) + rng.uniform(-0.05, 0.05)
         front = pz > L.FLOOR_FRONT - 0.5
         back = pz < L.FLOOR_BACK + 0.5
+        # Leave breaks only on the far rim. Use a separate stream for infill so
+        # adding a front stone doesn't rearrange the rest of the island.
+        original_rng = rng
         if rng.random() < 0.08:
-            continue  # a block broken out of the rim
+            if not front:
+                continue
+            rng = random.Random(round(px * 1000))
         # rim blocks: irregular widths and lengths, sometimes split in two, jagged outer edge
         # (chips, yaw jitter); raised on the back and sides, narrower, lower and darker in front
         # (the back stays narrow: the camera sees it foreshortened against the void and the ruins)
-        width = rng.uniform(0.45, 0.6) if front else rng.uniform(0.45, 0.7) if back else rng.uniform(0.75, 1.15)
-        top = rng.uniform(-0.01, 0.03) if front else rng.uniform(0.06, 0.16) if back else rng.uniform(0.1, 0.24)
+        # The floor extends 0.45 past the outline at y=0. Keep the entire front bevel
+        # above it even at maximum tilt, with the outer face past the floor lip.
+        width = rng.uniform(0.73, 0.82) if front else rng.uniform(0.45, 0.7) if back else rng.uniform(0.75, 1.15)
+        top = rng.uniform(0.13, 0.17) if front else rng.uniform(0.06, 0.16) if back else rng.uniform(0.1, 0.24)
         thick = rng.uniform(0.3, 0.45) + max(0.0, top)
         parts = 2 if rng.random() < 0.35 else 1
         for k in range(parts):
-            length = seglen / parts * rng.uniform(0.8, 1.05)
-            along = (k - (parts - 1) / 2) * seglen / parts + rng.uniform(-0.06, 0.06)
-            w = width * rng.uniform(0.8, 1.15)
+            length = seglen / parts * (rng.uniform(0.96, 1.0) if front else rng.uniform(0.8, 1.05))
+            along = (k - (parts - 1) / 2) * seglen / parts + rng.uniform(-0.06, 0.06) * (0.25 if front else 1.0)
+            w = width * (rng.uniform(0.95, 1.05) if front else rng.uniform(0.8, 1.15))
             slab = G.chunky_block(rng, (length, thick, w), bevel=0.03, segments=1, chips=rng.randint(1, 3))
             cx = px + tx * along + nx * (w / 2 - 0.1)
             cz = pz + tz * along + nz * (w / 2 - 0.1)
-            tilt = rng.uniform(-0.05, 0.05)
+            tilt = rng.uniform(-0.05, 0.05) * (0.5 if front else 1.0)
             tint = rng.uniform(0.0, 0.3) if front else rng.random()
             slab_m = G.game_matrix((cx, top - thick / 2, cz), (0.0, yaw + rng.uniform(-0.1, 0.1), 0.0)) @ G.game_matrix((0, 0, 0), (tilt, 0.0, tilt))
             piece(dst, slab, slab_m, tint, kind=0.85 if front else 0.0)
@@ -443,6 +450,7 @@ def build_island_edge(rng: random.Random):
             block = G.chunky_block(rng, (length * rng.uniform(0.6, 0.95), h2, d2), bevel=0.05, segments=1, chips=2)
             y2 = y - h / 2 - h2 / 2 + rng.uniform(0.0, 0.15)
             piece(dst, block, G.game_matrix((px + nx * off2, y2, pz + nz * off2), (rng.uniform(-0.06, 0.06), yaw + rng.uniform(-0.12, 0.12), 0.0)), rng.random(), kind=0.8)
+        rng = original_rng
     return dst
 
 
@@ -479,7 +487,7 @@ def build_front_crystals(rng):
             h = rng.uniform(0.28, 0.42) * (1.35 if k == 0 else 1.0)
             c = G.crystal(rng, h, rng.uniform(0.06, 0.09), sides=5)
             tilt = 0.0 if k == 0 else rng.uniform(0.35, 0.6)
-            G.transform_bm(c, G.game_matrix((cx + math.cos(a) * 0.09 * (k > 0), 0.0, cz + math.sin(a) * 0.09 * (k > 0)), (math.sin(a) * tilt, rng.uniform(0, 6), -math.cos(a) * tilt)))
+            G.transform_bm(c, G.game_matrix((cx + math.cos(a) * 0.09 * (k > 0), 0.12, cz + math.sin(a) * 0.09 * (k > 0)), (math.sin(a) * tilt, rng.uniform(0, 6), -math.cos(a) * tilt)))
             G.set_material_index(c, 1)
             G.merge_into(out, c)
     return out

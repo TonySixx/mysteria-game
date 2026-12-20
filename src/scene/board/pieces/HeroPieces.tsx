@@ -1,12 +1,11 @@
-import { useFrame } from '@react-three/fiber';
-import { useEffect, useRef, type RefObject } from 'react';
-import type { Material, Mesh } from 'three';
+import { useEffect, useLayoutEffect, type RefObject } from 'react';
 import type { HeroState } from '../../../domain/snapshot';
 import type { Side } from '../../../domain/types';
+import { heroPowerAssetName } from '../../../lib/cardAssets';
 import { useModel } from '../../assets/useModel';
-import type { ArtMaterial } from '../../materials/artMaterial';
-import { materialForSlot } from '../../materials/slotMaterials';
+import { setArtTexture, type ArtMaterial } from '../../materials/artMaterial';
 import { useCardArt } from '../../textures/useCardArt';
+import { flatQuadGeometry } from '../shared/geometry';
 import { heroPortraitKey } from '../shared/heroArt';
 import { StatGem } from '../shared/StatGem';
 import { artOf, useModelArt } from './modelArt';
@@ -41,36 +40,19 @@ export function HeroMedallionModel({ side, hero, artRef }: { side: Side; hero: H
   );
 }
 
-/**
- * Hero power button model (`pieces.heroPower.self|opponent`): gold bezel, enamel well and the
- * side's crystal (amber mine, violet theirs, as in the reference). The crystal goes dull when
- * the power cannot be used (a different shared slot material, never a mutated one); the mana
- * cost stands on the model's cost anchor.
- */
-export function HeroPowerModel({ side, cost, live }: { side: Side; cost: number; live: boolean }) {
+/** Same icon as the hero selector, inset just below the gold lip of the GLB. */
+export function HeroPowerModel({ side, hero, icon }: { side: Side; hero: HeroState; icon: ArtMaterial }) {
   const model = useModel(`pieces.heroPower.${side}`, { side });
-  const crystal = useRef<Mesh | null>(null);
-  const lit = useRef<Material | null>(null);
-  const liveRef = useRef(live);
-  useEffect(() => {
-    liveRef.current = live;
-  }, [live]);
-  useEffect(() => {
-    const node = model.nodes['hero-power__crystal'];
-    const mesh = node && (node as Mesh).isMesh ? (node as Mesh) : null;
-    crystal.current = mesh;
-    lit.current = mesh ? (mesh.material as Material) : null;
-  }, [model]);
-  useFrame(() => {
-    const mesh = crystal.current;
-    if (!mesh || !lit.current) return;
-    const want = liveRef.current ? lit.current : materialForSlot('M_Rock');
-    if (mesh.material !== want) mesh.material = want;
-  });
+  const texture = useCardArt(heroPowerAssetName(hero.image), 512);
+  useLayoutEffect(() => {
+    model.nodes['hero-power__crystal']?.removeFromParent();
+    setArtTexture(icon, texture);
+  }, [model, icon, texture]);
   return (
     <>
       <primitive object={model.scene} />
-      <StatGem kind="mana" value={cost} radius={0.15} position={at(model.anchors.cost, [0.27, 0.18, -0.27])} />
+      <mesh geometry={flatQuadGeometry(0.6)} material={icon} position-y={0.186} />
+      <StatGem kind={hero.ability.usedThisTurn ? 'manaDim' : 'mana'} value={hero.ability.cost} radius={0.15} position={at(model.anchors.cost, [0.27, 0.18, -0.27])} />
     </>
   );
 }

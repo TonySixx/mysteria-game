@@ -13,10 +13,9 @@ import { useBoardUiState, useLayoutProfile, useProxies } from '../hooks';
 import { useProxyRef } from '../input/proxies';
 import { flatQuadGeometry } from '../shared/geometry';
 import { isSmallScreen, minTextScale, pxPerWorldUnit } from '../shared/minText';
-import { shadowMaterial } from '../shared/materials';
 import { damp, spring, stepSpring } from '../shared/springs';
 import { glowTexture } from '../shared/textures';
-import { deskewMatrix } from './deskew';
+import { contactShadow } from './contactShadow';
 
 /**
  * `pieces.endTurn` is a slab (pointy hexagon left/right, studs on the four tips, top ≈ 0.25) that
@@ -26,12 +25,7 @@ import { deskewMatrix } from './deskew';
  */
 const W = PROPS.endTurnWidth;
 const D = PROPS.endTurnDepth;
-/**
- * The slab is not turned (that tilts the label baseline) but de-skewed (`deskewMatrix`): seen
- * from the match camera the left and right studs stay on one horizontal line, the top and bottom
- * studs on one vertical line, like the reference's level plaque.
- */
-const slabAt = new Vector3();
+const shadow = contactShadow('hex');
 /** Height of the slab's collider (frame, crystal and studs). */
 const SLAB_H = 0.34;
 /** Collider = the slab itself, a hexagon on the table (review H3). */
@@ -63,7 +57,6 @@ export function EndTurnCrystal() {
   const hovered = useBoardUiState((s) => s.hoveredKey === 'endTurn');
   const glow = useMemo(() => new MeshBasicMaterial({ map: glowTexture(), color: TEAL, transparent: true, opacity: 0.6, blending: AdditiveBlending, depthWrite: false, toneMapped: false }), []);
   const body = useRef<Group>(null);
-  const skew = useRef<Group>(null);
   const halo = useRef<Mesh<BufferGeometry, MeshBasicMaterial>>(null);
   const props = useRef({ ready: false, nothingLeft: false, pressed: false, hovered: false, over: false });
   const anim = useRef({ press: spring(0), hover: spring(0), mix: 0, sparkle: 0 });
@@ -78,12 +71,7 @@ export function EndTurnCrystal() {
   useFrame((state) => {
     const b = body.current;
     const h = halo.current;
-    const sk = skew.current;
-    if (!b || !h || !sk) return;
-    sk.parent?.getWorldPosition(slabAt);
-    slabAt.y = 0.25;
-    deskewMatrix(state.camera, slabAt, sk.matrix);
-    sk.matrixWorldNeedsUpdate = true;
+    if (!b || !h) return;
     const real = controller.clock.realDelta;
     const a = anim.current;
     const p = props.current;
@@ -103,17 +91,16 @@ export function EndTurnCrystal() {
   const [x, , z] = endTurnPosition(profile);
   return (
     <group position={[x, 0, z]}>
-      <mesh geometry={flatQuadGeometry(W * 1.45)} material={shadowMaterial()} position-y={0.01} renderOrder={19} />
+      {/* Only the gold base touches the stone. The four studs overhang it. */}
+      <mesh geometry={flatQuadGeometry(1.4)} material={shadow} scale={[W * 0.84, 1, D * 0.82]} position={[0.035, 0.012, 0.055]} renderOrder={19} />
       {/* the crystal's light pooling on the stone around the slab */}
       <mesh ref={halo} geometry={flatQuadGeometry(W * 2.3)} material={glow} position-y={0.02} renderOrder={22} />
-      <group ref={skew} matrixAutoUpdate={false}>
-        <mesh ref={proxyRef} geometry={proxyGeometry} visible={false} />
-        <group ref={body}>
-          <group ref={anchorRef}>
-            <Suspense fallback={null}>
-              <EndTurnModel live={ready} hovered={hovered} myTurn={myTurn} over={over} />
-            </Suspense>
-          </group>
+      <mesh ref={proxyRef} geometry={proxyGeometry} visible={false} />
+      <group ref={body}>
+        <group ref={anchorRef}>
+          <Suspense fallback={null}>
+            <EndTurnModel live={ready} hovered={hovered} myTurn={myTurn} over={over} />
+          </Suspense>
         </group>
       </group>
     </group>
@@ -121,16 +108,16 @@ export function EndTurnCrystal() {
 }
 
 /** Label: the `label` preset (white, thin dark-teal outline, 128 px glyphs) in battlefield.png's bold rounded sans, ~70 % of the crystal's width. */
-const LABEL_WIDTH = 0.86;
+const LABEL_WIDTH = 0.78;
 const LABEL_EM = 0.7;
 const LABEL_LINE = 0.92;
 /**
- * The label lies on the crystal's face, just clear of its facets (face top ≈ 0.235), a little
+ * The label lies on the crystal's face, just clear of its facets (face top ≈ 0.21), a little
  * toward the near edge: lying flat, the face's near half looks bigger on screen, so this centres
  * the two lines on it with equal margins.
  */
-const LABEL_Y = 0.25;
-const LABEL_Z = 0.09;
+const LABEL_Y = 0.222;
+const LABEL_Z = 0.045;
 /**
  * Phones only: the flat label would fall under the 11 px rule (the table's foreshortening), so
  * the LABEL (not the slab) leans toward the camera this much there.

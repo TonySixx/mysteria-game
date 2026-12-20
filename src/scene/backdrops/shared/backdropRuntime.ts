@@ -50,6 +50,17 @@ export function setPosition(obj: Object3D, x: number, y: number, z: number): voi
   obj.position.set(x, y, z);
 }
 
+/** Troika measures the unscaled line asynchronously. Leave room for the folds of
+ * the gold ribbon and restore the original size when the next pack reuses this slot. */
+export function fitRibbonName(text: Object3D & { textRenderInfo?: { blockBounds: ArrayLike<number> } | null }): void {
+  const bounds = text.textRenderInfo?.blockBounds;
+  if (!bounds) return;
+  const width = bounds[2] - bounds[0];
+  const available = 1.1;
+  const scale = width > available ? available / width : 1;
+  text.scale.set(scale, scale, 1);
+}
+
 /** Puts `material` on the card-back face (`card__back` / slot `M_CardBack`) of a card instance. */
 export function setBackMaterial(root: Object3D, material: Material): void {
   root.traverse((o) => {

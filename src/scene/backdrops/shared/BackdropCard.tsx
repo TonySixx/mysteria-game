@@ -9,7 +9,7 @@ import { setArtTexture } from '../../materials/artMaterial';
 import { GameText } from '../../text/GameText';
 import type { ArtSize } from '../../textures/cardArtCache';
 import { useCardArt } from '../../textures/useCardArt';
-import { setBackMaterial } from './backdropRuntime';
+import { fitRibbonName, setBackMaterial } from './backdropRuntime';
 import { cardModelId } from './cardLook';
 
 export interface BackdropCardFace {
@@ -37,6 +37,8 @@ export interface BackdropCardProps {
 
 type Vec3 = [number, number, number];
 const TEXT_Z = 0.035;
+// Sit just below the crown of the curved gold band.
+const NAME_DROP = 0.018;
 
 /**
  * The shared 3D card (`pieces.card.<rarity>.<type>`, 1.5 × 2.1 m body, pivot centre, front +Z,
@@ -67,8 +69,8 @@ export function BackdropCard({ face, cardBack, back, backSize = 512, artSize = 5
     <group>
       <primitive object={scene} />
       {face.name && name && (
-        <GameText font="body" position={name} fontSize={0.15} color="#3B2410" outlineWidth={0} maxWidth={1.2}>
-          {face.name}
+        <GameText font="body" position={[name[0], name[1] - NAME_DROP, name[2]]} fontSize={0.15} color="#3B2410" outlineWidth={0} whiteSpace="nowrap" textAlign="center" onSync={fitRibbonName}>
+          {face.name.trim().replace(/\s+/g, ' ')}
         </GameText>
       )}
       {face.mana !== undefined && mana && (

@@ -5,7 +5,7 @@
  * Query parameters (all optional):
  *   view=store|open          which screen starts (buying in the store navigates to the opening)
  *   gold=1000                the fake wallet
- *   scenario=legendary,rare  pack contents per purchase: commons | rare | epic | legendary | twoEpics | spell
+ *   scenario=legendary,rare  pack contents per purchase: commons | rare | epic | legendary | twoEpics | spell | longName
  *   drop=1                   the first purchase drops an epic card back
  *   backend=1.x              old `purchase_card_pack` instead of `buy_pack`
  *   fail=2                   the n-th purchase fails with a network error

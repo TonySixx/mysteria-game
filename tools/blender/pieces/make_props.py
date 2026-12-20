@@ -74,8 +74,10 @@ def build_deck():
     for i in range(DECK_CARDS):
         depth = DECK_CARDS - 1 - i  # 0 = top card
         # few, wider steps with nearly parallel edges: distinct layers, no moire at 1920x1080
-        ox = -0.036 * depth + rng.uniform(-0.002, 0.002)
-        oy = -0.012 * depth + rng.uniform(-0.002, 0.002)
+        # A small offset still shows the layers. The table perspective already
+        # reveals the inner edge of the stack, so keep the cards nearly aligned.
+        ox = -0.012 * depth + rng.uniform(-0.002, 0.002)
+        oy = -0.007 * depth + rng.uniform(-0.002, 0.002)
         rot = math.radians(rng.uniform(-0.3, 0.3)) if depth else 0.0
         pts = [L.rot2(p, rot) for p in outline]
         pts = [(x + ox, y + oy) for x, y in pts]
@@ -93,7 +95,7 @@ def build_deck():
             [(x, y, z1 - t * 0.06) for x, y in pts],
             [(x, y, z1) for x, y in chamfer],
         ]
-        vl = L.loft(stack, loops, [edge, edge, GOLD, GOLD], cols=[shade(0.5), shade(0.9), shade(0.8), shade(0.8), shade(0.7)], smooth=False)
+        vl = L.loft(stack, loops, [edge, edge, GOLD, GOLD], cols=[shade(0.4), shade(0.85), shade(0.68), shade(0.45), shade(0.38)], smooth=False)
         if i == 0:
             L.cap(stack, vl[0], edge, col=shade(0.5))
         if depth:
