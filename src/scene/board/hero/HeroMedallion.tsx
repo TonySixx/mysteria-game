@@ -19,6 +19,8 @@ import { flatQuadGeometry } from '../shared/geometry';
 import { glowMaterial, shadowMaterial, sideColor } from '../shared/materials';
 import { damp, spring, stepSpring } from '../shared/springs';
 import { createRuneRingMaterial } from '../tokens/runeRingMaterial';
+import { HeroFracture } from './HeroFracture';
+import type { HeroDefeat } from './useHeroDefeat';
 
 const R = HERO.diameter / 2;
 
@@ -31,6 +33,8 @@ const DIM = new Color('#4A4566');
 
 export interface HeroMedallionProps {
   side: Side;
+  broken: boolean;
+  effect: HeroDefeat | null;
   hero: HeroState;
   mark: TargetMark;
   /** Teal/plus or red/crosshair target ring (the aim's tone, see `friendlyRing`). */
@@ -45,7 +49,7 @@ export interface HeroMedallionProps {
  * bottom (reference: top-centre opponent, bottom-centre player). Reacts to hits (flash + shake
  * + knock) and heals; registers the `hero:<side>` anchor and its proxy collider.
  */
-export const HeroMedallion = memo(function HeroMedallion({ side, hero, mark, friendlyRing, dimmed, hovered, colorBlind }: HeroMedallionProps) {
+export const HeroMedallion = memo(function HeroMedallion({ side, hero, mark, friendlyRing, dimmed, hovered, colorBlind, broken, effect }: HeroMedallionProps) {
   const controller = useMatch();
   const registry = useProxies();
   const anchorRef = useAnchor(`hero:${side}`);
@@ -105,6 +109,15 @@ export const HeroMedallion = memo(function HeroMedallion({ side, hero, mark, fri
     const real = controller.clock.realDelta;
     const a = anim.current;
     const p = props.current;
+    if (broken) {
+      // Pivot about the bottom edge as the empty rim falls back onto the stone.
+      const age = effect ? (controller.clock.time - effect.impact) * effect.rate : 1;
+      const t = effect?.calm ? 1 : Math.min(1, Math.max(0, age / 0.32));
+      const tilt = p.tiltAngle * (1 - t * t);
+      b.rotation.set(tilt, 0, 0);
+      b.position.set(0, R * Math.sin(tilt), 0);
+      return;
+    }
     a.time += dt;
     if (a.recoilAt >= 0 && a.time >= a.recoilAt) {
       a.recoilAt = -1;
@@ -133,20 +146,24 @@ export const HeroMedallion = memo(function HeroMedallion({ side, hero, mark, fri
   const owner = sideColor(side, colorBlind);
   return (
     <group position={[x, 0, z]}>
-      {/* A thin rune circle ~15 % wider than the medallion (battlefield.png). */}
-      <mesh geometry={flatQuadGeometry(R * 2.36)} material={ring} position-y={0.014} renderOrder={20} />
-      <mesh geometry={flatQuadGeometry(R * 3.6)} material={glowMaterial(owner, 0.28)} position-y={0.016} renderOrder={21} />
       <mesh geometry={flatQuadGeometry(R * 2.9)} material={shadowMaterial()} position-y={0.012} renderOrder={19} />
-      <TargetRing mark={mark} friendly={friendlyRing} radius={R * 1.32} />
-      <group position-y={tiltLift} rotation-x={tiltAngle}>
-        <mesh ref={proxyRef} geometry={proxyGeometry} visible={false} />
-      </group>
+      {!broken && (
+        <>
+          <mesh geometry={flatQuadGeometry(R * 2.36)} material={ring} position-y={0.014} renderOrder={20} />
+          <mesh geometry={flatQuadGeometry(R * 3.6)} material={glowMaterial(owner, 0.28)} position-y={0.016} renderOrder={21} />
+          <TargetRing mark={mark} friendly={friendlyRing} radius={R * 1.32} />
+          <group position-y={tiltLift} rotation-x={tiltAngle}>
+            <mesh ref={proxyRef} geometry={proxyGeometry} visible={false} />
+          </group>
+        </>
+      )}
       <group ref={body}>
         <group ref={anchorRef}>
           <Suspense fallback={null}>
-            <HeroMedallionModel side={side} hero={hero} artRef={artRef} />
+            <HeroMedallionModel side={side} hero={hero} artRef={artRef} broken={broken} />
           </Suspense>
         </group>
+        {effect && <HeroFracture effect={effect} artRef={artRef} />}
       </group>
     </group>
   );

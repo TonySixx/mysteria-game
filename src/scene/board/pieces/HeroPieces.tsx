@@ -22,10 +22,17 @@ const HERO_HEALTH_OUTLINE = { color: '#5A0B18', width: '6%' };
  * window and the health number on the ruby gem. Lies flat in its own space; HeroMedallion tilts
  * and moves it. Suspends while the GLB loads.
  */
-export function HeroMedallionModel({ side, hero, artRef }: { side: Side; hero: HeroState; artRef: RefObject<ArtMaterial | null> }) {
-  const model = useModel('pieces.hero', { side, artShape: 'circle' });
+export function HeroMedallionModel({ side, hero, artRef, broken }: { side: Side; hero: HeroState; artRef: RefObject<ArtMaterial | null>; broken: boolean }) {
+  const model = useModel('pieces.hero', { side: broken ? null : side, artShape: 'circle' });
   const texture = useCardArt(heroPortraitKey(hero.image), 512);
   useModelArt(model, texture);
+  useLayoutEffect(() => {
+    if (!broken) return;
+    // Keep the frame, its outline and all anchors. Restore the private instance on replay.
+    const parts = model.scene.children.filter(node => /^hero__(art|wings|gemHealth)/.test(node.name));
+    model.scene.remove(...parts);
+    return () => { model.scene.add(...parts); };
+  }, [model, broken]);
   useEffect(() => {
     artRef.current = artOf(model);
     return () => {
@@ -35,7 +42,7 @@ export function HeroMedallionModel({ side, hero, artRef }: { side: Side; hero: H
   return (
     <>
       <primitive object={model.scene} />
-      <StatGem kind="health" value={hero.health} outline={HERO_HEALTH_OUTLINE} radius={0.24} gem={false} gemNode={model.nodes.hero__gemHealth} position={at(model.anchors.healthGem, [0, 0.42, 0.8])} />
+      {!broken && <StatGem kind="health" value={hero.health} outline={HERO_HEALTH_OUTLINE} radius={0.24} gem={false} gemNode={model.nodes.hero__gemHealth} position={at(model.anchors.healthGem, [0, 0.42, 0.8])} />}
     </>
   );
 }

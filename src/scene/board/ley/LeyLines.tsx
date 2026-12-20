@@ -103,10 +103,10 @@ function buildGeometry(): InstancedBufferGeometry {
  * tokens' live anchors, so they stretch with re-flows and lunges. A pulse runs down a line when
  * its unit is summoned; the active side's lines burn brighter.
  */
-export const LeyLines = memo(function LeyLines({ snapshot, colorBlind }: { snapshot: GameSnapshot; colorBlind: boolean }) {
+export const LeyLines = memo(function LeyLines({ snapshot, colorBlind, fallen }: { snapshot: GameSnapshot; colorBlind: boolean; fallen: Record<Side, boolean> }) {
   return (
     <>
-      {SIDES.map((side) => (
+      {SIDES.map((side) => !fallen[side] && (
         <SideLines key={side} side={side} ids={snapshot.players[side].board.map((u) => u.instanceId).join(',')} active={snapshot.activeSide === side && !snapshot.result} colorBlind={colorBlind} />
       ))}
     </>

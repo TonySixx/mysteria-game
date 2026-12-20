@@ -34,7 +34,11 @@ export class SessionHolder {
   acquire(): void {
     this.refs += 1;
     if (this.session) return;
-    const connection = new MockGameConnection(this.script, { loop: true, delayScale: this.delayScale });
+    // Let the final attack, slow motion and hero defeat finish before resetting the board.
+    const connection = new MockGameConnection(this.script, {
+      loop: true, delayScale: this.delayScale,
+      ...(this.script.id.startsWith('end-') && { loopPauseMs: 12000 }),
+    });
     // Effect timings injected (WP-MATCH createMatchController).
     const controller = createMatchController({ connection });
     controller.retain();

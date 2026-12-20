@@ -9,6 +9,7 @@ import { friendlyRing, markOf, ownRowGap, targetView, type TargetView } from './
 import { HeroMedallion } from './hero/HeroMedallion';
 import { HeroPowerButton } from './hero/HeroPowerButton';
 import { SecretStack } from './hero/SecretStack';
+import { useHeroDefeat } from './hero/useHeroDefeat';
 import { useBoardUi, useBoardUiState } from './hooks';
 import { LeyLines } from './ley/LeyLines';
 import { DeckPile } from './props/DeckPile';
@@ -24,6 +25,8 @@ const NONE: readonly string[] = [];
  */
 export function Battlefield() {
   const presented = useMatchState((s) => s.presented);
+  const self = useHeroDefeat('self', presented);
+  const opponent = useHeroDefeat('opponent', presented);
   const interaction = useMatchState((s) => s.interaction);
   const highlights = useMatchState(selectHighlights);
   const ready = useMatchState(selectReadyAttackers);
@@ -53,10 +56,13 @@ export function Battlefield() {
       ))}
       {SIDES.map((side) => {
         const player = presented.players[side];
+        const defeat = side === 'self' ? self : opponent;
         const key = `hero:${side}`;
         return (
           <group key={side}>
             <HeroMedallion
+              broken={defeat.broken}
+              effect={defeat.effect}
               side={side}
               hero={player.hero}
               mark={markOf(view, key)}
@@ -65,14 +71,14 @@ export function Battlefield() {
               hovered={hoveredKey === key}
               colorBlind={colorBlind}
             />
-            <HeroPowerButton
+            {!defeat.broken && <HeroPowerButton
               side={side}
               hero={player.hero}
               usable={side === 'self' && powerUsable && (interaction.mode === 'idle' || interaction.mode === 'heroPower')}
               active={side === 'self' && interaction.mode === 'heroPower'}
               hovered={hoveredKey === `heroPower:${side}`}
               colorBlind={colorBlind}
-            />
+            />}
             <SecretStack side={side} secrets={player.secrets} hoveredKey={hoveredKey} colorBlind={colorBlind} />
             <DeckPile side={side} count={player.deckSize} cardBack={player.cardBack} />
           </group>
@@ -81,7 +87,7 @@ export function Battlefield() {
       <primitive object={ui.batcher.root} />
       <primitive object={ui.decals.root} />
       <DecalClock />
-      <LeyLines snapshot={presented} colorBlind={colorBlind} />
+      <LeyLines snapshot={presented} colorBlind={colorBlind} fallen={{ self: self.broken, opponent: opponent.broken }} />
       <EndTurnCrystal />
     </group>
   );

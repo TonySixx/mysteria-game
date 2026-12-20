@@ -5,6 +5,8 @@ import type { InteractionState } from '../../match/interaction/machine';
 import { handRefused, isAiming, markOf, ownRowGap, refusedOn, targetView } from './boardView';
 import { aimPointPx, DRAG_THRESHOLD_PX, ignoreBoardKey, movedBeyond, nearestTarget, pickPriority, snapRadius, toInspectTarget, toPointable, TOUCH_AIM_OFFSET_PX } from './input/gesture';
 import { heroPortraitKey } from './shared/heroArt';
+import { createSnapshot } from '../../domain/snapshot';
+import { isFallen } from './hero/useHeroDefeat';
 import { idPhase } from './shared/hash';
 import { keywordIcons } from './tokens/keywordIcons';
 import { unitFromCard } from '../../domain/reducer';
@@ -14,6 +16,29 @@ import { unitPosition } from '../layout/boardLayout';
 import { seedGhostAnchors } from './useBoardCues';
 import { aimTone } from './aim/aimTone';
 import { clamp01, damp, easeOutBack, spring, stepSpring, stepSpring3 } from './shared/springs';
+
+describe('hero medallions after resync', () => {
+  it('leaves only the defeated hero broken, even when the last health update was skipped', () => {
+    const snapshot = createSnapshot({ result: { winner: 'opponent', reason: 'heroDefeated' } });
+    expect(isFallen(snapshot, 'self')).toBe(true);
+    expect(isFallen(snapshot, 'opponent')).toBe(false);
+  });
+
+  it('shatters both portraits on simultaneous lethal damage, only once the game ends', () => {
+    const snapshot = createSnapshot();
+    snapshot.players.self.hero.health = -3;
+    snapshot.players.opponent.hero.health = 0;
+    expect(isFallen(snapshot, 'self')).toBe(false);
+    snapshot.result = { winner: 'draw', reason: 'draw' };
+    expect(isFallen(snapshot, 'self')).toBe(true);
+    expect(isFallen(snapshot, 'opponent')).toBe(true);
+  });
+
+  it.each(['surrender', 'disconnect', 'draw'] as const)('leaves a living hero intact on %s', (reason) => {
+    const snapshot = createSnapshot({ result: { winner: reason === 'draw' ? 'draw' : 'self', reason } });
+    expect(isFallen(snapshot, 'opponent')).toBe(false);
+  });
+});
 
 describe('springs (B10: no jitter, frame-rate independent)', () => {
   it('settles on the target without overshoot', () => {

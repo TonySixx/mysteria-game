@@ -44,9 +44,11 @@ export class ShatterSystem {
   private readonly basis = new Matrix3();
   private readonly m4 = new Matrix4();
 
-  constructor(capacity = 6) {
+  constructor(capacity = 6, disc?: { radius: number; height: number; cells: number; seed: number; glow: string }) {
     this.group.name = 'vfx.shatter';
-    this.fallback = proceduralShatterGeometry(TOKEN.diameter / 2, TOKEN.height, 14);
+    this.fallback = disc
+      ? proceduralShatterGeometry(disc.radius, disc.height, disc.cells, disc.seed)
+      : proceduralShatterGeometry(TOKEN.diameter / 2, TOKEN.height, 14);
     this.geometry = this.fallback;
     for (let i = 0; i < capacity; i += 1) {
       const material = new ShaderMaterial({
@@ -62,7 +64,7 @@ export class ShatterSystem {
           uArt: { value: blank },
           uHasArt: { value: 0 },
           uFallback: { value: new Color('#B9B2D6').convertSRGBToLinear() },
-          uGlowColor: { value: new Color('#B678FF').convertSRGBToLinear() },
+          uGlowColor: { value: disc ? new Color(disc.glow) : new Color('#B678FF').convertSRGBToLinear() },
         },
         side: DoubleSide,
       });

@@ -50,26 +50,20 @@ const HERO_SWAP: EffectDescriptor = fx({
   ],
 });
 
-/** A hero falls: cracks race across the medallion, light is sucked in, then it bursts (big moment). */
+/** The scene fractures the actual portrait on this same beat. Keep the centre clear. */
+export const HERO_BREAK_AT = 0.88;
 const HERO_DEFEAT: EffectDescriptor = fx({
   id: 'hero.defeat',
   element: 'shadow',
-  impactAt: 0.9,
+  impactAt: HERO_BREAK_AT,
   duration: 1.6,
   hold: 1.4,
   layers: [
-    { kind: 'decal', at: 0, on: 'target', decal: 'crack', size: 1.8, fadeAfter: 1.4, color: INK.violet },
-    { kind: 'light', at: 0, on: 'target', duration: 1.2, radius: 2.0, intensity: 0.6, color: '#9A5BFF' },
-    { kind: 'burst', at: 0.1, on: 'target', particles: 'glowMotes', count: 30, shape: 'ring', radius: 2.2, direction: 'inward', attract: 0.95, life: 0.5, color: INK.violet, emitFor: 0.6 },
-    { kind: 'burst', at: 0.2, on: 'target', particles: 'lightningSparks', count: 10, shape: 'token', radius: 1, direction: 'random', life: 0.25, color: '#D9B3FF', emitFor: 0.6 },
-    { kind: 'ribbon', at: 0.3, on: 'target', duration: 0.6, turns: 2.5, height: 2.2, radius: 1.3, width: 0.22, ramp: 'runeMagenta', runes: true, direction: 'down' },
-    { kind: 'flash', at: 0.9, on: 'target', style: 'starburst', size: 1.6, duration: 0.28, color: '#E9D2FF' },
-    { kind: 'burst', at: 0.9, on: 'target', particles: 'rocks', count: 34, shape: 'token', radius: 1.0, direction: 'radial', speed: 6, size: 0.24 },
-    { kind: 'burst', at: 0.9, on: 'target', particles: 'crystalShards', count: 22, shape: 'token', radius: 1.0, direction: 'radial', speed: 5.4, color: INK.violet },
-    { kind: 'burst', at: 0.9, on: 'target', particles: 'glowMotes', count: 20, shape: 'token', direction: 'up', speed: 2.4, gravity: -1.5, life: 1.2, color: INK.violet },
-    { kind: 'shockwave', at: 0.9, on: 'target', radius: 3.4, duration: 0.6, color: INK.violet, thickness: 0.12 },
-    { kind: 'shockwave', at: 0.94, on: 'target', radius: 1.8, duration: 0.4, color: '#E9D2FF', style: 'upright', thickness: 0.1, minTier: 'medium' },
-    { kind: 'column', at: 0.9, on: 'target', duration: 0.7, height: 5, radius: 0.9, style: 'shadow' },
+    { kind: 'burst', at: 0.12, on: 'target', particles: 'glowMotes', count: 24, shape: 'ring', radius: 1.6, direction: 'inward', attract: 0.95, life: 0.45, color: INK.violet, emitFor: 0.35 },
+    { kind: 'light', at: 0.52, on: 'target', duration: 0.7, radius: 1.8, intensity: 0.65, color: '#FFA459' },
+    { kind: 'flash', at: HERO_BREAK_AT, on: 'target', style: 'starburst', size: 1.1, duration: 0.17, color: '#FFF1B6' },
+    { kind: 'burst', at: HERO_BREAK_AT, on: 'target', particles: 'glowMotes', count: 26, shape: 'token', radius: 0.54, direction: 'radial', speed: 2.8, gravity: -2, life: 0.8, color: '#FFAD54' },
+    { kind: 'shockwave', at: HERO_BREAK_AT, on: 'target', radius: 2.3, duration: 0.38, color: INK.violet, thickness: 0.07 },
   ],
 });
 

@@ -10,8 +10,8 @@ Outputs (ids in src/scene/assets/sets/pieces.ts):
 Hero medallion: HERO.diameter is the portrait window + gilded ring; three slim ridged antique-gold
 spikes per side lie low on the stone beyond it (total span 1.9 × the diameter). A large faceted ruby
 shield gem sits on the bottom of the ring (health number on its anchor).
-Nodes (prefix `hero`): hero__frame (M_Frame ring, recoloured/owner rim at runtime; M_Gold lip,
-the gem bezel), hero__wings (M_Gold spikes, flat-shaded ridge faces), hero__art (M_Art, UV0 = portrait square,
+Nodes (prefix `hero`): hero__frame (open M_Frame ring, recoloured/owner rim at runtime, M_Gold lip),
+hero__wings (M_Gold spikes and gem bezel), hero__art (M_Art, UV0 = portrait square,
 window = inscribed circle), hero__gemHealth (M_Gem_Health); outlines for frame and wings.
 Anchors: healthGem (crown of the gem), art, fx (top centre), armor (upper right of the ring),
 power / powerOpponent (where the hero power button sits: x = HERO.powerOffsetX for the own hero,
@@ -47,8 +47,8 @@ ART_Z = 0.245
 SEGMENTS = 72
 # Two-step ring like the token's: outer bevel, flat top band, dark inner step, drop to the art.
 PROFILE = [
-    (0.0, 0.03),
-    (0.7, 0.03),
+    (ART_R, ART_Z),  # exposed inner wall once the portrait breaks away
+    (ART_R, 0.03),
     (0.85, 0.0),
     (0.872, 0.02),
     (0.876, 0.075),
@@ -177,7 +177,7 @@ def build_wings():
             ang = h if side > 0 else math.pi - h
             spike(mb, root, ang, length, width, lift, flip=side < 0)
     bmesh.ops.recalc_face_normals(mb.bm, faces=mb.bm.faces)
-    return [mb.to_object(sharp_angle=math.radians(5))]
+    return mb
 
 
 def build_hero():
@@ -187,8 +187,9 @@ def build_hero():
     L.slot("M_Gem_Health")
     # octagonal ruby seated in a raised gold setting (girdle below the setting's crest)
     L.faceted_gem(gem, outline, z0=0.24, girdle=0.075, height=GEM_TOP - 0.24, mat="M_Gem_Health", center=GEM_C, table=0.42, star=0.9)
-    L.bezel(frame, outline, width=0.05, z0=0.03, z1=0.332, mat=GOLD, center=GEM_C, lip=0.2, foot=1.8)
-    objs = [frame.to_object(), build_art(), *build_wings(), gem.to_object(sharp_angle=math.radians(10))]
+    wings = build_wings()
+    L.bezel(wings, outline, width=0.05, z0=0.03, z1=0.332, mat=GOLD, center=GEM_C, lip=0.2, foot=1.8)
+    objs = [frame.to_object(), build_art(), wings.to_object(sharp_angle=math.radians(5)), gem.to_object(sharp_angle=math.radians(10))]
     hero = L.dims()["HERO"]
     s = hero["diameter"] / (2 * R)
     objs.append(L.anchor("healthGem", (GEM_C[0], GEM_C[1], GEM_TOP + 0.004)))
