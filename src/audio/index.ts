@@ -14,10 +14,14 @@ export type { PlayOptions, Bus } from './types';
  */
 export type AudioScene = 'menu' | 'match' | 'store' | 'silent';
 
+/**
+ * No screen plays an ambience bed: the owner asked (2026-12-20) that only the music plays in the
+ * background. The beds (`amb.menu`, `amb.match`) stay in their packs, unused and never loaded.
+ */
 const SCENES: Readonly<Record<AudioScene, { music: SoundId | null; ambience: SoundId | null; packs: readonly PackName[] }>> = {
-  menu: { music: 'music.menu', ambience: 'amb.menu', packs: ['ui', 'menu', 'music'] },
-  match: { music: 'music.match', ambience: 'amb.match', packs: ['ui', 'match', 'music'] },
-  store: { music: 'music.menu', ambience: 'amb.menu', packs: ['ui', 'menu', 'store', 'music'] },
+  menu: { music: 'music.menu', ambience: null, packs: ['ui', 'menu', 'music'] },
+  match: { music: 'music.match', ambience: null, packs: ['ui', 'match', 'music'] },
+  store: { music: 'music.menu', ambience: null, packs: ['ui', 'menu', 'store', 'music'] },
   silent: { music: null, ambience: null, packs: ['ui'] },
 };
 

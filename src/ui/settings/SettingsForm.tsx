@@ -41,7 +41,6 @@ const VOLUMES: ReadonlyArray<{ bus: VolumeBus; label: string }> = [
   { bus: 'sfx', label: 'Effects' },
   { bus: 'voice', label: 'Voices' },
   { bus: 'ui', label: 'Interface' },
-  { bus: 'ambience', label: 'Ambience' },
 ];
 
 const TIER_LABEL = { low: 'Low', medium: 'Medium', high: 'High' } as const;
