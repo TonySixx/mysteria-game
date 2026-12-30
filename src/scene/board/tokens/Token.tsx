@@ -19,6 +19,7 @@ import { idPhase } from '../shared/hash';
 import { TokenSeal } from '../pieces/TokenSeal';
 import { sideColor } from '../shared/materials';
 import { clamp01, damp, easeInOutCubic, easeOutBack, spring, stepSpring, stepSpring3 } from '../shared/springs';
+import { setAttackDepth } from './attackDepth';
 import { keywordIcons } from './keywordIcons';
 import { DivineShield, FrostShell, KeywordBadges } from './TokenOverlays';
 
@@ -74,7 +75,7 @@ export interface TokenProps {
  * A unit on the board: round gilded seal with the card art, amber attack and ruby health gems,
  * the owner's rune circle underneath and the keyword overlays. Persistent look comes from the
  * presented snapshot (props); motion comes from cues (summon slam, attack lunge, recoil, damage
- * flash, death crack). Proxy collider and anchor live on the slot so input stays stable.
+ * flash, death crack). The proxy stays on the slot while the effects anchor follows the body.
  */
 export const Token = memo(function Token({ unit, side, x, z, scale, mark, friendlyRing, dimmed, canAttack, selected, hovered, colorBlind }: TokenProps) {
   const controller = useMatch();
@@ -85,6 +86,7 @@ export const Token = memo(function Token({ unit, side, x, z, scale, mark, friend
   const self = useMemo(() => unitRef(side, id), [side, id]);
   const slot = useRef<Group>(null);
   const body = useRef<Group>(null);
+  const visual = useRef<Group>(null);
   // Rune circle, halo and blob shadow are drawn by the board's instanced decals (review M7).
   const decal = useRef(-1);
   const anchorRef = useAnchor(`unit:${id}`);
@@ -218,7 +220,8 @@ export const Token = memo(function Token({ unit, side, x, z, scale, mark, friend
   useFrame((state) => {
     const s = slot.current;
     const b = body.current;
-    if (!s || !b) return;
+    const seal = visual.current;
+    if (!s || !b || !seal) return;
     const dt = controller.clock.delta;
     const real = controller.clock.realDelta;
     const a = anim.current;
@@ -345,6 +348,7 @@ export const Token = memo(function Token({ unit, side, x, z, scale, mark, friend
     } else {
       b.quaternion.copy(tmp.tilt);
     }
+    setAttackDepth(seal, state.camera, a.attack !== null || a.settle !== null);
 
     // Ground pieces follow the body over the board.
     // Blob shadow (review R3): spreads and fades as the piece lifts — the depth cue while dragging/attacking.
@@ -384,7 +388,8 @@ export const Token = memo(function Token({ unit, side, x, z, scale, mark, friend
         <mesh ref={proxyRef} geometry={proxyGeometry} visible={false} />
       </group>
       <group ref={body}>
-        <group ref={anchorRef}>
+        <group ref={anchorRef} />
+        <group ref={visual}>
           <Suspense fallback={null}>
             <BatchOwnerContext.Provider value={batchOwner}>
               <TokenSeal unit={unit} side={side} artRef={artRef} attackTone={atkTone} healthTone={hpTone} />
